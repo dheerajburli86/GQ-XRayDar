@@ -16,6 +16,8 @@ export const SHARE_KINDS = {
   drawings: "Chart drawings",
   projections: "Chart projections",
   indSettings: "Indicator settings",
+  "brp.baskets": "BRP basket",
+  portfolios: "Portfolio",
 };
 export const VIS_LABEL = { private: "Only me", people: "Chosen people", everyone: "Everyone on XRayDar" };
 
@@ -46,7 +48,7 @@ export function saveCopy(kind, payload, ownerName = "someone", sourceItem = null
     save(kind, all);
     return "Added to that chart.";
   }
-  if (Array.isArray(cur) || ["screens", "customIndicators", "alerts.rules", "notes", "customIndices", "deriv.screens"].includes(kind)) {
+  if (Array.isArray(cur) || ["screens", "customIndicators", "alerts.rules", "notes", "customIndices", "deriv.screens", "brp.baskets", "portfolios"].includes(kind)) {
     const list = Array.isArray(cur) ? cur : [];
     save(kind, [...list, { ...named(payload), id: uid() }]);
     return `Saved to your ${SHARE_KINDS[kind] ? SHARE_KINDS[kind].toLowerCase() + "s" : kind}.`;

@@ -77,5 +77,11 @@ export function createAuth(cfg, pool, fetchImpl = fetch) {
   /** Drop cached logins so a changed name / agent access / role takes effect on the next call. */
   const forget = (req) => { const h = req?.headers?.authorization || ""; if (h.startsWith("Bearer ")) cache.delete(h.slice(7)); };
   const forgetUser = (id) => { for (const [k, v] of cache) if (v.user?.id === id) cache.delete(k); };
-  return { web, agent, any, allowed, forget, forgetUser };
+  /** A user by id, shaped like a login (null when unknown or disabled). For work done on someone's behalf, e.g. GQ Bot in a chat. */
+  async function byId(id) {
+    if (!id) return null;
+    const { rows } = await pool.query(`select * from tas_user where id = $1`, [id]);
+    try { return rows[0] ? shape(rows[0]) : null; } catch { return null; }
+  }
+  return { web, agent, any, allowed, forget, forgetUser, byId };
 }

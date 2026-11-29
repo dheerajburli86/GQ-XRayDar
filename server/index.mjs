@@ -24,6 +24,8 @@ import { createTasks, TASK_KINDS } from "./lib/tasks.mjs";
 import { createScorecard } from "./lib/scorecard.mjs";
 import { createAgentProxy } from "./lib/agent.mjs";
 import { createFo, foConfig } from "./lib/fo.mjs";
+import { createLive } from "./lib/live.mjs";
+import { createChatBot } from "./lib/chatBot.mjs";
 import { runXasset } from "../cli/xassetJob.mjs";
 import { runExtra } from "../cli/extraJob.mjs";
 import { runIndexSets } from "../cli/indexSetsJob.mjs";
@@ -71,8 +73,11 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const scorecard = createScorecard({ data });
   const agentProxy = createAgentProxy({ cfg, data, fetchImpl, log });
   const community = createCommunity({ pool, audit, authAdmin: cfg.authServiceKey ? createAuthAdmin(cfg) : null });
+  const chatBot = deps.chatBot || createChatBot({ community, agentProxy, auth, log });
   const signupLimiter = new RateLimiter(5, 3_600_000); // 5 new accounts an hour from one address
   const fo = deps.fo || createFo({ pool, log, fetchImpl, cfg: foConfig(cfg.env || process.env) });
+  // live quotes + intraday bars read from the heatmap's Kite (india-live) and Massive (us-live) feeds
+  const live = deps.live || createLive({ pool, data, log, pollMs: Number(process.env.LIVE_POLL_MS) || 3000 });
   const limiter = new RateLimiter(cfg.rateLimitPerMin);
   const r = createRouter();
   const started = Date.now();
@@ -295,6 +300,26 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
   r.post("/api/push/test", async (req) => { const u = await auth.web(req); return push.notify(u.id, { title: "GQ XRayDar", body: "Notifications are working on this device.", url: "/#/alerts" }); });
 
+  // ------------------------------------------------------------- live quotes and intraday bars (web + agent)
+  r.get("/api/live/status", async (req) => { await auth.any(req); return live.status(); });
+  r.get("/api/live/quotes", async (req, _, url) => {
+    await auth.any(req);
+    const ids = String(q(url, "ids", "")).split(",").map((x) => x.trim()).filter(Boolean).slice(0, 3000);
+    return live.getQuotes(ids);
+  });
+  r.post("/api/live/quotes", async (req) => {
+    await auth.any(req);
+    const b = await readJson(req, 200_000);
+    const ids = (Array.isArray(b?.ids) ? b.ids : []).map((x) => String(x)).filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 5000);
+    return live.getQuotes(ids);
+  });
+  r.get("/api/live/bars", async (req, _, url) => {
+    await auth.any(req);
+    const id = String(q(url, "id", ""));
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "id must be an instrument id");
+    return live.bars(id, { tf: q(url, "tf", "5"), days: q(url, "days", "1") });
+  });
+
   // ------------------------------------------------------------- analysis (web + agent)
   // The screenable fields (keys, labels, types, allowed values): the GQ agent looks keys up here before a screen.
   r.get("/api/fields", async (req, _, url) => {
@@ -509,9 +534,20 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/rooms/:id/members", async (req, { id }) => community.addMembers(await auth.web(req), id, (await readJson(req, 50_000)).userIds));
   r.delete("/api/rooms/:id/members/:uid", async (req, { id, uid }) => community.removeMember(await auth.web(req), id, uid));
   r.patch("/api/rooms/:id/members/:uid", async (req, { id, uid }) => community.setMemberRole(await auth.web(req), id, uid, (await readJson(req, 2_000)).role));
-  r.get("/api/rooms/:id/messages", async (req, { id }, url) => community.messages(await auth.web(req), id, {
-    after: q(url, "after", 0), before: q(url, "before", 0), parent: url.searchParams.get("parent"), threads: q(url, "threads", "") === "1", limit: q(url, "limit", 60) }));
-  r.post("/api/rooms/:id/messages", async (req, { id }) => community.post(await auth.web(req), id, await readJson(req, 400_000)));
+  r.get("/api/rooms/:id/messages", async (req, { id }, url) => {
+    const out = await community.messages(await auth.web(req), id, {
+      after: q(url, "after", 0), before: q(url, "before", 0), parent: url.searchParams.get("parent"), threads: q(url, "threads", "") === "1", limit: q(url, "limit", 60) });
+    return { ...out, botTyping: chatBot.busy(id) };
+  });
+  r.post("/api/rooms/:id/messages", async (req, { id }) => {
+    const m = await community.post(await auth.web(req), id, await readJson(req, 400_000));
+    chatBot.onPosted(id, m); // GQ Bot reads it when it is in this chat (never delays or fails the send)
+    return m;
+  });
+  // GQ Bot in a conversation, reactions
+  r.post("/api/rooms/:id/bot", async (req, { id }) => community.setBot(await auth.web(req), id, await readJson(req, 2_000)));
+  r.post("/api/rooms/:id/bot/analyse", async (req, { id }) => chatBot.analyse(await auth.web(req), id));
+  r.post("/api/messages/:id/react", async (req, { id }) => community.react(await auth.web(req), id, (await readJson(req, 2_000)).emoji));
   r.post("/api/rooms/:id/read", async (req, { id }) => community.markRead(await auth.web(req), id, (await readJson(req, 2_000)).lastId));
   r.patch("/api/messages/:id", async (req, { id }) => community.editMessage(await auth.web(req), id, await readJson(req, 50_000)));
   r.delete("/api/messages/:id", async (req, { id }) => community.deleteMessage(await auth.web(req), id));
@@ -646,11 +682,12 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       setTimeout(guard("fo", foTick), 45_000);
       log(`[jobs] F&O collector every ${foCfg.pollMinutes} min (backfill ${foCfg.backfill} sessions, chains kept ${foCfg.keepChains})`);
     }
+    if (process.env.LIVE_ENABLED !== "false") live.start().catch((e) => log(`[live] start failed: ${e.message}`));
     log(`[jobs] alerts every ${cfg.alertPollMinutes} min; tasks + digests every minute (morning ${cfg.morningSummaryTime} IST weekdays, weekly ${cfg.weeklySummaryTime} IST)`);
   }
-  async function close() { timers.forEach(clearInterval); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
+  async function close() { timers.forEach(clearInterval); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
 
-  return { server, pool, startJobs, close, alerts, tasks, digests, data, analysis, fo, audit, tokens };
+  return { server, pool, startJobs, close, alerts, tasks, digests, data, analysis, fo, audit, tokens, live };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -1,0 +1,608 @@
+// Portfolio manager (Shankar Sir, 2026-11-29: "best in class"). Real holdings from transactions (buys, sells,
+// dividends, splits / bonuses, fees, optional cash), live prices for India (Zerodha Kite) and US (Massive) stocks,
+// time-weighted and money-weighted returns, risk against a benchmark, allocation, income, realised gains by
+// financial year, rebalancing to targets, XRayDar signals for every holding, and broker CSV import.
+// All maths: engine/portfolio.js (tests/portfolio.test.mjs). Saved in the synced "portfolios" document.
+import { useMemo, useState } from "react";
+import { useData } from "../data/store.jsx";
+import { useAsync } from "../lib/useAsync.js";
+import { PageHead, Select, Badge, Tabs, Check, Seg, Kpi, Empty, Loading, ErrorBox, StockLink } from "../components/ui.jsx";
+import { DataTable } from "../components/DataTable.jsx";
+import { InstrumentPicker, fieldColumn } from "../components/pickers.jsx";
+import { TvChart, PALETTE } from "../components/TvChart.jsx";
+import { ShareButton } from "../components/Share.jsx";
+import { usePersistent, uid, load as loadLocal, save as saveLocal } from "../lib/storage.js";
+import { exportCsv } from "../lib/exporters.js";
+import { encodeRef, decodeRef } from "../lib/instruments.js";
+import { loadInstrument, loadFx } from "../lib/series.js";
+import { useLiveQuotes } from "../lib/live.js";
+import { MarketBadge } from "../components/Live.jsx";
+import { marketOf } from "../../engine/intraday.js";
+import { majorCurrency } from "../../engine/fx.js";
+import { secRankCmp } from "../../engine/turnover.js";
+import {
+  TX_TYPES, TX_LABEL, cleanTxs, runLedger, holdings, valueHistory, xirr, flowsFromHistory, periodReturn, annualise, monthlyTable,
+  riskStats, gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseTradesCsv,
+} from "../../engine/portfolio.js";
+import { fmtNum, signClass } from "../lib/format.js";
+
+const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
+const SYMBOL = { INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
+const today = () => new Date().toISOString().slice(0, 10);
+const minusMonths = (iso, k) => { const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 - k, d = +iso.slice(8, 10); const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12; const last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate(); return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`; };
+export function money(v, ccy = "INR", dp = null) {
+  if (v == null || !Number.isFinite(v)) return "—";
+  const d = dp ?? (Math.abs(v) >= 1000 ? 0 : 2);
+  const s = Math.abs(v).toLocaleString(ccy === "INR" ? "en-IN" : "en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const sign = v < 0 ? "−" : "";
+  return SYMBOL[ccy] ? `${sign}${SYMBOL[ccy]}${s}` : `${sign}${s} ${ccy}`;
+}
+const pc = (v, d = 2) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : ""}${(v * 100).toFixed(d)}%`);
+const P = ({ v, d }) => <span className={signClass(v)}>{pc(v, d)}</span>;
+const M = ({ v, c, sign }) => <span className={sign ? signClass(v) : ""}>{sign && v > 0 ? "+" : ""}{money(v, c)}</span>;
+function lastLE(a, d) { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= d) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
+/** fxAt(ccy, date) = base-currency units per one unit of ccy, from the loaded USD rate histories (null when unknown). */
+function makeFxAt(px, base) {
+  if (!px) return () => 1;
+  const usdPer = (ccy, dt) => {
+    const { major, divisor } = majorCurrency(ccy);
+    if (major === "USD") return 1 / divisor;
+    const s = px.fx.get(major);
+    if (!s) return null;
+    const j = lastLE(s.dates, dt);
+    return s.rate[j >= 0 ? j : 0] / divisor;
+  };
+  return (ccy, dt) => {
+    if (!ccy) return 1;
+    const a = usdPer(ccy, dt || today()), b = usdPer(base, dt || today());
+    return a != null && b ? a / b : null;
+  };
+}
+/** Underwater line of a chain-linked index, in %. */
+function drawdownLine(dates, idx) {
+  const out = [];
+  let peak = 0;
+  for (let i = 0; i < dates.length; i++) { peak = Math.max(peak, idx[i]); out.push({ time: dates[i], value: (idx[i] / peak - 1) * 100 }); }
+  return out;
+}
+const newPortfolio = (name, base = "INR") => ({ id: uid(), name, base, benchmark: null, targets: {}, txs: [], createdAt: new Date().toISOString() });
+
+export default function Portfolio() {
+  const d = useData();
+  const [pfs0, setPfs] = usePersistent("portfolios", []);
+  const pfs = Array.isArray(pfs0) ? pfs0 : [];
+  const [ui, setUi] = usePersistent("portfolio.ui", {});
+  const curId = ui?.last && pfs.some((p) => p.id === ui.last) ? ui.last : pfs[0]?.id || null;
+  const pf = pfs.find((p) => p.id === curId) || null;
+  const tab = ui?.tab || "holdings";
+  const setTab = (t) => setUi({ ...(ui || {}), tab: t });
+  const pick = (id) => setUi({ ...(ui || {}), last: id });
+  const [newName, setNewName] = useState("");
+  const put = (patch) => setPfs((all) => (Array.isArray(all) ? all : []).map((p) => (p.id === curId ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p)));
+
+  const create = () => { const nm = newName.trim(); if (!nm) return; const p = newPortfolio(nm, d.secs.some((s) => s.country === "India") ? "INR" : "USD"); setPfs([...pfs, p]); pick(p.id); setNewName(""); };
+  const rename = () => { const nm = prompt("New name", pf.name); if (nm?.trim()) put({ name: nm.trim() }); };
+  const del = () => { if (!confirm(`Delete the portfolio “${pf.name}” and all its transactions?`)) return; const rest = pfs.filter((p) => p.id !== pf.id); setPfs(rest); pick(rest[0]?.id || null); };
+
+  return (
+    <div className="stack">
+      <PageHead title="Portfolio manager" sub="Your real holdings from your trades: live prices for India and US stocks in market hours, profit and loss, time- and money-weighted returns, risk against a benchmark, allocation, dividends, realised gains by year and rebalancing.">
+        <Select label="Portfolio" value={curId || ""} options={pfs.map((p) => ({ value: p.id, label: `${p.name} (${(p.txs || []).length} trades)` }))} onChange={pick} />
+        <input placeholder="New portfolio name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ width: 160 }} />
+        <button className="btn sm primary" disabled={!newName.trim()} onClick={create}>Create</button>
+        {pf && <ShareButton sourceKey="portfolios" item={pf.id} title={pf.name} />}
+        {pf && <button className="btn sm" onClick={rename}>Rename</button>}
+        {pf && <button className="btn sm ghost" onClick={del} title="Delete this portfolio">🗑</button>}
+      </PageHead>
+      {!pf ? (
+        <div className="card stack">
+          <b>Start a portfolio</b>
+          <div className="small">Give it a name above and press Create. Then add your trades one by one, or import a CSV: the Zerodha Console tradebook works as it is, and any file with date, symbol, buy / sell, quantity and price columns works too.</div>
+          <div className="small muted">Everything stays in your account. Sharing is off unless you choose who can see a portfolio.</div>
+        </div>
+      ) : <PortfolioBody key={pf.id} pf={pf} put={put} tab={tab} setTab={setTab} />}
+    </div>
+  );
+}
+
+function PortfolioBody({ pf, put, tab, setTab }) {
+  const d = useData();
+  const base = pf.base || "INR";
+  const txs = useMemo(() => pf.txs || [], [pf.txs]);
+  const refs = useMemo(() => [...new Set(txs.filter((t) => t.ref).map((t) => t.ref))].sort(), [txs]);
+  const benchRef = pf.benchmark ? decodeRef(pf.benchmark, d) : null;
+
+  // ---- prices and FX
+  const loadKey = `${refs.join(",")}|${pf.benchmark || ""}|${base}`;
+  const { data: px, loading, error } = useAsync(async () => {
+    const want = [...refs, ...(pf.benchmark && !refs.includes(pf.benchmark) ? [pf.benchmark] : [])];
+    const insts = await Promise.all(want.map((r) => loadInstrument(d.api, decodeRef(r, d), d).catch(() => null)));
+    const series = new Map();
+    want.forEach((r, i) => { const x = insts[i]; if (x?.time?.length) series.set(r, { time: x.time, close: x.close, currency: x.currency || d.secById.get(r.slice(2))?.currency || base }); });
+    const majors = new Set([majorCurrency(base).major, ...[...series.values()].map((s) => majorCurrency(s.currency).major)]);
+    const fx = new Map(), fxMissing = [];
+    await Promise.all([...majors].map(async (m) => { if (m === "USD") return; const f = await loadFx(d.api, m).catch(() => null); if (f?.dates?.length) fx.set(m, f); else fxMissing.push(m); }));
+    return { series, fx, fxMissing };
+  }, [loadKey]);
+
+  const fxAt = useMemo(() => makeFxAt(px, base), [px, base]);
+  const ccyOf = (r) => px?.series.get(r)?.currency || d.secById.get(r.slice(2))?.currency || base;
+
+  // ---- live quotes for open India / US holdings
+  const ledger = useMemo(() => runLedger(txs, { ccyOf, fxAt }), [txs, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openSecIds = [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)).filter((id) => marketOf(d.secById.get(id)));
+  const { quotes, markets } = useLiveQuotes(openSecIds);
+  const quote = (r) => {
+    const s = px?.series.get(r);
+    const lq = r.startsWith("s:") ? quotes[r.slice(2)] : null;
+    if (lq?.price != null) return { price: lq.price, prevClose: lq.prevClose, currency: s?.currency || lq.currency, date: today(), live: !!markets?.[marketOf(d.secById.get(r.slice(2)))]?.live };
+    if (!s) return null;
+    const n = s.close.length;
+    return { price: s.close[n - 1], prevClose: n > 1 ? s.close[n - 2] : null, currency: s.currency, date: s.time[n - 1], live: false };
+  };
+  const hold = useMemo(() => holdings(ledger, { quote, fxNow: (c) => fxAt(c, today()) }), [ledger, quotes, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt }) : null), [txs, px, fxAt]);
+
+  // benchmark in the base currency on the history's dates
+  const bench = useMemo(() => {
+    if (!hist?.dates.length || !pf.benchmark || !px?.series.get(pf.benchmark)) return null;
+    const s = px.series.get(pf.benchmark);
+    const conv = { time: s.time, close: s.close.map((c, i) => c * (fxAt(s.currency, s.time[i]) ?? 1)), currency: base };
+    const lvl = hist.dates.map((dt) => { const j = lastLE(conv.time, dt); return j >= 0 ? conv.close[j] : null; });
+    const b0 = lvl.find((v) => v != null);
+    return { label: benchRef?.label || pf.benchmark, level: lvl, idx: lvl.map((v) => (v != null && b0 ? v / b0 : null)), ret: gridReturns(hist.dates, conv) };
+  }, [hist, pf.benchmark, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const perf = useMemo(() => {
+    if (!hist?.dates.length) return null;
+    const flows = flowsFromHistory(hist);
+    const end = hist.dates[hist.dates.length - 1], start = hist.dates[0];
+    const sinceStart = hist.twr[hist.twr.length - 1] - 1;
+    return { xirr: xirr(flows), twr: sinceStart, twrAnn: annualise(sinceStart, start, end), start, end };
+  }, [hist]);
+
+  const secOf = (r) => (r.startsWith("s:") ? d.secById.get(r.slice(2)) : null);
+  const labelOf = (r) => { const s = secOf(r); return s ? s.symbol : decodeRef(r, d)?.label || r; };
+  const rows = useMemo(() => hold.rows.map((h) => ({ ...h, id: h.ref, sec: secOf(h.ref), label: labelOf(h.ref) })), [hold]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openRows = rows.filter((r) => r.open);
+  const t = hold.totals;
+  const usedMarkets = [...new Set(openRows.map((r) => marketOf(r.sec)).filter(Boolean))];
+
+  return (
+    <div className="stack">
+      <div className="card row wrap" style={{ gap: 10 }}>
+        <Select label="Base currency" value={base} options={BASES} onChange={(v) => put({ base: v })} />
+        <span className="row" style={{ gap: 4 }}><span className="small muted">Benchmark</span><InstrumentPicker value={benchRef} onChange={(r) => put({ benchmark: encodeRef(r) })} placeholder="e.g. Nifty 500, S&P 500" width={200} />{pf.benchmark && <button className="btn sm ghost" onClick={() => put({ benchmark: null })}>✕</button>}</span>
+        <WatchlistSync pf={pf} openRows={openRows} />
+        <span className="row" style={{ gap: 6 }}>{usedMarkets.map((m) => <span key={m} className="small">{m === "IN" ? "India" : "US"} <MarketBadge market={m} state={markets?.[m]} /></span>)}</span>
+        {loading && <span className="small muted">Loading prices…</span>}
+      </div>
+      {error && <ErrorBox error={error} />}
+      {(ledger.warnings.length > 0 || px?.fxMissing?.length > 0 || t.missingPrice.length > 0 || hist?.missing?.length > 0) && (
+        <div className="note small stack" style={{ gap: 2 }}>
+          {ledger.warnings.slice(0, 6).map((w) => <div key={w}>⚠ {w}</div>)}
+          {px?.fxMissing?.length > 0 && <div>⚠ No exchange-rate history for {px.fxMissing.join(", ")}: values in those currencies are not converted.</div>}
+          {t.missingPrice.length > 0 && <div>⚠ No price for {t.missingPrice.map(labelOf).join(", ")}: shown at cost where needed.</div>}
+          {hist?.missing?.length > 0 && <div>⚠ No price history for {hist.missing.map(labelOf).join(", ")}: valued at the last trade price in the history.</div>}
+        </div>
+      )}
+
+      {txs.length > 0 && (
+        <div className="kpis">
+          <Kpi label={`Value (${base})`} value={money(t.value, base)} sub={t.cash != null ? `incl. cash ${money(t.cash, base)}` : `${t.positions} holdings`} />
+          <Kpi label="Invested (cost of holdings)" value={money(t.cost, base)} />
+          <Kpi label="Unrealised P&L" value={<M v={t.unrealised} c={base} sign />} sub={t.cost > 0 ? pc(t.unrealised / t.cost) : ""} cls={signClass(t.unrealised)} />
+          <Kpi label="Today" value={<M v={t.day} c={base} sign />} sub={pc(t.dayPct)} cls={signClass(t.day)} />
+          <Kpi label="Realised P&L" value={<M v={t.realised} c={base} sign />} />
+          <Kpi label="Dividends" value={money(t.dividends, base)} />
+          <Kpi label="Total P&L" value={<M v={t.totalPnl} c={base} sign />} sub={t.fees ? `after ${money(t.fees, base)} fees` : ""} cls={signClass(t.totalPnl)} />
+          <Kpi label="XIRR (money-weighted)" value={<P v={perf?.xirr} />} sub="per year" />
+          <Kpi label="Time-weighted return" value={<P v={perf?.twr} />} sub={perf?.twrAnn != null ? `${pc(perf.twrAnn)} a year` : perf ? `since ${perf.start}` : ""} />
+        </div>
+      )}
+
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "xray", label: "X-ray" }]} />
+
+      {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} />}
+      {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
+      {tab !== "tx" && txs.length > 0 && !px && loading && <Loading what="prices" />}
+      {tab === "holdings" && txs.length > 0 && <Holdings rows={rows} base={base} />}
+      {tab === "perf" && hist && <Performance hist={hist} bench={bench} base={base} rows={rows} />}
+      {tab === "risk" && hist && <Risk hist={hist} bench={bench} base={base} value={t.value} openRows={openRows} series={px?.series} />}
+      {tab === "alloc" && txs.length > 0 && <Allocation openRows={openRows} base={base} />}
+      {tab === "income" && txs.length > 0 && <Income txs={txs} ledger={ledger} base={base} ccyOf={ccyOf} fxAt={fxAt} cost={t.cost} labelOf={labelOf} />}
+      {tab === "rebal" && txs.length > 0 && <Rebalance pf={pf} put={put} rows={rows} base={base} fxNow={(c) => fxAt(c, today())} quote={quote} labelOf={labelOf} />}
+      {tab === "xray" && txs.length > 0 && <XRay openRows={openRows} />}
+    </div>
+  );
+}
+
+/** Keeps a watchlist of the open holdings, so alerts, BRP and the agent can follow them. */
+function WatchlistSync({ pf, openRows }) {
+  const [msg, setMsg] = useState("");
+  const ids = openRows.filter((r) => r.sec).map((r) => r.sec.id);
+  const run = () => {
+    const all = loadLocal("watchlists", {}) || {};
+    const key = `pf_${pf.id}`;
+    const prev = all[key];
+    all[key] = { ...(prev || {}), name: `${pf.name} (holdings)`, ids, weights: Object.fromEntries(openRows.filter((r) => r.sec).map((r) => [r.sec.id, +(r.weight * 100).toFixed(2)])), meta: prev?.meta || {} };
+    saveLocal("watchlists", all);
+    setMsg(`Watchlist “${pf.name} (holdings)” ${prev ? "updated" : "created"} with ${ids.length} stocks.`);
+  };
+  return <span className="row" style={{ gap: 4 }}><button className="btn sm" disabled={!ids.length} onClick={run} title="Create or refresh a watchlist of the open holdings (with their weights), so alerts can follow them">☰ Holdings → watchlist</button>{msg && <span className="small muted">{msg}</span>}</span>;
+}
+
+function Holdings({ rows, base }) {
+  const [showClosed, setShowClosed] = useState(false);
+  const list = rows.filter((r) => showClosed || r.open);
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="row"><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>
+      <div className="mincols"><DataTable exportName="portfolio_holdings" rows={list} initialSort={{ key: "mv", dir: "desc" }} pageSize={100}
+        columns={[
+          { key: "name", label: "Holding", value: (r) => r.label, render: (r) => (r.sec ? <span><StockLink sec={r.sec} /> <span className="small muted">{(r.sec.name || "").slice(0, 26)}</span></span> : r.label) },
+          { key: "qty", label: "Qty", num: true, value: (r) => r.qty, render: (r) => fmtNum(r.qty, Number.isInteger(r.qty) ? 0 : 4) },
+          { key: "avg", label: "Avg cost", num: true, value: (r) => r.avgCost, render: (r) => fmtNum(r.avgCost) },
+          { key: "px", label: "Price", num: true, value: (r) => r.price, render: (r) => <span className="mono" title={r.live ? "Live" : r.priceDate ? `Close ${r.priceDate}` : ""}>{fmtNum(r.price)}{r.live && <span className="live-dot" />}</span> },
+          { key: "dayp", label: "Day %", num: true, value: (r) => r.dayPct, render: (r) => <P v={r.dayPct} /> },
+          { key: "day", label: `Day (${base})`, num: true, value: (r) => r.dayBase, render: (r) => <M v={r.dayBase} c={base} sign /> },
+          { key: "mv", label: `Value (${base})`, num: true, value: (r) => r.mvBase, render: (r) => money(r.mvBase, base) },
+          { key: "w", label: "Weight", num: true, value: (r) => r.weight, render: (r) => (r.weight != null ? `${(r.weight * 100).toFixed(1)}%` : "—") },
+          { key: "cost", label: `Cost (${base})`, num: true, value: (r) => r.costBase, render: (r) => money(r.costBase, base) },
+          { key: "un", label: "Unrealised", num: true, value: (r) => r.unrealBase, render: (r) => <M v={r.unrealBase} c={base} sign /> },
+          { key: "unp", label: "Unrealised %", num: true, value: (r) => r.unrealPct, render: (r) => <P v={r.unrealPct} /> },
+          { key: "re", label: "Realised", num: true, value: (r) => r.realisedBase, render: (r) => <M v={r.realisedBase} c={base} sign /> },
+          { key: "dv", label: "Dividends", num: true, value: (r) => r.divBase, render: (r) => money(r.divBase, base) },
+          { key: "tot", label: "Total P&L", num: true, value: (r) => r.totalBase, render: (r) => <M v={r.totalBase} c={base} sign /> },
+          { key: "fx", label: "of which FX", num: true, value: (r) => r.fxEffect, render: (r) => (r.fxEffect != null && Math.abs(r.fxEffect) > 0.005 ? <M v={r.fxEffect} c={base} sign /> : "—") },
+          { key: "first", label: "First buy", value: (r) => r.firstBuy, render: (r) => <span className="mono small">{r.firstBuy || "—"}</span> },
+          { key: "sector", label: "Sector", value: (r) => r.sec?.sector || "", render: (r) => <span className="small">{r.sec?.sector || "—"}</span> },
+        ]} /></div>
+    </div>
+  );
+}
+
+function Performance({ hist, bench, base, rows }) {
+  const [view, setView] = useState("growth");
+  const dates = hist.dates;
+  const end = dates[dates.length - 1];
+  const fmtM = (v) => money(v, base);
+  const seriesGrowth = useMemo(() => {
+    const pf = { type: "custom", minMove: 0.01, formatter: (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%` };
+    const out = [{ id: "p", name: "Portfolio (time-weighted)", type: "line", data: dates.map((t, i) => ({ time: t, value: (hist.twr[i] - 1) * 100 })), options: { color: PALETTE[0], lineWidth: 3, priceFormat: pf } }];
+    if (bench) out.push({ id: "b", name: `${bench.label} (benchmark)`, type: "line", data: dates.map((t, i) => (bench.idx[i] != null ? { time: t, value: (bench.idx[i] - 1) * 100 } : null)).filter(Boolean), options: { color: "#64748b", lineWidth: 2, lineStyle: 2, priceFormat: pf } });
+    return out;
+  }, [hist, bench]); // eslint-disable-line react-hooks/exhaustive-deps
+  const seriesValue = useMemo(() => {
+    const pf = { type: "custom", minMove: 1, formatter: fmtM };
+    return [
+      { id: "v", name: "Value", type: "line", data: dates.map((t, i) => ({ time: t, value: hist.value[i] })), options: { color: PALETTE[0], lineWidth: 3, priceFormat: pf } },
+      { id: "n", name: "Money in (net)", type: "line", data: dates.map((t, i) => ({ time: t, value: hist.netIn[i] })), options: { color: "#64748b", lineWidth: 2, lineStyle: 2, priceFormat: pf } },
+    ];
+  }, [hist, base]); // eslint-disable-line react-hooks/exhaustive-deps
+  const periods = [["1M", minusMonths(end, 1)], ["3M", minusMonths(end, 3)], ["6M", minusMonths(end, 6)], ["YTD", `${+end.slice(0, 4) - 1}-12-31`], ["1Y", minusMonths(end, 12)], ["3Y", minusMonths(end, 36)], ["5Y", minusMonths(end, 60)]];
+  const pr = (idx, from) => (from < dates[0] ? null : periodReturn(dates, idx, from));
+  const benchIdx = bench ? bench.idx.map((v) => v ?? NaN) : null;
+  const months = monthlyTable(dates, hist.twr);
+  const contrib = rows.filter((r) => Math.abs(r.totalBase) > 0).sort((a, b) => b.totalBase - a.totalBase);
+  const maxAbs = Math.max(1, ...contrib.map((r) => Math.abs(r.totalBase)));
+  return (
+    <div className="stack">
+      <div className="card tight">
+        <div className="row between wrap" style={{ padding: "2px 6px 6px" }}>
+          <Seg value={view} onChange={setView} options={[{ value: "growth", label: "Return vs benchmark" }, { value: "value", label: "Value vs money in" }]} />
+          <span className="small muted">From {dates[0]} to {end}, on closing prices. Time-weighted: money added or taken out does not move the line.</span>
+        </div>
+        <TvChart height={360} series={view === "growth" ? seriesGrowth : seriesValue} legend hoverNames rangeKey={`${view}|${dates[0]}|${end}`} downloadName="portfolio_performance" />
+      </div>
+      <div className="card">
+        <h3>Returns by period</h3>
+        <table className="tbl"><thead><tr><th></th>{periods.map(([l]) => <th key={l} className="num">{l}</th>)}<th className="num">Since start</th><th className="num">Per year</th></tr></thead>
+          <tbody>
+            <tr><td><b>Portfolio</b></td>{periods.map(([l, f]) => <td key={l} className="num"><P v={pr(hist.twr, f)} d={1} /></td>)}<td className="num"><P v={hist.twr.at(-1) - 1} d={1} /></td><td className="num"><P v={annualise(hist.twr.at(-1) - 1, dates[0], end)} d={1} /></td></tr>
+            {bench && <tr><td>{bench.label}</td>{periods.map(([l, f]) => <td key={l} className="num"><P v={pr(benchIdx, f)} d={1} /></td>)}<td className="num"><P v={bench.idx.at(-1) - 1} d={1} /></td><td className="num"><P v={annualise(bench.idx.at(-1) - 1, dates[0], end)} d={1} /></td></tr>}
+          </tbody></table>
+        <div className="small muted">3Y and 5Y returns are cumulative. A period longer than the portfolio's history is left empty.</div>
+      </div>
+      <div className="card">
+        <h3>Monthly returns (time-weighted)</h3>
+        <div className="scroll-x"><table className="tbl monthly"><thead><tr><th>Year</th>{["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Year</th></tr></thead>
+          <tbody>{months.map((y) => <tr key={y.year}><td><b>{y.year}</b></td>{y.months.map((v, i) => <td key={i} className="num" style={{ background: v == null ? "" : v >= 0 ? `rgba(22,163,74,${Math.min(0.55, Math.abs(v) * 6)})` : `rgba(220,38,38,${Math.min(0.55, Math.abs(v) * 6)})` }}>{v == null ? "" : (v * 100).toFixed(1)}</td>)}<td className="num"><b><P v={y.total} d={1} /></b></td></tr>)}</tbody></table></div>
+      </div>
+      <div className="card">
+        <h3>What made the money (total P&L by holding, {base})</h3>
+        <div className="stack" style={{ gap: 3 }}>
+          {contrib.map((r) => (
+            <div key={r.ref} className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+              <span style={{ width: 110 }} className="small">{r.sec ? <StockLink sec={r.sec} /> : r.label}</span>
+              <span className="bar-track"><span className={`bar-fill ${r.totalBase >= 0 ? "pos" : "neg"}`} style={{ width: `${(Math.abs(r.totalBase) / maxAbs) * 100}%` }} /></span>
+              <span className="mono small" style={{ width: 120, textAlign: "right" }}><M v={r.totalBase} c={base} sign /></span>
+            </div>))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Risk({ hist, bench, base, value, openRows, series }) {
+  const [win, setWin] = useState("1Y");
+  const [rf, setRf] = useState(0);
+  const end = hist.dates[hist.dates.length - 1];
+  const from = win === "All" ? hist.dates[0] : minusMonths(end, win === "3Y" ? 36 : 12);
+  const i0 = Math.max(1, hist.dates.findIndex((x) => x > from));
+  const ret = hist.ret.slice(i0), bret = bench ? bench.ret.slice(i0) : null;
+  const st = riskStats(ret, { bench: bret, rf: (+rf || 0) / 100 });
+  const dd = useMemo(() => drawdownLine(hist.dates, hist.twr), [hist]);
+  const conc = concentration(openRows.map((r) => r.weight || 0));
+  // correlation between the 12 largest holdings over the last year of daily closes
+  const top = [...openRows].sort((a, b) => (b.mvBase || 0) - (a.mvBase || 0)).slice(0, 12).filter((r) => series?.get(r.ref));
+  const corrDates = hist.dates.filter((x) => x > minusMonths(end, 12));
+  const rets = top.map((r) => gridReturns(corrDates, series.get(r.ref)));
+  return (
+    <div className="stack">
+      <div className="row wrap"><Seg value={win} onChange={setWin} options={["1Y", "3Y", "All"]} /><label className="lbl-ctl">Risk-free rate % (your assumption)<input type="number" step="0.1" value={rf} onChange={(e) => setRf(e.target.value)} style={{ width: 70 }} /></label><span className="small muted">From daily time-weighted returns, {st ? `${st.days} days` : "too few days"}.</span></div>
+      {!st ? <Empty>At least 20 days of history are needed for risk figures.</Empty> : (
+        <div className="kpis">
+          <Kpi label="Volatility (a year)" value={pc(st.vol, 1)} />
+          <Kpi label="Return (a year)" value={<P v={st.annReturn} d={1} />} />
+          <Kpi label="Sharpe ratio" value={st.sharpe != null ? st.sharpe.toFixed(2) : "—"} />
+          <Kpi label="Sortino ratio" value={st.sortino != null ? st.sortino.toFixed(2) : "—"} />
+          <Kpi label="Max drawdown" value={<P v={st.maxDrawdown} d={1} />} sub={st.mddFrom != null ? `${hist.dates[i0 + st.mddFrom]} → ${hist.dates[i0 + st.mddTo]}` : ""} />
+          <Kpi label="1-day VaR 95%" value={pc(-st.var95)} sub={`≈ ${money(-st.var95 * value, base)} on today's value`} />
+          <Kpi label="Expected shortfall 95%" value={pc(-st.es95)} sub="average of the worst 5% of days" />
+          <Kpi label="Best / worst day" value={<span><P v={st.best} /> / <P v={st.worst} /></span>} sub={`${(st.positive * 100).toFixed(0)}% of days up`} />
+          {st.beta != null && <Kpi label="Beta vs benchmark" value={st.beta.toFixed(2)} sub={`correlation ${st.correlation?.toFixed(2)}`} />}
+          {st.trackingError != null && <Kpi label="Tracking error" value={pc(st.trackingError, 1)} sub={`information ratio ${st.infoRatio?.toFixed(2) ?? "—"}`} />}
+          {st.upCapture != null && <Kpi label="Up / down capture" value={`${(st.upCapture * 100).toFixed(0)}% / ${st.downCapture != null ? (st.downCapture * 100).toFixed(0) : "—"}%`} sub="of the benchmark's up and down days" />}
+          <Kpi label="Concentration" value={conc.top5 != null ? `${(conc.top5 * 100).toFixed(0)}% in top 5` : "—"} sub={conc.effective != null ? `acts like ${conc.effective.toFixed(1)} equal holdings` : ""} />
+        </div>)}
+      {!bench && <div className="note small">Pick a benchmark above to see beta, tracking error and capture ratios.</div>}
+      <div className="card tight"><div style={{ padding: "2px 6px 6px" }}><b>Drawdown from the previous high (%)</b></div><TvChart height={220} series={[{ id: "dd", name: "Drawdown", type: "area", data: dd, options: { lineColor: "#dc2626", topColor: "rgba(220,38,38,0.05)", bottomColor: "rgba(220,38,38,0.35)", invertFilledArea: false, lineWidth: 1 } }]} rangeKey={`dd|${hist.dates[0]}`} /></div>
+      {top.length >= 2 && (
+        <div className="card">
+          <h3>How the largest holdings move together (last 12 months)</h3>
+          <div className="scroll-x"><table className="tbl corr"><thead><tr><th></th>{top.map((r) => <th key={r.ref} className="num small">{r.label}</th>)}</tr></thead>
+            <tbody>{top.map((a, i) => <tr key={a.ref}><td className="small"><b>{a.label}</b></td>{top.map((b, j) => { const c = i === j ? 1 : correlation(rets[i], rets[j]); return <td key={b.ref} className="num small" style={{ background: c == null ? "" : c >= 0 ? `rgba(220,38,38,${Math.abs(c) * 0.5})` : `rgba(37,99,235,${Math.abs(c) * 0.5})` }}>{c == null ? "—" : c.toFixed(2)}</td>; })}</tr>)}</tbody></table></div>
+          <div className="small muted">1 = always move together, 0 = unrelated, −1 = opposite. Many high numbers mean less diversification than the count of holdings suggests.</div>
+        </div>)}
+    </div>
+  );
+}
+
+function Allocation({ openRows, base }) {
+  const views = [["Sector", (r) => r.sec?.sector], ["Industry group", (r) => r.sec?.industryGroup], ["Country", (r) => r.sec?.country], ["Currency", (r) => r.currency && majorCurrency(r.currency).major], ["Asset class", (r) => r.sec?.assetClass || "Stock"], ["Size", (r) => r.sec?.capSegment]];
+  return (
+    <div className="grid g3">
+      {views.map(([title, f]) => (
+        <div key={title} className="card">
+          <h3>{title}</h3>
+          {allocation(openRows, f).map((x) => (
+            <div key={x.key} className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+              <span className="small" style={{ width: 130, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={x.key}>{x.key}</span>
+              <span className="bar-track"><span className="bar-fill pos" style={{ width: `${x.weight * 100}%` }} /></span>
+              <span className="mono small" style={{ width: 54, textAlign: "right" }}>{(x.weight * 100).toFixed(1)}%</span>
+              <span className="mono small muted" style={{ width: 110, textAlign: "right" }}>{money(x.value, base)}</span>
+            </div>))}
+        </div>))}
+    </div>
+  );
+}
+
+function Income({ txs, ledger, base, ccyOf, fxAt, cost, labelOf }) {
+  const [fy, setFy] = useState(base === "INR");
+  const inc = incomeTable(txs, { ccyOf, fxAt, today: today() });
+  const gains = realisedByPeriod(ledger.realised, { fy });
+  return (
+    <div className="stack">
+      <div className="kpis">
+        <Kpi label="Dividends, last 12 months" value={money(inc.ttm, base)} />
+        <Kpi label="Yield on cost" value={cost > 0 ? `${((inc.ttm / cost) * 100).toFixed(2)}%` : "—"} sub="last 12 months ÷ cost of holdings" />
+        <Kpi label="Realised gains, all time" value={<M v={ledger.realised.reduce((a, r) => a + r.gainBase, 0)} c={base} sign />} />
+      </div>
+      <div className="card">
+        <h3>Dividends by month ({base})</h3>
+        {!inc.years.length ? <div className="small muted">No dividends recorded. Add them in Transactions (type Dividend).</div> : (
+          <div className="scroll-x"><table className="tbl"><thead><tr><th>Year</th>{["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Total</th></tr></thead>
+            <tbody>{inc.years.map((y) => <tr key={y.year}><td><b>{y.year}</b></td>{y.months.map((v, i) => <td key={i} className="num small">{v ? money(v, base) : ""}</td>)}<td className="num"><b>{money(y.total, base)}</b></td></tr>)}</tbody></table></div>)}
+      </div>
+      <div className="card">
+        <div className="row between"><h3>Realised gains by {fy ? "financial year (April–March)" : "calendar year"}</h3><Check checked={fy} onChange={setFy}>India financial year</Check></div>
+        {!gains.length ? <div className="small muted">Nothing sold yet.</div> : (
+          <table className="tbl"><thead><tr><th>Period</th><th className="num">Sales</th><th className="num">Proceeds</th><th className="num">Cost</th><th className="num">Short term (≤ 12 months)</th><th className="num">Long term (&gt; 12 months)</th><th className="num">Total</th></tr></thead>
+            <tbody>{gains.map((g) => <tr key={g.period}><td><b>{g.period}</b></td><td className="num">{g.count}</td><td className="num">{money(g.proceeds, base)}</td><td className="num">{money(g.cost, base)}</td><td className="num"><M v={g.short} c={base} sign /></td><td className="num"><M v={g.long} c={base} sign /></td><td className="num"><b><M v={g.short + g.long} c={base} sign /></b></td></tr>)}</tbody></table>)}
+        <div className="small muted">Matched first-in, first-out, with buy and sell charges in the cost and proceeds. This is a holding-period split only: tax rates, exemptions, grandfathering and set-offs are not applied, so check with your tax adviser.</div>
+      </div>
+      {ledger.realised.length > 0 && (
+        <DataTable exportName="realised_lots" rows={ledger.realised.map((r, i) => ({ ...r, id: i }))} initialSort={{ key: "sd", dir: "desc" }} pageSize={50}
+          columns={[
+            { key: "ref", label: "Holding", value: (r) => labelOf(r.ref) },
+            { key: "bd", label: "Bought", value: (r) => r.buyDate }, { key: "sd", label: "Sold", value: (r) => r.sellDate },
+            { key: "q", label: "Qty", num: true, value: (r) => r.qty, render: (r) => fmtNum(r.qty, Number.isInteger(r.qty) ? 0 : 4) },
+            { key: "c", label: `Cost (${base})`, num: true, value: (r) => r.costBase, render: (r) => money(r.costBase, base) },
+            { key: "p", label: `Proceeds (${base})`, num: true, value: (r) => r.proceedsBase, render: (r) => money(r.proceedsBase, base) },
+            { key: "g", label: "Gain", num: true, value: (r) => r.gainBase, render: (r) => <M v={r.gainBase} c={base} sign /> },
+            { key: "t", label: "Term", value: (r) => (r.longTerm ? "long" : "short"), render: (r) => <Badge kind={r.longTerm ? "g" : ""}>{r.longTerm ? "long" : "short"}</Badge> },
+          ]} />)}
+    </div>
+  );
+}
+
+const BLANK = { type: "buy", date: today(), qty: "", price: "", fees: "", amount: "", ratio: "", note: "" };
+function Transactions({ pf, put, ledger, labelOf }) {
+  const d = useData();
+  const [f, setF] = useState(BLANK);
+  const [inst, setInst] = useState(null);
+  const [editId, setEditId] = useState(null);
+  const [imp, setImp] = useState({ text: "", dayFirst: true, preview: null });
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const needsRef = ["buy", "sell", "div", "split"].includes(f.type);
+  const submit = () => {
+    const tx = { id: editId || uid(), date: f.date, type: f.type, note: f.note || undefined };
+    if (needsRef) { if (!inst) return alert("Pick the stock or ETF first."); tx.ref = encodeRef(inst); }
+    if (f.type === "buy" || f.type === "sell") Object.assign(tx, { qty: +f.qty, price: +f.price, fees: +f.fees || 0 });
+    else if (f.type === "split") tx.ratio = +f.ratio;
+    else tx.amount = +f.amount;
+    const { errors } = cleanTxs([tx]);
+    if (errors.length) return alert(`Not saved: ${errors[0].why}.`);
+    put((p) => ({ txs: editId ? p.txs.map((x) => (x.id === editId ? tx : x)) : [...(p.txs || []), tx] }));
+    setF({ ...BLANK, type: f.type, date: f.date }); setEditId(null);
+  };
+  const edit = (t) => { setEditId(t.id); setF({ ...BLANK, ...t, qty: t.qty ?? "", price: t.price ?? "", fees: t.fees ?? "", amount: t.amount ?? "", ratio: t.ratio ?? "", note: t.note || "" }); setInst(t.ref ? decodeRef(t.ref, d) : null); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const remove = (id) => { if (confirm("Delete this transaction?")) put((p) => ({ txs: p.txs.filter((x) => x.id !== id) })); };
+  const resolve = ({ symbol, isin, exchange }) => {
+    if (isin) { const s = d.secs.find((x) => x.isin === isin); if (s) return `s:${s.id}`; }
+    let hits = d.secs.filter((x) => (x.symbol || "").toUpperCase() === symbol);
+    if (exchange && /^(NSE|BSE)$/.test(exchange)) { const ind = hits.filter((x) => x.country === "India"); if (ind.length) hits = ind; }
+    return hits.length ? `s:${[...hits].sort(secRankCmp)[0].id}` : null;
+  };
+  const preview = () => setImp((x) => ({ ...x, preview: parseTradesCsv(x.text, resolve, { dayFirst: x.dayFirst }) }));
+  const doImport = () => {
+    const add = imp.preview.txs.map((t) => ({ ...t, id: uid(), note: t.note || undefined }));
+    put((p) => ({ txs: [...(p.txs || []), ...add] }));
+    setImp({ text: "", dayFirst: imp.dayFirst, preview: null });
+  };
+  const onFile = async (file) => { if (!file) return; const text = await file.text(); setImp((x) => ({ ...x, text, preview: parseTradesCsv(text, resolve, { dayFirst: x.dayFirst }) })); };
+  const list = [...(pf.txs || [])].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  return (
+    <div className="stack">
+      <div className="card stack" style={{ gap: 8 }}>
+        <b>{editId ? "Edit transaction" : "Add a transaction"}</b>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <Select label="Type" value={f.type} options={TX_TYPES.map((t) => ({ value: t, label: TX_LABEL[t] }))} onChange={(v) => set("type", v)} />
+          <label className="lbl-ctl">Date<input type="date" value={f.date} max={today()} onChange={(e) => set("date", e.target.value)} /></label>
+          {needsRef && <InstrumentPicker secOnly value={inst} onChange={setInst} placeholder="Stock or ETF…" width={230} />}
+          {(f.type === "buy" || f.type === "sell") && <>
+            <label className="lbl-ctl">Quantity<input type="number" min="0" step="any" value={f.qty} onChange={(e) => set("qty", e.target.value)} style={{ width: 90 }} /></label>
+            <label className="lbl-ctl">Price{inst ? ` (${d.secById.get(inst.id)?.currency || ""})` : ""}<input type="number" min="0" step="any" value={f.price} onChange={(e) => set("price", e.target.value)} style={{ width: 100 }} /></label>
+            <label className="lbl-ctl">Charges<input type="number" min="0" step="any" value={f.fees} onChange={(e) => set("fees", e.target.value)} style={{ width: 80 }} placeholder="0" /></label>
+          </>}
+          {f.type === "split" && <label className="lbl-ctl" title="Shares after ÷ shares before: 2-for-1 split or 1:1 bonus = 2; 1:10 consolidation = 0.1">Ratio (after ÷ before)<input type="number" min="0" step="any" value={f.ratio} onChange={(e) => set("ratio", e.target.value)} style={{ width: 80 }} /></label>}
+          {["div", "fee", "cash_in", "cash_out"].includes(f.type) && <label className="lbl-ctl">Amount{f.type === "div" ? " (in the stock's currency)" : ` (${pf.base || "INR"})`}<input type="number" min="0" step="any" value={f.amount} onChange={(e) => set("amount", e.target.value)} style={{ width: 110 }} /></label>}
+          <input placeholder="Note (why, source…)" value={f.note} onChange={(e) => set("note", e.target.value)} style={{ width: 180 }} />
+          <button className="btn sm primary" onClick={submit}>{editId ? "Save" : "Add"}</button>
+          {editId && <button className="btn sm ghost" onClick={() => { setEditId(null); setF(BLANK); setInst(null); }}>Cancel</button>}
+        </div>
+        <div className="small muted">Cash in / out is optional. Without it, every buy counts as money you put in and every sale, dividend or fee as money that left; with it, a cash balance is kept.</div>
+      </div>
+
+      <div className="card stack" style={{ gap: 8 }}>
+        <b>Import from your broker (CSV)</b>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <input type="file" accept=".csv,text/csv" onChange={(e) => onFile(e.target.files?.[0])} />
+          <Check checked={imp.dayFirst} onChange={(v) => setImp((x) => ({ ...x, dayFirst: v, preview: x.text ? parseTradesCsv(x.text, resolve, { dayFirst: v }) : null }))}>Dates are day first (03/04 = 3 April)</Check>
+        </div>
+        <textarea rows={4} placeholder={"…or paste the CSV here. Zerodha Console → Reports → Tradebook works as it is.\nOther brokers: a header row with Date, Symbol, Type (buy / sell / dividend / bonus), Quantity, Price and optionally Charges, Amount, Ratio, ISIN."} value={imp.text} onChange={(e) => setImp((x) => ({ ...x, text: e.target.value, preview: null }))} />
+        <div className="row"><button className="btn sm" disabled={!imp.text.trim()} onClick={preview}>Check the file</button>
+          {imp.preview && <span className="small">{imp.preview.format === "zerodha" ? "Zerodha tradebook. " : ""}{imp.preview.txs.length} transactions ready{imp.preview.missing.length ? `; not found: ${imp.preview.missing.slice(0, 12).join(", ")}${imp.preview.missing.length > 12 ? "…" : ""}` : ""}{imp.preview.skipped ? `; ${imp.preview.skipped} rows skipped` : ""}.</span>}
+          {imp.preview?.txs.length > 0 && <button className="btn sm primary" onClick={doImport}>Add {imp.preview.txs.length} to “{pf.name}”</button>}
+        </div>
+        {imp.preview?.errors?.length > 0 && <div className="small muted">{imp.preview.errors.join(" · ")}</div>}
+        <div className="small muted">Fills of one stock on one day and side are merged at their average price. Futures and options are left out (not equity holdings).</div>
+      </div>
+
+      {ledger.warnings.length > 0 && <div className="note small">{ledger.warnings.map((w) => <div key={w}>⚠ {w}</div>)}</div>}
+      {list.length > 0 && (
+        <>
+          <div className="row"><button className="btn sm" onClick={() => exportCsv(`portfolio_${pf.name}_transactions`, [
+            { label: "date", value: (t) => t.date }, { label: "type", value: (t) => t.type }, { label: "symbol", value: (t) => (t.ref ? labelOf(t.ref) : "") }, { label: "ref", value: (t) => t.ref || "" },
+            { label: "quantity", value: (t) => t.qty ?? "" }, { label: "price", value: (t) => t.price ?? "" }, { label: "charges", value: (t) => t.fees ?? "" }, { label: "amount", value: (t) => t.amount ?? "" }, { label: "ratio", value: (t) => t.ratio ?? "" }, { label: "note", value: (t) => t.note || "" },
+          ], list)}>Export transactions (CSV)</button></div>
+          <DataTable exportName={`portfolio_${pf.name}_tx`} rows={list} pageSize={100}
+            columns={[
+              { key: "date", label: "Date", value: (t) => t.date, render: (t) => <span className="mono">{t.date}</span> },
+              { key: "type", label: "Type", value: (t) => t.type, render: (t) => <Badge kind={t.type === "buy" ? "g" : t.type === "sell" ? "r" : ""}>{TX_LABEL[t.type] || t.type}</Badge> },
+              { key: "ref", label: "Holding", value: (t) => (t.ref ? labelOf(t.ref) : ""), render: (t) => (t.ref ? labelOf(t.ref) : "—") },
+              { key: "qty", label: "Qty", num: true, value: (t) => t.qty ?? null, render: (t) => (t.qty != null ? fmtNum(t.qty, Number.isInteger(t.qty) ? 0 : 4) : "") },
+              { key: "price", label: "Price", num: true, value: (t) => t.price ?? null, render: (t) => (t.price != null ? fmtNum(t.price) : "") },
+              { key: "fees", label: "Charges", num: true, value: (t) => t.fees ?? null, render: (t) => (t.fees ? fmtNum(t.fees) : "") },
+              { key: "amount", label: "Amount / ratio", num: true, value: (t) => t.amount ?? t.ratio ?? null, render: (t) => (t.amount != null ? fmtNum(t.amount) : t.ratio != null ? `× ${t.ratio}` : "") },
+              { key: "value", label: "Value", num: true, value: (t) => (t.qty != null ? t.qty * t.price : null), render: (t) => (t.qty != null ? fmtNum(t.qty * t.price) : "") },
+              { key: "note", label: "Note", value: (t) => t.note || "", render: (t) => <span className="small">{t.note || ""}</span> },
+              { key: "act", label: "", value: () => null, export: false, render: (t) => <span className="row" style={{ gap: 0, flexWrap: "nowrap" }}><button className="btn sm ghost" onClick={() => edit(t)} title="Edit">✎</button><button className="btn sm ghost" onClick={() => remove(t.id)} title="Delete">✕</button></span> },
+            ]} />
+        </>)}
+    </div>
+  );
+}
+
+function Rebalance({ pf, put, rows, base, fxNow, quote, labelOf }) {
+  const d = useData();
+  const targets = pf.targets || {};
+  const [cash, setCash] = useState("");
+  const [mode, setMode] = useState("full");
+  const [whole, setWhole] = useState(true);
+  const [extra, setExtra] = useState(null);
+  const open = rows.filter((r) => r.open);
+  const keys = [...new Set([...open.map((r) => r.ref), ...Object.keys(targets)])];
+  const lines = keys.map((k) => {
+    const r = open.find((x) => x.ref === k), q = quote(k);
+    const pxBase = q?.price != null ? q.price * (fxNow(q.currency) ?? 1) : null;
+    return { ref: k, mvBase: r?.mvBase || 0, pxBase };
+  });
+  const res = rebalance(lines, targets, { cash: +cash || 0, mode, wholeShares: whole });
+  const tSum = Object.values(targets).reduce((a, b) => a + (+b || 0), 0);
+  const setT = (k, v) => put({ targets: { ...targets, [k]: v === "" ? undefined : +v } });
+  const equal = () => put({ targets: Object.fromEntries(open.map((r) => [r.ref, +(100 / open.length).toFixed(2)])) });
+  const current = () => put({ targets: Object.fromEntries(open.map((r) => [r.ref, +((r.weight || 0) * 100).toFixed(2)])) });
+  const record = () => {
+    const trades = res.lines.filter((l) => l.shares && l.px > 0);
+    if (!trades.length || !confirm(`Record ${trades.length} trades dated today at today's prices? You can edit or delete them in Transactions.`)) return;
+    const add = trades.map((l) => { const q = quote(l.ref); return { id: uid(), date: today(), type: l.shares > 0 ? "buy" : "sell", ref: l.ref, qty: Math.abs(l.shares), price: q.price, fees: 0, note: "rebalance" }; });
+    const cashTx = +cash > 0 && (pf.txs || []).some((t) => t.type === "cash_in" || t.type === "cash_out") ? [{ id: uid(), date: today(), type: "cash_in", amount: +cash, note: "rebalance cash" }] : [];
+    put((p) => ({ txs: [...(p.txs || []), ...cashTx, ...add] }));
+  };
+  return (
+    <div className="stack">
+      <div className="card row wrap" style={{ gap: 10 }}>
+        <Seg value={mode} onChange={setMode} options={[{ value: "full", label: "Buy and sell to targets" }, { value: "buyOnly", label: "New money only (no sales)" }]} />
+        <label className="lbl-ctl">New money to add ({base})<input type="number" min="0" value={cash} onChange={(e) => setCash(e.target.value)} style={{ width: 110 }} /></label>
+        <Check checked={whole} onChange={setWhole}>Whole shares</Check>
+        <button className="btn sm" onClick={equal}>Equal weights</button>
+        <button className="btn sm" onClick={current}>Targets = today's weights</button>
+        <InstrumentPicker secOnly value={extra} onChange={(r) => { setExtra(null); put({ targets: { ...targets, [encodeRef(r)]: 0 } }); }} placeholder="Add a stock to the targets…" width={200} />
+        <span className={`small ${Math.abs(tSum - 100) > 0.01 && tSum > 0 ? "neg" : "muted"}`}>Targets add up to {tSum.toFixed(1)}%{Math.abs(tSum - 100) > 0.01 && tSum > 0 ? " (they are scaled to 100%)" : ""}</span>
+      </div>
+      {res.note && <div className="note small">{res.note}</div>}
+      <DataTable exportName="rebalance" rows={res.lines.map((l) => ({ ...l, id: l.ref, sec: l.ref.startsWith("s:") ? d.secById.get(l.ref.slice(2)) : null }))} initialSort={{ key: "tw", dir: "desc" }} pageSize={100}
+        columns={[
+          { key: "name", label: "Holding", value: (l) => labelOf(l.ref), render: (l) => (l.sec ? <StockLink sec={l.sec} /> : labelOf(l.ref)) },
+          { key: "cw", label: "Now", num: true, value: (l) => l.currentW, render: (l) => `${(l.currentW * 100).toFixed(1)}%` },
+          { key: "tw", label: "Target %", num: true, value: (l) => +targets[l.ref] || 0, render: (l) => <input type="number" className="input sm" style={{ width: 70 }} key={String(targets[l.ref] ?? "")} defaultValue={targets[l.ref] ?? ""} onBlur={(e) => setT(l.ref, e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /> },
+          { key: "diff", label: `Gap (${base})`, num: true, value: (l) => l.diff, render: (l) => <M v={l.diff} c={base} sign /> },
+          { key: "px", label: `Price (${base})`, num: true, value: (l) => l.px, render: (l) => money(l.px, base, 2) },
+          { key: "sh", label: "Trade", num: true, value: (l) => l.shares, render: (l) => (l.shares == null ? "no price" : l.shares === 0 ? "—" : <b className={l.shares > 0 ? "pos" : "neg"}>{l.shares > 0 ? `Buy ${fmtNum(l.shares, whole ? 0 : 4)}` : `Sell ${fmtNum(-l.shares, whole ? 0 : 4)}`}</b>) },
+          { key: "tv", label: `Trade value (${base})`, num: true, value: (l) => l.trade, render: (l) => (l.trade ? <M v={l.trade} c={base} sign /> : "—") },
+          { key: "aw", label: "After", num: true, value: (l) => l.afterW, render: (l) => `${(l.afterW * 100).toFixed(1)}%` },
+        ]} />
+      <div className="row"><span className="small">Cash left after the trades: <b>{money(res.cashLeft, base)}</b></span><button className="btn sm" disabled={!res.lines.some((l) => l.shares)} onClick={record}>Record these trades</button></div>
+      <div className="small muted">Prices are the live price in market hours, else the last close. Charges and taxes on the trades are not included.</div>
+    </div>
+  );
+}
+
+function XRay({ openRows }) {
+  const d = useData();
+  const rows = openRows.filter((r) => r.sec).map((r) => ({ ...(d.rowById.get(r.sec.id) || { sec: r.sec, snap: null }), id: r.sec.id, weight: r.weight }));
+  if (!rows.length) return <Empty>No holdings that XRayDar analyses.</Empty>;
+  const wavg = (k) => { let a = 0, s = 0; for (const r of rows) { const f = fieldColumn(k).value(r); if (f != null && Number.isFinite(f)) { a += f * (r.weight || 0); s += r.weight || 0; } } return s ? a / s : null; };
+  const share = (k) => rows.reduce((a, r) => a + (fieldColumn(k).value(r) === true ? r.weight || 0 : 0), 0);
+  return (
+    <div className="stack">
+      <div className="card row wrap" style={{ gap: 18 }}>
+        <span className="small">Weighted AI setup score <b>{wavg("score")?.toFixed(0) ?? "—"}</b></span>
+        <span className="small">Weighted daily RSI <b>{wavg("rsiD")?.toFixed(1) ?? "—"}</b></span>
+        <span className="small">Weighted weekly RSI <b>{wavg("rsiW")?.toFixed(1) ?? "—"}</b></span>
+        <span className="small">In a bullish weekly MMA <b>{(share("mmaBullW") * 100).toFixed(0)}%</b> of the value</span>
+        <span className="small">Weighted 3M return <b className={signClass(wavg("ret3M"))}>{wavg("ret3M") != null ? `${wavg("ret3M").toFixed(1)}%` : "—"}</b></span>
+      </div>
+      <DataTable exportName="portfolio_xray" rows={rows} initialSort={{ key: "w", dir: "desc" }} pageSize={100}
+        columns={[
+          { key: "sym", label: "Holding", value: (r) => r.sec.symbol, render: (r) => <StockLink sec={r.sec} /> },
+          { key: "w", label: "Weight", num: true, value: (r) => r.weight, render: (r) => `${((r.weight || 0) * 100).toFixed(1)}%` },
+          fieldColumn("glocom"), fieldColumn("locom"), fieldColumn("score"), fieldColumn("stage"), fieldColumn("mmaW"), fieldColumn("rsiD"), fieldColumn("rsiW"),
+          fieldColumn("ret1M"), fieldColumn("ret3M"), fieldColumn("pctFromHigh52"), fieldColumn("rscChg_country_3M"), fieldColumn("wwTrend"),
+        ]} />
+      <div className="small muted">These are XRayDar's readings of each holding (as on the screens), not advice to buy or sell.</div>
+    </div>
+  );
+}

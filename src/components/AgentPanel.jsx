@@ -104,7 +104,7 @@ const aTag = (url, label) => {
   const own = typeof window !== "undefined" && url.startsWith(`${window.location.origin}/#/`);
   return own ? `<a href="${url.slice(window.location.origin.length + 1)}">${label}</a>` : `<a href="${url}" target="_blank" rel="noreferrer">${label}</a>`;
 };
-const inline = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+const inline = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
   .replace(/`([^`]+)`/g, "<code>$1</code>")
   .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (_m, label, url) => aTag(url, label))
   .replace(/(^|\s)(https?:\/\/[^\s<]+)/g, (_m, pre, url) => pre + aTag(url, url));

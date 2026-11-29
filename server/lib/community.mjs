@@ -35,9 +35,15 @@ export const SHARE_KINDS = {
   drawings: "Chart drawings",
   projections: "Chart projections",
   indSettings: "Indicator settings",
+  "brp.baskets": "BRP basket",
+  portfolios: "Portfolio",
 };
 
 const MAX_BODY = 8000;
+// WhatsApp-style reactions; GQ Bot in a chat may only read market data and the web, whoever connected it
+export const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "✅", "📈", "📉"];
+export const BOT_SOURCES = ["xraydar", "web"];
+const reactionList = (r, me) => Object.entries(r && typeof r === "object" ? r : {}).filter(([, ids]) => Array.isArray(ids) && ids.length).map(([emoji, ids]) => ({ emoji, count: ids.length, mine: !!me && ids.includes(me) }));
 const MAX_ATTACH = 10;
 const MAX_FILE = 10 * 1024 * 1024;
 const FILE_TYPES = /^(image\/(png|jpeg|gif|webp)|application\/pdf|text\/(plain|csv)|application\/(vnd\.openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document|presentationml\.presentation)|vnd\.ms-excel|msword|json|zip))$/;
@@ -225,7 +231,8 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     return r;
   }
   const manage = (user, r) => user.isAdmin || r.my_role === "owner" || r.my_role === "admin";
-  const roomOut = (r) => ({ id: r.id, kind: r.kind, name: r.name, description: r.description, visibility: r.visibility, createdAt: r.created_at, lastMsgAt: r.last_msg_at, myRole: r.my_role || null });
+  const roomOut = (r) => ({ id: r.id, kind: r.kind, name: r.name, description: r.description, visibility: r.visibility, createdAt: r.created_at, lastMsgAt: r.last_msg_at, myRole: r.my_role || null,
+    bot: r.bot_on ? { mode: r.bot_mode || "mention", by: r.bot_by || null, since: r.bot_since || null } : null });
 
   async function createRoom(user, { kind, name, description, visibility, members = [] }) {
     if (!["room", "board", "group"].includes(kind)) throw new HttpError(400, "kind must be room, board or group");
@@ -310,7 +317,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const { rows } = await q(
       `select r.*, m.role as my_role, m.last_read_id,
               (select count(*)::int from tas_message x where x.room_id = r.id and x.id > m.last_read_id and x.deleted_at is null and x.user_id is distinct from $1) as unread,
-              (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', coalesce(u.display_name, u.name))
+              (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', case when x.bot then 'GQ Bot' else coalesce(u.display_name, u.name) end, 'mine', x.user_id = $1, 'bot', x.bot)
                  from tas_message x left join tas_user u on u.id = x.user_id where x.room_id = r.id and x.deleted_at is null order by x.id desc limit 1) as last,
               (select coalesce(u.display_name, u.name) from tas_room_member o join tas_user u on u.id = o.user_id where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_name,
               (select o.user_id from tas_room_member o where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_with
@@ -353,12 +360,22 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
       throw new HttpError(400, "unknown attachment");
     });
   }
-  const msgOut = (m) => ({
+  const msgOut = (m, me = null) => ({
     id: Number(m.id), roomId: m.room_id, parentId: m.parent_id ? Number(m.parent_id) : null, title: m.deleted_at ? null : m.title,
     body: m.deleted_at ? "" : m.body, attachments: m.deleted_at ? [] : m.attachments, createdAt: m.created_at, editedAt: m.edited_at, deleted: !!m.deleted_at,
-    author: m.user_id ? { id: m.user_id, name: m.author_name || "Member" } : { id: null, name: "Former member" },
+    author: m.bot ? { id: null, name: "GQ Bot", bot: true } : m.user_id ? { id: m.user_id, name: m.author_name || "Member" } : { id: null, name: "Former member" },
+    bot: !!m.bot, replyTo: m.reply_to ? m.reply_preview || { id: Number(m.reply_to), author: "", body: "" } : null,
+    reactions: m.deleted_at ? [] : reactionList(m.reactions, me),
     replies: m.replies != null ? Number(m.replies) : undefined, lastReplyAt: m.last_reply_at || undefined,
   });
+  /** Adds a short preview of the quoted message to each row that replies to one. */
+  async function withReplies(rows) {
+    const ids = [...new Set(rows.map((x) => x.reply_to).filter(Boolean).map(Number))];
+    if (!ids.length) return rows;
+    const { rows: ps } = await q(`select x.id, x.body, x.bot, x.deleted_at, x.attachments, coalesce(u.display_name, u.name) as author_name from tas_message x left join tas_user u on u.id = x.user_id where x.id = any($1::bigint[])`, [ids]);
+    const by = new Map(ps.map((p) => [Number(p.id), { id: Number(p.id), author: p.bot ? "GQ Bot" : p.author_name || "Member", bot: !!p.bot, body: p.deleted_at ? "Message deleted" : String(p.body || ((p.attachments || []).length ? "📎 attachment" : "")).slice(0, 160) }]));
+    return rows.map((x) => (x.reply_to ? { ...x, reply_preview: by.get(Number(x.reply_to)) || { id: Number(x.reply_to), author: "", body: "Message not found" } } : x));
+  }
   async function messages(user, roomId, { after = 0, before = 0, parent = null, threads = false, limit = 60 } = {}) {
     const r = await canRead(user, roomId);
     const lim = Math.max(1, Math.min(200, Number(limit) || 60));
@@ -373,7 +390,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
            from tas_message x left join tas_user u on u.id = x.user_id
           where x.room_id = $1 and x.parent_id is null and x.deleted_at is null
           order by greatest(x.created_at, coalesce((select max(y.created_at) from tas_message y where y.parent_id = x.id), x.created_at)) desc limit $2`, [roomId, lim]));
-      return { room: roomOut(r), messages: rows.map(msgOut) };
+      return { room: roomOut(r), messages: rows.map((m) => msgOut(m, user.id)) };
     }
     ({ rows } = await q(
       `${base} from tas_message x left join tas_user u on u.id = x.user_id
@@ -381,9 +398,12 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
           and (case when $4::bigint is null then ($5 = 'board' or x.parent_id is null) else (x.id = $4 or x.parent_id = $4) end)
         order by x.id ${a ? "asc" : "desc"} limit $6`, [roomId, a, b, pid, r.kind, lim]));
     if (!a) rows.reverse();
-    return { room: roomOut(r), messages: rows.map(msgOut) };
+    rows = await withReplies(rows);
+    // read receipts: everyone else read up to `all`, at least one other person up to `some`
+    const rd = await one(`select coalesce(min(last_read_id), 0) as lo, coalesce(max(last_read_id), 0) as hi, count(*)::int as n from tas_room_member where room_id = $1 and user_id <> $2`, [roomId, user.id]);
+    return { room: roomOut(r), messages: rows.map((m) => msgOut(m, user.id)), reads: { all: Number(rd?.lo || 0), some: Number(rd?.hi || 0), others: rd?.n || 0 } };
   }
-  async function post(user, roomId, { body, attachments, parentId, title }) {
+  async function post(user, roomId, { body, attachments, parentId, title, replyTo }) {
     let r = await canRead(user, roomId);
     if (!r.my_role) { await join(user, roomId); r = { ...r, my_role: "member" }; } // posting in a public room joins it
     const text = clean(body, MAX_BODY);
@@ -404,13 +424,76 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
       }
       if (a.type === "share") await getShare(user, a.shareId); // you can only point at something you can see
     }
+    let rt = null;
+    if (replyTo) {
+      const p = await one(`select id, room_id from tas_message where id = $1`, [Number(replyTo) || 0]);
+      if (!p || p.room_id !== roomId) throw new HttpError(400, "the message you are replying to is not in this conversation");
+      rt = Number(p.id);
+    }
     const recent = await one(`select count(*)::int as n from tas_message where user_id = $1 and created_at > now() - interval '1 minute'`, [user.id]);
     if (recent.n >= 30) throw new HttpError(429, "You are sending messages too fast. Wait a minute.");
-    const m = await one(`insert into tas_message (room_id, user_id, parent_id, title, body, attachments) values ($1, $2, $3, $4, $5, $6) returning *`,
-      [roomId, user.id, pid, t, text, JSON.stringify(att)]);
+    const m = await one(`insert into tas_message (room_id, user_id, parent_id, title, body, attachments, reply_to) values ($1, $2, $3, $4, $5, $6, $7) returning *`,
+      [roomId, user.id, pid, t, text, JSON.stringify(att), rt]);
     await q(`update tas_room set last_msg_at = now() where id = $1`, [roomId]);
     await q(`update tas_room_member set last_read_id = greatest(last_read_id, $3) where room_id = $1 and user_id = $2`, [roomId, user.id, m.id]);
-    return msgOut({ ...m, author_name: user.displayName || user.name });
+    const [withQ] = await withReplies([{ ...m, author_name: user.displayName || user.name }]);
+    return msgOut(withQ, user.id);
+  }
+
+  // ------------------------------------------------------------ reactions and GQ Bot
+  async function react(user, id, emoji) {
+    if (!REACTIONS.includes(emoji)) throw new HttpError(400, "that reaction is not available");
+    const m = await one(`select id, room_id, deleted_at from tas_message where id = $1`, [Number(id) || 0]);
+    if (!m || m.deleted_at) throw new HttpError(404, "no such message");
+    const r = await canRead(user, m.room_id);
+    if (!r.my_role) throw new HttpError(403, "join this conversation first");
+    // toggle this person's reaction in one statement, so two people reacting at once never lose one
+    const out = await one(
+      `update tas_message set reactions = case
+          when coalesce(reactions -> $2::text, '[]'::jsonb) ? $3::text
+            then jsonb_set(reactions, array[$2::text], (select coalesce(jsonb_agg(v), '[]'::jsonb) from jsonb_array_elements_text(reactions -> $2::text) as v where v <> $3::text))
+          else jsonb_set(reactions, array[$2::text], coalesce(reactions -> $2::text, '[]'::jsonb) || to_jsonb($3::text)) end
+        where id = $1 returning reactions`, [m.id, emoji, user.id]);
+    return { id: Number(m.id), reactions: reactionList(out.reactions, user.id) };
+  }
+  /** A message from GQ Bot (no user). */
+  async function botPost(roomId, body, { replyTo = null } = {}) {
+    const m = await one(`insert into tas_message (room_id, user_id, bot, body, reply_to) values ($1, null, true, $2, $3) returning *`, [roomId, clean(body, MAX_BODY), replyTo ? Number(replyTo) : null]);
+    await q(`update tas_room set last_msg_at = now() where id = $1`, [roomId]);
+    const [withQ] = await withReplies([m]);
+    return msgOut(withQ);
+  }
+  /** Adds GQ Bot to a conversation (or takes it out). It runs on the access of the person who adds it, limited to BOT_SOURCES. */
+  async function setBot(user, roomId, { on, mode }) {
+    const r = await canRead(user, roomId);
+    if (!r.my_role) throw new HttpError(403, "join this conversation first");
+    if (r.kind === "board") throw new HttpError(400, "GQ Bot works in direct messages, groups and rooms, not on boards.");
+    if (r.kind === "room" && !manage(user, r)) throw new HttpError(403, "In a room, only its owner or an admin can add or remove GQ Bot.");
+    const m = mode === "all" ? "all" : "mention";
+    const who = user.displayName || user.name || "a member";
+    if (on) {
+      const src = (user.agentAccess?.sources || []).filter((x) => BOT_SOURCES.includes(x));
+      if (!user.agentAccess?.enabled || !src.length) throw new HttpError(403, "GQ Bot runs on your GQ Agent access, which needs market data (XRayDar) or the web switched on for your account. Ask an admin.");
+      await q(`update tas_room set bot_on = true, bot_mode = $2, bot_by = $3, bot_since = case when bot_on then bot_since else now() end where id = $1`, [roomId, m, user.id]);
+      if (!r.bot_on) await botPost(roomId, `🤖 GQ Bot joined, added by ${who}. ${m === "all" ? "It reads every message here and joins in when it can help." : "Write @GQBot to ask it something."} It uses market data and the web only, never anyone's private files.`);
+      else if (r.bot_mode !== m) await botPost(roomId, m === "all" ? "🤖 GQ Bot now reads every message and joins in when it can help." : "🤖 GQ Bot now answers only when someone writes @GQBot.");
+    } else if (r.bot_on) {
+      await q(`update tas_room set bot_on = false where id = $1`, [roomId]);
+      await botPost(roomId, `🤖 GQ Bot left the chat (removed by ${who}).`);
+    }
+    audit.event({ userId: user.id, actor: user.email, category: "community", action: on ? "bot_on" : "bot_off", detail: { room: roomId, mode: m } });
+    return { on: !!on, mode: m };
+  }
+  /** What GQ Bot reads: the conversation's settings and its latest messages, oldest first. */
+  async function botContext(roomId, { limit = 40 } = {}) {
+    const room = await one(`select id, kind, name, description, bot_on, bot_mode, bot_by, bot_since, (select count(*)::int from tas_room_member m where m.room_id = r.id) as members from tas_room r where id = $1`, [roomId]);
+    if (!room) return null;
+    const { rows } = await q(
+      `select x.id, x.user_id, x.bot, x.body, x.attachments, x.created_at, x.reply_to, coalesce(u.display_name, u.name) as author_name
+         from tas_message x left join tas_user u on u.id = x.user_id
+        where x.room_id = $1 and x.deleted_at is null and x.parent_id is null order by x.id desc limit $2`, [roomId, Math.max(1, Math.min(200, limit))]);
+    rows.reverse();
+    return { room, messages: rows.map((x) => ({ id: Number(x.id), bot: !!x.bot, author: x.bot ? "GQ Bot" : x.author_name || "Member", userId: x.user_id, body: x.body || "", attachments: (x.attachments || []).map((a) => a.title || a.name || a.url || a.type), at: x.created_at, replyTo: x.reply_to ? Number(x.reply_to) : null })) };
   }
   async function editMessage(user, id, { body }) {
     const m = await one(`select * from tas_message where id = $1`, [Number(id) || 0]);
@@ -419,7 +502,8 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const text = clean(body, MAX_BODY);
     if (!text && !(m.attachments || []).length) throw new HttpError(400, "a message cannot be empty; delete it instead");
     const out = await one(`update tas_message set body = $2, edited_at = now() where id = $1 returning *`, [m.id, text]);
-    return msgOut({ ...out, author_name: user.displayName || user.name });
+    const [withQ] = await withReplies([{ ...out, author_name: user.displayName || user.name }]);
+    return msgOut(withQ, user.id);
   }
   async function deleteMessage(user, id) {
     const m = await one(`select * from tas_message where id = $1`, [Number(id) || 0]);
@@ -462,5 +546,6 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     shareItem, updateShare, removeShare, myShares, library, getShare, refreshFromDoc,
     createRoom, dm, addMembers, removeMember, setMemberRole, join, updateRoom, deleteRoom, roomInfo, myRooms, publicRooms, unread,
     messages, post, editMessage, deleteMessage, markRead, upload, download,
+    react, setBot, botPost, botContext, botOff: (roomId) => q(`update tas_room set bot_on = false where id = $1`, [roomId]),
   };
 }

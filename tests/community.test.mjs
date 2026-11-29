@@ -159,6 +159,37 @@ test("community end to end", { skip: !DB && "set TEST_DATABASE_URL to a local Po
     assert.match(dl.headers.get("content-security-policy"), /sandbox/);
     assert.equal((await call("GET", `/api/files/${up.json.id}`, undefined, C)).status, 403, "outsiders cannot download");
 
+    // ---------------------------------------------------------- WhatsApp-style: replies, reactions, read ticks, GQ Bot
+    const rep = (await call("POST", `/api/rooms/${dm1.id}/messages`, { body: "agreed", replyTo: sent.id }, B)).json;
+    assert.deepEqual([rep.replyTo.id, rep.replyTo.author], [sent.id, "Alice"], "a reply carries a preview of the quoted message");
+    assert.equal((await call("POST", `/api/rooms/${dm1.id}/messages`, { body: "x", replyTo: 999999999 }, B)).status, 400);
+    assert.deepEqual((await call("POST", `/api/messages/${sent.id}/react`, { emoji: "👍" }, B)).json.reactions, [{ emoji: "👍", count: 1, mine: true }]);
+    assert.deepEqual((await call("POST", `/api/messages/${sent.id}/react`, { emoji: "👍" }, A)).json.reactions, [{ emoji: "👍", count: 2, mine: true }]);
+    assert.deepEqual((await call("POST", `/api/messages/${sent.id}/react`, { emoji: "👍" }, B)).json.reactions, [{ emoji: "👍", count: 1, mine: false }], "a second tap takes the reaction back");
+    assert.equal((await call("POST", `/api/messages/${sent.id}/react`, { emoji: "💩" }, B)).status, 400);
+    assert.equal((await call("POST", `/api/messages/${sent.id}/react`, { emoji: "👍" }, C)).status, 403, "outsiders cannot react");
+    await call("POST", `/api/rooms/${dm1.id}/read`, { lastId: rep.id }, B);
+    const seen = (await call("GET", `/api/rooms/${dm1.id}/messages`, undefined, A)).json;
+    assert.ok(seen.reads.all >= rep.id && seen.reads.others === 1, "read ticks: Bob has read everything");
+    assert.equal(seen.botTyping, false);
+    assert.equal((await call("POST", `/api/rooms/${dm1.id}/bot`, { on: true }, B)).status, 403, "GQ Bot needs the adder's agent access (Bob has none)");
+    const bg = (await call("POST", "/api/rooms", { kind: "group", name: "Bot desk", members: [me[B].id] }, BOSS)).json;
+    const on = await call("POST", `/api/rooms/${bg.id}/bot`, { on: true, mode: "mention" }, BOSS);
+    assert.equal(on.status, 200, JSON.stringify(on.json));
+    assert.equal((await call("GET", `/api/rooms/${bg.id}`, undefined, B)).json.bot.mode, "mention");
+    const joined = (await call("GET", `/api/rooms/${bg.id}/messages`, undefined, B)).json.messages;
+    assert.ok(joined.some((m) => m.bot && m.author.bot && /GQ Bot joined/.test(m.body)), "GQ Bot says it joined");
+    const ask = (await call("POST", `/api/rooms/${bg.id}/messages`, { body: "@GQBot what is the RSI of the first stock?" }, B)).json;
+    let answered = null;
+    for (let i = 0; i < 40 && !answered; i++) { await new Promise((r) => setTimeout(r, 250)); answered = (await call("GET", `/api/rooms/${bg.id}/messages`, undefined, B)).json.messages.find((m) => m.bot && m.replyTo?.id === ask.id); }
+    assert.ok(answered, "GQ Bot answers a mention, quoting it");
+    const rooms = (await call("GET", "/api/rooms", undefined, B)).json;
+    assert.ok(rooms.find((r) => r.id === bg.id).bot, "the chat list shows GQ Bot is in the chat");
+    assert.equal((await call("POST", `/api/rooms/${bg.id}/bot`, { on: false }, B)).status, 200, "in a group any member may take GQ Bot out");
+    assert.equal((await call("GET", `/api/rooms/${bg.id}`, undefined, B)).json.bot, null);
+    const bd = (await call("POST", "/api/rooms", { kind: "board", name: "Bot board", visibility: "public" }, BOSS)).json;
+    assert.equal((await call("POST", `/api/rooms/${bd.id}/bot`, { on: true }, BOSS)).status, 400, "not on boards");
+
     // ---------------------------------------------------------- leaving, ownership, deleting
     assert.equal((await call("DELETE", `/api/rooms/${room.id}`, undefined, C)).status, 403);
     await call("DELETE", `/api/rooms/${grp.id}/members/${me[A].id}`, undefined, A);

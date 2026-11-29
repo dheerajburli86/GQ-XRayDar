@@ -1,0 +1,206 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  cleanTxs, runLedger, holdings, valueHistory, xirr, flowsFromHistory, periodReturn, annualise, monthlyTable, riskStats,
+  gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseDate, parseTradesCsv, moreThanMonths, indianFy,
+} from "../engine/portfolio.js";
+
+const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
+
+test("transactions are checked and put in a sensible same-day order", () => {
+  const { txs, errors } = cleanTxs([
+    { date: "2026-01-02", type: "sell", ref: "A", qty: 1, price: 10 },
+    { date: "2026-01-02", type: "buy", ref: "A", qty: 1, price: 9 },
+    { date: "2026-01-02", type: "BUY", ref: "A", qty: 0, price: 9 },
+    { date: "02/01/2026", type: "buy", ref: "A", qty: 1, price: 9 },
+    { date: "2026-01-03", type: "swap", ref: "A" },
+  ]);
+  assert.deepEqual(txs.map((t) => t.type), ["buy", "sell"]);
+  assert.equal(errors.length, 3);
+});
+
+test("holding period: more than 12 calendar months is long term (leap day too)", () => {
+  assert.equal(moreThanMonths("2025-01-10", "2026-01-10"), false);
+  assert.equal(moreThanMonths("2025-01-10", "2026-01-11"), true);
+  assert.equal(moreThanMonths("2024-02-29", "2025-02-28"), false);
+  assert.equal(moreThanMonths("2024-02-29", "2025-03-01"), true);
+  assert.equal(indianFy("2026-03-31"), "FY2025-26");
+  assert.equal(indianFy("2026-04-01"), "FY2026-27");
+});
+
+test("FIFO lots: realised gain on a partial sale, fees in the cost, short and long term, FX at the trade dates", () => {
+  const txs = [
+    { date: "2024-01-05", type: "buy", ref: "A", qty: 10, price: 100, fees: 10 }, // cost 1010
+    { date: "2025-06-01", type: "buy", ref: "A", qty: 10, price: 150 },            // cost 1500
+    { date: "2025-07-01", type: "sell", ref: "A", qty: 15, price: 200, fees: 15 }, // proceeds 2985
+  ];
+  const fxAt = (ccy, d) => (ccy === "USD" ? (d < "2025-01-01" ? 80 : 85) : 1);
+  const L = runLedger(txs, { ccyOf: () => "USD", fxAt });
+  const p = L.positions.get("A");
+  assert.equal(p.qty, 5);
+  assert.ok(near(p.costLocal, 750));
+  assert.equal(L.realised.length, 2);
+  const [first, second] = L.realised;
+  assert.equal(first.qty, 10); assert.equal(first.longTerm, true);
+  assert.ok(near(first.proceedsLocal, 2985 * 10 / 15)); assert.ok(near(first.gainLocal, 1990 - 1010));
+  assert.ok(near(first.costBase, 1010 * 80)); assert.ok(near(first.proceedsBase, 1990 * 85));
+  assert.equal(second.qty, 5); assert.equal(second.longTerm, false);
+  assert.ok(near(second.gainLocal, 995 - 750));
+  assert.ok(near(p.realisedLocal, 980 + 245));
+});
+
+test("a split multiplies the shares and keeps the cost; selling more than held is ignored with a warning", () => {
+  const L = runLedger([
+    { date: "2026-01-02", type: "buy", ref: "A", qty: 10, price: 100 },
+    { date: "2026-02-02", type: "split", ref: "A", ratio: 2 },
+    { date: "2026-03-02", type: "sell", ref: "A", qty: 25, price: 60 },
+  ]);
+  const p = L.positions.get("A");
+  assert.equal(p.qty, 0);
+  assert.equal(L.realised.reduce((a, r) => a + r.qty, 0), 20);
+  assert.ok(near(p.realisedLocal, 20 * 60 - 1000));
+  assert.ok(L.warnings.some((w) => /only 20 were held/.test(w)));
+});
+
+test("holdings: value, unrealised, day change, weights, totals and the cash balance", () => {
+  const txs = [
+    { date: "2026-01-02", type: "cash_in", amount: 5000 },
+    { date: "2026-01-02", type: "buy", ref: "A", qty: 10, price: 100 },
+    { date: "2026-01-02", type: "buy", ref: "B", qty: 5, price: 200 },
+    { date: "2026-02-02", type: "div", ref: "A", amount: 20 },
+    { date: "2026-02-03", type: "fee", amount: 5 },
+  ];
+  const L = runLedger(txs);
+  const q = { A: { price: 120, prevClose: 110, currency: "INR" }, B: { price: 180, currency: "INR" } };
+  const { rows, totals } = holdings(L, { quote: (r) => q[r] });
+  const a = rows.find((r) => r.ref === "A"), b = rows.find((r) => r.ref === "B");
+  assert.equal(a.mvBase, 1200); assert.equal(a.unrealBase, 200); assert.ok(near(a.unrealPct, 0.2)); assert.equal(a.dayBase, 100);
+  assert.equal(b.unrealBase, -100);
+  assert.ok(near(a.weight, 1200 / 2100));
+  assert.equal(totals.marketValue, 2100);
+  assert.equal(totals.cash, 5000 - 2000 + 20 - 5);
+  assert.equal(totals.value, 2100 + 3015);
+  assert.equal(totals.totalPnl, 100 + 20 - 5);
+  assert.deepEqual(holdings(runLedger([{ date: "2026-01-02", type: "buy", ref: "Z", qty: 1, price: 5 }])).totals.missingPrice, ["Z"]);
+});
+
+test("time-weighted return ignores the size of money put in; XIRR weights it", () => {
+  const series = new Map([["A", { currency: "INR", time: ["2026-01-02", "2026-01-05", "2026-01-06"], close: [100, 110, 121] }]]);
+  const txs = [
+    { date: "2026-01-02", type: "buy", ref: "A", qty: 10, price: 100 },
+    { date: "2026-01-05", type: "buy", ref: "A", qty: 90, price: 110 }, // a big top-up after the first +10%
+  ];
+  const h = valueHistory(txs, series);
+  assert.deepEqual(h.dates, ["2026-01-02", "2026-01-05", "2026-01-06"]);
+  assert.ok(near(h.ret[0], 0)); assert.ok(near(h.ret[1], 0.1)); assert.ok(near(h.ret[2], 0.1));
+  assert.ok(near(h.twr.at(-1), 1.21));
+  assert.equal(h.value.at(-1), 100 * 121);
+  assert.equal(h.netIn.at(-1), 1000 + 9900);
+  const flows = flowsFromHistory(h);
+  assert.deepEqual(flows.map((f) => f.amount), [-1000, -9900, 12100]);
+  // a sale takes money out; the day's return is still the price move
+  const h2 = valueHistory([...txs, { date: "2026-01-06", type: "sell", ref: "A", qty: 100, price: 121 }], series);
+  assert.equal(h2.value.at(-1), 0); assert.ok(near(h2.ret.at(-1), 0.1)); assert.ok(near(h2.twr.at(-1), 1.21));
+});
+
+test("a dividend paid out counts as return; a fee as a cost (holdings-only mode)", () => {
+  const series = new Map([["A", { currency: "INR", time: ["2026-01-02", "2026-01-05"], close: [100, 100] }]]);
+  const h = valueHistory([{ date: "2026-01-02", type: "buy", ref: "A", qty: 10, price: 100 }, { date: "2026-01-05", type: "div", ref: "A", amount: 50 }], series);
+  assert.ok(near(h.ret[1], 0.05));
+  const h2 = valueHistory([{ date: "2026-01-02", type: "buy", ref: "A", qty: 10, price: 100 }, { date: "2026-01-05", type: "fee", amount: 10 }], series);
+  assert.ok(near(h2.ret[1], -0.01));
+});
+
+test("XIRR", () => {
+  assert.ok(near(xirr([{ date: "2025-01-01", amount: -1000 }, { date: "2026-01-01", amount: 1100 }]), 0.1, 1e-7));
+  assert.equal(xirr([{ date: "2025-01-01", amount: -1000 }]), null);
+  const r = xirr([{ date: "2025-01-01", amount: -1000 }, { date: "2025-07-02", amount: -1000 }, { date: "2026-01-01", amount: 2300 }]);
+  assert.ok(r > 0.15 && r < 0.25, String(r));
+});
+
+test("period returns, annualising and the monthly table", () => {
+  const dates = ["2025-12-31", "2026-01-15", "2026-01-30", "2026-02-27"], idx = [1, 1.05, 1.1, 1.21];
+  assert.ok(near(periodReturn(dates, idx, "2026-01-30"), 0.1));
+  assert.equal(periodReturn(dates, idx, "2025-01-01"), null);
+  assert.equal(annualise(0.1, "2026-01-01", "2026-06-01"), null);
+  assert.ok(near(annualise(0.21, "2024-01-01", "2026-01-01"), 1.21 ** (365.25 / 731) - 1));
+  const t = monthlyTable(dates, idx);
+  assert.equal(t[0].year, 2026); assert.ok(near(t[0].months[0], 0.1)); assert.ok(near(t[0].months[1], 0.1)); assert.ok(near(t[0].total, 0.21));
+  assert.equal(t[1].year, 2025); assert.ok(near(t[1].months[11], 0));
+});
+
+test("risk: volatility, drawdown, beta and correlation against a benchmark", () => {
+  const r = Array.from({ length: 100 }, (_, i) => (i % 2 ? 0.01 : -0.008));
+  const s = riskStats(r, { bench: r.map((x) => x / 2) });
+  assert.ok(near(s.beta, 2, 1e-9)); assert.ok(near(s.correlation, 1, 1e-9));
+  assert.ok(s.vol > 0.1 && s.vol < 0.2);
+  assert.ok(s.maxDrawdown < 0 && s.maxDrawdown > -0.01);
+  assert.equal(riskStats([0.01, 0.02]), null);
+  const g = gridReturns(["a", "b", "c"], { time: ["a", "c"], close: [100, 110] });
+  assert.deepEqual(g, [null, 0, 0.10000000000000009]);
+  assert.ok(near(correlation(r, r.map((x) => -x)), -1));
+});
+
+test("concentration, allocation and rebalancing (full and new money only)", () => {
+  const c = concentration([0.5, 0.3, 0.2]);
+  assert.ok(near(c.hhi, 0.38)); assert.ok(near(c.effective, 1 / 0.38)); assert.equal(c.top1, 0.5);
+  const al = allocation([{ open: true, mvBase: 60, sector: "IT" }, { open: true, mvBase: 40, sector: "Banks" }, { open: false, mvBase: 0, sector: "X" }], (r) => r.sector);
+  assert.deepEqual(al.map((x) => [x.key, x.weight]), [["IT", 0.6], ["Banks", 0.4]]);
+  const rows = [{ ref: "A", mvBase: 7000, pxBase: 100 }, { ref: "B", mvBase: 3000, pxBase: 50 }];
+  const full = rebalance(rows, { A: 50, B: 50 });
+  assert.equal(full.lines.find((l) => l.ref === "A").shares, -20);
+  assert.equal(full.lines.find((l) => l.ref === "B").shares, 40);
+  const add = rebalance(rows, { A: 50, B: 50 }, { cash: 1000, mode: "buyOnly" });
+  assert.equal(add.lines.find((l) => l.ref === "A").shares, 0);
+  assert.equal(add.lines.find((l) => l.ref === "B").shares, 20);
+  assert.equal(add.cashLeft, 0);
+  assert.match(rebalance(rows, {}).note, /target/);
+});
+
+test("realised gains by India financial year and term; dividend income", () => {
+  const rs = [{ sellDate: "2026-03-31", gainBase: 10, proceedsBase: 100, costBase: 90, longTerm: true }, { sellDate: "2026-04-01", gainBase: -5, proceedsBase: 50, costBase: 55, longTerm: false }];
+  const t = realisedByPeriod(rs);
+  assert.deepEqual(t.map((x) => [x.period, x.short, x.long]), [["FY2026-27", -5, 0], ["FY2025-26", 0, 10]]);
+  const inc = incomeTable([{ date: "2026-02-10", type: "div", ref: "A", amount: 10 }, { date: "2025-01-10", type: "div", ref: "A", amount: 7 }], { today: "2026-06-01" });
+  assert.equal(inc.ttm, 10); assert.equal(inc.years[0].year, 2026); assert.equal(inc.years[0].months[1], 10);
+});
+
+test("dates as brokers write them", () => {
+  assert.equal(parseDate("2026-11-29"), "2026-11-29");
+  assert.equal(parseDate("2026-11-29T09:15:00"), "2026-11-29");
+  assert.equal(parseDate("03/04/2026"), "2026-04-03");
+  assert.equal(parseDate("03/04/2026", { dayFirst: false }), "2026-03-04");
+  assert.equal(parseDate("11/29/2026"), "2026-11-29");
+  assert.equal(parseDate("29-Nov-2026"), "2026-11-29");
+  assert.equal(parseDate("Nov 29, 2026"), "2026-11-29");
+  assert.equal(parseDate("31/02/2026"), null);
+  assert.equal(parseDate(""), null);
+});
+
+test("Zerodha tradebook import merges fills; unknown symbols are listed", () => {
+  const csv = [
+    "symbol,isin,trade_date,exchange,segment,series,trade_type,auction,quantity,price,trade_id,order_id,order_execution_time",
+    "TCS,INE467B01029,2026-01-05,NSE,EQ,EQ,buy,false,5,3500,1,1,2026-01-05T10:00:00",
+    "TCS,INE467B01029,2026-01-05,NSE,EQ,EQ,buy,false,5,3510,2,1,2026-01-05T10:00:05",
+    "INFY,INE009A01021,2026-01-06,NSE,EQ,EQ,sell,false,2,1500,3,2,2026-01-06T11:00:00",
+    "NIFTY26JANFUT,,2026-01-06,NFO,FO,,buy,false,75,24000,4,3,2026-01-06T11:00:00",
+  ].join("\n");
+  const known = { TCS: "s:tcs", INFY: "s:infy" };
+  const r = parseTradesCsv(csv, ({ symbol }) => known[symbol]);
+  assert.equal(r.format, "zerodha");
+  assert.deepEqual(r.txs, [
+    { date: "2026-01-05", type: "buy", ref: "s:tcs", qty: 10, price: 3505, fees: 0, note: "" },
+    { date: "2026-01-06", type: "sell", ref: "s:infy", qty: 2, price: 1500, fees: 0, note: "" },
+  ]);
+  assert.deepEqual(r.missing, ["NIFTY26JANFUT"]);
+});
+
+test("generic broker CSV with Indian dates, charges, dividends and splits", () => {
+  const csv = "Date;Symbol;Action;Qty;Rate;Brokerage;Amount;Ratio\n05/01/2026;RELIANCE;BUY;10;\"1,300\";20;;\n10/02/2026;RELIANCE;Dividend;;;;55;\n10/03/2026;RELIANCE;Bonus;;;;;2\n12/03/2026;RELIANCE;Sold;5;700;10;;";
+  const r = parseTradesCsv(csv, () => "s:rel");
+  assert.equal(r.format, "generic");
+  assert.deepEqual(r.txs.map((t) => [t.date, t.type]), [["2026-01-05", "buy"], ["2026-02-10", "div"], ["2026-03-10", "split"], ["2026-03-12", "sell"]]);
+  assert.equal(r.txs[0].price, 1300); assert.equal(r.txs[0].fees, 20);
+  assert.equal(r.txs[1].amount, 55); assert.equal(r.txs[2].ratio, 2);
+  assert.match(parseTradesCsv("x\n1", () => null).errors[0], /date and symbol/);
+});
