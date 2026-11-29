@@ -102,14 +102,14 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
   async function poll() {
     const t0 = now();
     if (now() - mapsAt > 3600_000) await loadMaps();
-    const since = lastPricesAt ? new Date(lastPricesAt - OVERLAP_MS).toISOString() : new Date(t0 - 36 * 3600_000).toISOString();
+    const since = lastPricesAt ? new Date(lastPricesAt - OVERLAP_MS).toISOString() : new Date(t0 - 96 * 3600_000).toISOString();
     const { rows: pr } = await pool.query(
       `select instrument_id::text as id, price_native::float8 as p, price_usd::float8 as pu, currency, change_pct_1d::float8 as c, volume::float8 as v,
               (extract(epoch from as_of) * 1000)::float8 as ms
          from prices where as_of > $1 order by as_of`, [since]);
     let iv = [];
     try {
-      const sinceI = lastIndiaAt ? new Date(lastIndiaAt - OVERLAP_MS).toISOString() : new Date(t0 - 36 * 3600_000).toISOString();
+      const sinceI = lastIndiaAt ? new Date(lastIndiaAt - OVERLAP_MS).toISOString() : new Date(t0 - 96 * 3600_000).toISOString();
       iv = (await pool.query(
         `select symbol, coalesce(volume_total, volume)::float8 as v, (extract(epoch from updated_at) * 1000)::float8 as ms
            from india_live_prices where updated_at > $1 order by updated_at`, [sinceI])).rows;
