@@ -200,7 +200,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
         if (buf) await shareBot.photo(row.share_chat_id, buf, mime, caption, link); else await shareBot.message(row.share_chat_id, caption, link);
         sent.push(row.display_name || row.name || "Member");
       } catch (e) {
-        if (e.code === 403) await tgSelf(row.id);
+        if (e.code === 403) { if (row.id) await tgSelf(row.id); if (row.contact) await pool.query(`delete from tas_tg_contact where tg_user_id = $1`, [row.contact]); }
         failed.push(row.display_name || row.name || "Member");
       }
     }
@@ -214,11 +214,17 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const u = await auth.web(req);
     if (!shareBot.enabled) throw new HttpError(503, "The Telegram share bot is not set up on the server.");
     const to = [...new Set(q(url, "to", "").split(",").map((x) => x.trim()).filter(Boolean))];
-    if (to.length > 10) throw new HttpError(400, "Send to at most 10 people at a time.");
+    const handles = [...new Set(q(url, "handles", "").split(/[\s,;]+/).map((x) => x.replace(/^@/, "").toLowerCase()).filter(Boolean))];
+    if (to.length + handles.length > 10) throw new HttpError(400, "Send to at most 10 people at a time.");
     if (to.some((x) => !/^[0-9a-f-]{36}$/i.test(x))) throw new HttpError(400, "unknown recipient");
-    const { rows } = await pool.query(`select id, name, display_name, share_chat_id from tas_user where id = any($1::uuid[]) and share_chat_id is not null`, [to.length ? to : [u.id]]);
-    if (!to.length && !rows.length) throw new HttpError(409, "Link Telegram first (Send -> Telegram -> Link Telegram).");
-    if (to.length && !rows.length) throw new HttpError(409, "None of those people has linked Telegram yet.");
+    if (handles.some((x) => !/^[a-z0-9_]{4,32}$/.test(x))) throw new HttpError(400, "A Telegram username has 5-32 letters, digits or underscores (like @gquants_team).");
+    const rows = (await pool.query(`select id, name, display_name, share_chat_id from tas_user where id = any($1::uuid[]) and share_chat_id is not null`, [to.length || handles.length ? to : [u.id]])).rows;
+    const byHandle = handles.length ? (await pool.query(`select tg_user_id, chat_id, username from tas_tg_contact where username = any($1::text[])`, [handles])).rows : [];
+    for (const c of byHandle) if (!rows.some((r) => r.share_chat_id === c.chat_id)) rows.push({ id: null, contact: c.tg_user_id, share_chat_id: c.chat_id, display_name: `@${c.username}` });
+    const notFound = handles.filter((h) => !byHandle.some((c) => c.username === h));
+    const invite = `https://t.me/${cfg.shareBotUsername}`;
+    if (!to.length && !handles.length && !rows.length) throw new HttpError(409, "Link Telegram first (Send -> Telegram -> Link Telegram).");
+    if (!rows.length) throw new HttpError(409, notFound.length ? `${notFound.map((h) => "@" + h).join(", ")} ha${notFound.length > 1 ? "ve" : "s"} not started the bot yet. Ask them to open ${invite} and press Start, then send again.` : "None of those people has linked Telegram yet.");
     tgBudget(u.id, rows.length);
     const chunks = []; let size = 0;
     for await (const c of req) { size += c.length; if (size > 10 * 1024 * 1024) throw new HttpError(413, "Pictures can be at most 10 MB."); chunks.push(c); }
@@ -228,7 +234,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const out = await tgDeliver(u, rows, { caption, link: tgLink(q(url, "link", "")), buf: size ? Buffer.concat(chunks) : null, mime });
     const unlinked = to.length ? rows.length < to.length ? to.length - rows.length : 0 : 0;
     if (!out.sent.length) throw new HttpError(502, to.length ? "Telegram did not accept it for any of them." : "Telegram did not accept it" + (out.failed.length ? "; if you blocked the bot, link it again." : "."));
-    return { ok: true, sent: out.sent, failed: out.failed, notLinked: unlinked };
+    return { ok: true, sent: out.sent, failed: out.failed, notLinked: unlinked, notFound, invite: notFound.length ? invite : undefined };
   });
   // From a conversation: the message is posted in the chat AND sent to every other member who has linked Telegram.
   r.post("/api/rooms/:id/telegram", async (req, { id }) => {

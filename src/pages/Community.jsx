@@ -17,7 +17,7 @@ import { ItemPreview, SharedItems } from "./Library.jsx";
 import { load } from "../lib/storage.js";
 import { copyText } from "../lib/exporters.js";
 import { TelegramIcon } from "../components/TelegramIcon.jsx";
-import { TgPeoplePicker } from "../components/SendToChat.jsx";
+import { TgPeoplePicker, TgHandlesInput, parseHandles, SentNote } from "../components/SendToChat.jsx";
 import { startTelegramLink } from "../components/TelegramLink.jsx";
 import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, chartHref, saveCopy, fmtSize, bumpUnread } from "../lib/community.js";
 
@@ -205,25 +205,29 @@ function TelegramDirectDialog({ onClose }) {
   const me = acct.me || {};
   const [people, setPeople] = useState([]);
   const [toMe, setToMe] = useState(false);
+  const [names, setNames] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [done, setDone] = useState(null);
-  const targets = [...people.map((p) => p.id), ...(toMe && me.shareLinked && me.id ? [me.id] : [])];
+  const ids = [...people.map((p) => p.id), ...(toMe && me.shareLinked && me.id ? [me.id] : [])];
+  const handles = parseHandles(names);
+  const targets = [...ids, ...handles];
   const send = async () => {
     setBusy(true); setMsg(null);
-    try { setDone(await api("POST", `/api/telegram/share?title=${encodeURIComponent("Message")}&note=${encodeURIComponent(text)}&to=${encodeURIComponent(targets.join(","))}`)); }
+    try { setDone(await api("POST", `/api/telegram/share?title=${encodeURIComponent("Message")}&note=${encodeURIComponent(text)}&to=${encodeURIComponent(ids.join(","))}&handles=${encodeURIComponent(handles.join(","))}`)); }
     catch (e) { setMsg(e.message); } finally { setBusy(false); }
   };
   return (
     <Modal title="Message to Telegram" onClose={onClose}>
       {!me.shareBot ? <div className="note warn">The Telegram bot is not switched on for this server yet.</div> : done ? (
-        <><div className="note">Sent to {done.sent.join(", ")}.{done.failed?.length ? ` Could not reach: ${done.failed.join(", ")}.` : ""}</div><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Close</button></div></>
+        <><SentNote res={done} /><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Close</button></div></>
       ) : (
         <div className="stack">
           {!me.shareLinked && <div className="row" style={{ gap: 8 }}><button className="btn sm" onClick={async () => { try { await startTelegramLink(); } catch (e) { setMsg(e.message); } }}><TelegramIcon size={14} /> Link my own Telegram</button><span className="small muted">Optional: to receive messages yourself.</span></div>}
           <div className="small muted">To (people who have linked Telegram)</div>
           <TgPeoplePicker value={people} onChange={setPeople} />
+          <TgHandlesInput value={names} onChange={setNames} bot={me.shareBot} />
           {me.shareLinked && <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={toMe} onChange={(e) => setToMe(e.target.checked)} /> Also send to my own Telegram</label>}
           <textarea rows={4} autoFocus placeholder="Your message" value={text} onChange={(e) => setText(e.target.value)} maxLength={600} />
           <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={busy || !text.trim() || !targets.length} onClick={send}>{busy ? "Sending…" : "Send to Telegram"}</button></div>

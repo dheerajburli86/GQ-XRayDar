@@ -47,3 +47,10 @@ test("the success reply tells the person to return to the dashboard", async () =
   await bot.handle(upd("/start 123456"));
   assert.match(sent.at(-1).body, /dashboard/);
 });
+test("pressing Start records the Telegram username so people can send by @username; /stop removes it", async () => {
+  const { bot, sql } = setup();
+  await bot.handle({ update_id: 3, message: { text: "/start", chat: { id: 5, type: "private" }, from: { id: 9, first_name: "Ann", username: "Ann_B" } } });
+  assert.ok(sql.some(([q, p]) => /insert into tas_tg_contact/.test(q) && p[2] === "ann_b" && p[1] === "5"));
+  await bot.handle({ update_id: 4, message: { text: "/stop", chat: { id: 5, type: "private" }, from: { id: 9, username: "Ann_B" } } });
+  assert.ok(sql.some(([q]) => /delete from tas_tg_contact/.test(q)));
+});

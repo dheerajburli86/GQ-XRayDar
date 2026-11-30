@@ -71,6 +71,25 @@ export function TgPeoplePicker({ value, onChange }) {
   );
 }
 
+// Telegram usernames typed by hand: works for anyone who has pressed Start on the bot (Telegram bots cannot message anyone else).
+export function TgHandlesInput({ value, onChange, bot }) {
+  return (
+    <div className="stack" style={{ gap: 2 }}>
+      <input placeholder="…or type Telegram usernames, e.g. @alok_kumar, @ann_b" value={value} onChange={(e) => onChange(e.target.value)} />
+      <div className="small muted">They must have opened @{bot} and pressed Start once; otherwise Telegram does not allow it. If not, you get a link to send them.</div>
+    </div>
+  );
+}
+export const parseHandles = (t) => [...new Set(String(t || "").split(/[\s,;]+/).map((x) => x.replace(/^@/, "").trim()).filter(Boolean))];
+export function SentNote({ res }) {
+  return (
+    <>
+      {res.sent?.length > 0 && <div className="note">Sent to {res.sent.join(", ")}.{res.failed?.length ? ` Could not reach: ${res.failed.join(", ")}.` : ""}</div>}
+      {res.notFound?.length > 0 && <div className="note warn">{res.notFound.map((h) => "@" + h).join(", ")} {res.notFound.length > 1 ? "have" : "has"} not started the bot yet. Send them this link, ask them to press Start, then send again: <a href={res.invite} target="_blank" rel="noreferrer">{res.invite}</a></div>}
+    </>
+  );
+}
+
 // Telegram: the XRayDar share bot sends the picture and an "Open in XRayDar" button to Telegram, to yourself and / or other people.
 function TelegramSend({ title, getBlob, link: fixedLink, onClose }) {
   const acct = useAccount();
@@ -78,33 +97,29 @@ function TelegramSend({ title, getBlob, link: fixedLink, onClose }) {
   const [note, setNote] = useState("");
   const [withPic, setWithPic] = useState(true);
   const [people, setPeople] = useState([]);
+  const [names, setNames] = useState("");
   const [toMe, setToMe] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [res, setRes] = useState(null);
   if (!me.shareBot) return <div className="note warn">The Telegram share bot is not switched on for this server yet.</div>;
-  const targets = [...people.map((p) => p.id), ...(me.shareLinked && toMe && me.id ? [me.id] : [])];
+  const ids = [...people.map((p) => p.id), ...(me.shareLinked && toMe && me.id ? [me.id] : [])];
+  const handles = parseHandles(names);
+  const targets = [...ids, ...handles];
   const send = async () => {
     setBusy(true); setMsg(null);
     try {
       const link = (typeof fixedLink === "function" ? fixedLink() : fixedLink) || window.location.hash || "#/home";
       const blob = withPic ? await pictureFor(getBlob, title) : null;
       if (blob && blob.size > 10 * 1024 * 1024) throw new Error("The picture is over 10 MB.");
-      const qs = `title=${encodeURIComponent(title || "GQ XRayDar")}&note=${encodeURIComponent(note)}&link=${encodeURIComponent(link)}&to=${encodeURIComponent(targets.join(","))}`;
+      const qs = `title=${encodeURIComponent(title || "GQ XRayDar")}&note=${encodeURIComponent(note)}&link=${encodeURIComponent(link)}&to=${encodeURIComponent(ids.join(","))}&handles=${encodeURIComponent(handles.join(","))}`;
       const r = await fetch(`${SERVER_URL}/api/telegram/share?${qs}`, { method: "POST", headers: { ...(blob ? { "content-type": blob.type || "image/png" } : {}), ...(await authHeaders()) }, body: blob || undefined });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { if (r.status === 409) acct.refreshMe(); throw new Error(j.error || `HTTP ${r.status}`); }
       setRes(j);
     } catch (e) { setMsg(e.message); } finally { setBusy(false); }
   };
-  if (res) {
-    return (
-      <>
-        <div className="note">Sent to {res.sent.length ? res.sent.join(", ") : "Telegram"}.{res.failed?.length ? ` Could not reach: ${res.failed.join(", ")}.` : ""}</div>
-        <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Close</button></div>
-      </>
-    );
-  }
+  if (res) return <><SentNote res={res} /><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Close</button></div></>;
   return (
     <div className="stack">
       {me.shareLinked
@@ -112,6 +127,7 @@ function TelegramSend({ title, getBlob, link: fixedLink, onClose }) {
         : <div className="row" style={{ gap: 8 }}><button className="btn primary" onClick={async () => { setMsg(null); try { await startTelegramLink(); } catch (e) { setMsg(e.message); } }}><TelegramIcon size={16} /> Link my Telegram</button><span className="small muted">One tap: Telegram opens, press Start, come back.</span></div>}
       <div className="small muted">…and / or to other people</div>
       <TgPeoplePicker value={people} onChange={setPeople} />
+      <TgHandlesInput value={names} onChange={setNames} bot={me.shareBot} />
       <textarea rows={2} placeholder="Add a note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} />
       <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={withPic} onChange={(e) => setWithPic(e.target.checked)} /> Include a picture</label>
       <div className="row" style={{ justifyContent: "space-between" }}>

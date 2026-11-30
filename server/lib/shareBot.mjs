@@ -58,8 +58,11 @@ export function createShareBot({ cfg, pool, fetchImpl = fetch, log = console.log
     const cmd = text.split(/\s+/)[0].toLowerCase().replace(/@\w+$/, "");
     const arg = text.slice(text.split(/\s+/)[0].length).trim();
     if (cmd === "/start" || cmd === "/link") {
+      // anyone who presses Start can be reached by @username (their choice; /stop removes them)
+      if (m.from?.username) await pool.query(`insert into tas_tg_contact (tg_user_id, chat_id, username, name, updated_at) values ($1, $2, $3, $4, now())
+          on conflict (tg_user_id) do update set chat_id = excluded.chat_id, username = excluded.username, name = excluded.name, updated_at = now()`, [userId, chatId, String(m.from.username).toLowerCase(), name]);
       const code = arg.replace(/\D/g, "");
-      if (!code) { await message(chatId, "👋 <b>GQ XRayDar share bot</b>\nOpen the app → any chart → <b>Send → Telegram</b> → <b>Link Telegram</b>, then tap the link it shows. It sends your chart pictures here."); return; }
+      if (!code) { await message(chatId, "👋 <b>GQ XRayDar share bot</b>\n" + (m.from?.username ? "People can now send you charts and messages by your Telegram username @" + esc(m.from.username) + ". Send /stop to switch that off.\n" : "You have no Telegram username set, so people cannot find you by it (Telegram → Settings → Username).\n") + "Open the app → any chart → <b>Send → Telegram</b> → <b>Link Telegram</b>, then tap the link it shows. It sends your chart pictures here."); return; }
       const { rows } = await pool.query(`delete from tas_link_code where code = $1 and expires_at > now() returning user_id`, [code]);
       if (!rows.length) { await message(chatId, "That code is wrong or has expired. Get a new one in the app (Send → Telegram → Link Telegram)."); return; }
       await pool.query(`update tas_user set share_chat_id = null, share_user_id = null, share_name = null where share_user_id = $1 and id <> $2`, [userId, rows[0].user_id]);
@@ -68,6 +71,7 @@ export function createShareBot({ cfg, pool, fetchImpl = fetch, log = console.log
       return;
     }
     if (cmd === "/unlink" || cmd === "/stop") {
+      await pool.query(`delete from tas_tg_contact where tg_user_id = $1`, [userId]);
       await pool.query(`update tas_user set share_chat_id = null, share_user_id = null, share_name = null where share_user_id = $1`, [userId]);
       await message(chatId, "Unlinked. Nothing more will be sent here.");
       return;
