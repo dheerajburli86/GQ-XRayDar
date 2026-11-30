@@ -27,6 +27,7 @@ import { createAgentProxy } from "./lib/agent.mjs";
 import { createFo, foConfig } from "./lib/fo.mjs";
 import { createLive } from "./lib/live.mjs";
 import { createChatBot } from "./lib/chatBot.mjs";
+import { createFinxrayWebhook } from "./lib/finxrayWebhook.mjs";
 import { runXasset } from "../cli/xassetJob.mjs";
 import { runExtra } from "../cli/extraJob.mjs";
 import { runIndexSets } from "../cli/indexSetsJob.mjs";
@@ -574,6 +575,10 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     if (!a.agent && !a.user?.isAdmin) throw new HttpError(403, "admins only");
     return foTick();
   });
+
+  // ------------------------------------------------------------- GQ FinXray / GQuants feed pushes events here (signed)
+  const finxrayHook = createFinxrayWebhook({ pool, secret: cfg.finxrayWebhookSecret, headerName: cfg.finxrayWebhookHeader });
+  r.post("/api/webhooks/finxray", (req) => finxrayHook.receive(req));
 
   // ------------------------------------------------------------- accounts (open signup, owner 2026-11-24)
   const clientIp = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();

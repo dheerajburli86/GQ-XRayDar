@@ -34,6 +34,8 @@ export function loadConfig(e = process.env) {
     telegramBotUsername: e.TELEGRAM_BOT_USERNAME || "GQagent_bot",
     shareBotToken: e.TELEGRAM_SHARE_BOT_TOKEN || "",
     shareBotUsername: e.TELEGRAM_SHARE_BOT_USERNAME || "GQXRAYDAR_bot",
+    finxrayWebhookSecret: e.FINXRAY_WEBHOOK_SECRET || "",
+    finxrayWebhookHeader: e.FINXRAY_WEBHOOK_HEADER || "",
     telegramApiBase: e.TELEGRAM_API_BASE || "https://api.telegram.org",
     vapidPublic: e.VAPID_PUBLIC_KEY || "",
     vapidPrivate: e.VAPID_PRIVATE_KEY || "",
