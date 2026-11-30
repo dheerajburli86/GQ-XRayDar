@@ -42,3 +42,8 @@ test("photo goes to sendPhoto with an Open button only for https links", async (
   await bot.photo(5, Buffer.from("x"), "image/png", "t", "");
   assert.equal(sent.at(-1).body.get("reply_markup"), null);
 });
+test("the success reply tells the person to return to the dashboard", async () => {
+  const { bot, sent } = setup();
+  await bot.handle(upd("/start 123456"));
+  assert.match(sent.at(-1).body, /dashboard/);
+});

@@ -541,3 +541,10 @@ Every chart screen has its own "💬 Send to chat" (`SendChartButton`): Chart la
 ## Engine write statements are small and carry their own timeout (added 2026-11-30)
 
 `run_20261128024518` (Sat 02:45 UTC) failed after 35 min with "canceling statement due to statement timeout" in `upsertJson` (`simple` -> `countryResults`): 500 snapshot rows of big JSON in one statement, and the pooler can drop the session's `statement_timeout`. `upsertJson` now writes 150 rows per statement and `simple` runs `set local statement_timeout = '10min'` in its transaction (as `flushIndices` already did). Dropped connections were already retried; statement timeouts are still NOT retried. The Railway "Cron Runs" times are shown in the viewer's local time (IST), not UTC: 08:14 IST = the 02:40 UTC cron.
+
+## Telegram to other people, easy linking, and Telegram in Community & chat (added 2026-11-30)
+
+- `/api/telegram/share?to=<id>,<id>` sends to up to 10 people who linked the share bot (no `to` = yourself). `/api/telegram/people?q=` returns names only with a `linked` flag (the picker shows who cannot receive). 20 Telegram sends a minute per person (`tgBudget`). A person who blocked the bot is unlinked on the 403. Every message says who it is from; /unlink in the bot is the opt-out.
+- `POST /api/rooms/:id/telegram {text}`: members only; posts the text in the chat (with "also sent to Telegram (n of m)") AND sends it to the other members who linked. Composer button + attach-menu entry, hidden on boards.
+- Linking: `startTelegramLink()` (components/TelegramLink.jsx) opens `t.me/<bot>?start=<code>`; `TelegramLinkWatcher` (mounted in App) polls `/api/me` while a link is pending (localStorage `gq.tgLinkPending`, 20 min) and on focus, then shows "Linked to Telegram successfully. Please refresh the dashboard." The bot's own reply says the same.
+- The icon is `TelegramIcon` (SVG); do not bring the airplane emoji back.

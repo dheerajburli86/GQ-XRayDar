@@ -64,7 +64,7 @@ export function createShareBot({ cfg, pool, fetchImpl = fetch, log = console.log
       if (!rows.length) { await message(chatId, "That code is wrong or has expired. Get a new one in the app (Send → Telegram → Link Telegram)."); return; }
       await pool.query(`update tas_user set share_chat_id = null, share_user_id = null, share_name = null where share_user_id = $1 and id <> $2`, [userId, rows[0].user_id]);
       const { rows: u } = await pool.query(`update tas_user set share_chat_id = $2, share_user_id = $3, share_name = $4 where id = $1 returning email`, [rows[0].user_id, chatId, userId, name]);
-      await message(chatId, `✅ <b>Linked</b> to ${esc(u[0]?.email || "your XRayDar account")}.\nCharts you send from the app arrive here. Send /unlink to stop.`);
+      await message(chatId, `✅ <b>Linked</b> to ${esc(u[0]?.email || "your XRayDar account")}.\nGo back to the XRayDar dashboard: it will tell you it is linked.\nCharts and messages people send you from the app arrive here. Send /unlink to stop.`);
       return;
     }
     if (cmd === "/unlink" || cmd === "/stop") {

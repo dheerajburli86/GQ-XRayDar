@@ -9,6 +9,7 @@ import { Loading } from "./components/ui.jsx";
 import { usePersistent } from "./lib/storage.js";
 import { AccountProvider, useAccount, AccountMenu } from "./components/Account.jsx";
 import { SendToChatButton } from "./components/SendToChat.jsx";
+import { TelegramLinkWatcher } from "./components/TelegramLink.jsx";
 import { onUnread } from "./lib/community.js";
 import { NAV } from "./lib/nav.js";
 import { AgentPanel } from "./components/AgentPanel.jsx";
@@ -311,6 +312,7 @@ function Shell() {
         </div>
       </div>
       <ErrorBoundary silent><AgentPanel /></ErrorBoundary>
+      <ErrorBoundary silent><TelegramLinkWatcher /></ErrorBoundary>
     </div>
   );
 }

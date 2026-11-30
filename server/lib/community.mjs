@@ -542,7 +542,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   }
 
   return {
-    signup, setPassword, setDisplayName, setAgentAccess, people,
+    signup, setPassword, setDisplayName, setAgentAccess, people, canRead,
     shareItem, updateShare, removeShare, myShares, library, getShare, refreshFromDoc,
     createRoom, dm, addMembers, removeMember, setMemberRole, join, updateRoom, deleteRoom, roomInfo, myRooms, publicRooms, unread,
     messages, post, editMessage, deleteMessage, markRead, upload, download,

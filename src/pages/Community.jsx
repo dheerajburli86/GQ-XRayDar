@@ -16,6 +16,8 @@ import { QuickTicker } from "../components/QuickTicker.jsx";
 import { ItemPreview, SharedItems } from "./Library.jsx";
 import { load } from "../lib/storage.js";
 import { copyText } from "../lib/exporters.js";
+import { TelegramIcon } from "../components/TelegramIcon.jsx";
+import { startTelegramLink } from "../components/TelegramLink.jsx";
 import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, chartHref, saveCopy, fmtSize, bumpUnread } from "../lib/community.js";
 
 const KIND_LABEL = { room: "Room", board: "Board", group: "Group", dm: "Direct" };
@@ -196,6 +198,30 @@ function pickableItems() {
   }
   return out;
 }
+// Post a message in this conversation AND send it to every other member who has linked Telegram.
+function TelegramRoomDialog({ roomId, initial, onClose, onSent, onInfo }) {
+  const acct = useAccount();
+  const [text, setText] = useState(initial || "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const send = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const out = await api("POST", `/api/rooms/${roomId}/telegram`, { text });
+      onInfo?.(`Sent to ${out.sent} of ${out.members} on Telegram${out.members - out.linked ? ` (${out.members - out.linked} have not linked it yet)` : ""}.`);
+      onSent(out.message);
+    } catch (e) { setMsg(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title="Message to Telegram" onClose={onClose}>
+      <div className="small muted">It is posted here and sent to the other members of this conversation who have linked Telegram. Everyone sees that it was also sent there.</div>
+      <textarea rows={4} autoFocus placeholder="Your message" value={text} onChange={(e) => setText(e.target.value)} maxLength={1500} />
+      {!acct.me?.shareLinked && <div className="row" style={{ gap: 8 }}><button className="btn sm" onClick={async () => { try { await startTelegramLink(); } catch (e) { setMsg(e.message); } }}><TelegramIcon size={14} /> Link my own Telegram too</button><span className="small muted">To receive messages like this yourself.</span></div>}
+      <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={busy || !text.trim()} onClick={send}>{busy ? "Sending…" : "Send"}</button></div>
+      {msg && <div className="note warn">{msg}</div>}
+    </Modal>
+  );
+}
 function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancelReply, botOn }) {
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
@@ -204,6 +230,8 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
   const [picking, setPicking] = useState(null); // chart | item
   const [pop, setPop] = useState(null); // emoji | attach
   const [chart, setChart] = useState(null);
+  const [tg, setTg] = useState(null); // Telegram dialog: { text }
+  const acct = useAccount();
   const fileRef = useRef(null), taRef = useRef(null);
   const needTitle = isBoard && !parentId;
   useEffect(() => { const t = taRef.current; if (t) { t.style.height = "auto"; t.style.height = `${Math.min(140, t.scrollHeight)}px`; } }, [text]);
@@ -260,12 +288,14 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !needTitle) { e.preventDefault(); send(); } if (e.key === "Escape") onCancelReply?.(); }}
           onPaste={(e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); onFiles(f); } }} maxLength={8000} />
         {botOn && !text.includes("@GQBot") && <button type="button" className="wa-icon" title="Ask GQ Bot" onClick={() => insert("@GQBot ")}>🤖</button>}
+        {acct.me?.shareBot && !isBoard && <button type="button" className="wa-icon" title="Message to Telegram" onClick={() => setTg({ text })}><TelegramIcon size={20} /></button>}
         <button type="button" className="wa-send" onClick={send} disabled={busy} title={needTitle ? "Post topic" : "Send (Enter)"} aria-label="Send">{busy ? "…" : "➤"}</button>
         {pop === "emoji" && <div className="wa-pop"><div className="wa-emoji">{EMOJIS.map((e) => <button type="button" key={e} onClick={() => insert(e)}>{e}</button>)}</div></div>}
         {pop === "attach" && (
           <div className="wa-pop wa-menu">
             <button type="button" onClick={() => fileRef.current?.click()}>📄 Document or picture <span className="small muted">(10 MB max)</span></button>
             <button type="button" onClick={() => { setPop(null); setPicking("chart"); }}>📈 Chart</button>
+            {acct.me?.shareBot && !isBoard && <button type="button" onClick={() => { setPop(null); setTg({ text }); }}><TelegramIcon size={14} /> Message to Telegram <span className="small muted">(members who linked it)</span></button>}
             <button type="button" onClick={() => { setPop(null); setPicking("item"); }}>⇪ One of my items <span className="small muted">(watchlist, screen, formula…)</span></button>
           </div>)}
       </div>
@@ -279,6 +309,7 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
           <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={busy} onClick={attachChart}>{busy ? "Drawing…" : "Attach"}</button></div>
         </Modal>
       )}
+      {tg && <TelegramRoomDialog roomId={roomId} initial={tg.text} onClose={() => setTg(null)} onSent={(m) => { setTg(null); setText(""); onSent(m); }} onInfo={onInfo} />}
       {picking === "item" && <ItemPick onClose={() => setPicking(null)} onPick={(it) => { setAtt((a) => [...a, { type: "item", kind: it.kind, title: it.title, payload: it.payload }]); setPicking(null); }} />}
     </div>
   );

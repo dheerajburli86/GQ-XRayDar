@@ -175,29 +175,78 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     await pool.query(`update tas_user set share_chat_id = null, share_user_id = null, share_name = null where id = $1`, [u.id]);
     return { ok: true };
   });
+  // Who can be reached on Telegram: people found by name / exact email, with whether they have linked the bot (names only, never emails).
+  r.get("/api/telegram/people", async (req, _p, url) => {
+    const u = await auth.web(req);
+    const found = await community.people(u, q(url, "q", ""));
+    if (!found.length) return [];
+    const { rows } = await pool.query(`select id from tas_user where id = any($1::uuid[]) and share_chat_id is not null`, [found.map((p) => p.id)]);
+    const linked = new Set(rows.map((x) => x.id));
+    return found.map((p) => ({ ...p, linked: linked.has(p.id) }));
+  });
+  const sendTimes = new Map(); // per-person send limit: 20 Telegram sends a minute
+  const tgBudget = (uid, n = 1) => {
+    const now = Date.now(), list = (sendTimes.get(uid) || []).filter((t) => now - t < 60_000);
+    if (list.length + n > 20) throw new HttpError(429, "That is a lot of Telegram messages; wait a minute and try again.");
+    for (let i = 0; i < n; i++) list.push(now);
+    sendTimes.set(uid, list);
+  };
+  const tgSelf = async (id) => pool.query(`update tas_user set share_chat_id = null, share_user_id = null, share_name = null where id = $1`, [id]);
+  /** Deliver to the chosen linked users; a person who blocked the bot is unlinked. Returns who got it and who could not. */
+  async function tgDeliver(sender, rows, { caption, link, buf, mime }) {
+    const sent = [], failed = [];
+    for (const row of rows) {
+      try {
+        if (buf) await shareBot.photo(row.share_chat_id, buf, mime, caption, link); else await shareBot.message(row.share_chat_id, caption, link);
+        sent.push(row.display_name || row.name || "Member");
+      } catch (e) {
+        if (e.code === 403) await tgSelf(row.id);
+        failed.push(row.display_name || row.name || "Member");
+      }
+    }
+    return { sent, failed };
+  }
+  const tgCaption = (u, { title, note, where }) => [title && `<b>${tgEsc(title)}</b>`, note && tgEsc(note), `<i>from ${tgEsc(u.displayName || u.email)}${where ? ` in ${tgEsc(where)}` : ""} · GQ XRayDar</i>`].filter(Boolean).join("\n");
+  const tgLink = (hash) => (cfg.appUrl && /^#\//.test(hash) ? `${cfg.appUrl}/${hash}` : "");
   // body = the picture (image/png or image/jpeg, up to 10 MB), or empty for a text-only message; ?title= ?note= ?link=
+  // ?to=<user id>,<user id> sends to those people (up to 10, each must have linked the bot); no ?to= sends to yourself.
   r.post("/api/telegram/share", async (req, _p, url) => {
     const u = await auth.web(req);
     if (!shareBot.enabled) throw new HttpError(503, "The Telegram share bot is not set up on the server.");
-    const { rows } = await pool.query(`select share_chat_id from tas_user where id = $1`, [u.id]);
-    const chat = rows[0]?.share_chat_id;
-    if (!chat) throw new HttpError(409, "Link Telegram first (Send -> Telegram -> Link Telegram).");
+    const to = [...new Set(q(url, "to", "").split(",").map((x) => x.trim()).filter(Boolean))];
+    if (to.length > 10) throw new HttpError(400, "Send to at most 10 people at a time.");
+    if (to.some((x) => !/^[0-9a-f-]{36}$/i.test(x))) throw new HttpError(400, "unknown recipient");
+    const { rows } = await pool.query(`select id, name, display_name, share_chat_id from tas_user where id = any($1::uuid[]) and share_chat_id is not null`, [to.length ? to : [u.id]]);
+    if (!to.length && !rows.length) throw new HttpError(409, "Link Telegram first (Send -> Telegram -> Link Telegram).");
+    if (to.length && !rows.length) throw new HttpError(409, "None of those people has linked Telegram yet.");
+    tgBudget(u.id, rows.length);
     const chunks = []; let size = 0;
     for await (const c of req) { size += c.length; if (size > 10 * 1024 * 1024) throw new HttpError(413, "Pictures can be at most 10 MB."); chunks.push(c); }
     const mime = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
-    const title = q(url, "title", "").slice(0, 200), note = q(url, "note", "").slice(0, 600), hash = q(url, "link", "");
-    const link = cfg.appUrl && /^#\//.test(hash) ? `${cfg.appUrl}/${hash}` : "";
-    const caption = [title && `<b>${tgEsc(title)}</b>`, note && tgEsc(note), `<i>from ${tgEsc(u.displayName || u.email)} · GQ XRayDar</i>`].filter(Boolean).join("\n");
-    try {
-      if (size && /^image\/(png|jpeg)$/.test(mime)) await shareBot.photo(chat, Buffer.concat(chunks), mime, caption, link);
-      else if (size) throw new HttpError(415, "Send a PNG or JPEG picture.");
-      else await shareBot.message(chat, caption, link);
-    } catch (e) {
-      if (e instanceof HttpError) throw e;
-      if (e.code === 403) { await pool.query(`update tas_user set share_chat_id = null, share_user_id = null, share_name = null where id = $1`, [u.id]); throw new HttpError(409, "Telegram says you blocked the bot, so it was unlinked. Link it again."); }
-      throw new HttpError(502, `Telegram did not accept it: ${e.message}`);
-    }
-    return { ok: true };
+    if (size && !/^image\/(png|jpeg)$/.test(mime)) throw new HttpError(415, "Send a PNG or JPEG picture.");
+    const caption = tgCaption(u, { title: q(url, "title", "").slice(0, 200), note: q(url, "note", "").slice(0, 600) });
+    const out = await tgDeliver(u, rows, { caption, link: tgLink(q(url, "link", "")), buf: size ? Buffer.concat(chunks) : null, mime });
+    const unlinked = to.length ? rows.length < to.length ? to.length - rows.length : 0 : 0;
+    if (!out.sent.length) throw new HttpError(502, to.length ? "Telegram did not accept it for any of them." : "Telegram did not accept it" + (out.failed.length ? "; if you blocked the bot, link it again." : "."));
+    return { ok: true, sent: out.sent, failed: out.failed, notLinked: unlinked };
+  });
+  // From a conversation: the message is posted in the chat AND sent to every other member who has linked Telegram.
+  r.post("/api/rooms/:id/telegram", async (req, { id }) => {
+    const u = await auth.web(req);
+    if (!shareBot.enabled) throw new HttpError(503, "The Telegram share bot is not set up on the server.");
+    const b = await readJson(req, 20_000);
+    const text = String(b.text || "").trim().slice(0, 1500);
+    if (!text) throw new HttpError(400, "Write the message first.");
+    const room = await community.canRead(u, id);
+    if (!room.my_role) throw new HttpError(403, "Join the conversation first.");
+    const { rows } = await pool.query(`select u.id, u.name, u.display_name, u.share_chat_id from tas_room_member m join tas_user u on u.id = m.user_id where m.room_id = $1 and u.id <> $2 and u.share_chat_id is not null limit 200`, [id, u.id]);
+    const { rows: tot } = await pool.query(`select count(*)::int n from tas_room_member where room_id = $1 and user_id <> $2`, [id, u.id]);
+    tgBudget(u.id, Math.min(rows.length, 20));
+    const msg = await community.post(u, id, { body: `${text}\n✈ also sent to Telegram (${rows.length} of ${tot[0].n})` });
+    chatBot.onPosted(id, msg);
+    const where = room.kind === "dm" ? "" : room.name;
+    const out = await tgDeliver(u, rows, { caption: tgCaption(u, { note: text, where }), link: tgLink(`#/community/${id}`) });
+    return { ok: true, message: msg, sent: out.sent.length, failed: out.failed.length, members: tot[0].n, linked: rows.length };
   });
 
   // ------------------------------------------------------------- alerts

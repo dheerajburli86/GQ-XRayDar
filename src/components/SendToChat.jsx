@@ -7,6 +7,8 @@ import { Modal, PeoplePicker } from "./Share.jsx";
 import { uploadFile } from "../lib/community.js";
 import { pagePicture } from "../lib/pagePicture.js";
 import { navigate } from "../lib/router.js";
+import { TelegramIcon } from "./TelegramIcon.jsx";
+import { startTelegramLink } from "./TelegramLink.jsx";
 
 // Chart pages pass their own picture and a link carrying their exact state (comparison, style, period).
 export function SendChartButton({ title, getBlob, link, className = "btn sm", label = "💬 Send to chat", tip }) {
@@ -42,49 +44,79 @@ async function pictureFor(getBlob, title) {
   return new Promise((r) => canvas.toBlob(r, "image/png"));
 }
 
-// Telegram: the XRayDar share bot sends the picture and an "Open in XRayDar" button to the person's own Telegram.
+// Search people to send to on Telegram: names only; those who have not linked the bot are shown but cannot be picked.
+export function TgPeoplePicker({ value, onChange }) {
+  const [text, setText] = useState("");
+  const [found, setFound] = useState([]);
+  useEffect(() => {
+    if (text.trim().length < 2) { setFound([]); return undefined; }
+    let live = true;
+    const t = setTimeout(() => api("GET", `/api/telegram/people?q=${encodeURIComponent(text.trim())}`).then((r) => live && setFound(r)).catch(() => live && setFound([])), 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [text]);
+  return (
+    <div className="stack" style={{ gap: 4 }}>
+      {value.length > 0 && <div className="row" style={{ flexWrap: "wrap", gap: 4 }}>{value.map((p) => <span key={p.id} className="chip">{p.name}<button className="btn sm ghost" onClick={() => onChange(value.filter((x) => x.id !== p.id))} aria-label={`Remove ${p.name}`}>✕</button></span>)}</div>}
+      <input placeholder="Find a person by name (or exact email)" value={text} onChange={(e) => setText(e.target.value)} />
+      {found.length > 0 && (
+        <div className="qt-list" style={{ maxHeight: 150 }}>
+          {found.map((p) => (
+            <div key={p.id} className={`it ${p.linked ? "" : "muted"}`} onMouseDown={() => { if (p.linked && !value.some((x) => x.id === p.id) && value.length < 10) onChange([...value, { id: p.id, name: p.name }]); setText(""); }}>
+              <span>{p.name}</span><span className="small muted">{p.linked ? "on Telegram" : "has not linked Telegram yet"}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Telegram: the XRayDar share bot sends the picture and an "Open in XRayDar" button to Telegram, to yourself and / or other people.
 function TelegramSend({ title, getBlob, link: fixedLink, onClose }) {
   const acct = useAccount();
   const me = acct.me || {};
   const [note, setNote] = useState("");
   const [withPic, setWithPic] = useState(true);
-  const [code, setCode] = useState(null);
+  const [people, setPeople] = useState([]);
+  const [toMe, setToMe] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
-  const [ok, setOk] = useState(false);
+  const [res, setRes] = useState(null);
   if (!me.shareBot) return <div className="note warn">The Telegram share bot is not switched on for this server yet.</div>;
+  const targets = [...people.map((p) => p.id), ...(me.shareLinked && toMe && me.id ? [me.id] : [])];
   const send = async () => {
     setBusy(true); setMsg(null);
     try {
       const link = (typeof fixedLink === "function" ? fixedLink() : fixedLink) || window.location.hash || "#/home";
       const blob = withPic ? await pictureFor(getBlob, title) : null;
       if (blob && blob.size > 10 * 1024 * 1024) throw new Error("The picture is over 10 MB.");
-      const qs = `title=${encodeURIComponent(title || "GQ XRayDar")}&note=${encodeURIComponent(note)}&link=${encodeURIComponent(link)}`;
+      const qs = `title=${encodeURIComponent(title || "GQ XRayDar")}&note=${encodeURIComponent(note)}&link=${encodeURIComponent(link)}&to=${encodeURIComponent(targets.join(","))}`;
       const r = await fetch(`${SERVER_URL}/api/telegram/share?${qs}`, { method: "POST", headers: { ...(blob ? { "content-type": blob.type || "image/png" } : {}), ...(await authHeaders()) }, body: blob || undefined });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { if (r.status === 409) acct.refreshMe(); throw new Error(j.error || `HTTP ${r.status}`); }
-      setOk(true);
+      setRes(j);
     } catch (e) { setMsg(e.message); } finally { setBusy(false); }
   };
-  if (ok) return <><div className="note">Sent to your Telegram.</div><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Close</button></div></>;
-  if (!me.shareLinked) {
+  if (res) {
     return (
-      <div className="stack">
-        <div className="small">Link your Telegram once. Then every chart can be sent to your Telegram chat with @{me.shareBot}.</div>
-        {code && <div className="note">Open <a href={code.deepLink} target="_blank" rel="noreferrer">@{code.bot}</a>, press <b>Start</b>, then come back and press Refresh.<div className="small muted">Valid for 15 minutes.</div></div>}
-        <div className="row"><button className="btn primary" onClick={async () => { setMsg(null); try { const c = await api("POST", "/api/telegram/share-code"); setCode(c); window.open(c.deepLink, "_blank", "noopener"); } catch (e) { setMsg(e.message); } }}>Link Telegram</button><button className="btn" onClick={() => acct.refreshMe()}>Refresh</button></div>
-        {msg && <div className="note warn">{msg}</div>}
-      </div>
+      <>
+        <div className="note">Sent to {res.sent.length ? res.sent.join(", ") : "Telegram"}.{res.failed?.length ? ` Could not reach: ${res.failed.join(", ")}.` : ""}</div>
+        <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Close</button></div>
+      </>
     );
   }
   return (
     <div className="stack">
-      <div className="small muted">To your Telegram{me.shareName ? ` (${me.shareName})` : ""} · @{me.shareBot}</div>
+      {me.shareLinked
+        ? <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={toMe} onChange={(e) => setToMe(e.target.checked)} /> Send to my own Telegram{me.shareName ? ` (${me.shareName})` : ""}</label>
+        : <div className="row" style={{ gap: 8 }}><button className="btn primary" onClick={async () => { setMsg(null); try { await startTelegramLink(); } catch (e) { setMsg(e.message); } }}><TelegramIcon size={16} /> Link my Telegram</button><span className="small muted">One tap: Telegram opens, press Start, come back.</span></div>}
+      <div className="small muted">…and / or to other people</div>
+      <TgPeoplePicker value={people} onChange={setPeople} />
       <textarea rows={2} placeholder="Add a note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} />
       <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={withPic} onChange={(e) => setWithPic(e.target.checked)} /> Include a picture</label>
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <button className="btn sm ghost" onClick={async () => { if (confirm("Stop sending to Telegram?")) { await api("POST", "/api/telegram/share-unlink").catch(() => {}); acct.refreshMe(); } }}>Unlink</button>
-        <button className="btn primary" onClick={send} disabled={busy}>{busy ? "Sending…" : "Send to Telegram"}</button>
+        {me.shareLinked ? <button className="btn sm ghost" onClick={async () => { if (confirm("Stop receiving on Telegram?")) { await api("POST", "/api/telegram/share-unlink").catch(() => {}); acct.refreshMe(); } }}>Unlink mine</button> : <span />}
+        <button className="btn primary" onClick={send} disabled={busy || !targets.length}>{busy ? "Sending…" : `Send to Telegram${targets.length > 1 ? ` (${targets.length})` : ""}`}</button>
       </div>
       {msg && <div className="note warn">{msg}</div>}
     </div>
@@ -139,7 +171,7 @@ function SendDialog({ title, onClose, getBlob, link: fixedLink }) {
   const tabs = (
     <div className="row" style={{ gap: 6 }}>
       <button className={`btn sm ${dest === "chat" ? "primary" : ""}`} onClick={() => setDest("chat")}>💬 Chat</button>
-      {acct.me?.shareBot && <button className={`btn sm ${dest === "telegram" ? "primary" : ""}`} onClick={() => setDest("telegram")}>✈️ Telegram</button>}
+      {acct.me?.shareBot && <button className={`btn sm ${dest === "telegram" ? "primary" : ""}`} onClick={() => setDest("telegram")}><TelegramIcon size={14} /> Telegram</button>}
     </div>
   );
   if (dest === "telegram") {
