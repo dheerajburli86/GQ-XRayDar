@@ -1,6 +1,7 @@
 // lightweight-charts wrapper. One <TvChart> = one chart instance; charts that
 // belong to a ChartSync share horizontal scroll / zoom (by TIME, so a weekly
 // and a daily window stay on the same dates) and the crosshair.
+import { SendChartButton } from "./SendToChat.jsx";
 import { OhlcvLegend } from "./DataWindow.jsx";
 import { reportHover } from "../lib/dataWindow.js";
 import { useEffect, useRef, useState } from "react";
@@ -248,11 +249,13 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
     const c = chartRef.current?.takeScreenshot?.();
     if (c) c.toBlob((b) => { if (!b) return; const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `${downloadName || "chart"}_${new Date().toISOString().slice(0, 10)}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
   };
+  const sendBlob = () => new Promise((res) => { const c = chartRef.current?.takeScreenshot?.(); if (!c) return res(null); c.toBlob(res, "image/png"); });
   return (
     <div className="tvwrap" style={{ position: "relative" }}>
       <div ref={el} className="chartbox" style={{ height }} />
       {legend && ohlcv && <OhlcvLegend src={ohlcv} />}
       <button className="chart-dl" title="Download this chart (PNG)" onClick={dl} data-html2canvas-ignore>⤓</button>
+      <SendChartButton className="chart-dl chart-send" label="💬" tip="Send this chart to a chat" title={downloadName || ohlcv?.name || "Chart"} getBlob={sendBlob} link={() => window.location.hash || "#/home"} />
       {hover && (
         <div className="chart-hover" style={{ left: hover.x + 12, top: Math.max(0, hover.y - 22), borderColor: hover.color }}>
           <span style={{ color: hover.color }}>●</span> {hover.name} <b>{Number(hover.v).toFixed(Math.abs(hover.v) < 10 ? 3 : 2)}</b>

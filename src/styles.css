@@ -217,6 +217,7 @@ textarea.notes { width: 100%; min-height: 70px; }
 @media (max-width: 900px) { .anl.tiles { grid-template-columns: 1fr !important; } }
 .chart-dl { position: absolute; top: 2px; right: 64px; z-index: 6; opacity: 0; transition: opacity .15s; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 4px; font-size: 11px; padding: 0 5px; cursor: pointer; }
 .tvwrap:hover .chart-dl { opacity: .85; }
+.chart-dl.chart-send { right: 34px; }
 .anl-col.tile > .anl-pane { flex: 0 0 auto; }
 
 /* OHLCV legend and the floating Data window */

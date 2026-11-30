@@ -9,13 +9,13 @@ import { pagePicture } from "../lib/pagePicture.js";
 import { navigate } from "../lib/router.js";
 
 // Chart pages pass their own picture and a link carrying their exact state (comparison, style, period).
-export function SendChartButton({ title, getBlob, link }) {
+export function SendChartButton({ title, getBlob, link, className = "btn sm", label = "💬 Send to chat", tip }) {
   const acct = useAccount();
   const [open, setOpen] = useState(false);
   if (!SERVER_ON || !acct.me) return null;
   return (
     <>
-      <button className="btn sm" data-html2canvas-ignore onClick={() => setOpen(true)} title="Send this chart exactly as shown (comparison, indicators, drawings) to a chat">💬 Send to chat</button>
+      <button className={className} data-html2canvas-ignore onClick={() => setOpen(true)} title={tip || "Send this chart exactly as shown (comparison, indicators, drawings) to a chat"}>{label}</button>
       {open && <SendDialog title={title} getBlob={getBlob} link={link} onClose={() => setOpen(false)} />}
     </>
   );

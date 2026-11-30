@@ -2,6 +2,7 @@
 // lines, bars (optionally mirrored / stacked side by side), vertical markers
 // and a hover read-out. Time-series charts use TvChart instead.
 import { useMemo, useRef, useState } from "react";
+import { SendChartButton } from "./SendToChat.jsx";
 
 const fmt = (v) => (v == null || !Number.isFinite(v) ? "—" : Math.abs(v) >= 1e7 ? `${(v / 1e7).toFixed(2)}Cr` : Math.abs(v) >= 1e5 ? `${(v / 1e5).toFixed(2)}L` : Math.abs(v) >= 1000 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(4));
 
@@ -36,8 +37,19 @@ export function XYChart({ series, markers = [], height = 260, xFmt = fmt, yFmt =
     const near = dom.xs.reduce((b, v) => (Math.abs(v - x) < Math.abs(b - x) ? v : b), dom.xs[0]);
     setHover(near);
   };
+  // the SVG drawn to a PNG for the chat button (colours that are CSS variables are resolved first)
+  const sendBlob = () => new Promise((res) => {
+    const svg = ref.current; if (!svg) return res(null);
+    const cs = getComputedStyle(document.documentElement);
+    const xml = new XMLSerializer().serializeToString(svg).replace(/var\((--[\w-]+)\)/g, (_, n) => cs.getPropertyValue(n).trim() || "#888");
+    const r = svg.getBoundingClientRect(), img = new Image();
+    img.onload = () => { const c = document.createElement("canvas"), k = 2; c.width = r.width * k; c.height = r.height * k; const g = c.getContext("2d"); g.fillStyle = cs.getPropertyValue("--bg").trim() || "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); c.toBlob(res, "image/png"); };
+    img.onerror = () => res(null);
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
+  });
   return (
-    <div style={{ position: "relative" }}>
+    <div className="tvwrap" style={{ position: "relative" }}>
+      <SendChartButton className="chart-dl chart-send" label="💬" tip="Send this chart to a chat" title={yLabel || xLabel || "Chart"} getBlob={sendBlob} link={() => window.location.hash || "#/home"} />
       <svg ref={ref} viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height }} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         {ticks(...dom.y).map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={sy(t)} y2={sy(t)} stroke="var(--line)" strokeWidth="0.5" /><text x={L - 6} y={sy(t) + 4} textAnchor="end" fontSize="10" fill="var(--muted)">{yFmt(t)}</text></g>)}
         {R > 20 && ticks(...dom.y2).map((t, i) => <text key={i} x={W - R + 6} y={sy(t, "right") + 4} fontSize="10" fill="var(--muted)">{y2Fmt(t)}</text>)}
