@@ -505,3 +505,10 @@ The chart reports `overlay` ("mma" | "acc") with its bars; the Data window lists
 ## GLOCOM portfolios: weights can follow a rule at every rebalance (added 2026-11-30, Alok Sir 18.6)
 
 `weightRule` in `runPortfolio` / `targetWeights`: `fixed` (the user's category / index weights, the default), `breadth` (category weight follows how many indices qualify in it) and `invvol` (inside a category, weight 1 / 3-month daily volatility, `volsAt`). Re-applied at every rebalance; the equal-weight comparison run always stays `fixed`. Saved configurations carry `rule`.
+
+## Index sets reach back as far as the data (Task 21, added 2026-11-30, Alok Sir)
+
+- A set now **starts on the first day any member has a return** (`START_SHARE = 0`, was half the members) and members join at the next monthly rebalance; `coverageOf` records how many members each period rests on (`tas_index_set.coverage / full_from`) and `limitationsOf` writes the plain-language limits (`limitations`). The Index sets page shows start date, members-over-time and the limits, and marks extended members.
+- **Older bars** come from `backfillLong` (cli/indexSetsJob.mjs, run before the sets are built): FMP full history into `tas_xasset_bars` under their own names, never over the series the app shows: `ETFH:<ticker>` (ETF price, `close` not adjClose: the heatmap holds ETFs only from 2003-09-10), `LONG:<candidate>` (exchange index in local currency, `LONG_HISTORY` in engine/reference/indexSets.js) and `LONGFX:<ccy>` (USD per unit, `xxxUSD` first, else `USDxxx` inverted). The local index x long FX is the USD copy of the older years; `spliceBack` scales it to the app's own series on the first day both exist, so no jump and the app's numbers are unchanged.
+- The long index series start where FMP's start (1990 cap in `refresh`); a currency FMP has no history for (euro before 1999) leaves that member out of the earlier years: reported, not filled. Futures with a short FMP history (sugar from 2021, aluminium 2014) stay short.
+- Needs `FMP_API_KEY` on ta-server; without it the sets are built as before. First run after deploy makes about 150 FMP requests; later runs fetch only new bars.

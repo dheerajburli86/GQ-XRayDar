@@ -91,3 +91,27 @@ export function classifyMember(def, rawMember, byCode) {
 }
 
 export const COUNTRY_OF = EXCHANGE_COUNTRY;
+
+/**
+ * Longer history for exchange indices the heatmap holds only from 2015 and whose USD copy only from 2010 (tas_fx starts then):
+ * the index in its own currency from FMP (full history) times a long FMP currency series. Keyed by the LEAF candidate symbol.
+ * local = FMP symbol of the index; ccy = the currency it is quoted in. An index quoted in USD needs no entry.
+ */
+export const LONG_HISTORY = {
+  "USD:^AEX": { local: "^AEX", ccy: "EUR" }, "USD:GL:^AXJO": { local: "^AXJO", ccy: "AUD" }, "USD:^BFX": { local: "^BFX", ccy: "EUR" },
+  "USD:GL:^BVSP": { local: "^BVSP", ccy: "BRL" }, "USD:GL:^FCHI": { local: "^FCHI", ccy: "EUR" }, "USD:GL:000001.SS": { local: "000001.SS", ccy: "CNY" },
+  "USD:GL:^GDAXI": { local: "^GDAXI", ccy: "EUR" }, "USD:GL:^OMXC20": { local: "^OMXC20", ccy: "DKK" }, "USD:GL:^FTSE": { local: "^FTSE", ccy: "GBP" },
+  "USD:GL:^HSI": { local: "^HSI", ccy: "HKD" }, "USD:GL:^IBEX": { local: "^IBEX", ccy: "EUR" }, "USD:GL:^JKSE": { local: "^JKSE", ccy: "IDR" },
+  "USD:FTSEMIB.MI": { local: "FTSEMIB.MI", ccy: "EUR" }, "USD:^KLSE": { local: "^KLSE", ccy: "MYR" }, "USD:GL:^MXX": { local: "^MXX", ccy: "MXN" },
+  "USD:GL:^N225": { local: "^N225", ccy: "JPY" }, "USD:GL:^OMXS30": { local: "^OMXS30", ccy: "SEK" }, "USD:PSEI.PS": { local: "PSEI.PS", ccy: "PHP" },
+  "USD:GL:IMOEX.ME": { local: "IMOEX.ME", ccy: "RUB" }, "USD:^J203.JO": { local: "^J203.JO", ccy: "ZAR" }, "USD:IN:SENSEX": { local: "^BSESN", ccy: "INR" },
+  "USD:GL:^KS11": { local: "^KS11", ccy: "KRW" }, "USD:^SET.BK": { local: "^SET.BK", ccy: "THB" }, "USD:GL:^STI": { local: "^STI", ccy: "SGD" },
+  "USD:GL:^SSMI": { local: "^SSMI", ccy: "CHF" }, "USD:GL:^TWII": { local: "^TWII", ccy: "TWD" }, "USD:XU100.IS": { local: "XU100.IS", ccy: "TRY" },
+  "USD:^CASE30": { local: "^CASE30", ccy: "EGP" }, "USD:^TA125.TA": { local: "^TA125.TA", ccy: "ILS" }, "USD:^TASI.SR": { local: "^TASI.SR", ccy: "SAR" },
+};
+/** Older stand-in for a series the app holds only from 2010 (labelled as such on the set page). */
+export const LONG_PROXY = { "house:CW|USD|C:United States": { local: "^GSPC", ccy: "USD", note: "S&P 500 (price) before the house index starts" } };
+/** Storage names of the long copies in tas_xasset_bars (kept apart from the series the app already shows). */
+export const longKey = (sym) => `LONG:${sym}`;
+export const longFxKey = (ccy) => `LONGFX:${ccy}`;
+export const etfOldKey = (sym) => `ETFH:${sym}`;

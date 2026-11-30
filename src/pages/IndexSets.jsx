@@ -42,10 +42,10 @@ export default function IndexSets() {
         <div className="grid" style={{ gridTemplateColumns: "minmax(260px, 340px) 1fr", gap: 12, alignItems: "start" }}>
           <div className="card" style={{ padding: 0 }}>
             <div className="tbl-wrap"><table className="tbl">
-              <thead><tr><th>Set</th><th className="num">Members held</th></tr></thead>
+              <thead><tr><th>Set</th><th className="num">Starts</th><th className="num">Members held</th></tr></thead>
               <tbody>{list.map((s) => (
                 <tr key={s.symbol} onClick={() => setSel(s.symbol)} style={{ cursor: "pointer", background: cur?.symbol === s.symbol ? "var(--row-hover, rgba(22,163,74,.12))" : undefined }}>
-                  <td>{s.label}</td><td className="num">{s.n_resolved} / {s.n_members}</td>
+                  <td>{s.label}</td><td className="num">{s.start_date || "—"}</td><td className="num">{s.n_resolved} / {s.n_members}</td>
                 </tr>))}</tbody></table></div>
           </div>
           {cur && <div>
@@ -64,13 +64,21 @@ export default function IndexSets() {
               <p className="legend-note">{cur.method}</p>
             </div>
             <div className="card">
+              <div className="h3">History and limits</div>
+              <p>Starts <b>{cur.start_date || "—"}</b>{cur.full_from ? <> · every held member is in from <b>{cur.full_from}</b></> : null}</p>
+              {cur.coverage?.steps?.length ? <div className="tbl-wrap"><table className="tbl">
+                <thead><tr><th>From</th><th className="num">Members in the set</th></tr></thead>
+                <tbody>{cur.coverage.steps.map((st) => <tr key={st.date}><td>{st.date}</td><td className="num">{st.n} of {cur.n_resolved}</td></tr>)}</tbody></table></div> : null}
+              {(cur.limitations || []).length ? <ul className="small">{cur.limitations.map((l, i) => <li key={i}>{l}</li>)}</ul> : null}
+            </div>
+            <div className="card">
               <div className="h3">Members in the workbook ({cur.n_members}), {cur.n_resolved} found</div>
               <div className="tbl-wrap"><table className="tbl">
                 <thead><tr><th>Workbook ticker</th><th>Resolved as</th><th>Status</th><th>Kind</th><th>First bar</th><th>Last bar</th></tr></thead>
                 <tbody>{cur.members.map((m, i) => {
                   const st = STATUS[m.status] || [m.status, "#6b7280"];
                   return <tr key={i}><td>{m.raw}{m.code !== m.raw ? <span className="muted small"> → {m.code}</span> : null}</td><td className="small">{m.symbol || "—"}{m.duplicateOf ? <span className="muted"> (same as {m.duplicateOf})</span> : null}</td>
-                    <td><span className="badge" style={{ background: st[1], color: "#fff" }}>{st[0]}</span></td><td className="small">{KIND[m.kind] || m.kind}</td><td className="small">{m.first || "—"}</td><td className="small">{m.last || "—"}</td></tr>;
+                    <td><span className="badge" style={{ background: st[1], color: "#fff" }}>{st[0]}</span></td><td className="small">{KIND[m.kind] || m.kind}</td><td className="small">{m.first || "—"}{m.extendedFrom ? <span className="muted" title="older provider history added in front of the app's own series"> ◂ extended</span> : null}</td><td className="small">{m.last || "—"}</td></tr>;
                 })}</tbody></table></div>
               <p className="legend-note">Missing = no live series in the app for that workbook ticker (nothing is invented). Proxy = a country ETF or Treasury ETF standing in for an index the app cannot hold (MSCI levels are licensed). A nested set uses that set's own level.</p>
             </div>

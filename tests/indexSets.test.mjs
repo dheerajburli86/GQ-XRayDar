@@ -74,3 +74,56 @@ test("build: missing members are reported, duplicates counted once, nested sets 
   assert.ok(by["FGALLEQUITY2$"].members.find((m) => m.raw === "AEX$").status === "missing");
   assert.ok(by.ETFEQ.members.find((m) => m.raw === "VNM").status === "ok");
 });
+
+// ── Task 21: history as far back as any member has data ──
+import { spliceBack, coverageOf, limitationsOf } from "../engine/indexSets.js";
+import { refresh } from "../cli/fmpBars.mjs";
+import { LONG_HISTORY } from "../engine/reference/indexSets.js";
+
+test("a set now starts with its first member and grows as members' data begins (no blank period)", () => {
+  const a = mk("2026-01-01", 100, (i) => 100 * 1.001 ** i), b = mk("2026-02-15", 55, (i) => 20 + i);
+  const r = composeEqualWeight([a, b]);
+  assert.equal(r.dates[0], "2026-01-02", "starts as soon as one member has a return");
+  assert.equal(r.count[0], 1); assert.equal(r.count.at(-1), 2);
+  assert.ok(r.dates.length >= 90, "no gap before the second member arrives");
+  const cov = coverageOf(r, 2);
+  assert.deepEqual(cov.steps.map((s) => s.n), [1, 2]);
+  assert.ok(cov.fullFrom > "2026-02-15" && cov.peak === 2);
+});
+
+test("spliceBack: older bars are scaled to meet the newer series with no jump, and untouched when they do not meet", () => {
+  const newer = { dates: ["2020-01-03", "2020-01-04"], close: [200, 210] };
+  const older = { dates: ["2019-12-30", "2019-12-31", "2020-01-02", "2020-01-03"], close: [10, 11, 12, 14] };
+  const r = spliceBack(newer, older);
+  assert.deepEqual(r.dates, ["2019-12-30", "2019-12-31", "2020-01-02", "2020-01-03", "2020-01-04"]);
+  assert.equal(r.close[3], 200); assert.equal(r.close.at(-1), 210);
+  assert.ok(Math.abs(r.close[2] / r.close[3] - 12 / 14) < 1e-12, "older returns are kept");
+  assert.equal(r.from, "2019-12-30");
+  const far = spliceBack(newer, { dates: ["2010-01-01", "2010-01-02"], close: [1, 2] });
+  assert.equal(far.from, null); assert.equal(far.dates.length, 2);
+  assert.equal(spliceBack(null, older).from, "2019-12-30");
+});
+
+test("limitations name what is missing, what is a stand-in and how few members the early years rest on", () => {
+  const a = mk("2026-01-01", 100, (i) => 100 + i), b = mk("2026-02-15", 55, (i) => 20 + i);
+  const s = composeEqualWeight([a, b]), cov = coverageOf(s, 2);
+  const members = [{ raw: "A", status: "ok", first: a.dates[0] }, { raw: "B", status: "proxy", symbol: "etf:B", first: b.dates[0] }, { raw: "C", status: "missing" }];
+  const l = limitationsOf(members, s, cov).join(" | ");
+  assert.match(l, /No data held for C/); assert.match(l, /Stand-in series: B/); assert.match(l, /B 2026-02-15/); assert.match(l, /1 at the start, all 2 only from/);
+  assert.match(limitationsOf([], null, coverageOf(null, 0))[0], /None of the members/);
+});
+
+test("refresh can store under another name, price only, or inverted (USD per unit from a USDxxx quote)", async () => {
+  const saved = [];
+  const pool = { query: async (sql, args) => (/max\(date\)/.test(sql) ? { rows: [{ d: null }] } : (saved.push(...JSON.parse(args[0])), { rows: [] })) };
+  const fetchImpl = async () => ({ ok: true, json: async () => [{ date: "2000-01-03", close: 100, adjClose: 50 }] });
+  await refresh(pool, "SPY", "k", fetchImpl, { as: "ETFH:SPY", field: "close" });
+  assert.deepEqual(saved.splice(0), [{ symbol: "ETFH:SPY", date: "2000-01-03", close: 100 }]);
+  await refresh(pool, "USDJPY", "k", fetchImpl, { as: "LONGFX:JPY", field: "close", invert: true });
+  assert.deepEqual(saved.splice(0), [{ symbol: "LONGFX:JPY", date: "2000-01-03", close: 0.01 }]);
+});
+
+test("every long-history index is a candidate that really appears in the resolution table", () => {
+  const cands = new Set(Object.values(LEAF).flat().filter((c) => c.via === "x").map((c) => c.sym));
+  for (const k of Object.keys(LONG_HISTORY)) assert.ok(cands.has(k), k);
+});

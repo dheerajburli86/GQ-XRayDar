@@ -1,13 +1,13 @@
 // Builds the workbook index sets (engine/reference/indexSets.js) from series the app holds. Pure: callers pass a loader.
 // Method (stated on every set): equal-weighted composite, rebalanced to equal weights each month, in USD, base 100.
-// A member joins on the day it has a return; the set starts on the first day at least half of its resolvable members
-// have one. A member's close is carried over a holiday for up to 7 days, longer means that member is out that day.
+// A member joins on the day it has a return; the set starts on the FIRST day any resolvable member has one (Task 21, Alok Sir:
+// history as far back as the data goes, members added progressively, no blank period) and says how many members it holds on each day. A member's close is carried over a holiday for up to 7 days, longer means that member is out that day.
 // Nested sets (a member that is another set) use that set's own level.
 import { indexSetDefs, classifyMember } from "./reference/indexSets.js";
 
 export const MIN_BARS = 20;
 export const CARRY_DAYS = 7;
-export const START_SHARE = 0.5;
+export const START_SHARE = 0;   // 0 = start with the first member that has a return (was 0.5 before Task 21)
 
 /**
  * Equal-weight composite of several {dates, close} series. Returns {dates, close, count: members used per day} or null.
@@ -84,6 +84,7 @@ export async function buildIndexSets(load) {
       if (s) {
         if (used.has(s.symbol)) { info.status = "duplicate"; info.duplicateOf = used.get(s.symbol); }
         else { used.set(s.symbol, raw); parts.push(s); }
+        if (s.extended) info.extendedFrom = s.extended;
         info.symbol = s.symbol; info.bars = s.dates.length; info.first = s.dates[0]; info.last = s.dates.at(-1);
       }
       members.push(info);
@@ -96,5 +97,63 @@ export async function buildIndexSets(load) {
   }
   const out = [];
   for (const d of defs) out.push(await build(d));
+  return out;
+}
+
+/**
+ * Puts an older series in front of a newer one without a jump: the older bars are scaled so that on the first date both have
+ * (the older series' last bar on or before the newer one's first date, at most `maxGap` days earlier) the two agree.
+ * Returns {dates, close, from, ratio} where `from` is the first date the older source supplies, or the primary unchanged
+ * (from null) when the two do not touch. Neither series is altered.
+ */
+export function spliceBack(primary, older, { maxGap = 10 } = {}) {
+  if (!older?.dates?.length) return { ...(primary || { dates: [], close: [] }), from: null, ratio: null };
+  if (!primary?.dates?.length) return { dates: older.dates, close: older.close, from: older.dates[0], ratio: 1 };
+  const first = primary.dates[0];
+  if (older.dates[0] >= first) return { ...primary, from: null, ratio: null };
+  let k = -1; for (let i = 0; i < older.dates.length && older.dates[i] <= first; i++) k = i;
+  if (k < 0 || older.close[k] <= 0 || (Date.parse(first) - Date.parse(older.dates[k])) / 864e5 > maxGap) return { ...primary, from: null, ratio: null };
+  const ratio = primary.close[0] / older.close[k];
+  const dates = older.dates.slice(0, k + 1).concat(primary.dates.slice(older.dates[k] === first ? 1 : 0));
+  const close = older.close.slice(0, k + 1).map((v) => v * ratio).concat(primary.close.slice(older.dates[k] === first ? 1 : 0));
+  if (older.dates[k] === first) close[k] = primary.close[0];
+  return { dates, close, from: older.dates[0], ratio };
+}
+
+/**
+ * What a set holds over time, from the per-day member count of composeEqualWeight: the first date each member count was reached
+ * (so a reader sees "1 member from 1990, 5 from 1996, all 11 from 2004") and the first date every resolved member was in.
+ * Returns {steps: [{n, date}], fullFrom, peak, start}.
+ */
+export function coverageOf(series, resolved) {
+  if (!series?.dates?.length) return { steps: [], fullFrom: null, peak: 0, start: null };
+  const steps = []; let top = 0, fullFrom = null;
+  for (let i = 0; i < series.dates.length; i++) {
+    const n = series.count[i];
+    if (n > top) { top = n; steps.push({ n, date: series.dates[i] }); }
+    if (fullFrom == null && n >= resolved && resolved > 0) fullFrom = series.dates[i];
+  }
+  return { steps, fullFrom, peak: Math.max(...series.count), start: series.dates[0] };
+}
+
+/**
+ * Plain-language limits of one set, for the page: members that could not be found, stand-ins, members whose data starts later
+ * than the set (and so join then), and how many members the earliest years rest on. `members` are buildIndexSets' infos.
+ */
+export function limitationsOf(members, series, cov) {
+  const out = [];
+  if (!series) return ["None of the members has data, so no history can be built."];
+  const held = members.filter((m) => m.status === "ok" || m.status === "proxy");
+  const miss = members.filter((m) => m.status === "missing").map((m) => m.raw);
+  if (miss.length) out.push(`No data held for ${miss.join(", ")}: not in the set at any date.`);
+  const prox = members.filter((m) => m.status === "proxy").map((m) => `${m.raw} (${m.symbol})`);
+  if (prox.length) out.push(`Stand-in series: ${prox.join(", ")}.`);
+  const later = held.filter((m) => m.first && m.first > series.dates[0]).sort((a, b) => a.first.localeCompare(b.first));
+  if (later.length) out.push(`Members join as their data starts: ${later.slice(0, 8).map((m) => `${m.raw} ${m.first}`).join(", ")}${later.length > 8 ? `, and ${later.length - 8} more` : ""}.`);
+  const ext = held.filter((m) => m.extendedFrom);
+  if (ext.length) out.push(`${ext.length} member${ext.length > 1 ? "s" : ""} extended back with older exchange / provider history (${ext.slice(0, 6).map((m) => m.raw).join(", ")}${ext.length > 6 ? ", ..." : ""}).`);
+  const first = cov.steps[0], total = held.length;
+  if (first && cov.fullFrom && cov.fullFrom > series.dates[0]) out.push(`${series.dates[0]} to ${cov.fullFrom} rests on fewer members: ${first.n} at the start, all ${total} only from ${cov.fullFrom}.`);
+  else if (first && !cov.fullFrom && total > cov.peak) out.push(`At most ${cov.peak} of ${total} held members are in at any one date.`);
   return out;
 }
