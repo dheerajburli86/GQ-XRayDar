@@ -8,6 +8,19 @@ import { uploadFile } from "../lib/community.js";
 import { pagePicture } from "../lib/pagePicture.js";
 import { navigate } from "../lib/router.js";
 
+// Chart pages pass their own picture and a link carrying their exact state (comparison, style, period).
+export function SendChartButton({ title, getBlob, link }) {
+  const acct = useAccount();
+  const [open, setOpen] = useState(false);
+  if (!SERVER_ON || !acct.me) return null;
+  return (
+    <>
+      <button className="btn sm" data-html2canvas-ignore onClick={() => setOpen(true)} title="Send this chart exactly as shown (comparison, indicators, drawings) to a chat">💬 Send to chat</button>
+      {open && <SendDialog title={title} getBlob={getBlob} link={link} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 export function SendToChatButton({ title }) {
   const acct = useAccount();
   const [open, setOpen] = useState(false);
@@ -20,7 +33,7 @@ export function SendToChatButton({ title }) {
   );
 }
 
-function SendDialog({ title, onClose }) {
+function SendDialog({ title, onClose, getBlob, link: fixedLink }) {
   const [rooms, setRooms] = useState(null);
   const [to, setTo] = useState(null); // room id
   const [person, setPerson] = useState([]);
@@ -36,13 +49,14 @@ function SendDialog({ title, onClose }) {
       let roomId = to;
       if (!roomId && person[0]) roomId = (await api("POST", "/api/rooms/dm", { userId: person[0].id })).id;
       if (!roomId) throw new Error("Choose where to send it.");
-      const link = window.location.hash || "#/home";
+      const link = (typeof fixedLink === "function" ? fixedLink() : fixedLink) || window.location.hash || "#/home";
       const attachments = [{ type: "link", url: link, title: title || "Open this view" }];
       if (withPic) {
-        const el = document.querySelector(".content");
+        const el = getBlob ? true : document.querySelector(".content");
         if (el) {
-          const canvas = await pagePicture(el, { title: title || "GQ XRayDar", subtitle: new Date().toLocaleString() });
-          const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+          let blob;
+          if (getBlob) blob = await getBlob();
+          else { const canvas = await pagePicture(el, { title: title || "GQ XRayDar", subtitle: new Date().toLocaleString() }); blob = await new Promise((r) => canvas.toBlob(r, "image/png")); }
           if (blob && blob.size <= 10 * 1024 * 1024) {
             const up = await uploadFile(roomId, blob, `${(title || "screen").replace(/[^\w.-]+/g, "_").slice(0, 60)}.png`);
             attachments.unshift({ type: "file", fileId: up.id, name: up.name, mime: up.mime, size: up.size });

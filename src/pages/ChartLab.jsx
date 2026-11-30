@@ -7,6 +7,7 @@
 //   explain        a plain-English read of the chart; ask the GQ Agent about it
 //   export         PNG, PDF; notes saved next to the chart
 // Everything shown is computed by the engine from stored prices.
+import { SendChartButton } from "../components/SendToChat.jsx";
 import { isHidden } from "../lib/features.js";
 import { OhlcvLegend } from "../components/DataWindow.jsx";
 import { reportHover } from "../lib/dataWindow.js";
@@ -85,6 +86,12 @@ export default function ChartLab({ route }) {
   // a chart link shared in a chat opens on its own period (#/chart/<id>?tf=W)
   useEffect(() => { const t = route.query?.tf; if (t && /^[0-9]*[DWMQHNY]$/i.test(t) && t !== v.tf) set({ tf: t.toUpperCase() }); }, [route.query?.tf]); // eslint-disable-line react-hooks/exhaustive-deps
   // ... and on its own chart style (#/chart/<id>?style=ha), so the GQ agent can change the open chart
+  // ... and on its own comparison (#/chart/<id>?cmp=s:<id> or cmp=i:<index key>), so a chart sent to a chat reopens as sent
+  useEffect(() => {
+    const c = route.query?.cmp; if (!c) return;
+    const ref = c.startsWith("s:") ? { kind: "sec", id: c.slice(2) } : c.startsWith("i:") ? { kind: "index", key: c.slice(2), label: c.slice(2).replace(/\|/g, " ") } : c.startsWith("x:") ? { kind: "x", key: c.slice(2) } : null;
+    if (ref && (v.cmp?.id !== ref.id || v.cmp?.key !== ref.key)) set({ cmp: ref });
+  }, [route.query?.cmp]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const st = route.query?.style; if (st && STYLES.some((x) => x[0] === st) && st !== v.style) set({ style: st }); }, [route.query?.style]); // eslint-disable-line react-hooks/exhaustive-deps
   const [allDrawings, setAllDrawings] = usePersistent("drawings", {});
   const drawings = useMemo(() => allDrawings[id] || [], [allDrawings, id]);
@@ -195,6 +202,13 @@ export default function ChartLab({ route }) {
     if (!c) return;
     c.toBlob((b) => downloadBlob(b, `${sec.symbol}_${v.tf}_${bars?.time.at(-1)}.png`));
   };
+  const shareLink = () => {
+    const c = v.cmp, q = new URLSearchParams({ tf: v.tf, style: v.style });
+    if (c) q.set("cmp", c.kind === "sec" ? `s:${c.id}` : c.kind === "index" ? `i:${c.key}` : c.kind === "x" ? `x:${c.key}` : "");
+    if (!q.get("cmp")) q.delete("cmp");
+    return `#/chart/${id}?${q}`;
+  };
+  const shareBlob = () => new Promise((res) => { const c = chartRef.current?.takeScreenshot?.(); if (!c) return res(null); c.toBlob(res, "image/png"); });
   const pdf = async () => {
     const c = chartRef.current?.takeScreenshot?.();
     if (!c) return;
@@ -256,6 +270,7 @@ export default function ChartLab({ route }) {
           <button className="btn sm" style={{ color: "#16a34a" }} onClick={() => practice("buy")} title="Practice portfolio: buy at the latest close">Practice buy</button>
           <button className="btn sm" style={{ color: "#dc2626" }} onClick={() => practice("sell")} title="Practice portfolio: sell at the latest close">Practice sell</button>
           <button className="btn sm" onClick={png}>PNG</button>
+          <SendChartButton title={`${sec.symbol}${v.cmp ? ` vs ${(v.cmp.label || v.cmp.key || "").split(" · ")[0]}` : ""} · ${v.tf}`} getBlob={shareBlob} link={shareLink} />
           <button className="btn sm" onClick={pdf}>PDF</button>
         </div>
         {tool !== "none" && !timeStyle && <div className="note small" style={{ marginTop: 6 }}>Drawings work on Candles, Heikin-Ashi and Line.</div>}
