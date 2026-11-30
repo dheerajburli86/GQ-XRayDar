@@ -1,8 +1,10 @@
 // Multi-chart workspace: any securities, indices, benchmarks and indicator
 // panels side by side, saved as named layouts.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
+import { SendChartButton } from "../components/SendToChat.jsx";
+import { captureStack } from "../lib/snapshot.js";
 import { PageHead, Seg, Select, Loading } from "../components/ui.jsx";
 import { TvChart, ChartSync, lineData } from "../components/TvChart.jsx";
 import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
@@ -36,6 +38,8 @@ export default function Workspace() {
   const update = (patch) => setCur({ panels, cols, linked, ...patch });
   const [sync] = useState(() => new ChartSync());
   const [name, setName] = useState("");
+  const gridRef = useRef(null);
+  const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: loaded || "Multi-chart workspace", subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` }).toBlob(res, "image/png"); });
   // D W M Q H Y set every panel's period
   useChartKeys({ onTf: (tf) => update({ panels: panels.map((p) => ({ ...p, tf })) }) });
 
@@ -50,9 +54,10 @@ export default function Workspace() {
         <button className="btn sm" disabled={!name} onClick={() => { setLayouts({ ...layouts, [name]: { panels, cols, linked } }); setName(""); }}>Save</button>
         <Select label="Load" value="" options={Object.keys(layouts)} onChange={(v) => { if (v) { setCur(layouts[v]); setLoaded(v); } }} allowEmpty="—" />
         {loaded && layouts[loaded] && <ShareButton sourceKey="workspaces" item={loaded} title={loaded} label={`Share "${loaded}"`} />}
+        <SendChartButton title={loaded || "Multi-chart workspace"} getBlob={sendBlob} link={() => window.location.hash || "#/workspace"} />
         <IndicatorSettingsButton />
       </PageHead>
-      <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      <div className="grid" ref={gridRef} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {panels.map((p, i) => (
           <ChartPanel key={p.id} p={p} sync={linked ? sync : null}
             onChange={(patch) => update({ panels: panels.map((x, k) => (k === i ? { ...x, ...patch } : x)) })}

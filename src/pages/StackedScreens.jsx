@@ -24,6 +24,7 @@ import { decodeRef, encodeRef, useLastInstrument } from "../lib/instruments.js";
 import { PRICE_STYLES } from "../lib/chartStyle.js";
 import { loadInstrument, alignCurrency, defaultBenchmark } from "../lib/series.js";
 import { usePersistent } from "../lib/storage.js";
+import { SendChartButton } from "../components/SendToChat.jsx";
 import { captureStack, savePng, savePdf } from "../lib/snapshot.js";
 import { tfLabel } from "../../engine/calendar.js";
 import { applyWhatIf, nextWeekday } from "../../engine/whatif.js";
@@ -172,6 +173,8 @@ export default function StackedScreens({ route }) {
     title: `${instLabel} · ${mode}${cfg.base === "rsc" ? ` vs ${benchLabel}` : ""}`,
     subtitle: `${tfLabel(left)} | ${tfLabel(right)} · RSI ${rsiPer} · data to ${columns?.[0]?.header?.date ? analystDate(columns[0].header.date) : "n/a"} · GQ XRayDar`,
   });
+  const sendBlob = () => new Promise((res) => { if (!shotRef.current) return res(null); captureStack(shotRef.current, shotMeta()).toBlob(res, "image/png"); });
+  const sendLink = () => { const q = new URLSearchParams({ l: left, r: right }); if (route.query.bench) q.set("bench", route.query.bench); return `#/screens/${mode}/${encodeURIComponent(instKey || "")}?${q}`; };
   const savePicture = async (kind) => {
     if (!shotRef.current) return;
     const c = captureStack(shotRef.current, shotMeta());
@@ -256,6 +259,7 @@ export default function StackedScreens({ route }) {
         {wiOn && <Badge kind="r">HYPOTHETICAL price in charts</Badge>}
         {sec && <a className="btn sm" href={`#/stock/${sec.id}`}>Stock page</a>}
         <a className="btn sm" href={`#/tiles?inst=${encodeURIComponent(instKey)}&mode=${mode}`} title="Open this instrument's peers in the multi-tile screen">Tiles</a>
+        {columns && <SendChartButton title={shotMeta().title} getBlob={sendBlob} link={sendLink} />}
         {columns && <><button className="btn sm" onClick={() => savePicture("png")} title="Download this whole screen as a picture">Download PNG</button>
         <button className="btn sm" onClick={() => savePicture("pdf")} title="Download this whole screen as a PDF page">Download PDF</button></>}
         {data?.aligned && data.aligned.currency === "USD" && data.inst.currency !== "USD" && <Badge>RSC in USD (different currencies)</Badge>}

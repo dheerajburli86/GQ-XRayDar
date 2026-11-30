@@ -19,6 +19,7 @@ import { usePersistent } from "../lib/storage.js";
 import { useChartKeys } from "../lib/chartKeys.js";
 import { decodeRef, encodeRef } from "../lib/instruments.js";
 import { PRICE_STYLES } from "../lib/chartStyle.js";
+import { SendChartButton } from "../components/SendToChat.jsx";
 import { captureStack, savePng, savePdf } from "../lib/snapshot.js";
 import { parseTilesCommand, selectTiles, pickBenchmark } from "../../engine/tiles.js";
 import { rankedByTurnover } from "../../engine/turnover.js";
@@ -95,6 +96,7 @@ export default function Tiles({ route }) {
   const replace = (i, r) => { const k = encodeRef(r); set({ refs: i == null ? [...s.refs, k].slice(0, 12) : s.refs.map((x, j) => (j === i ? k : x)) }); };
   const remove = (i) => { set({ refs: s.refs.filter((_, j) => j !== i) }); setMax(max.filter((x) => x !== i).map((x) => (x > i ? x - 1 : x))); };
 
+  const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: s.title || "Multi-tile screen", subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` }).toBlob(res, "image/png"); });
   const savePicture = async (kind) => {
     if (!gridRef.current) return;
     const title = `${s.title || "Multi-tile screen"} · ${tfLabel(s.tf)} · ${s.relative ? `relative to ${benchRef?.label || "comparison"}` : "absolute"} · ${s.format}`;
@@ -132,6 +134,7 @@ export default function Tiles({ route }) {
           <option value="">Add beside…</option>
           {refs.map((r, j) => (j === max[0] ? null : <option key={j} value={j}>{j + 1}. {(r.kind === "sec" ? d.secById.get(r.id)?.symbol : r.label) || r.label}</option>))}
         </select>}
+        {refs.length > 0 && <SendChartButton title={s.title || "Multi-tile screen"} getBlob={sendBlob} link={() => window.location.hash || "#/tiles"} />}
         {refs.length > 0 && <><button className="btn sm" onClick={() => savePicture("png")}>Download PNG</button><button className="btn sm" onClick={() => savePicture("pdf")}>Download PDF</button></>}
       </div>
       {note && <div className={`note small ${note.kind}`}>{note.text}</div>}
