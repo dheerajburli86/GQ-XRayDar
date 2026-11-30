@@ -44,7 +44,8 @@ export function DataWindow() {
   const src = dw.src;
   const i = src ? barIndex(src.bars, dw.time) : -1;
   const info = src ? barInfo(src.bars, i) : null;
-  const ema = src && info ? emasOf(src.bars, [...ind.mmaShort, ...ind.mmaLong]) : null;
+  const acc = src?.overlay === "acc"; // ACC screens show their own averages, not the MMA groups
+  const ema = src && info ? emasOf(src.bars, acc ? ind.acc : [...ind.mmaShort, ...ind.mmaLong]) : null;
   return (
     <div className="data-window" style={{ left: pos.x, top: pos.y }} role="dialog" aria-label="Data window">
       <div className="dw-title" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
@@ -57,8 +58,12 @@ export function DataWindow() {
           {!(info.open === info.high && info.high === info.low && info.low === info.close) && <><Row k="Open" v={fmtPx(info.open)} /><Row k="High" v={fmtPx(info.high)} /><Row k="Low" v={fmtPx(info.low)} /></>}<Row k={info.open === info.low && info.high === info.low ? "Value" : "Close"} v={fmtPx(info.close)} />
           <Row k="% Change" v={info.chg == null ? "—" : info.chg.toFixed(4)} c={info.chg == null ? null : info.chg >= 0 ? "#00ff7f" : "#ff5050"} />
           {info.volume != null && <Row k="Volume" v={fmtVol(info.volume)} />}
-          {ind.mmaShort.map((n) => <Row key={n} k={`${n}E:C`} v={fmtPx(ema[n][i])} c="#ffff00" />)}
-          {ind.mmaLong.map((n) => <Row key={n} k={`${n}E:C`} v={fmtPx(ema[n][i])} c="#ff4040" />)}
+          {acc
+            ? ind.acc.map((n, k) => <Row key={n} k={`${n}E:C`} v={fmtPx(ema[n][i])} c={ind.colors.aAcc[k % ind.colors.aAcc.length]} />)
+            : <>
+              {ind.mmaShort.map((n) => <Row key={n} k={`${n}E:C`} v={fmtPx(ema[n][i])} c="#ffff00" />)}
+              {ind.mmaLong.map((n) => <Row key={n} k={`${n}E:C`} v={fmtPx(ema[n][i])} c="#ff4040" />)}
+            </>}
         </div>
       )}
     </div>

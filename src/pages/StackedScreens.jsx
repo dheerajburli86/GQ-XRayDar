@@ -2,7 +2,7 @@
 // (black background, two timeframes side by side, log scale everywhere):
 //   RSIMMA / RSIACC  Price | RSI | RSI of RSI | RSI of RSI of RSI
 //   RSCMMA / RSCACC  Price | RSC | RSI of RSC | RSI of RSI of RSC | RSI of RSI of RSI of RSC
-// MMA = short EMA 3-15 (yellow) + long EMA 30-60 (red); ACC = EMA 4 / 14 / 26 / 39.
+// MMA = short EMA 3-15 (yellow) + long EMA 30-60 (red); ACC = EMA 8 / 14 / 26 / 39.
 // All maths is engine/analyst.js; this page only draws it.
 import { setAgentContext } from "../components/AgentPanel.jsx";
 import { rowBars } from "../lib/dataWindow.js";
@@ -162,7 +162,7 @@ export default function StackedScreens({ route }) {
     for (const r of col.rows) for (const t of r.time || []) set.add(t);
     return [...set].sort();
   }), [columns]);
-  const dwOf = (col) => { const b = rowBars(col.rows[0]); return b ? { name: instShort, tf: tfLabel(col.tf), bars: b } : null; };
+  const dwOf = (col) => { const b = rowBars(col.rows[0]); return b ? { name: instShort, tf: tfLabel(col.tf), bars: b, overlay: cfg.overlay } : null; };
   const nExtra = Math.max(0, ...extras.map((e) => e?.panes.length || 0));
   const nStudies = Object.values(studies).filter((x) => x?.on).length;
 

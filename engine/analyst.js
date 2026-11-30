@@ -11,7 +11,7 @@ import { tfShort } from "./calendar.js";
 
 export const MMA_SHORT = [3, 5, 8, 10, 12, 15];
 export const MMA_LONG = [30, 35, 40, 45, 50, 60];
-export const ACC_PERIODS = [4, 14, 26, 39];
+export const ACC_PERIODS = [8, 14, 26, 39];
 export const ANALYST_MODES = {
   RSIMMA: { base: "rsi", overlay: "mma" },
   RSIACC: { base: "rsi", overlay: "acc" },

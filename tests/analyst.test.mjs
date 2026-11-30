@@ -48,7 +48,7 @@ test("Analyst screens: rows, nested RSI, header", () => {
   const r = buildAnalystColumn({ mode: "RSCACC", tf: "M", bars, bench, benchLabel: "BSE500" });
   assert.equal(r.rows.length, 5);
   assert.equal(r.rows[1].label, "RSC vs BSE500");
-  assert.deepEqual(r.rows[1].avgs.map((a) => a.period), [4, 14, 26, 39]);
+  assert.deepEqual(r.rows[1].avgs.map((a) => a.period), [8, 14, 26, 39]);
   assert.match(r.rows[4].label, /^RSI 14M of RSI of RSI of RSC/);
   const noBench = buildAnalystColumn({ mode: "RSCMMA", tf: "D", bars });
   assert.equal(noBench.rows[1].missing, "no comparison series");

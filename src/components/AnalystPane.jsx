@@ -7,14 +7,14 @@ import { priceSeries } from "../lib/chartStyle.js";
 import { useIndSettings } from "../lib/indSettings.js";
 
 export const YELLOW = "#ffff00", RED = "#e00000", GREEN = "#00ff00", CYAN = "#00ffff", WHITE = "#ffffff", MAGENTA = "#ff00ff";
-export const ACC_COLOR = { 4: CYAN, 14: RED, 26: WHITE, 39: YELLOW };
+export const ACC_COLOR = { 8: CYAN, 14: RED, 26: WHITE, 39: YELLOW };
 // colours of the ACC averages by position (the first four keep the Analyst colours whatever their periods)
 export const ACC_CYCLE = [CYAN, RED, WHITE, YELLOW, MAGENTA, GREEN, "#ff8800", "#8888ff"];
 export const accColor = (i) => ACC_CYCLE[i % ACC_CYCLE.length];
 // raw-line colour per row in the ACC screens, as in the reference screenshots
 export const ACC_BASE = { RSIACC: [GREEN, GREEN, YELLOW, MAGENTA], RSCACC: [GREEN, YELLOW, GREEN, CYAN, MAGENTA] };
 export const PRESETS = [["D", "W"], ["M", "Q"], ["H", "N"], ["Y", "24M"]];
-export const DEFAULT_VIEW = { avgOnly: false, log: true, short: true, long: true, acc: { 4: true, 14: true, 26: true, 39: true }, price: "line" };
+export const DEFAULT_VIEW = { avgOnly: false, log: true, short: true, long: true, acc: { 8: true, 14: true, 26: true, 39: true }, price: "line" };
 
 // Right axis labels on the stacked screens: no decimals, large values shortened (240K, 3M), so every
 // pane's axis has the same width and the panes line up (owner, 19 Nov: a 240000.00 label pushed the RSC

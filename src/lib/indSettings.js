@@ -15,7 +15,7 @@ export const START = {
   ],
   mmaShort: [3, 5, 8, 10, 12, 15],
   mmaLong: [30, 35, 40, 45, 50, 60],
-  acc: [4, 14, 26, 39],
+  acc: [8, 14, 26, 39],
   rsi: 14,
   rsiNested: 14,
   rsiHigh: 70,
