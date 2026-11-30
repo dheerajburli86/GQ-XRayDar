@@ -13,7 +13,8 @@ import pg from "pg";
 import { loadConfig } from "./lib/config.mjs";
 import { createRouter, readJson, cors, send, HttpError, RateLimiter, withTimeout } from "./lib/http.mjs";
 import { createAuth } from "./lib/auth.mjs";
-import { createTelegram } from "./lib/telegram.mjs";
+import { createTelegram, esc as tgEsc } from "./lib/telegram.mjs";
+import { createShareBot } from "./lib/shareBot.mjs";
 import { createPush } from "./lib/push.mjs";
 import { createData } from "./lib/data.mjs";
 import { createAnalysis } from "./lib/analysis.mjs";
@@ -60,6 +61,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const fetchImpl = deps.fetch || fetch;
   const auth = createAuth(cfg, pool, fetchImpl);
   const telegram = createTelegram(cfg, fetchImpl, log);
+  const shareBot = createShareBot({ cfg, pool, fetchImpl, log });
   const push = await createPush(cfg, pool, log);
   const data = createData(pool, log);
   const analysis = createAnalysis(data, cfg);
@@ -106,7 +108,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
   r.get("/api/me", async (req) => {
     const u = await auth.web(req);
-    return { ...u, telegramBot: cfg.telegramBotUsername, pushKey: push.publicKey, agentConnected: agentProxy.connected(), emailChannel: channels.email.enabled, webhookSigned: !!cfg.webhookSecret };
+    return { ...u, telegramBot: cfg.telegramBotUsername, shareBot: shareBot.enabled ? cfg.shareBotUsername : null, pushKey: push.publicKey, agentConnected: agentProxy.connected(), emailChannel: channels.email.enabled, webhookSigned: !!cfg.webhookSecret };
   });
   r.get("/api/meta", async () => ({
     rules: Object.fromEntries(Object.entries(RULES).map(([k, v]) => [k, { label: describeRule(k, DEFAULT_PARAMS[k]), group: v.group, params: DEFAULT_PARAMS[k] || {} }])),
@@ -159,6 +161,43 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const out = await alerts.sendTest(rows[0]);
     if (out.error) throw new HttpError(400, out.error);
     return out;
+  });
+
+  // ------------------------------------------------------------- send to Telegram (the XRayDar share bot)
+  r.post("/api/telegram/share-code", async (req) => {
+    const u = await auth.web(req);
+    if (!shareBot.enabled) throw new HttpError(503, "The Telegram share bot is not set up on the server (TELEGRAM_SHARE_BOT_TOKEN).");
+    const code = await userdata.linkCode(u.id);
+    return { code, expiresInMinutes: 15, bot: cfg.shareBotUsername, deepLink: `https://t.me/${cfg.shareBotUsername}?start=${code}` };
+  });
+  r.post("/api/telegram/share-unlink", async (req) => {
+    const u = await auth.web(req);
+    await pool.query(`update tas_user set share_chat_id = null, share_user_id = null, share_name = null where id = $1`, [u.id]);
+    return { ok: true };
+  });
+  // body = the picture (image/png or image/jpeg, up to 10 MB), or empty for a text-only message; ?title= ?note= ?link=
+  r.post("/api/telegram/share", async (req, _p, url) => {
+    const u = await auth.web(req);
+    if (!shareBot.enabled) throw new HttpError(503, "The Telegram share bot is not set up on the server.");
+    const { rows } = await pool.query(`select share_chat_id from tas_user where id = $1`, [u.id]);
+    const chat = rows[0]?.share_chat_id;
+    if (!chat) throw new HttpError(409, "Link Telegram first (Send -> Telegram -> Link Telegram).");
+    const chunks = []; let size = 0;
+    for await (const c of req) { size += c.length; if (size > 10 * 1024 * 1024) throw new HttpError(413, "Pictures can be at most 10 MB."); chunks.push(c); }
+    const mime = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    const title = q(url, "title", "").slice(0, 200), note = q(url, "note", "").slice(0, 600), hash = q(url, "link", "");
+    const link = cfg.appUrl && /^#\//.test(hash) ? `${cfg.appUrl}/${hash}` : "";
+    const caption = [title && `<b>${tgEsc(title)}</b>`, note && tgEsc(note), `<i>from ${tgEsc(u.displayName || u.email)} · GQ XRayDar</i>`].filter(Boolean).join("\n");
+    try {
+      if (size && /^image\/(png|jpeg)$/.test(mime)) await shareBot.photo(chat, Buffer.concat(chunks), mime, caption, link);
+      else if (size) throw new HttpError(415, "Send a PNG or JPEG picture.");
+      else await shareBot.message(chat, caption, link);
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      if (e.code === 403) { await pool.query(`update tas_user set share_chat_id = null, share_user_id = null, share_name = null where id = $1`, [u.id]); throw new HttpError(409, "Telegram says you blocked the bot, so it was unlinked. Link it again."); }
+      throw new HttpError(502, `Telegram did not accept it: ${e.message}`);
+    }
+    return { ok: true };
   });
 
   // ------------------------------------------------------------- alerts
@@ -631,6 +670,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const guard = (k, fn) => async () => { if (busy[k]) return; busy[k] = true; try { await fn(); } catch (e) { log(`[jobs] ${k}: ${e.message}`); } finally { busy[k] = false; } };
   function startJobs() {
     if (!cfg.jobsEnabled) { log("[jobs] JOBS_ENABLED=false: alerts, digests and tasks will not run here"); return; }
+    shareBot.start(); // the share bot's own getUpdates poller (its own token): one replica only
     timers.push(setInterval(guard("alerts", () => alerts.tick()), cfg.alertPollMinutes * 60_000));
     timers.push(setInterval(guard("minute", async () => { await tasks.tick(); await digests.tick(); }), 60_000));
     setTimeout(guard("alerts", () => alerts.tick()), 20_000);
@@ -685,7 +725,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     if (process.env.LIVE_ENABLED !== "false") live.start().catch((e) => log(`[live] start failed: ${e.message}`));
     log(`[jobs] alerts every ${cfg.alertPollMinutes} min; tasks + digests every minute (morning ${cfg.morningSummaryTime} IST weekdays, weekly ${cfg.weeklySummaryTime} IST)`);
   }
-  async function close() { timers.forEach(clearInterval); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
+  async function close() { timers.forEach(clearInterval); shareBot.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
 
   return { server, pool, startJobs, close, alerts, tasks, digests, data, analysis, fo, audit, tokens, live };
 }

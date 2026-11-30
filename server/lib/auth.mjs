@@ -30,7 +30,7 @@ export function createAuth(cfg, pool, fetchImpl = fetch) {
     const role = cfg.adminEmails.includes(String(u.email).toLowerCase()) ? "admin" : u.role || "analyst";
     if (role === "disabled") throw new HttpError(403, "this account has been disabled by an administrator");
     return { id: u.id, email: u.email, name: u.name, displayName: u.display_name || u.name || String(u.email).split("@")[0],
-      agentAccess: normaliseAccess(u.agent_access, { isAdmin: role === "admin" }), telegramLinked: !!u.telegram_chat_id, telegramName: u.telegram_name, telegramUserId: u.telegram_user_id || null, settings: u.settings || {}, isAdmin, role };
+      agentAccess: normaliseAccess(u.agent_access, { isAdmin: role === "admin" }), telegramLinked: !!u.telegram_chat_id, telegramName: u.telegram_name, telegramUserId: u.telegram_user_id || null, shareLinked: !!u.share_chat_id, shareName: u.share_name || null, settings: u.settings || {}, isAdmin, role };
   };
 
   async function web(req) {

@@ -32,6 +32,8 @@ export function loadConfig(e = process.env) {
     // (sendMessage); it never polls, so it does not conflict with the agent.
     telegramToken: e.TELEGRAM_BOT_TOKEN || "",
     telegramBotUsername: e.TELEGRAM_BOT_USERNAME || "GQagent_bot",
+    shareBotToken: e.TELEGRAM_SHARE_BOT_TOKEN || "",
+    shareBotUsername: e.TELEGRAM_SHARE_BOT_USERNAME || "GQXRAYDAR_bot",
     telegramApiBase: e.TELEGRAM_API_BASE || "https://api.telegram.org",
     vapidPublic: e.VAPID_PUBLIC_KEY || "",
     vapidPrivate: e.VAPID_PRIVATE_KEY || "",
