@@ -17,6 +17,7 @@ import { ItemPreview, SharedItems } from "./Library.jsx";
 import { load } from "../lib/storage.js";
 import { copyText } from "../lib/exporters.js";
 import { TelegramIcon } from "../components/TelegramIcon.jsx";
+import { TgPeoplePicker } from "../components/SendToChat.jsx";
 import { startTelegramLink } from "../components/TelegramLink.jsx";
 import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, chartHref, saveCopy, fmtSize, bumpUnread } from "../lib/community.js";
 
@@ -197,6 +198,40 @@ function pickableItems() {
     else if (v && typeof v === "object") Object.entries(v).forEach(([k, x]) => out.push({ kind, key: k, title: x?.name || k, payload: x }));
   }
   return out;
+}
+// Message people on Telegram straight from Community & chat (no conversation needed).
+function TelegramDirectDialog({ onClose }) {
+  const acct = useAccount();
+  const me = acct.me || {};
+  const [people, setPeople] = useState([]);
+  const [toMe, setToMe] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [done, setDone] = useState(null);
+  const targets = [...people.map((p) => p.id), ...(toMe && me.shareLinked && me.id ? [me.id] : [])];
+  const send = async () => {
+    setBusy(true); setMsg(null);
+    try { setDone(await api("POST", `/api/telegram/share?title=${encodeURIComponent("Message")}&note=${encodeURIComponent(text)}&to=${encodeURIComponent(targets.join(","))}`)); }
+    catch (e) { setMsg(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title="Message to Telegram" onClose={onClose}>
+      {!me.shareBot ? <div className="note warn">The Telegram bot is not switched on for this server yet.</div> : done ? (
+        <><div className="note">Sent to {done.sent.join(", ")}.{done.failed?.length ? ` Could not reach: ${done.failed.join(", ")}.` : ""}</div><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Close</button></div></>
+      ) : (
+        <div className="stack">
+          {!me.shareLinked && <div className="row" style={{ gap: 8 }}><button className="btn sm" onClick={async () => { try { await startTelegramLink(); } catch (e) { setMsg(e.message); } }}><TelegramIcon size={14} /> Link my own Telegram</button><span className="small muted">Optional: to receive messages yourself.</span></div>}
+          <div className="small muted">To (people who have linked Telegram)</div>
+          <TgPeoplePicker value={people} onChange={setPeople} />
+          {me.shareLinked && <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={toMe} onChange={(e) => setToMe(e.target.checked)} /> Also send to my own Telegram</label>}
+          <textarea rows={4} autoFocus placeholder="Your message" value={text} onChange={(e) => setText(e.target.value)} maxLength={600} />
+          <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={busy || !text.trim() || !targets.length} onClick={send}>{busy ? "Sending…" : "Send to Telegram"}</button></div>
+          {msg && <div className="note warn">{msg}</div>}
+        </div>
+      )}
+    </Modal>
+  );
 }
 // Post a message in this conversation AND send it to every other member who has linked Telegram.
 function TelegramRoomDialog({ roomId, initial, onClose, onSent, onInfo }) {
@@ -597,6 +632,7 @@ export default function Community() {
   const [err, setErr] = useState(null);
   const [creating, setCreating] = useState(null);
   const [newMenu, setNewMenu] = useState(false);
+  const [tgOpen, setTgOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const [chip, setChip] = useState("all");
   const refresh = useCallback(() => api("GET", "/api/rooms").then(setRooms).catch((e) => setErr(e.message)), []);
@@ -620,9 +656,10 @@ export default function Community() {
             <span className="row" style={{ gap: 2, position: "relative" }}>
               <a className="wa-icon" href={href("community", { browse: "room" })} title="Browse public rooms">🌐</a>
               <a className="wa-icon" href={href("community", { browse: "board" })} title="Browse message boards">📋</a>
+              <button className="wa-icon" title="Message to Telegram" onClick={() => setTgOpen(true)}><TelegramIcon size={20} /></button>
               <button className="wa-icon" title="New chat" onClick={() => setNewMenu(!newMenu)}>✎</button>
               {newMenu && <div className="wa-pop wa-menu" style={{ top: 36, right: 0, left: "auto", bottom: "auto" }} onMouseLeave={() => setNewMenu(false)}>
-                {[["dm", "👤 New message"], ["group", "👥 New group"], ["room", "# New room"], ["board", "📋 New board"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setNewMenu(false); setCreating(k); }}>{l}</button>)}
+                {[["tg", "✈ Message to Telegram"], ["dm", "👤 New message"], ["group", "👥 New group"], ["room", "# New room"], ["board", "📋 New board"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setNewMenu(false); if (k === "tg") setTgOpen(true); else setCreating(k); }}>{k === "tg" ? <><TelegramIcon size={14} /> Message to Telegram</> : l}</button>)}
               </div>}
             </span>
           </div>
@@ -657,6 +694,7 @@ export default function Community() {
             : <div className="wa-empty"><div style={{ fontSize: 46 }}>💬</div><h2>GQ XRayDar chat</h2><div className="small">Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</div></div>}
         </section>
       </div>}
+      {tgOpen && <TelegramDirectDialog onClose={() => setTgOpen(false)} />}
       {creating && <NewConversation kind={creating} onClose={() => setCreating(null)} onCreated={(r) => { setCreating(null); refresh(); navigate(`community/${r.id}`); }} />}
     </>
   );
