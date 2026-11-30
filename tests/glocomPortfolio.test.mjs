@@ -151,3 +151,15 @@ test("sliceRun re-bases NAV and benchmark to 1 at the new start and keeps the ta
   assert.ok(s.holdings.every((h) => h.date >= start));
   assert.equal(sliceRun(r, r.dates[0]), r);
 });
+
+test("weight rules: breadth follows member counts, inverse volatility favours the calmer index", () => {
+  const keys = ["a", "b", "c", "d"];
+  const rating = ["US 80 80", "US 80 80", "US 80 80", "LTS 80"];
+  const b = targetWeights(rating, keys, ["US 80 80", "LTS 80"], { rule: "breadth" });
+  assert.ok(Math.abs(b.cats["US 80 80"] - 0.75) < 1e-12 && Math.abs(b.cats["LTS 80"] - 0.25) < 1e-12);
+  const v = targetWeights(rating, keys, ["US 80 80", "LTS 80"], { rule: "invvol", vols: [0.01, 0.02, 0.02, 0.01] });
+  assert.ok(v.w[0] > v.w[1] && Math.abs(v.w[1] - v.w[2]) < 1e-12);
+  assert.ok(Math.abs(Object.values(v.w).reduce((x, y) => x + y, 0) - 1) < 1e-12);
+  const f = targetWeights(rating, keys, ["US 80 80", "LTS 80"], { rule: "fixed", catWeights: { "US 80 80": 3, "LTS 80": 1 } });
+  assert.ok(Math.abs(f.cats["US 80 80"] - 0.75) < 1e-12);
+});

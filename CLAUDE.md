@@ -501,3 +501,7 @@ India market caps are shown in RUPEES ONLY and IN FULL, never rounded (owner 202
 ## Data window follows the screen; ACC default is 8/14/26/39 (added 2026-11-30)
 
 The chart reports `overlay` ("mma" | "acc") with its bars; the Data window lists the 12 MMA EMAs on MMA screens and the ACC averages (`ind.acc`, in their ACC colours) on ACC screens. Chart lab / Stock / Workspace send no overlay and keep the MMA list. The ACC starting periods are 8/14/26/39 (the Analyst software uses 4/14/26/39); anyone who saved their own ACC periods keeps them.
+
+## GLOCOM portfolios: weights can follow a rule at every rebalance (added 2026-11-30, Alok Sir 18.6)
+
+`weightRule` in `runPortfolio` / `targetWeights`: `fixed` (the user's category / index weights, the default), `breadth` (category weight follows how many indices qualify in it) and `invvol` (inside a category, weight 1 / 3-month daily volatility, `volsAt`). Re-applied at every rebalance; the equal-weight comparison run always stays `fixed`. Saved configurations carry `rule`.

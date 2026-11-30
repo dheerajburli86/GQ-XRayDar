@@ -10,7 +10,7 @@ import { DATA_SOURCE } from "../data/api.js";
 import { exportCsv, exportXlsx } from "../lib/exporters.js";
 import { GLOCOM_RULES, glocomBand } from "../../engine/glocom.js";
 import { GP_UNIVERSES, GP_KEYS } from "../../engine/gpUniverses.js";
-import { PORTFOLIOS, runPortfolio, sliceRun, stats, rolling, drawdown, normaliseWeights } from "../../engine/glocomPortfolio.js";
+import { PORTFOLIOS, runPortfolio, sliceRun, stats, rolling, drawdown, normaliseWeights, WEIGHT_RULES } from "../../engine/glocomPortfolio.js";
 
 const CODE = Object.fromEntries([...GLOCOM_RULES.map((r) => [r.label, r.code]), ["Neutral 40 60", 3]]);
 const catColor = (l) => glocomBand(CODE[l]).bg;
@@ -67,7 +67,7 @@ function CompareConfigs({ cfgs, rf, freq }) {
       const cats = [...P.categories, ...(c.extra || []).filter((x) => P.optional.includes(x))];
       const nw = c.catW ? normaliseWeights(c.catW, cats) : null;
       const idx = {}; for (const [k, v] of Object.entries(c.idxW || {})) if (v !== "" && v != null && Number.isFinite(+v)) idx[k] = +v;
-      const r = runPortfolio(members, bench, { freq, categories: cats, costBps: c.cost ?? 10, catWeights: nw ? nw.w : null, idxWeights: idx });
+      const r = runPortfolio(members, bench, { freq, categories: cats, costBps: c.cost ?? 10, catWeights: nw ? nw.w : null, idxWeights: idx, weightRule: c.rule || "fixed" });
       out.push({ n, r, bench: !!bench });
     }
     return out;
@@ -107,6 +107,7 @@ export default function GlocomPortfolios() {
   const [pk, setPk] = useState("strong");
   const [view, setView] = useState("W");
   const [cost, setCost] = useState(10);
+  const [rule, setRule] = useState("fixed"); // how weights are set at every rebalance
   const [rf, setRf] = useState(0);
   const [extra, setExtra] = useState([]);
   const [catW, setCatW] = useState(null);   // {label: percent} or null = equal
@@ -121,8 +122,8 @@ export default function GlocomPortfolios() {
   useEffect(() => {
     const c = pending.current; pending.current = null;
     setWhen(null);
-    if (c) { setExtra(c.extra || []); setCatW(c.catW || null); setIdxW(c.idxW || {}); setCost(c.cost ?? 10); }
-    else { setCatW(null); setIdxW({}); setExtra([]); }
+    if (c) { setExtra(c.extra || []); setCatW(c.catW || null); setIdxW(c.idxW || {}); setCost(c.cost ?? 10); setRule(c.rule || "fixed"); }
+    else { setCatW(null); setRule("fixed"); setIdxW({}); setExtra([]); }
   }, [uk, pk]);
 
   const members = useMemo(() => (data || []).filter((s) => !s.bench), [data]);
@@ -130,14 +131,14 @@ export default function GlocomPortfolios() {
   const P = PORTFOLIOS[pk];
   const cats = useMemo(() => [...P.categories, ...extra.filter((c) => P.optional.includes(c))], [P, extra]);
   const norm = useMemo(() => (catW ? normaliseWeights(catW, cats) : null), [catW, cats]);
-  const custom = !!(catW || Object.values(idxW).some((v) => v !== "" && v != null));
+  const custom = !!(rule !== "fixed" || catW || Object.values(idxW).some((v) => v !== "" && v != null));
   const idxClean = useMemo(() => { const o = {}; for (const [k, v] of Object.entries(idxW)) if (v !== "" && v != null && Number.isFinite(+v)) o[k] = +v; return o; }, [idxW]);
 
   const runs = useMemo(() => {
     if (loading || !members.length) return null;
     const go = (freq, withCustom) => {
       const ck = `${uk}|${freq}|${members.map((m) => m.key).join(",")}`;
-      const r = runPortfolio(members, bench, { freq, categories: cats, costBps: cost, catWeights: withCustom && norm ? norm.w : null, idxWeights: withCustom ? idxClean : null, ratings: ratingCache.get(ck) });
+      const r = runPortfolio(members, bench, { freq, categories: cats, costBps: cost, catWeights: withCustom && norm ? norm.w : null, idxWeights: withCustom ? idxClean : null, weightRule: withCustom ? rule : "fixed", ratings: ratingCache.get(ck) });
       if (!ratingCache.has(ck)) ratingCache.set(ck, r.ratings);
       return r;
     };
@@ -147,7 +148,7 @@ export default function GlocomPortfolios() {
     if (!start) return { empty: true };
     const cut = (r) => (r ? sliceRun(r, start) : null);
     return { start, W: cut(W), M: cut(M), dW: cut(dW), dM: cut(dM) };
-  }, [loading, members, bench, uk, cats, cost, norm, idxClean, custom]);
+  }, [loading, members, bench, uk, cats, cost, norm, idxClean, custom, rule]);
 
   const st = useMemo(() => {
     if (!runs || runs.empty) return null;
@@ -175,10 +176,10 @@ export default function GlocomPortfolios() {
   const whenH = hold.find((h) => h.date === when) || hold.at(-1);
   const freqName = { W: "Weekly", M: "Monthly" };
 
-  const saveCfg = () => { const n = cfgName.trim(); if (!n) return; const next = { ...cfgs, [n]: { uk, pk, extra, catW, idxW, cost } }; setCfgs(next); };
+  const saveCfg = () => { const n = cfgName.trim(); if (!n) return; const next = { ...cfgs, [n]: { uk, pk, extra, catW, idxW, cost, rule } }; setCfgs(next); };
   const loadCfg = (n) => {
     const c = cfgs[n]; if (!c) return;
-    if (c.uk === uk && c.pk === pk) { setExtra(c.extra || []); setCatW(c.catW || null); setIdxW(c.idxW || {}); setCost(c.cost ?? 10); return; }
+    if (c.uk === uk && c.pk === pk) { setExtra(c.extra || []); setCatW(c.catW || null); setIdxW(c.idxW || {}); setCost(c.cost ?? 10); setRule(c.rule || "fixed"); return; }
     pending.current = c; setUk(c.uk); setPk(c.pk);
   };
   const delCfg = (n) => { const next = { ...cfgs }; delete next[n]; setCfgs(next); };
@@ -207,6 +208,7 @@ export default function GlocomPortfolios() {
           <Select label="Universe" value={uk} onChange={(v) => v && setUk(v)} options={GP_KEYS.map((k) => ({ value: k, label: GP_UNIVERSES[k].label }))} />
           <Seg value={pk} onChange={setPk} options={Object.entries(PORTFOLIOS).map(([k, p]) => ({ value: k, label: p.label }))} />
           <Seg value={view} onChange={setView} options={[{ value: "W", label: "Weekly view" }, { value: "M", label: "Monthly view" }]} />
+          <label className="lbl-ctl">Weights at each rebalance<select value={rule} onChange={(e) => setRule(e.target.value)}>{Object.entries(WEIGHT_RULES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label className="lbl-ctl">Cost per unit traded (bp)<input type="number" min={0} step={1} value={cost} onChange={(e) => setCost(Math.max(0, +e.target.value || 0))} style={{ width: 70 }} /></label>
           <label className="lbl-ctl">Risk-free rate (% a year)<input type="number" step={0.25} value={rf * 100} onChange={(e) => setRf((+e.target.value || 0) / 100)} style={{ width: 70 }} /></label>
           <button className="btn" onClick={exportAll}>⬇ Excel (stats, NAV, composition)</button>

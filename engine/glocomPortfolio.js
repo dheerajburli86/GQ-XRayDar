@@ -19,6 +19,18 @@ export const PORTFOLIOS = {
 };
 
 export const MIN_PEERS = 8;
+export const WEIGHT_RULES = { fixed: "Fixed (my weights)", breadth: "By breadth (more qualifying indices, more weight)", invvol: "Inverse volatility (calmer index, more weight)" };
+
+/** Daily-return volatility of each member over the `win` sessions up to `di` (null when fewer than 20 returns). */
+export function volsAt(pxM, di, win = 63) {
+  return pxM.map((p) => {
+    const r = [];
+    for (let k = Math.max(1, di - win + 1); k <= di; k++) if (p[k] > 0 && p[k - 1] > 0) r.push(p[k] / p[k - 1] - 1);
+    if (r.length < 20) return null;
+    const m = r.reduce((a, b) => a + b, 0) / r.length;
+    return Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / (r.length - 1));
+  });
+}
 const DAY = 864e5;
 const shift = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 
@@ -67,20 +79,23 @@ export function classifyAt(seriesList, checkpointDates, minPeers = MIN_PEERS) {
 }
 
 /** Target weights {memberIndex: weight} for a rating row. catWeights {label: w} (default equal); idxWeights {key: w} within a category. */
-export function targetWeights(rating, keys, categories, { catWeights = null, idxWeights = null } = {}) {
+export function targetWeights(rating, keys, categories, { catWeights = null, idxWeights = null, rule = "fixed", vols = null } = {}) {
   const groups = new Map();
   for (const c of categories) groups.set(c, []);
   rating.forEach((lab, i) => { if (lab && groups.has(lab)) groups.get(lab).push(i); });
   const live = [...groups.entries()].filter(([, m]) => m.length);
   if (!live.length) return { w: {}, cats: {} };
   // a category with no qualifying index drops out and the rest are re-normalised ("recalculate at every rebalance")
-  let rawCat = live.map(([c]) => (catWeights && catWeights[c] != null ? Math.max(0, +catWeights[c] || 0) : 1));
+  // weightRule (re-applied at every rebalance): "breadth" = a category's weight follows how many indices qualify in it;
+  // "invvol" = inside a category each index is weighted by 1 / its 3-month volatility (calmer index, bigger weight).
+  // "fixed" keeps the user's category and index weights.
+  let rawCat = live.map(([c, m]) => (rule === "breadth" ? m.length : catWeights && catWeights[c] != null ? Math.max(0, +catWeights[c] || 0) : 1));
   if (!rawCat.some((x) => x > 0)) rawCat = live.map(() => 1);
   const sumCat = rawCat.reduce((a, b) => a + b, 0);
   const w = {}, cats = {};
   live.forEach(([c, members], k) => {
     const cw = rawCat[k] / sumCat;
-    const raw = members.map((i) => (idxWeights && idxWeights[keys[i]] != null ? Math.max(0, +idxWeights[keys[i]] || 0) : 1));
+    const raw = members.map((i) => (rule === "invvol" ? (vols && vols[i] > 0 ? 1 / vols[i] : 1) : rule === "fixed" && idxWeights && idxWeights[keys[i]] != null ? Math.max(0, +idxWeights[keys[i]] || 0) : 1));
     const s = raw.reduce((a, b) => a + b, 0);
     cats[c] = cw;
     members.forEach((i, j) => { if (s > 0) w[i] = cw * raw[j] / s; });
@@ -96,7 +111,7 @@ export function targetWeights(rating, keys, categories, { catWeights = null, idx
  * Returns { dates, nav, bench, holdings, turnover, catContribution, startDate } with NAV = 1 at the first rebalance.
  */
 export function runPortfolio(seriesList, bench, opts) {
-  const { freq = "W", categories, catWeights = null, idxWeights = null, costBps = 10, from = null, minPeers = MIN_PEERS } = opts;
+  const { freq = "W", categories, catWeights = null, idxWeights = null, costBps = 10, from = null, minPeers = MIN_PEERS, weightRule = "fixed" } = opts;
   const all = bench ? [...seriesList, bench] : seriesList;
   const { dates, px } = buildGrid(all, { from });
   const n = seriesList.length, keys = seriesList.map((s) => s.key);
@@ -127,7 +142,7 @@ export function runPortfolio(seriesList, bench, opts) {
     V = val;
     if (rateRow.has(di)) {
       const row = rateRow.get(di);
-      const { w, cats: cw } = targetWeights(row, keys, cats, { catWeights, idxWeights });
+      const { w, cats: cw } = targetWeights(row, keys, cats, { catWeights, idxWeights, rule: weightRule, vols: weightRule === "invvol" ? volsAt(pxM, di) : null });
       // trading cost on the weight change against where the weights have drifted to
       let turn = 0;
       const drift = {};
