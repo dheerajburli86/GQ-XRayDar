@@ -18,8 +18,9 @@ const CURRENT_STATE = ["tas_snapshot", "tas_events", "tas_security", "tas_ww", "
 
 async function upsertJson(client, table, rows, conflict, cols) {
   if (!rows.length) return;
-  for (let i = 0; i < rows.length; i += 500) {
-    const chunk = rows.slice(i, i + 500);
+  // snapshot rows carry big JSON: 500 per statement ran past the pooler's statement timeout (run_20261128024518), so 150
+  for (let i = 0; i < rows.length; i += 150) {
+    const chunk = rows.slice(i, i + 150);
     const set = cols.filter((c) => !conflict.includes(c)).map((c) => `${c} = excluded.${c}`).join(", ");
     await client.query(
       `insert into ${table} (${cols.join(",")})
@@ -101,7 +102,7 @@ export function pgSink(pool, { log = console.log, dryRun = false, writeParallel 
     await withRetry(async () => {
       const client = await pool.connect();
       let bad = null;
-      try { await client.query("begin"); await upsertJson(client, table, rows, conflict, cols); await client.query("commit"); }
+      try { await client.query("begin"); await client.query("set local statement_timeout = '10min'"); await upsertJson(client, table, rows, conflict, cols); await client.query("commit"); }
       catch (e) { bad = e; await client.query("rollback").catch(() => {}); throw e; } finally { client.release(bad && isTransient(bad) ? bad : undefined); }
     }, { log, what: table });
   }
