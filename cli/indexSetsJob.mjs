@@ -1,7 +1,7 @@
 // Builds the workbook index sets (engine/indexSets.js) into tas_extra_series (the chart series, symbol GQSET:<code>) and
 // tas_index_set (what each set holds and what is missing). Run by runExtra after the USD index copies exist.
 // Reads: tas_extra_series, price_history + instruments (ETFs), tas_index_series (house indices). Writes only tas_* tables.
-import { buildIndexSets, spliceBack, coverageOf, limitationsOf } from "../engine/indexSets.js";
+import { buildIndexSets, spliceBack, repairLevelBreaks, coverageOf, limitationsOf } from "../engine/indexSets.js";
 import { indexSetDefs, LEAF, LONG_HISTORY, LONG_PROXY, longKey, longFxKey, etfOldKey } from "../engine/reference/indexSets.js";
 import { refresh, save, toUsd } from "./fmpBars.mjs";
 
@@ -65,6 +65,9 @@ export async function runIndexSets(pool, { log = console.log, fmpKey = process.e
   /** Older bars in front of what the app holds; the app's own bars stay as they are. */
   const extend = async (primary, older, symbol) => {
     if (!older) return primary;
+    const rb = repairLevelBreaks(older.dates, older.close);
+    if (rb.fixed.length) log(`[sets] ${symbol}: scale break(s) repaired in the older history: ${rb.fixed.map((f) => `${f.date} x${f.factor.toFixed(1)}`).join(", ")}`);
+    older = { dates: older.dates, close: rb.close };
     const r = spliceBack(primary, older);
     if (!primary) return r.dates.length >= 2 ? { dates: r.dates, close: r.close, symbol, extended: r.from } : null;
     return r.from ? { dates: r.dates, close: r.close, symbol: primary.symbol, extended: r.from } : primary;

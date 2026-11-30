@@ -138,3 +138,23 @@ test("FRED FX backfill stores USD per unit under its own key", async () => {
   assert.equal(saved[0].symbol, fredFxKey("HKD"));
   assert.ok(Math.abs(saved[0].close - 1 / 7.8) < 1e-12);
 });
+
+test("a x100 level break in an older series is repaired, a one-day spike is not", async () => {
+  const { repairLevelBreaks } = await import("../engine/indexSets.js");
+  const d = Array.from({ length: 12 }, (_, i) => `2009-06-${String(i + 1).padStart(2, "0")}`);
+  const c = [290, 292, 291, 294, 293, 28946, 29434, 30065, 30372, 30367, 30061, 30100];
+  const r = repairLevelBreaks(d, c);
+  assert.equal(r.fixed.length, 1);
+  assert.ok(Math.abs(r.close[4] - 293 * (28946 / 293)) < 1e-6 || r.close[4] > 20000);
+  assert.ok(r.close.every((v) => v > 20000 && v < 40000));
+  const spike = [100, 101, 99, 5000, 100, 101, 102, 100, 99, 101];
+  assert.equal(repairLevelBreaks(d.slice(0, 10), spike).fixed.length, 0);
+});
+
+test("a one-member set whose member goes stale across a month end keeps its level (no collapse to 0)", async () => {
+  const { composeEqualWeight } = await import("../engine/indexSets.js");
+  const a = { dates: ["2003-02-03", "2003-02-04", "2003-02-05", "2003-03-03", "2003-03-04", "2003-03-05"], close: [10, 11, 12, 13, 14, 15] };
+  const r = composeEqualWeight([a]);
+  assert.ok(r.close.every((v) => v > 0), "no zero level");
+  assert.ok(r.close.at(-1) > r.close[2] * 0.9);
+});

@@ -23,10 +23,11 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
   const last = live.map(() => null), lastAt = live.map(() => 0), val = live.map(() => 0);
   const need = Math.max(1, Math.ceil(startShare * live.length));
   const dates = [], close = [], count = [];
-  let level = 100, started = false, month = null;
+  let level = 100, started = false, month = null, idle = false;
   const reweigh = (t) => {
     const act = []; for (let k = 0; k < live.length; k++) if (last[k] != null && (t - lastAt[k]) / 864e5 <= carry) act.push(k);
-    val.fill(0); if (act.length) for (const k of act) val[k] = level / act.length;
+    if (!act.length) { idle = true; val.fill(0); return; }   // nobody has a fresh close: hold the level, re-weigh when a member returns
+    idle = false; val.fill(0); for (const k of act) val[k] = level / act.length;
   };
   for (const d of all) {
     const t = Date.parse(d);
@@ -43,7 +44,8 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
     }
     if (!started) { if (n >= need) { started = true; reweigh(t); dates.push(d); close.push(level); count.push(n); month = m; } continue; }
     month = m;
-    level = val.reduce((a, b) => a + b, 0);
+    if (idle) { if (n > 0) reweigh(t); }     // a member is back: start from the held level (its own return that day is skipped)
+    else level = val.reduce((a, b) => a + b, 0);
     dates.push(d); close.push(level); count.push(n);
   }
   return dates.length >= 2 ? { dates, close, count } : null;
@@ -156,4 +158,28 @@ export function limitationsOf(members, series, cov) {
   if (first && cov.fullFrom && cov.fullFrom > series.dates[0]) out.push(`${series.dates[0]} to ${cov.fullFrom} rests on fewer members: ${first.n} at the start, all ${total} only from ${cov.fullFrom}.`);
   else if (first && !cov.fullFrom && total > cov.peak) out.push(`At most ${cov.peak} of ${total} held members are in at any one date.`);
   return out;
+}
+
+/**
+ * Provider level breaks: an index series that changes scale overnight (FMP's OMXC20: 294 -> 28,946 on 2009-06-08, x100 and it
+ * stays) would add that jump to every set holding it. A break is a step of x`maxRatio` or more whose new level persists (median
+ * of the next 5 bars vs the previous 5); every bar BEFORE it is rescaled by the step, so the latest scale (the one the app's own
+ * series uses) is kept and the history is continuous. Single-day spikes that come back are not breaks and are left alone.
+ * Returns {dates, close, fixed: [{date, factor}]}.
+ */
+export function repairLevelBreaks(dates, close, { maxRatio = 8, win = 5 } = {}) {
+  const c = close.slice(), fixed = [];
+  const med = (a) => { const b = a.filter((x) => x > 0).sort((x, y) => x - y); return b.length ? b[b.length >> 1] : null; };
+  for (let i = 1; i < c.length; i++) {
+    if (!(c[i] > 0 && c[i - 1] > 0)) continue;
+    const step = c[i] / c[i - 1];
+    if (step < maxRatio && step > 1 / maxRatio) continue;
+    const before = med(c.slice(Math.max(0, i - win), i)), after = med(c.slice(i, i + win));
+    if (!before || !after) continue;
+    const lvl = after / before;
+    if (lvl < maxRatio && lvl > 1 / maxRatio) continue;      // it came back: a bad print, not a new scale
+    for (let j = 0; j < i; j++) c[j] *= step;
+    fixed.push({ date: dates[i], factor: step });
+  }
+  return { dates, close: c, fixed };
 }
