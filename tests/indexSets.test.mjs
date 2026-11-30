@@ -127,3 +127,14 @@ test("every long-history index is a candidate that really appears in the resolut
   const cands = new Set(Object.values(LEAF).flat().filter((c) => c.via === "x").map((c) => c.sym));
   for (const k of Object.keys(LONG_HISTORY)) assert.ok(cands.has(k), k);
 });
+
+test("FRED FX backfill stores USD per unit under its own key", async () => {
+  const { backfillFred, fredFxKey } = await import("../cli/indexSetsJob.mjs");
+  const saved = [];
+  const pool = { query: async (_q, a) => { saved.push(...JSON.parse(a[0])); return { rows: [] }; } };
+  const csv = "DATE,DEXHKUS\n1990-01-02,7.8\n1990-01-03,.\n1990-01-04,8\n";
+  await backfillFred(pool, new Set(["HKD"]), { fetchImpl: async () => ({ ok: true, text: async () => csv }), log() {} });
+  assert.equal(saved.length, 2);
+  assert.equal(saved[0].symbol, fredFxKey("HKD"));
+  assert.ok(Math.abs(saved[0].close - 1 / 7.8) < 1e-12);
+});

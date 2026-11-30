@@ -3,7 +3,7 @@
 // Reads: tas_extra_series, price_history + instruments (ETFs), tas_index_series (house indices). Writes only tas_* tables.
 import { buildIndexSets, spliceBack, coverageOf, limitationsOf } from "../engine/indexSets.js";
 import { indexSetDefs, LEAF, LONG_HISTORY, LONG_PROXY, longKey, longFxKey, etfOldKey } from "../engine/reference/indexSets.js";
-import { refresh, toUsd } from "./fmpBars.mjs";
+import { refresh, save, toUsd } from "./fmpBars.mjs";
 
 export const METHOD = "Equal-weighted composite in USD, base 100, rebalanced to equal weights on the first session of each month (weights drift in between). The set starts on the first day any member has data (as far back as 1990 where the data exists) and each member joins at the next rebalance after it has a return, so early years rest on fewer members (the page says how many). Older bars of a member come from the exchange / FMP history, scaled to match the app's own series on the day they meet. Price returns only. Missing members are listed on the Index sets page, never filled in.";
 
@@ -29,7 +29,25 @@ export async function backfillLong(pool, { fmpKey, fetchImpl = fetch, log = cons
       if (!n) await refresh(pool, `USD${c}`, fmpKey, fetchImpl, { as: key, field: "close", invert: true });
     });
   }
+  await tryRefresh("FRED FX", () => backfillFred(pool, ccys, { fetchImpl, log }));
   log(`[sets] long history refreshed: ${etfs.size} ETFs, ${Object.keys(LONG_HISTORY).length} indices, ${ccys.size} currencies`);
+}
+
+/** Federal Reserve H.10 daily rates (via FRED, no key): local units per USD. FMP's currency history only starts 2001-2004 for these, so they supply the earlier years. */
+export const FRED_FX = { HKD: "DEXHKUS", INR: "DEXINUS", KRW: "DEXKOUS", MYR: "DEXMAUS", SGD: "DEXSIUS", THB: "DEXTHUS", TWD: "DEXTAUS", ZAR: "DEXSFUS", BRL: "DEXBZUS", MXN: "DEXMXUS", CNY: "DEXCHUS", SEK: "DEXSDUS", DKK: "DEXDNUS" };
+export const fredFxKey = (ccy) => `LONGFXFRED:${ccy}`;
+export async function backfillFred(pool, ccys, { fetchImpl = fetch, log = console.log } = {}) {
+  for (const [ccy, id] of Object.entries(FRED_FX)) {
+    if (!ccys.has(ccy)) continue;
+    try {
+      const r = await fetchImpl(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=1990-01-01`, { signal: AbortSignal.timeout(60_000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const rows = (await r.text()).split(/\r?\n/).slice(1).map((l) => l.split(",")).filter((a) => /^\d{4}-\d\d-\d\d$/.test(a[0]) && +a[1] > 0)
+        .map((a) => ({ symbol: fredFxKey(ccy), date: a[0], close: 1 / +a[1] }));
+      if (rows.length) await save(pool, rows);
+      log(`[sets] FRED ${id}: ${rows.length} days`);
+    } catch (e) { log(`[sets] FRED ${id}: ${e.message}`); }
+  }
 }
 
 export async function runIndexSets(pool, { log = console.log, fmpKey = process.env.FMP_API_KEY, fetchImpl = fetch } = {}) {
@@ -40,7 +58,8 @@ export async function runIndexSets(pool, { log = console.log, fmpKey = process.e
   };
   const fxCache = new Map();
   const fxMap = async (ccy) => {
-    if (!fxCache.has(ccy)) { const b = await bars(longFxKey(ccy)); fxCache.set(ccy, new Map(b ? b.dates.map((d, i) => [d, b.close[i]]) : [])); }
+    if (!fxCache.has(ccy)) { const fmp = await bars(longFxKey(ccy)), fred = await bars(fredFxKey(ccy));
+      const b = fmp && fred ? spliceBack(fmp, fred) : (fmp || fred); fxCache.set(ccy, new Map(b ? b.dates.map((d, i) => [d, b.close[i]]) : [])); }
     return fxCache.get(ccy);
   };
   /** Older bars in front of what the app holds; the app's own bars stay as they are. */
