@@ -9,6 +9,7 @@ import { Loading } from "./components/ui.jsx";
 import { usePersistent } from "./lib/storage.js";
 import { AccountProvider, useAccount, AccountMenu } from "./components/Account.jsx";
 import { SendToChatButton } from "./components/SendToChat.jsx";
+import { TelegramIcon } from "./components/TelegramIcon.jsx";
 import { TelegramLinkWatcher } from "./components/TelegramLink.jsx";
 import { onUnread } from "./lib/community.js";
 import { NAV } from "./lib/nav.js";
@@ -71,6 +72,7 @@ const pages = {
   watchlists: page("watchlists", () => import("./pages/Watchlists.jsx")),
   notes: page("notes", () => import("./pages/Notes.jsx")),
   community: page("community", () => import("./pages/Community.jsx")),
+  telegram: page("telegram", () => import("./pages/TelegramPage.jsx")),
   admin: page("admin", () => import("./pages/Admin.jsx")),
   data: page("data", () => import("./pages/DataCentre.jsx")),
   stock: page("stock", () => import("./pages/Stock.jsx")),
@@ -274,7 +276,7 @@ function Shell() {
         {NAV.map(([g, all]) => [g, all.filter(([p]) => !isHidden(p) && (p !== "admin" || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, items]) => (
           <div className="navgroup" key={g}>
             <div className="g">{g}</div>
-            {items.map(([p, ic, l]) => <a key={p} href={href(p)} data-nav={p} className={`navitem ${activeKey === p ? "active" : ""}`} title={l}><span className="ic">{ic}</span><span className="lbl">{l}</span>{p === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}</a>)}
+            {items.map(([p, ic, l]) => <a key={p} href={href(p)} data-nav={p} className={`navitem ${activeKey === p ? "active" : ""}`} title={l}><span className="ic">{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span><span className="lbl">{l}</span>{p === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}</a>)}
           </div>
         ))}
       </nav>

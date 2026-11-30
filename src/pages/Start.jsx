@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { PageHead } from "../components/ui.jsx";
 import { href } from "../lib/router.js";
 import { NAV } from "../lib/nav.js";
+import { TelegramIcon } from "../components/TelegramIcon.jsx";
 import { useAccount } from "../components/Account.jsx";
 import { isHidden } from "../lib/features.js";
 
@@ -58,6 +59,7 @@ const WHAT = {
   paper: "Practice trading with no real money.",
   notes: "Your private research notes.",
   admin: "Admins only: every account, its role, and whether its GQ Agent is on and what it may read.",
+  telegram: "Link your Telegram once, then get charts and messages from XRayDar there and send them to other people.",
   community: "Chat rooms, message boards, group chats and direct messages, plus a Shared items tab: what people share with you (watchlists, screens, formulas, notes, layouts) and what you share. Send charts and files to other XRayDar users.",
   data: "Run history, data health and issues: is the data fresh and complete?",
 };
@@ -83,7 +85,7 @@ export default function Start() {
             <h3 style={{ marginTop: 0 }}>{group}</h3>
             {items.filter(([p]) => !isHidden(p) && (p !== "admin" || acct.me?.isAdmin)).map(([p, ic, label]) => (
               <div key={p} className={`start-row ${pointed === p ? "on" : ""}`} onMouseEnter={() => point(p)} onMouseLeave={() => point(null)} onFocus={() => point(p)} onBlur={() => point(null)}>
-                <span className="ic" style={{ width: 20, textAlign: "center" }}>{ic}</span>
+                <span className="ic" style={{ width: 20, textAlign: "center" }}>{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span>
                 <div className="grow">
                   <a href={href(p)}><b>{label}</b></a>
                   <div className="small muted">{WHAT[p] || ""}</div>
