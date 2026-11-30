@@ -524,3 +524,5 @@ The chart reports `overlay` ("mma" | "acc") with its bars; the Data window lists
 ## Send a chart to chat from the chart page itself (added 2026-11-30)
 
 Chart lab has "💬 Send to chat" (`SendChartButton`, components/SendToChat.jsx): the picture is the live chart (`takeScreenshot`, so comparison line, indicators and drawings are in it) and the link is `#/chart/<id>?tf=&style=&cmp=` (`cmp=s:<id>` | `i:<index key>` | `x:<extra key>`), which Chart lab reads on open so the receiver sees the same comparison. Stacked screens and other pages keep the top-bar "Send" (page picture + current hash; their comparison already lives in the URL).
+
+The chat's own 📈 Chart attach also takes a "Compare with" instrument (stock, index or extra series): `renderChartPicture(..., {cmp})` draws it as a violet line rebased to the main close at the first bar in view, the attachment carries `cmp` (`s:<id>` | `i:<key>` | `x:<key>`, kept by the server sanitiser) and `chartHref` reopens Chart lab with `?cmp=` (RSI/RSC screens with `?bench=`).

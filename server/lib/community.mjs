@@ -347,7 +347,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     if (list.length > MAX_ATTACH) throw new HttpError(400, `at most ${MAX_ATTACH} attachments per message`);
     return list.map((a) => {
       const t = a?.type;
-      if (t === "chart") return { type: "chart", ref: clean(a.ref, 120), tf: clean(a.tf, 8), screen: clean(a.screen, 40), title: clean(a.title, 160), fileId: isUuid(a.fileId) ? a.fileId : null };
+      if (t === "chart") return { type: "chart", ref: clean(a.ref, 120), tf: clean(a.tf, 8), screen: clean(a.screen, 40), cmp: clean(a.cmp, 120) || null, title: clean(a.title, 160), fileId: isUuid(a.fileId) ? a.fileId : null };
       if (t === "item") {
         if (!SHARE_KINDS[a.kind]) throw new HttpError(400, "unknown item type");
         const p = JSON.stringify(a.payload ?? null);

@@ -6,7 +6,7 @@ import { aggregate, emaStrict } from "../../engine/indicators.js";
 
 const MMA_SHORT = [3, 5, 8, 10, 12, 15], MMA_LONG = [30, 35, 40, 45, 50, 60], ACC = [8, 14, 26, 39];
 
-export async function renderChartPicture(bars, { tf = "D", screen = "chart", title = "", width = 960, height = 460, visible = 220 } = {}) {
+export async function renderChartPicture(bars, { tf = "D", screen = "chart", title = "", cmp = null, width = 960, height = 460, visible = 220 } = {}) {
   const agg = aggregate(bars, tf);
   const n = agg.time.length;
   if (n < 2) return null;
@@ -24,6 +24,18 @@ export async function renderChartPicture(bars, { tf = "D", screen = "chart", tit
       for (let i = 0; i < n; i++) if (Number.isFinite(e[i])) pts.push({ time: agg.time[i], value: e[i] });
       if (pts.length) chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false }).setData(pts);
     } };
+    if (cmp?.time?.length) {
+      // comparison line, rebased to the main close at the first bar in view; forward-filled over days the other market was shut
+      const v0 = Math.max(0, n - visible), pts = [];
+      let j = 0, base = null;
+      for (let i = 0; i < n; i++) {
+        while (j + 1 < cmp.time.length && cmp.time[j + 1] <= agg.time[i]) j++;
+        if (cmp.time[j] > agg.time[i] || !(cmp.close[j] > 0)) continue;
+        if (i >= v0 && base == null) base = cmp.close[j];
+        if (base != null) pts.push({ time: agg.time[i], value: (cmp.close[j] / base) * agg.close[v0] });
+      }
+      if (pts.length) chart.addSeries(LineSeries, { color: "#7c3aed", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: (cmp.label || "compare").slice(0, 24) }).setData(pts);
+    }
     if (/ACC/.test(screen)) line(ACC, "#2563eb");
     else if (/MMA/.test(screen)) { line(MMA_SHORT, "#d4a000"); line(MMA_LONG, "#dc2626"); }
     chart.timeScale().setVisibleLogicalRange({ from: Math.max(-1, n - visible), to: n + 3 });

@@ -105,9 +105,13 @@ export async function sendChart(roomId, { ref, tf, screen, title, picture, note 
 /** Where a chart attachment opens. */
 export function chartHref(a) {
   const id = String(a.ref || "").replace(/^s:/, "");
-  if (a.screen && /^(RSIMMA|RSIACC|RSCMMA|RSCACC)$/.test(a.screen)) return `#/screens/${a.screen}/${encodeURIComponent(a.ref)}`;
+  if (a.screen && /^(RSIMMA|RSIACC|RSCMMA|RSCACC)$/.test(a.screen)) {
+    const c = a.cmp ? (a.cmp.startsWith("i:") ? `idx:${a.cmp.slice(2)}` : a.cmp.startsWith("x:") ? a.cmp : a.cmp.slice(2)) : "";
+    return `#/screens/${a.screen}/${encodeURIComponent(a.ref)}${c ? `?bench=${encodeURIComponent(c)}` : ""}`;
+  }
   if (a.screen === "stock") return `#/stock/${encodeURIComponent(id)}`;
-  return `#/chart/${encodeURIComponent(id)}${a.tf ? `?tf=${encodeURIComponent(a.tf)}` : ""}`;
+  const q = [a.tf ? `tf=${encodeURIComponent(a.tf)}` : "", a.cmp ? `cmp=${encodeURIComponent(a.cmp)}` : ""].filter(Boolean).join("&");
+  return `#/chart/${encodeURIComponent(id)}${q ? `?${q}` : ""}`;
 }
 
 // ---- unread badge: one poll shared by the whole app -----------------------------------------------------------

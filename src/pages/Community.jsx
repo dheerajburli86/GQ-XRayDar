@@ -8,8 +8,9 @@ import { useAccount } from "../components/Account.jsx";
 import { useRoute, navigate, href } from "../lib/router.js";
 import { PageHead, Tabs, Empty, Badge } from "../components/ui.jsx";
 import { Modal, PeoplePicker } from "../components/Share.jsx";
-import { TfPicker } from "../components/pickers.jsx";
+import { TfPicker, InstrumentPicker } from "../components/pickers.jsx";
 import { useData } from "../data/store.jsx";
+import { loadInstrument, alignCurrency } from "../lib/series.js";
 import { renderChartPicture } from "../lib/chartRender.js";
 import { QuickTicker } from "../components/QuickTicker.jsx";
 import { ItemPreview, SharedItems } from "./Library.jsx";
@@ -39,7 +40,7 @@ function Attachment({ a, onInfo }) {
       <div className="att card">
         <div className="row between"><b>📈 {a.title || "Chart"}</b><a className="btn sm" href={chartHref(a)}>Open chart</a></div>
         {a.fileId && <AuthedImage fileId={a.fileId} alt={a.title} />}
-        <div className="small muted">{[a.screen && a.screen !== "chart" ? a.screen : "Chart lab", a.tf].filter(Boolean).join(" · ")}</div>
+        <div className="small muted">{[a.screen && a.screen !== "chart" ? a.screen : "Chart lab", a.tf, a.cmp ? "with comparison" : null].filter(Boolean).join(" · ")}</div>
       </div>
     );
   }
@@ -228,10 +229,19 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
     try {
       const id = String(c.ref).replace(/^s:/, "");
       const bars = await data.api.bars(id);
-      const title = `${c.title} ${c.tf}`;
-      const blob = bars && await renderChartPicture(bars, { tf: c.tf, screen: c.screen, title });
+      const cr = c.cmpRef;
+      const title = `${c.title}${cr ? ` vs ${(cr.label || cr.symbol || cr.key || cr.id || "").split(" · ")[0]}` : ""} ${c.tf}`;
+      let cmp = null;
+      if (cr) {
+        const [a, b] = await Promise.all([loadInstrument(data.api, { kind: "sec", id }, data), loadInstrument(data.api, cr, data)]);
+        if (a && b) { const al = await alignCurrency(data.api, a, b); cmp = { time: b.time, close: al.b, label: cr.label || cr.symbol || cr.key }; }
+        else onInfo("The comparison has no price history; the chart was drawn without it.");
+      }
+      const blob = bars && await renderChartPicture(bars, { tf: c.tf, screen: c.screen, title, cmp });
       const up = blob ? await uploadFile(roomId, blob, `${c.title.replace(/[^\w.-]+/g, "_").slice(0, 40)}_${c.tf}.png`) : null;
-      setAtt((a) => [...a, { type: "chart", ...c, title, fileId: up?.id }]);
+      const cmpKey = cr ? (cr.kind === "sec" ? `s:${cr.id}` : cr.kind === "index" ? `i:${cr.key}` : cr.kind === "x" ? `x:${cr.key}` : null) : null;
+      const { cmpRef: _drop, ...rest } = c;
+      setAtt((a) => [...a, { type: "chart", ...rest, cmp: cmpKey, title, fileId: up?.id }]);
       if (!up) onInfo("No price history to draw; the link was attached without a picture.");
       setChart(null); setPicking(null);
     } catch (e) { onInfo(`Could not draw the chart: ${e.message}`); } finally { setBusy(false); }
@@ -264,6 +274,7 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
         <Modal title={`Share chart: ${chart.title}`} onClose={() => { setChart(null); setPicking(null); }}>
           <label className="row" style={{ gap: 8 }}><span className="small muted">Screen</span><select value={chart.screen} onChange={(e) => setChart({ ...chart, screen: e.target.value })}>{[["chart", "Chart lab"], ["RSIMMA", "RSIMMA"], ["RSIACC", "RSIACC"], ["RSCMMA", "RSCMMA"], ["RSCACC", "RSCACC"], ["stock", "Stock page"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <label className="row" style={{ gap: 8 }}><span className="small muted">Period</span><TfPicker value={chart.tf} onChange={(tf) => setChart({ ...chart, tf })} /></label>
+          <label className="row" style={{ gap: 8 }}><span className="small muted">Compare with</span><InstrumentPicker value={chart.cmpRef || null} onChange={(r) => setChart({ ...chart, cmpRef: r })} width={240} placeholder="Another stock or index (optional)" />{chart.cmpRef && <button className="btn sm ghost" onClick={() => setChart({ ...chart, cmpRef: null })}>✕</button>}</label>
           <div className="small muted">The chart is drawn as a picture in the chat. Pick any period, or choose Custom… and type one such as 18M, 3Y or 13W.</div>
           <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={busy} onClick={attachChart}>{busy ? "Drawing…" : "Attach"}</button></div>
         </Modal>
