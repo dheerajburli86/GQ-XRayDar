@@ -514,3 +514,7 @@ The chart reports `overlay` ("mma" | "acc") with its bars; the Data window lists
 - Needs `FMP_API_KEY` on ta-server; without it the sets are built as before. First run after deploy makes about 150 FMP requests; later runs fetch only new bars.
 
 - **FX before 2001-2004** (2026-11-30): FMP's currency pairs start 2001-2004 for HKD, INR, KRW, MYR, SGD, THB, TWD, ZAR, BRL, MXN, CNY, SEK, DKK, which capped every index member in those currencies (FGAPEC / FGEMERGE$ / FGMEAST joined in 2001-2004 although the index data starts 1990). `backfillFred` (cli/indexSetsJob.mjs) adds the Federal Reserve H.10 daily rates from FRED under `LONGFXFRED:<ccy>`, spliced behind FMP's with `spliceBack`. Not on FRED: ILS, SAR, PHP, EGP, IDR, RUB (IDR / RUB / EGP start 1996-2001 at FMP).
+
+## Chat: a chart attached from the 📈 menu is a picture, any period (added 2026-11-30)
+
+`attachChart` in `Community.jsx` loads the bars (`data.api.bars`), draws them off screen with `src/lib/chartRender.js` (candles + MMA / ACC averages of the chosen screen, `chart.takeScreenshot()`), uploads the PNG and attaches it as a chart card, so the chart shows in the conversation (before, only a card with "Open chart"). The period box is the shared `TfPicker`: any listed period or a typed one (18M, 3Y, 13W). Not exercised in a headless browser here: look at a posted chart after deploy.

@@ -8,6 +8,9 @@ import { useAccount } from "../components/Account.jsx";
 import { useRoute, navigate, href } from "../lib/router.js";
 import { PageHead, Tabs, Empty, Badge } from "../components/ui.jsx";
 import { Modal, PeoplePicker } from "../components/Share.jsx";
+import { TfPicker } from "../components/pickers.jsx";
+import { useData } from "../data/store.jsx";
+import { renderChartPicture } from "../lib/chartRender.js";
 import { QuickTicker } from "../components/QuickTicker.jsx";
 import { ItemPreview, SharedItems } from "./Library.jsx";
 import { load } from "../lib/storage.js";
@@ -219,6 +222,20 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
       catch (e) { onInfo(`${f.name}: ${e.message}`); } finally { setBusy(false); }
     }
   };
+  const data = useData();
+  const attachChart = async () => {
+    const c = chart; setBusy(true);
+    try {
+      const id = String(c.ref).replace(/^s:/, "");
+      const bars = await data.api.bars(id);
+      const title = `${c.title} ${c.tf}`;
+      const blob = bars && await renderChartPicture(bars, { tf: c.tf, screen: c.screen, title });
+      const up = blob ? await uploadFile(roomId, blob, `${c.title.replace(/[^\w.-]+/g, "_").slice(0, 40)}_${c.tf}.png`) : null;
+      setAtt((a) => [...a, { type: "chart", ...c, title, fileId: up?.id }]);
+      if (!up) onInfo("No price history to draw; the link was attached without a picture.");
+      setChart(null); setPicking(null);
+    } catch (e) { onInfo(`Could not draw the chart: ${e.message}`); } finally { setBusy(false); }
+  };
   const insert = (s) => { const t = taRef.current; if (!t) { setText((x) => x + s); return; } const a = t.selectionStart ?? text.length, b = t.selectionEnd ?? text.length; setText(text.slice(0, a) + s + text.slice(b)); setTimeout(() => { t.focus(); t.selectionStart = t.selectionEnd = a + s.length; }, 0); };
   return (
     <div className="wa-composer" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files?.length) onFiles(e.dataTransfer.files); }}>
@@ -246,9 +263,9 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
       {chart && (
         <Modal title={`Share chart: ${chart.title}`} onClose={() => { setChart(null); setPicking(null); }}>
           <label className="row" style={{ gap: 8 }}><span className="small muted">Screen</span><select value={chart.screen} onChange={(e) => setChart({ ...chart, screen: e.target.value })}>{[["chart", "Chart lab"], ["RSIMMA", "RSIMMA"], ["RSIACC", "RSIACC"], ["RSCMMA", "RSCMMA"], ["RSCACC", "RSCACC"], ["stock", "Stock page"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-          <label className="row" style={{ gap: 8 }}><span className="small muted">Period</span><select value={chart.tf} onChange={(e) => setChart({ ...chart, tf: e.target.value })}>{["D", "W", "M", "Q", "Y"].map((t) => <option key={t}>{t}</option>)}</select></label>
-          <div className="small muted">Tip: to send a picture of a chart exactly as you see it, use ⇪ Share on the chart itself.</div>
-          <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" onClick={() => { setAtt((a) => [...a, { type: "chart", ...chart, title: `${chart.title} ${chart.tf}` }]); setChart(null); setPicking(null); }}>Attach</button></div>
+          <label className="row" style={{ gap: 8 }}><span className="small muted">Period</span><TfPicker value={chart.tf} onChange={(tf) => setChart({ ...chart, tf })} /></label>
+          <div className="small muted">The chart is drawn as a picture in the chat. Pick any period, or choose Custom… and type one such as 18M, 3Y or 13W.</div>
+          <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={busy} onClick={attachChart}>{busy ? "Drawing…" : "Attach"}</button></div>
         </Modal>
       )}
       {picking === "item" && <ItemPick onClose={() => setPicking(null)} onPick={(it) => { setAtt((a) => [...a, { type: "item", kind: it.kind, title: it.title, payload: it.payload }]); setPicking(null); }} />}
