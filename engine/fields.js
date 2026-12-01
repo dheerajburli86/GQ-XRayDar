@@ -14,7 +14,7 @@ const g = (o, path) => path.split(".").reduce((x, k) => (x == null ? x : x[k]), 
 export const FIELD_GROUPS = ["Identity", "Returns", "Price levels", "Trend & MMA", "Momentum", "Relative strength", "Volume & liquidity", "Patterns", "Fundamentals", "Weight Watcher", "Scores", "GLOCOM", "IMB / ETI"];
 
 const F = [];
-const IDENT = new Set(["symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "cap", "capUsd", "currency", "assetClass", "etfType"]);
+const IDENT = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "cap", "capUsd", "currency", "assetClass", "etfType"]);
 // A row may carry `flat` (decoded screen row) instead of the full snapshot; a
 // field then reads its precomputed value. Identity fields always read `sec`.
 const add = (key, label, group, type, get, extra = {}) =>
@@ -30,6 +30,10 @@ add("sector", "Sector", "Identity", "cat", (r) => r.sec.sector);
 add("industryGroup", "Industry group", "Identity", "cat", (r) => r.sec.industryGroup);
 add("industry", "Industry", "Identity", "cat", (r) => r.sec.industry);
 add("subIndustry", "Sub-industry (US stocks and ADRs)", "Identity", "cat", (r) => r.sec.subIndustry);
+add("wbSector", "Sector (India workbook)", "Identity", "cat", (r) => r.sec.wbSector ?? null);
+add("wbIndustry", "Industry (India workbook)", "Identity", "cat", (r) => r.sec.wbIndustry ?? null);
+add("wbAlso", "Also in (India workbook)", "Identity", "text", (r) => r.sec.wbAlso ?? null);
+add("wbSource", "India workbook source", "Identity", "cat", (r) => r.sec.wbSource ?? null, { values: ["workbook", "crosswalk"] });
 add("cap", "Cap segment", "Identity", "cat", (r) => r.sec.capSegment);
 add("capUsd", "Market cap (₹ for India, USD elsewhere)", "Identity", "money", (r) => r.sec.capUsdNow ?? r.sec.capUsd);
 add("currency", "Currency", "Identity", "cat", (r) => r.sec.currency);

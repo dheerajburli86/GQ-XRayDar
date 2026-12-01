@@ -15,6 +15,7 @@ import { weightedLimiter } from "./concurrency.js";
 import { METHODOLOGY, methodologyHash } from "./methodology.js";
 import { quarterEndIndices, lowerBound, addDays } from "./calendar.js";
 import { buildFxTable, fxProvenance } from "./fx.js";
+import { applyIndiaClass } from "./reference/indiaClass.js";
 import { toSecurity, isAnalysableRow, NON_EQUITY_MARKERS, EQUITY_UNIVERSES } from "./classification.js";
 import { countryMeta, CAP_UNRELIABLE_COUNTRIES } from "./geography.js";
 import { IndexBuilder, indexKey, compactSeries } from "./indexEngine.js";
@@ -54,6 +55,7 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
   const rawRows = await source.securities();
   const indiaMap = source.indiaMap ? await source.indiaMap() : null;
   const secs = rawRows.filter(isAnalysableRow).map((r) => toSecurity(r, indiaMap));
+  { const c = applyIndiaClass(secs); progress("load", 0, 1, `India workbook classification: ${c.workbook} from the workbook, ${c.crosswalk} by crosswalk, ${c.none} unplaced`); }
   // an active row in a stock universe that is neither analysed nor marked as a non-company is a gap someone must see
   // (2026-11-25: Neogen, Tata Motors CV, Page Industries ... were dropped silently because the heatmap left their type blank)
   const droppedIssues = rawRows.filter((r) => EQUITY_UNIVERSES[r.universe] && r.is_active !== false && !isAnalysableRow(r) && !NON_EQUITY_MARKERS.has(String(r.sector ?? "").trim()))

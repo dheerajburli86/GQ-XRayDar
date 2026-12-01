@@ -126,6 +126,9 @@ export function toSecurity(row, indiaMap = null) {
     subIndustry: fund ? null : us ? us[2] : universe === "india_stocks" ? row.official_basic_industry || industry || null : universe === "global" ? row.industry || null : null,
     // GICS industry group even where the US workbook relabels the stock: cross-market groups (Global GLOCOM) use it
     gicsIndustryGroup: g.industryGroup || null,
+    // inputs of the India workbook classification (engine/reference/indiaClass.js)
+    officialBasic: universe === "india_stocks" ? row.official_basic_industry || null : null,
+    indiaLabel: universe === "india_stocks" ? industry || null : null,
     classSource: us ? usSource : g.source,
     capLocal: !noCap && capLocal && capLocal > 0 ? capLocal : null, // in capCurrency (major units)
     capCurrency: !noCap && capCurrency ? majorCurrency(capCurrency).major : null,
