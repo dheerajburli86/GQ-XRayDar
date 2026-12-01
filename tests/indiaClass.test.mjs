@@ -25,3 +25,16 @@ test("non-India and non-stock rows are untouched", () => {
   const s = [{ universe: "us_stocks", assetClass: "Stock", isin: "A" }, { universe: "india_stocks", assetClass: "ETF", isin: "A" }]; applyIndiaClass(s, data);
   assert.equal(s[0].wbSector, undefined); assert.equal(s[1].wbSector, undefined);
 });
+
+import { INDIA_LABEL_MAP } from "../engine/reference/indiaLabelMap.js";
+import { INDIA_CLASS } from "../engine/reference/indiaClassData.js";
+test("label map: an uncovered official label is placed, a covered one still follows the workbook", () => {
+  const s = [st("A", "Education"), st("Z", "Banks"), st("A2", "Banks")];
+  applyIndiaClass(s, { A2: [["Financials", "GIPSUBANK"]], A3: [["Financials", "GIPSUBANK"]] });
+  assert.equal(s[0].wbSource, "label_map"); assert.equal(s[0].wbIndustry, "Educational Technology");
+});
+test("label map only uses sector / industry names the workbook itself uses", () => {
+  const used = new Set(Object.values(INDIA_CLASS).flat().map((p) => p.join("|")));
+  const bad = [...INDIA_LABEL_MAP].filter(([, p]) => !used.has(p.join("|")));
+  assert.deepEqual(bad, []);
+});

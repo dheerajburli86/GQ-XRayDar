@@ -55,7 +55,7 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
   const rawRows = await source.securities();
   const indiaMap = source.indiaMap ? await source.indiaMap() : null;
   const secs = rawRows.filter(isAnalysableRow).map((r) => toSecurity(r, indiaMap));
-  { const c = applyIndiaClass(secs); progress("load", 0, 1, `India workbook classification: ${c.workbook} from the workbook, ${c.crosswalk} by crosswalk, ${c.none} unplaced`); }
+  { const c = applyIndiaClass(secs); progress("load", 0, 1, `India workbook classification: ${c.workbook} from the workbook, ${c.crosswalk} by crosswalk, ${c.label_map} by label map, ${c.none} unplaced`); }
   // an active row in a stock universe that is neither analysed nor marked as a non-company is a gap someone must see
   // (2026-11-25: Neogen, Tata Motors CV, Page Industries ... were dropped silently because the heatmap left their type blank)
   const droppedIssues = rawRows.filter((r) => EQUITY_UNIVERSES[r.universe] && r.is_active !== false && !isAnalysableRow(r) && !NON_EQUITY_MARKERS.has(String(r.sector ?? "").trim()))
