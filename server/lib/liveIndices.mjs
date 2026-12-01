@@ -23,14 +23,15 @@ export function parseQuote(q, nowMs = Date.now()) {
   if (!(price > 0) || !Number.isFinite(price)) return null;
   const prev = Number(q.previousClose);
   const pct = Number(q.changePercentage ?? q.changesPercentage);
-  const chg = prev > 0 ? price / prev - 1 : Number.isFinite(pct) ? pct / 100 : null;
+  const abs = q.change == null ? NaN : Number(q.change);
+  const chg = prev > 0 ? price / prev - 1 : Number.isFinite(pct) ? pct / 100 : Number.isFinite(abs) && price - abs > 0 ? price / (price - abs) - 1 : null;
   const ts = Number(q.timestamp);
   const ms = ts > 1e9 ? (ts < 1e12 ? ts * 1000 : ts) : nowMs;
   return { price, chg, ms };
 }
 
 export function createLiveIndices({ pool, live, apiKey, fetchImpl = fetch, log = console.log, now = () => Date.now(), pollMs = 15_000 }) {
-  let targets = [], loadedAt = 0, timer = null, running = false;
+  let targets = [], loadedAt = 0, timer = null, running = false, lastLogAt = 0;
   const st = { polls: 0, accepted: 0, rejected: 0, unanswered: [], unmapped: [], lastOkAt: null, error: null };
 
   async function load() {
@@ -63,6 +64,13 @@ export function createLiveIndices({ pool, live, apiKey, fetchImpl = fetch, log =
       if (!Array.isArray(body)) throw new Error("FMP batch-quote: unexpected answer");
       for (const q of body) if (q?.symbol) out.set(q.symbol, q);
     }
+    // batch-quote may not carry every index: ask the index endpoint once for the ones it left out
+    if (syms.some((x) => !out.has(x))) {
+      try {
+        const res = await fetchImpl(`${BASE}/batch-index-quotes?apikey=${apiKey}`, { signal: AbortSignal.timeout(10_000) });
+        if (res.ok) { const body = await res.json(); if (Array.isArray(body)) for (const q of body) if (q?.symbol && bySym.has(q.symbol) && !out.has(q.symbol)) out.set(q.symbol, q); }
+      } catch { /* the main answer stands */ }
+    }
     let acc = 0, rej = 0;
     st.unanswered = [];
     for (const t of targets) {
@@ -72,6 +80,10 @@ export function createLiveIndices({ pool, live, apiKey, fetchImpl = fetch, log =
       if (live.ingest(t.id, p.price, p.chg, p.ms)) acc++;
     }
     st.polls++; st.accepted += acc; st.rejected += rej; st.lastOkAt = now(); st.error = null;
+    if (st.polls === 1 || now() - lastLogAt > 600_000) {
+      lastLogAt = now();
+      log(`[live-indices] ${targets.length - st.unanswered.length}/${targets.length} answered, ${acc} new, ${rej} refused${st.unanswered.length ? `, no answer: ${st.unanswered.slice(0, 12).join(", ")}` : ""}${st.unmapped.length ? `, unmapped: ${st.unmapped.slice(0, 8).join(", ")}` : ""}`);
+    }
   }
 
   async function tick() {
