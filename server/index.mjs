@@ -28,6 +28,8 @@ import { createFo, foConfig } from "./lib/fo.mjs";
 import { createLive } from "./lib/live.mjs";
 import { createChatBot } from "./lib/chatBot.mjs";
 import { createFinxrayWebhook } from "./lib/finxrayWebhook.mjs";
+import { createNews } from "./lib/news.mjs";
+import { createExtBots } from "./lib/extBots.mjs";
 import { runXasset } from "../cli/xassetJob.mjs";
 import { runExtra } from "../cli/extraJob.mjs";
 import { runIndexSets } from "../cli/indexSetsJob.mjs";
@@ -395,6 +397,10 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
   r.post("/api/push/test", async (req) => { const u = await auth.web(req); return push.notify(u.id, { title: "GQ XRayDar", body: "Notifications are working on this device.", url: "/#/alerts" }); });
 
+  // ------------------------------------------------------------- economic news (public RSS headlines, links to the publisher)
+  const news = createNews();
+  r.get("/api/news", async (req, _, url) => { await auth.any(req); return news.get({ topic: q(url, "topic", "") || null }); });
+
   // ------------------------------------------------------------- live quotes and intraday bars (web + agent)
   r.get("/api/live/status", async (req) => { await auth.any(req); return live.status(); });
   r.get("/api/live/quotes", async (req, _, url) => {
@@ -643,6 +649,24 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     chatBot.onPosted(id, m); // GQ Bot reads it when it is in this chat (never delays or fails the send)
     return m;
   });
+  // Connected bots (GQ Chat): owners create bots and add them to conversations; bots call /api/bot/v1/* with their token
+  const extBots = createExtBots({ pool, community, log });
+  const botLimiter = new RateLimiter(240, 60_000);
+  r.get("/api/bots", async (req) => extBots.mine(await auth.web(req)));
+  r.post("/api/bots", async (req) => extBots.create(await auth.web(req), await readJson(req, 5_000)));
+  r.patch("/api/bots/:id", async (req, { id }) => extBots.update(await auth.web(req), id, await readJson(req, 5_000)));
+  r.post("/api/bots/:id/token", async (req, { id }) => extBots.rotate(await auth.web(req), id));
+  r.delete("/api/bots/:id", async (req, { id }) => extBots.remove(await auth.web(req), id));
+  r.get("/api/rooms/:id/bots", async (req, { id }) => extBots.inRoom(await auth.web(req), id));
+  r.post("/api/rooms/:id/bots", async (req, { id }) => extBots.addToRoom(await auth.web(req), id, (await readJson(req, 2_000)).botId));
+  r.delete("/api/rooms/:id/bots/:botId", async (req, { id, botId }) => extBots.removeFromRoom(await auth.web(req), id, botId));
+  const botReq = async (req) => { const b = await extBots.authBot(req); botLimiter.check(`bot:${b.id}`); return b; };
+  r.get("/api/bot/v1/me", async (req) => { const b = await botReq(req); return { id: b.id, name: b.name, rooms: await extBots.botRooms(b) }; });
+  r.get("/api/bot/v1/rooms", async (req) => extBots.botRooms(await botReq(req)));
+  r.get("/api/bot/v1/updates", async (req, _, url) => extBots.updates(await botReq(req), { after: q(url, "after", 0), limit: q(url, "limit", 100), wait: q(url, "wait", 0) }));
+  r.get("/api/bot/v1/rooms/:id/messages", async (req, { id }, url) => extBots.history(await botReq(req), id, { before: q(url, "before", 0), limit: q(url, "limit", 100) }));
+  r.post("/api/bot/v1/rooms/:id/messages", async (req, { id }) => extBots.post(await botReq(req), id, await readJson(req, 50_000)));
+
   // GQ Bot in a conversation, reactions
   r.post("/api/rooms/:id/bot", async (req, { id }) => community.setBot(await auth.web(req), id, await readJson(req, 2_000)));
   r.post("/api/rooms/:id/bot/analyse", async (req, { id }) => chatBot.analyse(await auth.web(req), id));

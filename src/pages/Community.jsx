@@ -19,6 +19,8 @@ import { copyText } from "../lib/exporters.js";
 import { TelegramIcon } from "../components/TelegramIcon.jsx";
 import { TgPeoplePicker, TgHandlesInput, parseHandles, SentNote } from "../components/SendToChat.jsx";
 import { startTelegramLink } from "../components/TelegramLink.jsx";
+import { CHAT_ONLY } from "../lib/chatOnly.js";
+import { BotsInRoom, MyBots } from "../components/ExtBots.jsx";
 import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, chartHref, saveCopy, fmtSize, bumpUnread } from "../lib/community.js";
 
 const KIND_LABEL = { room: "Room", board: "Board", group: "Group", dm: "Direct" };
@@ -168,8 +170,8 @@ function Message({ m, me, canManage, onEdit, onDelete, onInfo, onOpenThread, com
   if (m.deleted) return <div className={`wa-row ${mine ? "mine" : ""}`}><div className="wa-bubble deleted">🚫 This message was deleted</div></div>;
   return (
     <div className={`wa-row ${mine ? "mine" : ""}`} id={`msg-${m.id}`}>
-      <div className={`wa-bubble ${mine ? "mine" : m.bot ? "bot" : ""}`}>
-        {!mine && (showAuthor || m.bot) && <div className="wa-author" style={m.bot ? undefined : { color: colorOf(m.author.id || m.author.name) }}>{m.bot ? "🤖 GQ Bot" : m.author.name}</div>}
+      <div className={`wa-bubble ${mine ? "mine" : m.bot ? "bot" : m.author?.ext ? "bot ext" : ""}`}>
+        {!mine && (showAuthor || m.bot || m.author?.ext) && <div className="wa-author" style={m.bot ? undefined : { color: colorOf(m.author.botId || m.author.id || m.author.name) }}>{m.bot ? "🤖 GQ Bot" : m.author?.ext ? `🔌 ${m.author.name}` : m.author.name}{m.author?.ext && <span className="wa-botlabel">bot</span>}</div>}
         {m.replyTo && <button type="button" className="wa-quote" onClick={() => onJump?.(m.replyTo.id)}><b>{m.replyTo.bot ? "GQ Bot" : m.replyTo.author || "Message"}</b><span>{m.replyTo.body}</span></button>}
         {m.title && <div className="msg-title">{m.title}</div>}
         {m.body && <div className="wa-text">{m.bot ? <BotText text={m.body} /> : <Linkified text={m.body} />}</div>}
@@ -333,9 +335,9 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
         {pop === "attach" && (
           <div className="wa-pop wa-menu">
             <button type="button" onClick={() => fileRef.current?.click()}>📄 Document or picture <span className="small muted">(10 MB max)</span></button>
-            <button type="button" onClick={() => { setPop(null); setPicking("chart"); }}>📈 Chart</button>
+            {!CHAT_ONLY && <button type="button" onClick={() => { setPop(null); setPicking("chart"); }}>📈 Chart</button>}
             {acct.me?.shareBot && !isBoard && <button type="button" onClick={() => { setPop(null); setTg({ text }); }}><TelegramIcon size={14} /> Message to Telegram <span className="small muted">(members who linked it)</span></button>}
-            <button type="button" onClick={() => { setPop(null); setPicking("item"); }}>⇪ One of my items <span className="small muted">(watchlist, screen, formula…)</span></button>
+            {!CHAT_ONLY && <button type="button" onClick={() => { setPop(null); setPicking("item"); }}>⇪ One of my items <span className="small muted">(watchlist, screen, formula…)</span></button>}
           </div>)}
       </div>
       {picking === "chart" && !chart && <QuickTicker secOnly title="Which chart?" onClose={() => setPicking(null)} onPick={(r) => setChart({ ref: `s:${r.id}`, title: `${r.symbol || r.label || r.name || r.id}`, tf: "D", screen: "chart" })} />}
@@ -433,6 +435,7 @@ function Conversation({ roomId, threadId, me, onChanged }) {
         </div>
         {!info.myRole && info.visibility === "public" && <button className="btn sm primary" onClick={async () => { await api("POST", `/api/rooms/${roomId}/join`); await reload(); onChanged(); }}>Join</button>}
         {!isBoard && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}>🤖</button>}
+        {!isBoard && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)">🔌</button>}
         {info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("members")} title="People">👥</button>}
         {info.canManage && info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("settings")} title="Settings">⚙</button>}
       </div>
@@ -442,6 +445,7 @@ function Conversation({ roomId, threadId, me, onChanged }) {
             canPost={!!info.myRole || info.visibility === "public"} onRead={onChanged} groupish={info.kind !== "dm"} bot={info.bot} botBy={botBy} canReact={!!info.myRole} />}
       {panel === "members" && <Members info={info} me={me} onClose={() => setPanel(null)} onChanged={async () => { await reload(); onChanged(); }} />}
       {panel === "settings" && <RoomSettings info={info} onClose={() => setPanel(null)} onChanged={async (deleted) => { if (deleted) { navigate("community"); onChanged(); return; } await reload(); onChanged(); }} />}
+      {panel === "ext" && <BotsInRoom info={info} onClose={() => setPanel(null)} onInfo={setNote} />}
       {panel === "bot" && <BotPanel info={info} botBy={botBy} canBot={canBot} access={acct.me?.agentAccess} onClose={() => setPanel(null)} onChanged={async () => { await reload(); onChanged(); }} onInfo={setNote} />}
     </>
   );
@@ -637,23 +641,24 @@ export default function Community() {
   const [creating, setCreating] = useState(null);
   const [newMenu, setNewMenu] = useState(false);
   const [tgOpen, setTgOpen] = useState(false);
+  const [botsOpen, setBotsOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const [chip, setChip] = useState("all");
   const refresh = useCallback(() => api("GET", "/api/rooms").then(setRooms).catch((e) => setErr(e.message)), []);
   useEffect(() => { if (acct.me) { refresh(); const t = setInterval(() => { if (!document.hidden) refresh(); }, 10_000); return () => clearInterval(t); } return undefined; }, [acct.me, refresh]);
   useEffect(() => { if (browse && acct.me) api("GET", `/api/rooms/public?kind=${browse}`).then(setPub).catch((e) => setErr(e.message)); }, [browse, acct.me]);
 
-  if (!SERVER_ON || !acct.me) return <><PageHead title="Community & chat" /><Empty>Sign in to join rooms, boards and chats.</Empty></>;
+  if (!SERVER_ON || !acct.me) return <>{!CHAT_ONLY && <PageHead title="Community & chat" />}<Empty>{SERVER_ON ? "Sign in to join rooms, boards and chats." : "Chat needs the GQ server, which is not connected on this copy of the app."}</Empty></>;
   const me = acct.me.id;
   const visible = (rooms || []).filter((r) => (!filter || (r.name || "").toLowerCase().includes(filter.toLowerCase()))
     && (chip === "all" || (chip === "unread" ? r.unread > 0 : chip === "bot" ? !!r.bot : r.kind === chip)));
   const totalUnread = (rooms || []).reduce((a, r) => a + (r.unread || 0), 0);
   return (
     <>
-      <PageHead title="Community & chat" sub="Chat one-to-one or in groups, talk markets in rooms and on boards, share charts, screens, watchlists and files, and add GQ Bot to any chat." />
+      {!CHAT_ONLY && <PageHead title="Community & chat" sub="Chat one-to-one or in groups, talk markets in rooms and on boards, share charts, screens, watchlists and files, and add GQ Bot or your own bots to any chat." />}
       {err && <div className="note warn">{err}</div>}
-      <Tabs value={view} onChange={(v) => navigate("community", v === "shared" ? { view: "shared" } : {})} tabs={[{ value: "chat", label: `Chats${totalUnread ? ` (${totalUnread})` : ""}` }, { value: "shared", label: "Shared items" }]} />
-      {view === "shared" ? <SharedItems /> : <div className={`wa ${roomId || browse ? "has-room" : ""}`}>
+      {!CHAT_ONLY && <Tabs value={view} onChange={(v) => navigate("community", v === "shared" ? { view: "shared" } : {})} tabs={[{ value: "chat", label: `Chats${totalUnread ? ` (${totalUnread})` : ""}` }, { value: "shared", label: "Shared items" }]} />}
+      {view === "shared" && !CHAT_ONLY ? <SharedItems /> : <div className={`wa ${roomId || browse ? "has-room" : ""}`}>
         <aside className="wa-side">
           <div className="wa-side-head">
             <span className="row" style={{ gap: 8 }}><Avatar name={acct.me.displayName || acct.me.name} id={me} size={34} /><b>Chats</b></span>
@@ -661,6 +666,7 @@ export default function Community() {
               <a className="wa-icon" href={href("community", { browse: "room" })} title="Browse public rooms">🌐</a>
               <a className="wa-icon" href={href("community", { browse: "board" })} title="Browse message boards">📋</a>
               <button className="wa-icon" title="Message to Telegram" onClick={() => setTgOpen(true)}><TelegramIcon size={20} /></button>
+              <button className="wa-icon" title="My bots: connect your own bot (Grok or any other)" onClick={() => setBotsOpen(true)}>🔌</button>
               <button className="wa-icon" title="New chat" onClick={() => setNewMenu(!newMenu)}>✎</button>
               {newMenu && <div className="wa-pop wa-menu" style={{ top: 36, right: 0, left: "auto", bottom: "auto" }} onMouseLeave={() => setNewMenu(false)}>
                 {[["tg", "✈ Message to Telegram"], ["dm", "👤 New message"], ["group", "👥 New group"], ["room", "# New room"], ["board", "📋 New board"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setNewMenu(false); if (k === "tg") setTgOpen(true); else setCreating(k); }}>{k === "tg" ? <><TelegramIcon size={14} /> Message to Telegram</> : l}</button>)}
@@ -695,10 +701,11 @@ export default function Community() {
               ))}
             </div>
           ) : roomId ? <Conversation key={roomId} roomId={roomId} threadId={threadId} me={me} onChanged={refresh} />
-            : <div className="wa-empty"><div style={{ fontSize: 46 }}>💬</div><h2>GQ XRayDar chat</h2><div className="small">Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</div></div>}
+            : <div className="wa-empty"><div style={{ fontSize: 46 }}>💬</div><h2>{CHAT_ONLY ? "GQ Chat" : "GQ XRayDar chat"}</h2><div className="small">Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</div></div>}
         </section>
       </div>}
       {tgOpen && <TelegramDirectDialog onClose={() => setTgOpen(false)} />}
+      {botsOpen && <MyBots onClose={() => setBotsOpen(false)} />}
       {creating && <NewConversation kind={creating} onClose={() => setCreating(null)} onCreated={(r) => { setCreating(null); refresh(); navigate(`community/${r.id}`); }} />}
     </>
   );

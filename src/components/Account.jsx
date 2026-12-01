@@ -1,6 +1,7 @@
 // Sign-in gate and the signed-in account. Anyone may create an account (owner, 2026-11-24): email + password.
 // Accounts are created by the TA server already confirmed (no confirmation email), then the browser signs in.
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { CHAT_ONLY } from "../lib/chatOnly.js";
 import { auth, LOGIN_REQUIRED, SERVER_ON, api, startSync } from "../lib/server.js";
 
 const Ctx = createContext({ session: null, me: null, serverOn: false });
@@ -44,7 +45,7 @@ export function AccountProvider({ children }) {
 }
 
 function Brand({ sub }) {
-  return <div className="brand"><div className="logo">GQ</div><div><div className="t1">GQ XRayDar</div><div className="t2">{sub}</div></div></div>;
+  return <div className="brand"><div className="logo">GQ</div><div><div className="t1">{CHAT_ONLY ? "GQ Chat" : "GQ XRayDar"}</div><div className="t2">{sub}{CHAT_ONLY && sub === "Create your account" ? " · free, no XRayDar needed" : ""}</div></div></div>;
 }
 function Blocked({ text, onSignOut }) {
   return <div className="loading-screen"><div className="box card stack" style={{ maxWidth: 420 }}><Brand sub="Account" /><div className="note warn">{text}</div><button className="btn" onClick={onSignOut}>Sign out</button></div></div>;

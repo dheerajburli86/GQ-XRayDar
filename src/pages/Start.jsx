@@ -2,12 +2,13 @@
 // Hovering a row (or tapping "◀ Show me") points an arrow at that item in the menu. Rows come from the shared NAV,
 // so a new menu item shows up here by itself (add its sentence to WHAT).
 import { useEffect, useState } from "react";
-import { PageHead } from "../components/ui.jsx";
 import { href } from "../lib/router.js";
 import { NAV } from "../lib/nav.js";
 import { TelegramIcon } from "../components/TelegramIcon.jsx";
 import { useAccount } from "../components/Account.jsx";
 import { isHidden } from "../lib/features.js";
+import { usePersistent } from "../lib/storage.js";
+import { HomeBoard } from "../components/HomeBoard.jsx";
 
 const WHAT = {
   home: "This page. Nothing opens until you choose.",
@@ -75,10 +76,17 @@ export default function Start() {
   const acct = useAccount();
   const [pointed, setPointed] = useState(null);
   const point = (p) => { setBodyPoint(p); setPointed(p); };
+  const [guide, setGuide] = usePersistent("home.guide", true);
   useEffect(() => () => setBodyPoint(null), []);
   return (
     <div className="stack">
-      <PageHead title="Welcome to GQ XRayDar" sub={typeof window !== "undefined" && window.innerWidth <= 760 ? "Nothing opens by itself. This is every item of the menu, in order. Tap Open to go there, or use ☰ at the top left." : "Nothing opens by itself. This is every item of the menu on the left, in order. Hover a row (or tap ◀ Show me) and an arrow points at it in the menu; click Open to go there."} />
+      <HomeBoard />
+      <div className="row between guide-head">
+        <h2 style={{ margin: 0 }}>Guide to every page</h2>
+        <button className="btn sm" onClick={() => setGuide(!guide)}>{guide ? "Hide guide" : "Show guide"}</button>
+      </div>
+      {guide && <>
+      <div className="small muted">{typeof window !== "undefined" && window.innerWidth <= 760 ? "Nothing opens by itself. This is every item of the menu, in order. Tap Open to go there, or use ☰ at the top left." : "Nothing opens by itself. This is every item of the menu on the left, in order. Hover a row (or tap ◀ Show me) and an arrow points at it in the menu; click Open to go there."}</div>
       <div className="start-grid">
         {NAV.map(([group, items]) => (
           <div className="card" key={group}>
@@ -97,6 +105,7 @@ export default function Start() {
           </div>
         ))}
       </div>
+      </>}
       <div className="small muted">Tip: press Ctrl/Cmd+K (or /) anywhere to search a stock, index or page.</div>
     </div>
   );

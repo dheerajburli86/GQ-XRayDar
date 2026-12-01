@@ -158,9 +158,11 @@ export function buildBrp(lines, opts = {}) {
     const st = pathStats(dates, values);
     const own = pathStats(dates, p.raw);
     const lastBar = p.t[p.t.length - 1];
+    let li = p.t.length - 1; while (li > 0 && p.t[li] > dates[dates.length - 1]) li--;
     return {
       key: p.key, label: p.label, currency: p.currency, isBench: p.isBench, startsLater: p.startsLater,
       base: { date: p.t[p.baseIdx], close: p.c[p.baseIdx] },
+      latest: { date: p.t[li], close: p.c[li] },
       endedEarly: lastBar < dates[dates.length - 1] ? lastBar : null,
       values, raw: p.raw,
       stats: st && { ...st, ret: own?.last ?? null, vol: annualVol(p.t, p.c, p.t[p.baseIdx], end), cagr: cagr(p.t[p.baseIdx], own?.lastDate, own?.last) },

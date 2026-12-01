@@ -245,6 +245,22 @@ export default function Brp({ route }) {
           <Check checked={base100} onChange={(v) => { setBase100(v); if (!v) setLog(false); }}>Base 100</Check>
           {base100 && <Check checked={log} onChange={setLog}>Log scale</Check>}
         </div>
+        {res?.lines?.length > 0 && (
+          <div className="brp-prices" aria-label="Latest prices">
+            {res.basket && (
+              <div className="brp-chip" style={{ "--c": BASKET_COLOR }}>
+                <span className="brp-chip-name">Basket</span>
+                <span className="brp-chip-px">{res.basket.members.length} lines</span>
+                <span className="brp-chip-ret"><P v={res.basket.stats?.ret} />{relLabel && res.bench && <span className="small muted"> · rel <P v={res.basket.stats?.last} /></span>}</span>
+              </div>)}
+            {res.lines.map((l) => (
+              <div key={l.key} className={`brp-chip${hidden.has(l.key) ? " off" : ""}`} style={{ "--c": l.isBench ? BENCH_COLOR : colorOf(l.key) }}
+                title={`${l.label}\nLatest close ${l.latest?.date || ""}; base ${fmtNum(l.base?.close)} on ${l.base?.date}`}>
+                <span className="brp-chip-name">{l.label.split(" · ")[0]}{l.isBench ? " (bm)" : ""}</span>
+                <span className="brp-chip-px">{l.latest?.close != null ? `${fmtNum(l.latest.close)} ${l.currency || ""}` : "—"}</span>
+                <span className="brp-chip-ret"><P v={l.stats?.ret} />{relLabel && !l.isBench && <span className="small muted"> · rel <P v={l.stats?.last} /></span>}</span>
+              </div>))}
+          </div>)}
         {mode !== "pct" && !bench && <div className="note small">Pick a benchmark to see each line relative to it; until then the lines are plain returns since the start.</div>}
         {msg && <div className="small muted">{msg}</div>}
       </div>
@@ -296,6 +312,7 @@ export default function Brp({ route }) {
                 </span>) },
               { key: "bd", label: "Base date", value: (r) => r.base?.date, render: (r) => <span className="mono">{r.base?.date || "—"}</span> },
               { key: "bp", label: "Base price", num: true, value: (r) => r.base?.close, render: (r) => (r.base?.close != null ? `${fmtNum(r.base.close)} ${r.currency || ""}` : "—") },
+              { key: "lp", label: "Latest price", num: true, value: (r) => r.latest?.close, render: (r) => (r.latest?.close != null ? `${fmtNum(r.latest.close)} ${r.currency || ""}` : "—") },
               { key: "ret", label: "Return since start", num: true, value: (r) => r.stats?.ret, render: (r) => <P v={r.stats?.ret} /> },
               ...(relLabel ? [{ key: "last", label: relLabel, num: true, value: (r) => (r.isBench ? null : r.stats?.last), render: (r) => (r.isBench ? "—" : <P v={r.stats?.last} />) }] : []),
               ...(res.bench && res.mode === "pct" ? [{ key: "vsb", label: "vs benchmark", num: true, value: (r) => r.stats?.vsBench, render: (r) => (r.isBench ? "—" : <P v={r.stats?.vsBench} />) }] : []),

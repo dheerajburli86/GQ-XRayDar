@@ -74,6 +74,10 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   const q = (sql, args) => pool.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0] || null;
   const person = (r) => ({ id: r.id, name: r.display_name || r.name || "Member" });
+  // every new message is announced here (connected bots receive it by webhook); a listener never fails a send
+  const listeners = [];
+  const onMessage = (fn) => listeners.push(fn);
+  const emit = (roomId, m) => { for (const f of listeners) { try { Promise.resolve(f(roomId, m)).catch(() => {}); } catch { /* never fails the send */ } } return m; };
 
   // ------------------------------------------------------------ accounts
   async function signup({ email, password, name }) {
@@ -363,7 +367,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   const msgOut = (m, me = null) => ({
     id: Number(m.id), roomId: m.room_id, parentId: m.parent_id ? Number(m.parent_id) : null, title: m.deleted_at ? null : m.title,
     body: m.deleted_at ? "" : m.body, attachments: m.deleted_at ? [] : m.attachments, createdAt: m.created_at, editedAt: m.edited_at, deleted: !!m.deleted_at,
-    author: m.bot ? { id: null, name: "GQ Bot", bot: true } : m.user_id ? { id: m.user_id, name: m.author_name || "Member" } : { id: null, name: "Former member" },
+    author: m.bot ? { id: null, name: "GQ Bot", bot: true } : m.ext_bot_id ? { id: null, name: m.ext_bot_name || "Bot", bot: true, ext: true, botId: m.ext_bot_id } : m.user_id ? { id: m.user_id, name: m.author_name || "Member" } : { id: null, name: "Former member" },
     bot: !!m.bot, replyTo: m.reply_to ? m.reply_preview || { id: Number(m.reply_to), author: "", body: "" } : null,
     reactions: m.deleted_at ? [] : reactionList(m.reactions, me),
     replies: m.replies != null ? Number(m.replies) : undefined, lastReplyAt: m.last_reply_at || undefined,
@@ -372,7 +376,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   async function withReplies(rows) {
     const ids = [...new Set(rows.map((x) => x.reply_to).filter(Boolean).map(Number))];
     if (!ids.length) return rows;
-    const { rows: ps } = await q(`select x.id, x.body, x.bot, x.deleted_at, x.attachments, coalesce(u.display_name, u.name) as author_name from tas_message x left join tas_user u on u.id = x.user_id where x.id = any($1::bigint[])`, [ids]);
+    const { rows: ps } = await q(`select x.id, x.body, x.bot, x.deleted_at, x.attachments, coalesce(eb.name, u.display_name, u.name) as author_name from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id where x.id = any($1::bigint[])`, [ids]);
     const by = new Map(ps.map((p) => [Number(p.id), { id: Number(p.id), author: p.bot ? "GQ Bot" : p.author_name || "Member", bot: !!p.bot, body: p.deleted_at ? "Message deleted" : String(p.body || ((p.attachments || []).length ? "📎 attachment" : "")).slice(0, 160) }]));
     return rows.map((x) => (x.reply_to ? { ...x, reply_preview: by.get(Number(x.reply_to)) || { id: Number(x.reply_to), author: "", body: "Message not found" } } : x));
   }
@@ -381,19 +385,19 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const lim = Math.max(1, Math.min(200, Number(limit) || 60));
     const a = Math.max(0, Number(after) || 0), b = Math.max(0, Number(before) || 0);
     const pid = parent != null && parent !== "" ? Number(parent) : null;
-    const base = `select x.*, coalesce(u.display_name, u.name) as author_name`;
+    const base = `select x.*, coalesce(u.display_name, u.name) as author_name, eb.name as ext_bot_name`;
     let rows;
     if (threads) { // a board's thread list, newest activity first
       ({ rows } = await q(
         `${base}, (select count(*) from tas_message y where y.parent_id = x.id and y.deleted_at is null) as replies,
                 (select max(y.created_at) from tas_message y where y.parent_id = x.id) as last_reply_at
-           from tas_message x left join tas_user u on u.id = x.user_id
+           from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id
           where x.room_id = $1 and x.parent_id is null and x.deleted_at is null
           order by greatest(x.created_at, coalesce((select max(y.created_at) from tas_message y where y.parent_id = x.id), x.created_at)) desc limit $2`, [roomId, lim]));
       return { room: roomOut(r), messages: rows.map((m) => msgOut(m, user.id)) };
     }
     ({ rows } = await q(
-      `${base} from tas_message x left join tas_user u on u.id = x.user_id
+      `${base} from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id
         where x.room_id = $1 and ($2::bigint = 0 or x.id > $2) and ($3::bigint = 0 or x.id < $3)
           and (case when $4::bigint is null then ($5 = 'board' or x.parent_id is null) else (x.id = $4 or x.parent_id = $4) end)
         order by x.id ${a ? "asc" : "desc"} limit $6`, [roomId, a, b, pid, r.kind, lim]));
@@ -437,7 +441,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     await q(`update tas_room set last_msg_at = now() where id = $1`, [roomId]);
     await q(`update tas_room_member set last_read_id = greatest(last_read_id, $3) where room_id = $1 and user_id = $2`, [roomId, user.id, m.id]);
     const [withQ] = await withReplies([{ ...m, author_name: user.displayName || user.name }]);
-    return msgOut(withQ, user.id);
+    return emit(roomId, msgOut(withQ, user.id));
   }
 
   // ------------------------------------------------------------ reactions and GQ Bot
@@ -461,7 +465,16 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const m = await one(`insert into tas_message (room_id, user_id, bot, body, reply_to) values ($1, null, true, $2, $3) returning *`, [roomId, clean(body, MAX_BODY), replyTo ? Number(replyTo) : null]);
     await q(`update tas_room set last_msg_at = now() where id = $1`, [roomId]);
     const [withQ] = await withReplies([m]);
-    return msgOut(withQ);
+    return emit(roomId, msgOut(withQ));
+  }
+  /** A message from a connected bot (see extBots.mjs). */
+  async function extBotPost(bot, roomId, body, { replyTo = null } = {}) {
+    let rt = null;
+    if (replyTo) { const p = await one(`select id, room_id from tas_message where id = $1`, [Number(replyTo) || 0]); if (p && p.room_id === roomId) rt = Number(p.id); }
+    const m = await one(`insert into tas_message (room_id, user_id, ext_bot_id, body, reply_to) values ($1, null, $2, $3, $4) returning *`, [roomId, bot.id, clean(body, MAX_BODY), rt]);
+    await q(`update tas_room set last_msg_at = now() where id = $1`, [roomId]);
+    const [withQ] = await withReplies([{ ...m, ext_bot_name: bot.name }]);
+    return emit(roomId, msgOut(withQ));
   }
   /** Adds GQ Bot to a conversation (or takes it out). It runs on the access of the person who adds it, limited to BOT_SOURCES. */
   async function setBot(user, roomId, { on, mode }) {
@@ -489,8 +502,8 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const room = await one(`select id, kind, name, description, bot_on, bot_mode, bot_by, bot_since, (select count(*)::int from tas_room_member m where m.room_id = r.id) as members from tas_room r where id = $1`, [roomId]);
     if (!room) return null;
     const { rows } = await q(
-      `select x.id, x.user_id, x.bot, x.body, x.attachments, x.created_at, x.reply_to, coalesce(u.display_name, u.name) as author_name
-         from tas_message x left join tas_user u on u.id = x.user_id
+      `select x.id, x.user_id, x.bot, x.body, x.attachments, x.created_at, x.reply_to, coalesce(eb.name || ' (bot)', u.display_name, u.name) as author_name
+         from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id
         where x.room_id = $1 and x.deleted_at is null and x.parent_id is null order by x.id desc limit $2`, [roomId, Math.max(1, Math.min(200, limit))]);
     rows.reverse();
     return { room, messages: rows.map((x) => ({ id: Number(x.id), bot: !!x.bot, author: x.bot ? "GQ Bot" : x.author_name || "Member", userId: x.user_id, body: x.body || "", attachments: (x.attachments || []).map((a) => a.title || a.name || a.url || a.type), at: x.created_at, replyTo: x.reply_to ? Number(x.reply_to) : null })) };
@@ -546,6 +559,6 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     shareItem, updateShare, removeShare, myShares, library, getShare, refreshFromDoc,
     createRoom, dm, addMembers, removeMember, setMemberRole, join, updateRoom, deleteRoom, roomInfo, myRooms, publicRooms, unread,
     messages, post, editMessage, deleteMessage, markRead, upload, download,
-    react, setBot, botPost, botContext, botOff: (roomId) => q(`update tas_room set bot_on = false where id = $1`, [roomId]),
+    react, setBot, botPost, extBotPost, onMessage, msgOut, withReplies, membership, manage, botContext, botOff: (roomId) => q(`update tas_room set bot_on = false where id = $1`, [roomId]),
   };
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { isHidden, HIDE_VOICE } from "./lib/features.js";
 import { DataWindow } from "./components/DataWindow.jsx";
+import { NewsTicker } from "./components/News.jsx";
 import { DataProvider, useData } from "./data/store.jsx";
 import { useRoute, navigate, href } from "./lib/router.js";
 import { parseCommand } from "../engine/nl.js";
@@ -297,6 +298,7 @@ function Shell() {
           <SendToChatButton title={pageTitle(route)} />
           <AccountMenu />
         </div>
+        <ErrorBoundary silent><NewsTicker /></ErrorBoundary>
         <DataWindow />
         <div className="content">
           {route.page !== "home" && <BackBar />}
