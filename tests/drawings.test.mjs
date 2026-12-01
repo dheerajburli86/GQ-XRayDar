@@ -34,3 +34,21 @@ test("risk / reward box and measure", () => {
   const tz = geometry({ type: "fibtime", a: { i: 0, price: 1 }, b: { i: 2, price: 1 } }, 30);
   assert.deepEqual(tz.marks.map((x) => x.i), [2, 4, 6, 10, 16, 26]);
 });
+
+import { annotationShape, safeColor, shade, ANNOTATIONS, DRAW_TOOLS } from "../engine/drawings.js";
+test("annotations: tools registered and shapes placed", () => {
+  for (const t of ANNOTATIONS) assert.ok(DRAW_TOOLS.some((x) => x.value === t));
+  const x = (t) => ({ a: 10, b: 110 }[t] ?? null), y = (p) => 200 - p;
+  const r = annotationShape({ type: "rect", a: { time: "b", price: 150 }, b: { time: "a", price: 100 }, color: "red", opacity: 0.4 }, x, y);
+  assert.deepEqual([r.x, r.y, r.w, r.h, r.op], [10, 50, 100, 50, 0.4]); // either corner order
+  const band = annotationShape({ type: "timeband", a: { time: "a" }, b: { time: "b" } }, x, y);
+  assert.equal(band.kind, "band"); assert.equal(band.w, 100);
+  const ar = annotationShape({ type: "arrow", a: { time: "a", price: 100 }, b: { time: "b", price: 150 }, width: 3 }, x, y);
+  assert.equal(ar.head.length, 3); assert.deepEqual(ar.head[0], [110, 50]);
+  assert.equal(annotationShape({ type: "rect", a: { time: "zz", price: 1 }, b: { time: "a", price: 2 } }, x, y), null); // off-screen corner
+});
+test("annotation colour and shading input is sanitised", () => {
+  assert.equal(safeColor('red" onload="x', "#000"), "#000");
+  assert.equal(safeColor("#16a34a", "#000"), "#16a34a");
+  assert.equal(shade("40"), 0.4); assert.equal(shade("0.3"), 0.3); assert.equal(shade("abc"), 0.25); assert.equal(shade("250"), 1);
+});

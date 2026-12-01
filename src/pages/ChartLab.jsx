@@ -40,7 +40,7 @@ import { priceSeries } from "../lib/chartStyle.js";
 import { Tabs } from "../components/ui.jsx";
 import { StudiesPanel, FormulaPanel, DrawingsPanel, ProjectionPanel, ReplayPanel, SeasonalityPanel, TpoView, ConfluencePanel, EventsPanel, eventColor } from "../components/ChartLabPanels.jsx";
 import { studyOverlays, drawingOverlays, formulaOverlays, projectionOverlays, indexAt } from "../lib/chartOverlays.js";
-import { DRAW_TOOLS } from "../../engine/drawings.js";
+import { DRAW_TOOLS, ANNOTATIONS, annotationShape, safeColor, shade } from "../../engine/drawings.js";
 import { evalFormula } from "../../engine/formula.js";
 import { seasonality, seasonalOverlay } from "../../engine/seasonality.js";
 import { rsc } from "../../engine/indicators.js";
@@ -274,7 +274,7 @@ export default function ChartLab({ route }) {
           <button className="btn sm" onClick={pdf}>PDF</button>
         </div>
         {tool !== "none" && !timeStyle && <div className="note small" style={{ marginTop: 6 }}>Drawings work on Candles, Heikin-Ashi and Line.</div>}
-        {tool !== "none" && timeStyle && <div className="small muted" style={{ marginTop: 6 }}>{({ trend: "Click two points.", hline: "Click a price.", channel: "Click two points for the line, then a third for the parallel.", note: "Click where the note goes.", callout: "Click where the callout goes; you then pick its text, background and text colour.",
+        {tool !== "none" && timeStyle && <div className="small muted" style={{ marginTop: 6 }}>{({ trend: "Click two points.", hline: "Click a price.", channel: "Click two points for the line, then a third for the parallel.", note: "Click where the note goes.", rect: "Click two opposite corners; you then pick the colour, shading and an optional label.", ellipse: "Click two opposite corners of the oval.", arrow: "Click the tail, then the point the arrow aims at.", timeband: "Click the start and the end candle of the period to shade (e.g. a milestone or event).", callout: "Click where the callout goes; you then pick its text, background and text colour.",
           fib: "Click the start and the end of the move.", fibext: "Click the start and end of the move, then the point to project from.", fibfan: "Click the start and end of the move.", fibarc: "Click the start and end of the move.", fibtime: "Click two candles: their distance is the time unit.",
           pitchfork: "Click the handle, then the two reaction points.", schiff: "Click the handle, then the two reaction points.", modschiff: "Click the handle, then the two reaction points.",
           gannfan: "Click the origin, then a point that sets the 1x1.", ganngrid: "Click two points: span and slope of the grid.", rr: "Click entry, then stop, then target.", measure: "Click two points.",
@@ -337,6 +337,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
   const [vpBars, setVpBars] = useState([]);
   const [vpInfo, setVpInfo] = useState(null);
   const [boxes, setBoxes] = useState([]);
+  const [shapes, setShapes] = useState([]);
   const timeStyle = TIME_STYLES.has(v.style);
   const panes = (v.vol && timeStyle ? 1 : 0) + (v.rsi ? 1 : 0) + (v.macd ? 1 : 0) + (timeStyle ? extra?.panes?.length || 0 : 0);
   const height = 430 + panes * 110;
@@ -364,7 +365,20 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
       const need = DRAW_TOOLS.find((x) => x.value === t)?.clicks || 2;
       if (need === 1) return onDrawRef.current({ type: t, a: pt });
       pending.current.push(pt);
-      if (pending.current.length >= need) { const [a, b, c] = pending.current; pending.current = []; if (a.time !== b.time || need === 3) onDrawRef.current({ type: t, a, b, c }); }
+      if (pending.current.length >= need) { const [a, b, c] = pending.current; pending.current = [];
+        if (ANNOTATIONS.includes(t)) {
+          if (t !== "arrow" && a.time === b.time) return;
+          const def = { rect: "#16a34a", ellipse: "#2563eb", arrow: "#dc2626", timeband: "#f59e0b" }[t];
+          const color = safeColor(prompt("Colour (name or #hex)", def), def);
+          const o = { type: t, a, b, color };
+          if (t === "arrow") { o.width = Math.min(8, Math.max(1, parseInt(prompt("Thickness 1-8", "2"), 10) || 2)); const tx = prompt("Label (optional)", ""); if (tx) o.text = tx.slice(0, 60); }
+          else {
+            o.fill = safeColor(prompt("Shading colour (name or #hex)", color), color); o.opacity = shade(prompt("Shading strength 0-100 %", "25"), 0.25);
+            const tx = prompt(t === "timeband" ? "Label, e.g. the event (optional)" : "Label (optional)", ""); if (tx) o.text = tx.slice(0, 60);
+          }
+          return onDrawRef.current(o);
+        }
+        if (a.time !== b.time || need === 3) onDrawRef.current({ type: t, a, b, c }); }
     };
     // a quick second click arrives as a double-click, not a click
     chart.subscribeCrosshairMove((p) => { if (srcRef.current) reportHover(srcRef.current, p?.time ?? null); });
@@ -515,6 +529,22 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     return () => { try { chart.timeScale().unsubscribeVisibleLogicalRangeChange(place); chart.unsubscribeCrosshairMove(place); } catch { /* removed */ } };
   }, [drawings, bars, timeStyle, v.style, v.tf, v.vol, v.rsi, v.macd]);
 
+  // boxes, ellipses, arrows and period bands: SVG pinned to candle times and prices
+  useEffect(() => {
+    const chart = chartRef.current, list = drawings.filter((d) => ANNOTATIONS.includes(d.type) && !d.hidden);
+    if (!chart || !timeStyle || !list.length) { setShapes([]); return; }
+    const place = () => {
+      try {
+        const x = (t) => chart.timeScale().timeToCoordinate(t), y = (p) => mainRef.current?.priceToCoordinate(p);
+        setShapes(list.map((d) => { const sh = annotationShape(d, x, y); return sh && { id: d.id, ...sh }; }).filter(Boolean));
+      } catch { setShapes([]); }
+    };
+    place();
+    chart.timeScale().subscribeVisibleLogicalRangeChange(place);
+    chart.subscribeCrosshairMove(place);
+    return () => { try { chart.timeScale().unsubscribeVisibleLogicalRangeChange(place); chart.unsubscribeCrosshairMove(place); } catch { /* removed */ } };
+  }, [drawings, bars, timeStyle, v.style, v.tf, v.vol, v.rsi, v.macd]);
+
   // busiest price levels, drawn as bars against the price axis of the visible window
   useEffect(() => {
     const chart = chartRef.current;
@@ -546,6 +576,19 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     <div style={{ position: "relative" }}>
       <div ref={el} className="chartbox" style={{ height, cursor: tool !== "none" ? "crosshair" : undefined }} />
       {timeStyle && <OhlcvLegend src={src} />}
+      {shapes.length > 0 && (
+        <svg style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 4, overflow: "hidden" }}>
+          {shapes.map((s) => (
+            <g key={s.id}>
+              {s.kind === "rect" && <rect x={s.x} y={s.y} width={s.w} height={s.h} fill={s.fill} fillOpacity={s.op} stroke={s.color} strokeWidth="1.5" />}
+              {s.kind === "ellipse" && <ellipse cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} fill={s.fill} fillOpacity={s.op} stroke={s.color} strokeWidth="1.5" />}
+              {s.kind === "band" && <rect x={s.x} y="0" width={s.w} height="100%" fill={s.fill} fillOpacity={s.op} stroke={s.color} strokeWidth="1" strokeDasharray="4 3" />}
+              {s.kind === "arrow" && <><line x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke={s.color} strokeWidth={s.width} strokeLinecap="round" /><polygon points={s.head.map((p) => p.join(",")).join(" ")} fill={s.color} /></>}
+              {s.text && <text x={s.kind === "rect" || s.kind === "band" ? s.x + 4 : s.kind === "ellipse" ? s.cx : s.x1} y={s.kind === "rect" ? s.y + 14 : s.kind === "band" ? 14 : s.kind === "ellipse" ? s.cy : s.y1 - 6} textAnchor={s.kind === "ellipse" ? "middle" : "start"} fontSize="11" fontWeight="600" fill={s.color} stroke="var(--bg, #fff)" strokeWidth="3" paintOrder="stroke">{s.text}</text>}
+            </g>
+          ))}
+        </svg>
+      )}
       {boxes.map((b) => <div key={b.id} style={{ position: "absolute", left: b.x, top: b.y, transform: "translate(-50%, -100%)", background: b.bg, color: b.fg, padding: "2px 6px", borderRadius: 4, fontSize: 11, fontWeight: 600, pointerEvents: "none", zIndex: 5, whiteSpace: "nowrap", boxShadow: "0 1px 3px rgba(0,0,0,.4)" }}>{b.text}</div>)}
       {vpInfo && v.vp && <div className="small muted" style={{ position: "absolute", left: 8, bottom: 2, zIndex: 4 }}>{vpInfo}</div>}
       {vpBars.length > 0 && (

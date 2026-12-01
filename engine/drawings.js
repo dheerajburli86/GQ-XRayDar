@@ -133,5 +133,42 @@ export const DRAW_TOOLS = [
   { value: "pitchfork", label: "Pitchfork", clicks: 3 }, { value: "schiff", label: "Schiff pitchfork", clicks: 3 }, { value: "modschiff", label: "Modified Schiff", clicks: 3 },
   { value: "gannfan", label: "Gann fan", clicks: 2 }, { value: "ganngrid", label: "Gann grid", clicks: 2 },
   { value: "rr", label: "Risk / reward", clicks: 3 }, { value: "measure", label: "Measure", clicks: 2 }, { value: "note", label: "Note", clicks: 1 }, { value: "callout", label: "Callout (text box)", clicks: 1 },
+  { value: "rect", label: "Box (shaded)", clicks: 2 }, { value: "ellipse", label: "Ellipse (shaded)", clicks: 2 }, { value: "arrow", label: "Arrow", clicks: 2 }, { value: "timeband", label: "Vertical band (period)", clicks: 2 },
   { value: "avwap", label: "Anchored VWAP", clicks: 1 }, { value: "avp", label: "Anchored volume profile", clicks: 1 },
 ];
+
+/** Annotation types: drawn by the chart lab as an overlay in screen pixels, not as chart lines. */
+export const ANNOTATIONS = ["rect", "ellipse", "arrow", "timeband"];
+
+/** A CSS colour the viewer typed, or the fallback. Only names and hex are accepted (the value ends up in an attribute). */
+export function safeColor(c, fallback) {
+  const t = String(c ?? "").trim();
+  return /^#[0-9a-fA-F]{3,8}$/.test(t) || /^[a-zA-Z]{3,20}$/.test(t) ? t : fallback;
+}
+
+/** Shading as a 0..1 opacity from what a viewer typed (0-100 %, or a fraction). */
+export function shade(v, fallback = 0.25) {
+  const n = parseFloat(String(v ?? "").replace("%", ""));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(1, Math.max(0, n > 1 ? n / 100 : n));
+}
+
+/**
+ * Screen shape of an annotation. `x(time)` and `y(price)` give pixels (or null when off-screen / unknown).
+ * Returns null when a corner cannot be placed. Box, ellipse and band are normalised so either corner order works.
+ */
+export function annotationShape(d, x, y) {
+  const ax = x(d.a?.time), bx = x(d.b?.time), ay = y(d.a?.price), by = y(d.b?.price);
+  if (ax == null || bx == null) return null;
+  const color = safeColor(d.color, "#16a34a"), fill = safeColor(d.fill, color), op = shade(d.opacity);
+  if (d.type === "timeband") return { kind: "band", x: Math.min(ax, bx), w: Math.abs(bx - ax), fill, op, color, text: d.text || "" };
+  if (ay == null || by == null) return null;
+  if (d.type === "rect") return { kind: "rect", x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay), color, fill, op, text: d.text || "" };
+  if (d.type === "ellipse") return { kind: "ellipse", cx: (ax + bx) / 2, cy: (ay + by) / 2, rx: Math.abs(bx - ax) / 2, ry: Math.abs(by - ay) / 2, color, fill, op, text: d.text || "" };
+  if (d.type === "arrow") {
+    const width = Math.min(8, Math.max(1, Number(d.width) || 2)), ang = Math.atan2(by - ay, bx - ax), L = 9 + width * 2, sp = Math.PI / 7;
+    const head = [[bx, by], [bx - L * Math.cos(ang - sp), by - L * Math.sin(ang - sp)], [bx - L * Math.cos(ang + sp), by - L * Math.sin(ang + sp)]];
+    return { kind: "arrow", x1: ax, y1: ay, x2: bx, y2: by, head, width, color, text: d.text || "" };
+  }
+  return null;
+}
