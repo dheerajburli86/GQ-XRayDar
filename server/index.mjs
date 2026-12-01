@@ -26,6 +26,7 @@ import { createScorecard } from "./lib/scorecard.mjs";
 import { createAgentProxy } from "./lib/agent.mjs";
 import { createFo, foConfig } from "./lib/fo.mjs";
 import { createLive } from "./lib/live.mjs";
+import { createLiveIndices } from "./lib/liveIndices.mjs";
 import { createChatBot } from "./lib/chatBot.mjs";
 import { createFinxrayWebhook } from "./lib/finxrayWebhook.mjs";
 import { createNews } from "./lib/news.mjs";
@@ -83,6 +84,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const fo = deps.fo || createFo({ pool, log, fetchImpl, cfg: foConfig(cfg.env || process.env) });
   // live quotes + intraday bars read from the heatmap's Kite (india-live) and Massive (us-live) feeds
   const live = deps.live || createLive({ pool, data, log, pollMs: Number(process.env.LIVE_POLL_MS) || 3000 });
+  const liveIdx = live.ingest ? createLiveIndices({ pool, live, apiKey: (cfg.env || process.env).FMP_API_KEY, fetchImpl, log }) : null;
   const limiter = new RateLimiter(cfg.rateLimitPerMin);
   const r = createRouter();
   const started = Date.now();
@@ -402,7 +404,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.get("/api/news", async (req, _, url) => { await auth.any(req); return news.get({ topic: q(url, "topic", "") || null }); });
 
   // ------------------------------------------------------------- live quotes and intraday bars (web + agent)
-  r.get("/api/live/status", async (req) => { await auth.any(req); return live.status(); });
+  r.get("/api/live/status", async (req) => { await auth.any(req); return { ...live.status(), indices: liveIdx?.status() || null }; });
   r.get("/api/live/quotes", async (req, _, url) => {
     await auth.any(req);
     const ids = String(q(url, "ids", "")).split(",").map((x) => x.trim()).filter(Boolean).slice(0, 3000);
@@ -806,10 +808,10 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       setTimeout(guard("fo", foTick), 45_000);
       log(`[jobs] F&O collector every ${foCfg.pollMinutes} min (backfill ${foCfg.backfill} sessions, chains kept ${foCfg.keepChains})`);
     }
-    if (process.env.LIVE_ENABLED !== "false") live.start().catch((e) => log(`[live] start failed: ${e.message}`));
+    if (process.env.LIVE_ENABLED !== "false") { live.start().catch((e) => log(`[live] start failed: ${e.message}`)); liveIdx?.start(); }
     log(`[jobs] alerts every ${cfg.alertPollMinutes} min; tasks + digests every minute (morning ${cfg.morningSummaryTime} IST weekdays, weekly ${cfg.weeklySummaryTime} IST)`);
   }
-  async function close() { timers.forEach(clearInterval); shareBot.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
+  async function close() { timers.forEach(clearInterval); shareBot.stop(); liveIdx?.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
 
   return { server, pool, startJobs, close, alerts, tasks, digests, data, analysis, fo, audit, tokens, live };
 }

@@ -71,11 +71,11 @@ export function searchInstruments(d, extras, q, cat = "All", { allowIndex = true
   // India has no cap-weighted house index (no reliable market cap): the official Nifty 500 stands in, labelled as such
   const proxy = d.secs.find((x) => x.country === "India" && x.symbol === "NIFTY 500" && x.assetClass === "Index");
   if (proxy && ["All", "India", "Indices"].includes(cat) && (!s || "india cw nifty 500 official index".includes(s) || s.split(/\s+/).every((w) => "india cw nifty 500 official index".includes(w)))) {
-    out.push({ kind: "sec", id: proxy.id, label: INDIA_PROXY_LABEL, sub: "Official index proxy · chart / RSC only, not a house cap-weighted index" });
+    out.push({ kind: "sec", id: proxy.id, country: "India", label: INDIA_PROXY_LABEL, sub: "Official index proxy · chart / RSC only, not a house cap-weighted index" });
   }
   const secs = d.secs.filter((x) => secInCategory(x, cat) && secMatch(x));
   secs.sort((a, b) => (s ? rank(a) - rank(b) : 0) || secRankCmp(a, b));
-  for (const x of secs.slice(0, limit)) out.push({ kind: "sec", id: x.id, label: `${x.symbol} · ${x.name}`, sub: `${x.assetClass && x.assetClass !== "Stock" ? `${x.assetClass} · ` : ""}${x.country || ""}${isMsciEtf(x) ? " · tracks an MSCI index" : ""}` });
+  for (const x of secs.slice(0, limit)) out.push({ kind: "sec", id: x.id, country: x.country, label: `${x.symbol} · ${x.name}`, sub: `${x.assetClass && x.assetClass !== "Stock" ? `${x.assetClass} · ` : ""}${x.country || ""}${isMsciEtf(x) ? " · tracks an MSCI index" : ""}` });
   for (const x of allowExtra ? extras || [] : []) {
     if (!extraInCategory(x, cat)) continue;
     if (s && !x.symbol.toLowerCase().replace(/^fx:/, "").startsWith(s) && !x.label.toLowerCase().includes(s)) continue;

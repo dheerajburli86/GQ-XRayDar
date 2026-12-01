@@ -75,13 +75,13 @@ export function ScopeNote({ scope = {}, market, extra = [], count, onClear }) {
 
 /** Search box over securities, indices and the chart-only extras, with a country / category filter.
  *  value: {kind:'sec'|'index'|'x', id|key, label} */
-export function InstrumentPicker({ value, onChange, placeholder = "Search stock or index…", allowIndex = true, secOnly = false, width = 260, category = true }) {
+export function InstrumentPicker({ value, onChange, placeholder = "Search stock or index…", allowIndex = true, secOnly = false, width = 260, category = true, market = null }) {
   const d = useData();
   const extras = useExtras(d.api);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [cat, setCat] = usePersistent("ticker.category", "All");
-  const results = useMemo(() => (q.trim() ? searchInstruments(d, extras, q, cat, { allowIndex: allowIndex && !secOnly, allowExtra: !secOnly, limit: 14 }) : []), [q, d, extras, cat, allowIndex, secOnly]);
+  const results = useMemo(() => (q.trim() ? searchInstruments(d, extras, q, cat, { allowIndex: allowIndex && !secOnly, allowExtra: !secOnly, limit: 14 }).filter((r) => !market || !r.country || r.country === market) : []), [q, d, extras, cat, allowIndex, secOnly, market]);
   return (
     <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
       {category && <select className="input sm" value={cat} title="Country / category first, then the name" onChange={(e) => setCat(e.target.value)} style={{ width: 92 }}>

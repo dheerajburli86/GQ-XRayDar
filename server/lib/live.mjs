@@ -35,6 +35,7 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
   const symToId = new Map();    // India symbol -> id (india_live_prices is keyed by symbol)
   const cumVol = new Map();     // India id -> cumulative day volume
   const seenAt = new Map();     // id -> last as_of (ms) processed
+  const prevClose = new Map();  // id -> {price, date} last settled close (returns_latest), for the live change
   const written = new Map();    // `${id}|${date}|${chunk}` -> bars written
   const lastFeed = { IN: 0, US: 0 };
   let lastPricesAt = null, lastIndiaAt = null, mapsAt = 0, running = false, timer = null, flushTimer = null, idleChecks = 0;
@@ -56,7 +57,23 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
       const { rows } = await pool.query(`select id::text as id, symbol from instruments where universe in ('india_stocks', 'india_etfs')`);
       for (const r of rows) if (marketById.has(r.id) && r.symbol && !symToId.has(r.symbol)) symToId.set(r.symbol, r.id);
     } catch { /* the stand-in database of the tests has no instruments table */ }
+    // The feeds write the last trade but not the day's change (the EOD pipeline owns that column), so a live change is
+    // worked out here against the last settled close. returns_latest.as_of is that close's session date.
+    try {
+      const { rows } = await pool.query(`select instrument_id::text as id, price_native::float8 as price, as_of::date::text as date from returns_latest where price_native > 0`);
+      prevClose.clear();
+      for (const r of rows) prevClose.set(r.id, { price: r.price, date: r.date });
+    } catch { /* the stand-in database of the tests has no returns_latest */ }
     mapsAt = now();
+  }
+
+  const localDate = (ms, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+  /** Change as a fraction. A tick on a later session than the stored close is measured against that close; a tick on the
+   *  stored close's own session (after the EOD run) keeps the change the pipeline wrote. */
+  function liveChange(id, price, stored, ms) {
+    const m = marketById.get(id), pc = prevClose.get(id);
+    if (!m || !pc || !(pc.price > 0)) return stored;
+    return pc.date < localDate(ms, MARKETS[m].tz) ? price / pc.price - 1 : stored;
   }
 
   async function restoreToday() {
@@ -75,9 +92,10 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
     }
   }
 
-  function onPrice(id, p, pu, currency, chg, vol, ms) {
+  function onPrice(id, p, pu, currency, chg, vol, ms, direct = false) {
     if (!(ms > (seenAt.get(id) || 0))) return;
     seenAt.set(id, ms);
+    if (!direct) chg = liveChange(id, p, chg, ms);
     quotes.set(id, { id, ...quoteFrom({ price: p, changeFrac: chg, ms, volume: marketById.get(id) === "IN" ? cumVol.get(id) ?? null : vol, currency, priceUsd: pu }) });
     const m = marketById.get(id);
     if (!m) return;
@@ -227,5 +245,12 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
     clearInterval(timer); clearInterval(flushTimer);
     try { await flush({ final: true }); } catch (e) { log(`[live] final flush failed: ${e.message}`); }
   }
-  return { start, stop, poll, flush, prune, status, getQuotes, bars, loadMaps, restoreToday, _books: books, _quotes: quotes };
+  /** A quote from another source (the FMP index poller). `chg` is a fraction and is used as given. */
+  function ingest(id, price, chg, ms, currency = null) {
+    if (!(price > 0) || !Number.isFinite(price)) return false;
+    const before = seenAt.get(id) || 0;
+    onPrice(String(id), price, null, currency, chg, null, ms, true);
+    return (seenAt.get(String(id)) || 0) > before;
+  }
+  return { start, stop, poll, flush, prune, status, getQuotes, bars, loadMaps, restoreToday, ingest, _books: books, _quotes: quotes };
 }

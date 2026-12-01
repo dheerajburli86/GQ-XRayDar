@@ -8,13 +8,34 @@ import { href } from "../lib/router.js";
 import { NAV } from "../lib/nav.js";
 import { isHidden } from "../lib/features.js";
 import { InstrumentPicker } from "./pickers.jsx";
-import { encodeRef, decodeRef } from "../lib/instruments.js";
+import { encodeRef, decodeRef, useExtras } from "../lib/instruments.js";
 import { loadInstrument } from "../lib/series.js";
 import { useLiveQuotes } from "../lib/live.js";
 import { fieldValue } from "../../engine/fields.js";
 import { fmtNum, fmtPct, signClass } from "../lib/format.js";
 import { NewsList, useNews } from "./News.jsx";
 import { NEWS_TOPICS } from "../../engine/news.js";
+
+// Markets a levels widget can show. Global = no country filter.
+const MARKETS = [["India", "India"], ["US", "United States"], ["Global", null]];
+const marketCountry = (m) => (MARKETS.find(([k]) => k === m) || [])[1] ?? null;
+const countryMarket = (c) => (c === "India" ? "India" : c === "United States" ? "US" : "Global");
+// A widget saved before the market choice existed takes the market of its first instrument.
+function inferMarket(d, refs) {
+  for (const r of refs || []) {
+    const sec = typeof r === "string" && r.startsWith("s:") ? d.secById.get(Number(r.slice(2)) || r.slice(2)) : null;
+    if (sec?.country) return countryMarket(sec.country);
+  }
+  return "Global";
+}
+// Keep a ref only if it belongs to the widget's market. A ref whose country we cannot tell is dropped, never shown.
+const inMarket = (d, r, market, extras = []) => {
+  const c = marketCountry(market);
+  if (!c) return true;
+  if (typeof r === "string" && r.startsWith("s:")) return d.secById.get(r.slice(2))?.country === c;
+  if (typeof r === "string" && r.startsWith("x:")) return extras.find((x) => x.key === r.slice(2) || x.symbol === r.slice(2))?.country === c;
+  return false;
+};
 
 const PAGES = NAV.flatMap(([, items]) => items).filter(([p]) => !isHidden(p) && p !== "home" && p !== "admin");
 const pageLabel = (p) => PAGES.find(([k]) => k === p)?.[2] || p;
@@ -36,16 +57,17 @@ export function presetLayout(d, name) {
   const r = (...pairs) => pairs.map(([s, c]) => refOf(d, s, c)).filter(Boolean);
   let nifty = r(["NIFTY 50", "India"], ["NIFTY BANK", "India"]);
   if (!nifty.length) nifty = d.secs.filter((s) => s.assetClass === "Index").slice(0, 2).map((s) => `s:${s.id}`); // data without those two indices
-  const fill = (refs) => (refs.length >= 3 ? refs : [...new Set([...refs, ...d.secs.filter((s) => s.assetClass === "Index").slice(0, 6).map((s) => `s:${s.id}`)])]);
-  if (name === "minimal") return { widgets: [{ id: uid(), type: "levels", refs: nifty, show: "level", w: "full" }] };
+  // top up with indices of the same market only (never another country's)
+  const fill = (refs, country = null) => (refs.length >= 3 ? refs : [...new Set([...refs, ...d.secs.filter((s) => s.assetClass === "Index" && (!country || s.country === country)).slice(0, 6).map((s) => `s:${s.id}`)])]);
+  if (name === "minimal") return { widgets: [{ id: uid(), type: "levels", refs: nifty, show: "level", market: "India", w: "full" }] };
   if (name === "blank") return { widgets: [] };
   if (name === "global") return { widgets: [
-    { id: uid(), type: "levels", refs: fill(r(["^GSPC", "United States"], ["I:NDX", "United States"], ["^FTSE", "United Kingdom"], ["^GDAXI", "Germany"], ["^N225", "Japan"], ["^HSI", "Hong Kong"], ["NIFTY 50", "India"])), show: "spark", w: "full" },
+    { id: uid(), type: "levels", refs: fill(r(["^GSPC", "United States"], ["I:NDX", "United States"], ["^FTSE", "United Kingdom"], ["^GDAXI", "Germany"], ["^N225", "Japan"], ["^HSI", "Hong Kong"], ["NIFTY 50", "India"])), show: "spark", market: "Global", w: "full" },
     { id: uid(), type: "news", topic: "World business", w: "half" },
     { id: uid(), type: "movers", country: "United States", w: "half" },
   ] };
   return { widgets: [ // "india" = the default
-    { id: uid(), type: "levels", refs: fill([...nifty, ...r(["SENSEX", "India"], ["NIFTY MIDCAP 100", "India"], ["INDIA VIX", "India"], ["^GSPC", "United States"])]), show: "spark", w: "full" },
+    { id: uid(), type: "levels", refs: fill([...nifty, ...r(["SENSEX", "India"], ["NIFTY MIDCAP 100", "India"], ["INDIA VIX", "India"])], "India"), show: "spark", market: "India", w: "full" },
     { id: uid(), type: "news", topic: null, w: "half" },
     { id: uid(), type: "movers", country: "India", w: "half" },
     { id: uid(), type: "shortcuts", pages: ["chart", "screens/RSIMMA", "brp", "glocom", "watchlists", "community"], w: "full" },
@@ -80,11 +102,14 @@ function LevelTile({ refStr, show, edit, onRemove }) {
   const level = live?.price ?? (row ? fieldValue("close", row) : closes.at(-1));
   const chg = live?.changePct ?? (row ? fieldValue("ret1D", row) : closes.length > 1 ? (closes.at(-1) / closes.at(-2) - 1) * 100 : null);
   const name = sec ? sec.name : ser?.label || ref?.label || refStr;
+  const [clock, setClock] = useState(0); // ms since epoch, refreshed every 20 s (render must stay pure)
+  useEffect(() => { setClock(Date.now()); const t = setInterval(() => setClock(Date.now()), 20_000); return () => clearInterval(t); }, [live?.asOf]);
+  const fresh = !!live && clock - (live.asOf || 0) < 5 * 60_000; // the dot means a price from the last five minutes, not just "has a quote"
   const link = sec ? href(`chart/${sec.id}`) : href(`brp?r=${encodeURIComponent(refStr)}`);
   return (
-    <a className={`lvl-tile ${signClass(chg)}`} href={edit ? undefined : link} title={`${name}${live ? " · live" : ""}`}>
+    <a className={`lvl-tile ${signClass(chg)}`} href={edit ? undefined : link} title={`${name}${fresh ? " · live" : " · last price"}`}>
       {edit && <button className="lvl-x" onClick={(e) => { e.preventDefault(); onRemove(); }} title="Remove">✕</button>}
-      <div className="lvl-name">{name}{live && <span className="live-dot" title="Live price" />}</div>
+      <div className="lvl-name">{name}{fresh && <span className="live-dot" title="Live price" />}</div>
       <div className="lvl-val mono">{level != null ? fmtNum(level) : "—"}</div>
       {show !== "level" && <div className={`lvl-chg mono ${signClass(chg)}`}>{chg != null ? `${chg > 0 ? "▲" : chg < 0 ? "▼" : ""} ${fmtPct(chg, 2)}` : "—"}</div>}
       {show === "spark" && <Spark values={closes.slice(-90)} up={(chg ?? 0) >= 0} />}
@@ -93,16 +118,21 @@ function LevelTile({ refStr, show, edit, onRemove }) {
 }
 
 function LevelsWidget({ w, set, edit }) {
+  const d = useData();
+  const extras = useExtras(d.api);
+  const market = w.market || inferMarket(d, w.refs);
+  const shown = (w.refs || []).filter((r) => inMarket(d, r, market, extras));
   return (
     <>
       {edit && (
         <div className="row wrap" style={{ gap: 8, marginBottom: 8 }}>
-          <InstrumentPicker value={null} onChange={(r) => r && set({ refs: [...new Set([...(w.refs || []), encodeRef(r)])] })} placeholder="Add an index, stock, ETF…" width={240} />
+          <div className="seg" title="Market for this widget">{MARKETS.map(([k]) => <button key={k} className={market === k ? "on" : ""} onClick={() => set({ market: k })}>{k}</button>)}</div>
+          <InstrumentPicker market={marketCountry(market)} value={null} onChange={(r) => r && set({ refs: [...new Set([...(w.refs || []), encodeRef(r)])] })} placeholder={`Add an ${market === "Global" ? "" : market + " "}index, stock, ETF…`} width={240} />
           <div className="seg">{[["level", "Level only"], ["change", "+ day change"], ["spark", "+ mini chart"]].map(([k, l]) => <button key={k} className={w.show === k ? "on" : ""} onClick={() => set({ show: k })}>{l}</button>)}</div>
         </div>)}
-      {!(w.refs || []).length ? <div className="small muted">Click Customise, then add the instruments you want to see here.</div> : (
+      {!shown.length ? <div className="small muted">Click Customise, then add the {market === "Global" ? "" : market + " "}instruments you want to see here.</div> : (
         <div className={`lvl-grid ${w.show === "level" ? "big" : ""}`}>
-          {w.refs.map((r) => <LevelTile key={r} refStr={r} show={w.show || "change"} edit={edit} onRemove={() => set({ refs: w.refs.filter((x) => x !== r) })} />)}
+          {shown.map((r) => <LevelTile key={r} refStr={r} show={w.show || "change"} edit={edit} onRemove={() => set({ refs: w.refs.filter((x) => x !== r) })} />)}
         </div>)}
     </>
   );
