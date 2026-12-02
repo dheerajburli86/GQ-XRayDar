@@ -10,6 +10,7 @@ import { DATA_SOURCE } from "../data/api.js";
 import { exportCsv, exportXlsx } from "../lib/exporters.js";
 import { GLOCOM_RULES, glocomBand } from "../../engine/glocom.js";
 import { GP_UNIVERSES, GP_KEYS } from "../../engine/gpUniverses.js";
+import GlocomOutcomes from "../components/GlocomOutcomes.jsx";
 import { PORTFOLIOS, runPortfolio, sliceRun, stats, rolling, drawdown, normaliseWeights, WEIGHT_RULES } from "../../engine/glocomPortfolio.js";
 
 const CODE = Object.fromEntries([...GLOCOM_RULES.map((r) => [r.label, r.code]), ["Neutral 40 60", 3]]);
@@ -263,6 +264,8 @@ export default function GlocomPortfolios() {
       </div>
 
       <CompareConfigs cfgs={cfgs} rf={rf} freq={view} />
+
+      <GlocomOutcomes uk={uk} ukLabel={GP_UNIVERSES[uk].label} members={members} bench={bench} cost={cost} rf={rf} />
 
       <div className="card"><div className="h3">Growth of 1 (log scale)</div><TvChart height={320} logScale legend series={navSeries} /></div>
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: 10 }}>
