@@ -108,6 +108,10 @@ export function createSupabaseApi(url, key) {
       }));
     },
     async screenRows() { return (await all("tas_snapshot", "id,flat,rs_rank", undefined, "id")).map((r) => ({ id: r.id, flat: r.flat?.country === "India" ? Object.fromEntries(Object.entries(r.flat).map(([k, v]) => [k, /^cap/i.test(k) ? null : v])) : r.flat, rsRank: r.rs_rank })); },
+    // Full statements from the heatmap's `fundamentals` table (read-only, one stock at a time, cached).
+    async fundamentals(id) {
+      return one(sb.from("fundamentals").select("income_statement,income_statement_q,balance_sheet,balance_sheet_q,cash_flow,cash_flow_q,reported_currency,profile,updated_at").eq("instrument_id", id).maybeSingle());
+    },
     async snapshot(id) {
       const r = await one(sb.from("tas_snapshot").select("id,snap,f,ww,glocom,rs_rank,score").eq("id", id).maybeSingle());
       return r ? { id: r.id, snap: r.snap, f: r.f, ww: r.ww, glocom: r.glocom, rsRank: r.rs_rank, score: r.score } : null;
@@ -208,7 +212,7 @@ export function createSupabaseApi(url, key) {
   // Wrap the read methods in the caches above. Answers are shared between callers, so pages
   // must treat them as read-only (they already do: every page copies before changing anything).
   const PERSIST = ["indexSeries", "breadth", "rotation", "glocomGroups", "ww", "ewcw", "backtestSummary", "wwGroups", "breadthKeys", "rotationScopes", "glocomScopes", "fxSeries"];
-  const MEMORY = ["extraList", "indexSets", "extraSeries", "snapshot", "bars", "events", "etiRows", "membership", "membershipDates", "fxSummary", "corporateActions", "issues"];
+  const MEMORY = ["fundamentals", "extraList", "indexSets", "extraSeries", "snapshot", "bars", "events", "etiRows", "membership", "membershipDates", "fxSummary", "corporateActions", "issues"];
   for (const name of [...PERSIST, ...MEMORY]) {
     const fn = api[name], persist = PERSIST.includes(name);
     api[name] = (...args) => cached(`${name}:${JSON.stringify(args)}`, () => withRetry(() => fn(...args)), { persist });

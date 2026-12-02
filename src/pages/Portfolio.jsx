@@ -17,6 +17,8 @@ import { encodeRef, decodeRef } from "../lib/instruments.js";
 import { loadInstrument, loadFx } from "../lib/series.js";
 import { useLiveQuotes } from "../lib/live.js";
 import { MarketBadge } from "../components/Live.jsx";
+import { IMB_V7_NAME, IMB_V7_FILES } from "../lib/imbV7.js";
+import { HoldingButtons, HoldingPanel } from "../components/HoldingPanel.jsx";
 import { marketOf } from "../../engine/intraday.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { secRankCmp } from "../../engine/turnover.js";
@@ -65,6 +67,13 @@ function drawdownLine(dates, idx) {
   for (let i = 0; i < dates.length; i++) { peak = Math.max(peak, idx[i]); out.push({ time: dates[i], value: (idx[i] / peak - 1) * 100 }); }
   return out;
 }
+/** A trade file's symbol / ISIN to a stock: the ISIN decides first, then the symbol (NSE / BSE preferred for India, largest listing first). */
+const tradeResolver = (d) => ({ symbol, isin, exchange }) => {
+  if (isin) { const s = d.secs.find((x) => x.isin === isin); if (s) return `s:${s.id}`; }
+  let hits = d.secs.filter((x) => (x.symbol || "").toUpperCase() === symbol);
+  if (exchange && /^(NSE|BSE)$/.test(exchange)) { const ind = hits.filter((x) => x.country === "India"); if (ind.length) hits = ind; }
+  return hits.length ? `s:${[...hits].sort(secRankCmp)[0].id}` : null;
+};
 const newPortfolio = (name, base = "INR") => ({ id: uid(), name, base, benchmark: null, targets: {}, txs: [], createdAt: new Date().toISOString() });
 
 export default function Portfolio() {
@@ -81,6 +90,15 @@ export default function Portfolio() {
   const put = (patch) => setPfs((all) => (Array.isArray(all) ? all : []).map((p) => (p.id === curId ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p)));
 
   const create = () => { const nm = newName.trim(); if (!nm) return; const p = newPortfolio(nm, d.secs.some((s) => s.country === "India") ? "INR" : "USD"); setPfs([...pfs, p]); pick(p.id); setNewName(""); };
+  const hasImb = pfs.some((p) => p.name === IMB_V7_NAME);
+  const createImb = () => {
+    const parts = IMB_V7_FILES.map((f) => parseTradesCsv(f.csv, tradeResolver(d), { defaultDate: f.date }));
+    const txs = parts.flatMap((r) => r.txs).map((t) => ({ ...t, id: uid(), note: "IMB v7 trade file" }));
+    const missing = [...new Set(parts.flatMap((r) => r.missing))];
+    if (missing.length && !confirm(`These symbols were not found and will be left out: ${missing.join(", ")}. Continue?`)) return;
+    const p = { ...newPortfolio(IMB_V7_NAME, "INR"), txs };
+    setPfs([...pfs, p]); pick(p.id);
+  };
   const rename = () => { const nm = prompt("New name", pf.name); if (nm?.trim()) put({ name: nm.trim() }); };
   const del = () => { if (!confirm(`Delete the portfolio “${pf.name}” and all its transactions?`)) return; const rest = pfs.filter((p) => p.id !== pf.id); setPfs(rest); pick(rest[0]?.id || null); };
 
@@ -90,6 +108,7 @@ export default function Portfolio() {
         <Select label="Portfolio" value={curId || ""} options={pfs.map((p) => ({ value: p.id, label: `${p.name} (${(p.txs || []).length} trades)` }))} onChange={pick} />
         <input placeholder="New portfolio name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ width: 160 }} />
         <button className="btn sm primary" disabled={!newName.trim()} onClick={create}>Create</button>
+        {!hasImb && <button className="btn sm" onClick={createImb} title="Creates the portfolio from the desk's two trade files (27 and 30 Nov 2026)">＋ {IMB_V7_NAME} (from the 2 trade files)</button>}
         {pf && <ShareButton sourceKey="portfolios" item={pf.id} title={pf.name} />}
         {pf && <button className="btn sm" onClick={rename}>Rename</button>}
         {pf && <button className="btn sm ghost" onClick={del} title="Delete this portfolio">🗑</button>}
@@ -234,13 +253,14 @@ function WatchlistSync({ pf, openRows }) {
 
 function Holdings({ rows, base }) {
   const [showClosed, setShowClosed] = useState(false);
+  const [panel, setPanel] = useState(null);
   const list = rows.filter((r) => showClosed || r.open);
   return (
     <div className="stack" style={{ gap: 6 }}>
       <div className="row"><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>
       <div className="mincols"><DataTable exportName="portfolio_holdings" rows={list} initialSort={{ key: "mv", dir: "desc" }} pageSize={100}
         columns={[
-          { key: "name", label: "Holding", value: (r) => r.label, render: (r) => (r.sec ? <span><StockLink sec={r.sec} /> <span className="small muted">{(r.sec.name || "").slice(0, 26)}</span></span> : r.label) },
+          { key: "name", label: "Holding", value: (r) => r.label, render: (r) => (r.sec ? <span><StockLink sec={r.sec} /> <span className="small muted">{(r.sec.name || "").slice(0, 26)}</span><HoldingButtons sec={r.sec} onOpen={(p) => setPanel({ ...p, price: r.price })} /></span> : r.label) },
           { key: "qty", label: "Qty", num: true, value: (r) => r.qty, render: (r) => fmtNum(r.qty, Number.isInteger(r.qty) ? 0 : 4) },
           { key: "avg", label: "Avg cost", num: true, value: (r) => r.avgCost, render: (r) => fmtNum(r.avgCost) },
           { key: "px", label: "Price", num: true, value: (r) => r.price, render: (r) => <span className="mono" title={r.live ? "Live" : r.priceDate ? `Close ${r.priceDate}` : ""}>{fmtNum(r.price)}{r.live && <span className="live-dot" />}</span> },
@@ -258,6 +278,7 @@ function Holdings({ rows, base }) {
           { key: "first", label: "First buy", value: (r) => r.firstBuy, render: (r) => <span className="mono small">{r.firstBuy || "—"}</span> },
           { key: "sector", label: "Sector", value: (r) => r.sec?.sector || "", render: (r) => <span className="small">{r.sec?.sector || "—"}</span> },
         ]} /></div>
+      {panel && <HoldingPanel key={`${panel.sec.id}|${panel.tab}`} sec={panel.sec} tab={panel.tab} price={panel.price} onClose={() => setPanel(null)} />}
     </div>
   );
 }
@@ -433,7 +454,7 @@ function Transactions({ pf, put, ledger, labelOf }) {
   const [f, setF] = useState(BLANK);
   const [inst, setInst] = useState(null);
   const [editId, setEditId] = useState(null);
-  const [imp, setImp] = useState({ text: "", dayFirst: true, preview: null });
+  const [imp, setImp] = useState({ text: "", dayFirst: true, preview: null, date: "", files: [] });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const needsRef = ["buy", "sell", "div", "split"].includes(f.type);
   const submit = () => {
@@ -449,19 +470,24 @@ function Transactions({ pf, put, ledger, labelOf }) {
   };
   const edit = (t) => { setEditId(t.id); setF({ ...BLANK, ...t, qty: t.qty ?? "", price: t.price ?? "", fees: t.fees ?? "", amount: t.amount ?? "", ratio: t.ratio ?? "", note: t.note || "" }); setInst(t.ref ? decodeRef(t.ref, d) : null); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const remove = (id) => { if (confirm("Delete this transaction?")) put((p) => ({ txs: p.txs.filter((x) => x.id !== id) })); };
-  const resolve = ({ symbol, isin, exchange }) => {
-    if (isin) { const s = d.secs.find((x) => x.isin === isin); if (s) return `s:${s.id}`; }
-    let hits = d.secs.filter((x) => (x.symbol || "").toUpperCase() === symbol);
-    if (exchange && /^(NSE|BSE)$/.test(exchange)) { const ind = hits.filter((x) => x.country === "India"); if (ind.length) hits = ind; }
-    return hits.length ? `s:${[...hits].sort(secRankCmp)[0].id}` : null;
+  const resolve = tradeResolver(d);
+  const parseAll = (files, text, dayFirst, date) => {
+    const parts = [...files.map((f) => ({ text: f.text, date: f.date || date || null })), ...(text.trim() ? [{ text, date: date || null }] : [])];
+    const rs = parts.map((x) => parseTradesCsv(x.text, resolve, { dayFirst, defaultDate: x.date }));
+    return { txs: rs.flatMap((r) => r.txs), missing: [...new Set(rs.flatMap((r) => r.missing))], skipped: rs.reduce((a, r) => a + r.skipped, 0), format: rs[0]?.format, errors: [...new Set(rs.flatMap((r) => r.errors || []))].slice(0, 5) };
   };
-  const preview = () => setImp((x) => ({ ...x, preview: parseTradesCsv(x.text, resolve, { dayFirst: x.dayFirst }) }));
+  const preview = () => setImp((x) => ({ ...x, preview: parseAll(x.files, x.text, x.dayFirst, x.date) }));
   const doImport = () => {
     const add = imp.preview.txs.map((t) => ({ ...t, id: uid(), note: t.note || undefined }));
     put((p) => ({ txs: [...(p.txs || []), ...add] }));
-    setImp({ text: "", dayFirst: imp.dayFirst, preview: null });
+    setImp({ text: "", dayFirst: imp.dayFirst, preview: null, date: "", files: [] });
   };
-  const onFile = async (file) => { if (!file) return; const text = await file.text(); setImp((x) => ({ ...x, text, preview: parseTradesCsv(text, resolve, { dayFirst: x.dayFirst }) })); };
+  // Several files at once; a file with no date column takes the date written in its name (IMB_trade_20261130.csv = 30 Nov 2026).
+  const onFiles = async (list) => {
+    const files = [];
+    for (const file of Array.from(list || [])) { const m = file.name.match(/(20\d{2})(\d{2})(\d{2})/); files.push({ name: file.name, text: await file.text(), date: m ? `${m[1]}-${m[2]}-${m[3]}` : null }); }
+    if (files.length) setImp((x) => { const fs = [...x.files, ...files]; return { ...x, files: fs, preview: parseAll(fs, x.text, x.dayFirst, x.date) }; });
+  };
   const list = [...(pf.txs || [])].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   return (
     <div className="stack">
@@ -488,11 +514,13 @@ function Transactions({ pf, put, ledger, labelOf }) {
       <div className="card stack" style={{ gap: 8 }}>
         <b>Import from your broker (CSV)</b>
         <div className="row wrap" style={{ gap: 8 }}>
-          <input type="file" accept=".csv,text/csv" onChange={(e) => onFile(e.target.files?.[0])} />
-          <Check checked={imp.dayFirst} onChange={(v) => setImp((x) => ({ ...x, dayFirst: v, preview: x.text ? parseTradesCsv(x.text, resolve, { dayFirst: v }) : null }))}>Dates are day first (03/04 = 3 April)</Check>
+          <input type="file" multiple accept=".csv,text/csv" onChange={(e) => onFiles(e.target.files)} />
+          <label className="lbl-ctl" title="Used for a file or pasted text that has no date column and no date in its file name">Trade date<input type="date" value={imp.date} max={today()} onChange={(e) => setImp((x) => ({ ...x, date: e.target.value, preview: null }))} /></label>
+          <Check checked={imp.dayFirst} onChange={(v) => setImp((x) => ({ ...x, dayFirst: v, preview: x.text || x.files.length ? parseAll(x.files, x.text, v, x.date) : null }))}>Dates are day first (03/04 = 3 April)</Check>
         </div>
         <textarea rows={4} placeholder={"…or paste the CSV here. Zerodha Console → Reports → Tradebook works as it is.\nOther brokers: a header row with Date, Symbol, Type (buy / sell / dividend / bonus), Quantity, Price and optionally Charges, Amount, Ratio, ISIN."} value={imp.text} onChange={(e) => setImp((x) => ({ ...x, text: e.target.value, preview: null }))} />
-        <div className="row"><button className="btn sm" disabled={!imp.text.trim()} onClick={preview}>Check the file</button>
+        {imp.files.length > 0 && <div className="small muted">{imp.files.map((f) => `${f.name}${f.date ? ` (${f.date})` : ""}`).join(" · ")} <button className="btn sm ghost" onClick={() => setImp((x) => ({ ...x, files: [], preview: null }))}>clear</button></div>}
+        <div className="row"><button className="btn sm" disabled={!imp.text.trim() && !imp.files.length} onClick={preview}>Check the file</button>
           {imp.preview && <span className="small">{imp.preview.format === "zerodha" ? "Zerodha tradebook. " : ""}{imp.preview.txs.length} transactions ready{imp.preview.missing.length ? `; not found: ${imp.preview.missing.slice(0, 12).join(", ")}${imp.preview.missing.length > 12 ? "…" : ""}` : ""}{imp.preview.skipped ? `; ${imp.preview.skipped} rows skipped` : ""}.</span>}
           {imp.preview?.txs.length > 0 && <button className="btn sm primary" onClick={doImport}>Add {imp.preview.txs.length} to “{pf.name}”</button>}
         </div>

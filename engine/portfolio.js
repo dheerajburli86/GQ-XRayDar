@@ -466,7 +466,7 @@ const SYN = {
   date: ["date", "trade_date", "trade date", "transaction date", "tradedate", "order_execution_time", "execution time", "settlement date"],
   symbol: ["symbol", "ticker", "tradingsymbol", "trading symbol", "scrip", "scrip name", "instrument", "stock", "security"],
   type: ["type", "trade_type", "trade type", "side", "action", "transaction type", "buy/sell", "b/s", "transaction"],
-  qty: ["quantity", "qty", "shares", "units", "no. of shares", "filled qty"],
+  qty: ["quantity", "qty", "shares", "units", "no. of shares", "filled qty", "executed qty", "executed quantity", "traded qty"],
   price: ["price", "rate", "trade price", "avg price", "average price", "trade_price", "net rate", "price per share"],
   fees: ["fees", "brokerage", "charges", "commission", "total charges", "fee"],
   amount: ["amount", "value", "net amount", "dividend"],
@@ -482,20 +482,24 @@ const TYPE_WORDS = { buy: "buy", b: "buy", purchase: "buy", bought: "buy", sell:
  * transactions. resolve({symbol, isin, exchange}) -> ref or null. Fills of one symbol on one day and side are
  * merged at their average price. Returns {txs, missing, skipped, format, dayFirst}.
  */
-export function parseTradesCsv(text, resolve, { dayFirst = true } = {}) {
+export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = null } = {}) {
   const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2) return { txs: [], missing: [], skipped: 0, format: null, errors: ["The file needs a header row and at least one trade."] };
   const sep = [",", ";", "\t"].sort((a, b) => lines[0].split(b).length - lines[0].split(a).length)[0];
   const head = splitCsvLine(lines[0], sep).map((h) => h.toLowerCase().replace(/\s+/g, " ").trim());
   const col = Object.fromEntries(Object.entries(SYN).map(([k, names]) => [k, head.findIndex((h) => names.includes(h))]));
+  // A file with no quantity column but an "Amount" next to a Rate / Price: Amount is the number of shares (as in the
+  // desk's IMB trade files), not a rupee value. A rupee value would sit beside a quantity column instead.
+  if (col.qty < 0 && col.amount >= 0 && col.price >= 0) { col.qty = col.amount; col.amount = -1; }
   const format = head.includes("trade_type") && head.includes("order_execution_time") ? "zerodha" : "generic";
-  if (col.date < 0 || col.symbol < 0) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: ["Could not find the date and symbol columns."] };
+  const fileDate = col.date < 0 ? parseDate(defaultDate) : null;
+  if ((col.date < 0 && !fileDate) || col.symbol < 0) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: [col.date < 0 && col.symbol >= 0 ? "The file has no date column: give the trade date." : "Could not find the date and symbol columns."] };
   const agg = new Map(), missing = new Set(), errors = [];
   let skipped = 0;
   for (let i = 1; i < lines.length; i++) {
     const c = splitCsvLine(lines[i], sep);
     const get = (k) => (col[k] >= 0 ? c[col[k]] : "");
-    const date = parseDate(get("date"), { dayFirst });
+    const date = col.date < 0 ? fileDate : parseDate(get("date"), { dayFirst });
     const rawType = String(get("type") || "buy").toLowerCase().trim();
     const type = TYPE_WORDS[rawType] || null;
     const symbol = String(get("symbol") || "").toUpperCase().replace(/^(NSE|BSE|NASDAQ|NYSE):/, "").trim();

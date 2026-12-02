@@ -26,6 +26,7 @@ export const MODEL_VERSIONS = {
   foCollector: "3 (FO_VERSION)",
   studies: "1.1 Wilder ATR / ADX / SAR, Lane stochastics, Hosoda Ichimoku, Chaikin CMF / A-D, supertrend, pivots (5 kinds), OBV, VWAP / anchored VWAP; 1.1 adds ROC and Pring KST (all periods and weights editable)",
   drawings: "1.0 Fibonacci retracement / extension / fan / arcs / time zones, pitchforks, Gann fan / grid, R/R, measure",
+  valuation: "1.0 TTM (4 quarters) else latest annual; price ratios only when statements and price share a currency",
   formula: "1.0 safe expression language (no eval)",
   projection: "1.0 target / measured / ATR / percent / analogue / slope",
   seasonality: "1.0 close-to-close by weekday and month, average yearly path",

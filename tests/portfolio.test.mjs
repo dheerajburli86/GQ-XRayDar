@@ -204,3 +204,25 @@ test("generic broker CSV with Indian dates, charges, dividends and splits", () =
   assert.equal(r.txs[1].amount, 55); assert.equal(r.txs[2].ratio, 2);
   assert.match(parseTradesCsv("x\n1", () => null).errors[0], /date and symbol/);
 });
+
+test("a desk trade file with no date column and Amount = shares takes its date from the caller", () => {
+  const csv = "Symbol,ISIN,Buy/Sell,Amount,Rate\nAARTIPHARM,INE0LRU01027,Buy,940,1038.7927\nMETA       ,INE958L01034,Buy,27600,9.6897\n";
+  const known = { AARTIPHARM: "s:a", META: "s:m" };
+  const r = parseTradesCsv(csv, ({ symbol }) => known[symbol], { defaultDate: "2026-11-30" });
+  assert.equal(r.txs.length, 2);
+  assert.deepEqual(r.txs.map((t) => [t.date, t.type, t.ref, t.qty, t.price]), [["2026-11-30", "buy", "s:a", 940, 1038.7927], ["2026-11-30", "buy", "s:m", 27600, 9.6897]]);
+  const none = parseTradesCsv(csv, ({ symbol }) => known[symbol]);
+  assert.equal(none.txs.length, 0);
+  assert.match(none.errors[0], /no date column/);
+  const exec = parseTradesCsv("Symbol,ISIN,Buy/Sell,Executed Qty,Rate\nSSWL,INE802C01033,Buy,500,483.8370\n", () => "s:w", { defaultDate: "2026-11-27" });
+  assert.equal(exec.txs[0].qty, 500);
+});
+
+test("the IMB v7 preset: two files, 24 buys each, dated from the file names", async () => {
+  const { IMB_V7_FILES } = await import("../src/lib/imbV7.js");
+  const rs = IMB_V7_FILES.map((f) => parseTradesCsv(f.csv, ({ isin }) => `s:${isin}`, { defaultDate: f.date }));
+  assert.deepEqual(rs.map((r) => r.txs.length), [24, 24]);
+  assert.deepEqual(rs.map((r) => r.txs[0].date), ["2026-11-27", "2026-11-30"]);
+  assert.ok(rs.every((r) => r.txs.every((t) => t.type === "buy" && t.qty > 0 && t.price > 0)));
+  assert.equal(rs.flatMap((r) => r.txs).reduce((a, t) => a + (t.ref === "s:INE958L01034" ? t.qty : 0), 0), 49100);
+});
