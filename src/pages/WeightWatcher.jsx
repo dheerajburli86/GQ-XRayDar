@@ -34,8 +34,10 @@ export default function WeightWatcher({ route }) {
   const view = q.view || "G#region";
   const [ptype, ctype] = view.split("#");
   const igs = useMemo(() => [...new Set(d.secs.map((x) => x.industryGroup).filter((x) => x && x !== "Others"))].sort(), [d.secs]);
-  const parent = q.parent || (ptype === "G" ? "G" : ptype === "R" ? `R:${d.regions[0]}` : ptype === "M" ? `M:${d.classifications[0]}` : ptype === "C" ? `C:${d.countries[0]}`
-    : ptype === "GI" ? `G|I:${igs[0]}` : ptype === "CI" ? `C:${d.countries[0]}|I:${igs[0]}` : `C:${d.countries[0]}|S:${d.sectors[0]}`);
+  // a country is needed: India by default (owner 2026-12-03), never the alphabetically first one
+  const defCountry = d.countries.includes("India") ? "India" : d.countries[0];
+  const parent = q.parent || (ptype === "G" ? "G" : ptype === "R" ? `R:${d.regions[0]}` : ptype === "M" ? `M:${d.classifications[0]}` : ptype === "C" ? `C:${defCountry}`
+    : ptype === "GI" ? `G|I:${igs[0]}` : ptype === "CI" ? `C:${defCountry}|I:${igs[0]}` : `C:${defCountry}|S:${d.sectors[0]}`);
   const set = (p) => navigate("ww", { view, parent, ...p });
   const { data: grp, loading } = useAsync(() => d.api.ww(parent, ctype), [parent, ctype]);
   const [visible, setVisible] = useState(null);
@@ -110,7 +112,7 @@ export default function WeightWatcher({ route }) {
                 <Check checked={log} onChange={setLog}>Log scale</Check>
               </div>
             </div>
-            <TvChart height={380} series={series} hoverNames logScale={log} />
+            <TvChart height={Math.max(560, Math.round((typeof window !== "undefined" ? window.innerHeight : 900) * 0.68))} series={series} hoverNames logScale={log} />
             {grp.gaps?.length > 0 && <div className="note small" style={{ margin: "4px 6px" }}>
               {grp.gaps.length} quarter{grp.gaps.length > 1 ? "s" : ""} left empty ({grp.gaps[0].date}{grp.gaps.length > 1 ? ` to ${grp.gaps.at(-1).date}` : ""}): {[...new Set(grp.gaps.flatMap((g) => g.countries))].slice(0, 6).join(", ")} had too few stocks with prices then, so any weight would be wrong.</div>}
             <div className="legend" style={{ padding: 6 }}>

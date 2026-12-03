@@ -23,7 +23,7 @@ export default function Expiry({ route }) {
   const hist = useAsync(() => (und ? api.history(und) : Promise.resolve([])), [und]);
   const chain = useMemo(() => (day.data ? enrichChain(day.data) : null), [day.data]);
   return (
-    <div className="stack">
+    <div className="stack deriv-page">
       <PageHead title="Expiry & event war room" sub="Where open interest, gamma and implied moves concentrate into expiry, with the events that can move volatility." />
       <DerivGate status={status} loading={loading} error={error}>
         <div className="card row wrap" style={{ gap: 10 }}><UndSelect rows={rows} value={und} onChange={(u) => navigate("dexpiry", { und: u })} /></div>

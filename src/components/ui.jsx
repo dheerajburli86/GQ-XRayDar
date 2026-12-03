@@ -14,11 +14,17 @@ export function Seg({ value, options, onChange, title }) {
 }
 
 export function Select({ value, options, onChange, label, style, allowEmpty }) {
+  // A value that is not among the options used to make the browser show the FIRST option (alphabetically,
+  // Argentina) while the page was really on something else. Show the value as it is instead.
+  const vals = options.map((o) => String(typeof o === "object" ? o.value : o));
+  const missing = value != null && value !== "" && !vals.includes(String(value));
   return (
     <label className="lbl-ctl">
       {label}
       <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} style={style}>
         {allowEmpty && <option value="">{allowEmpty === true ? "All" : allowEmpty}</option>}
+        {!allowEmpty && (value == null || value === "") && <option value="" disabled>Choose…</option>}
+        {missing && <option value={value}>{String(value).replace(/^[A-Z]:/, "")}</option>}
         {options.map((o) => {
           const v = typeof o === "object" ? o.value : o, l = typeof o === "object" ? o.label : o;
           return <option key={String(v)} value={v}>{l}</option>;

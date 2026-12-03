@@ -8,6 +8,8 @@ def sets(ws, country_col=False):
         a = (r[0] or "").strip() if isinstance(r[0], str) else r[0]
         b = (r[1] or "").strip() if isinstance(r[1], str) else r[1]
         if not a or not b or a.lower() == "index": continue
+        if isinstance(a, str) and a.startswith("FG"): a = "GQ" + a[2:]   # First Global -> GQuants
+        if isinstance(b, str) and b.startswith("FG"): b = "GQ" + b[2:]
         if a not in out: out[a] = []; order.append(a)
         out[a].append(b)
         if country_col and len(r) > 2 and r[2]: country[b] = str(r[2]).strip()

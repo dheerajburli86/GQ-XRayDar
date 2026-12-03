@@ -30,10 +30,20 @@ const STAGE_NOTE = {
 };
 const REPORT_ORDER = [6, 5, 4, 3, 2, 7];
 
+// The two headline charts show the last 5 years only; index levels are rebased to 100 at the window start so
+// CW and EW are compared from the same point.
+const FIVE_Y_FROM = (() => { const t = new Date(); t.setUTCFullYear(t.getUTCFullYear() - 5); return t.toISOString().slice(0, 10); })();
+function last5(dates, values, rebase = false) {
+  const pts = lineData(dates, values).filter((p) => String(p.time) >= FIVE_Y_FROM);
+  if (!rebase || !pts.length) return pts;
+  const b = pts[0].value;
+  return b ? pts.map((p) => ({ time: p.time, value: (100 * p.value) / b })) : pts;
+}
+
 export default function CommandCentre({ route }) {
   const d = useData();
   const q = route?.query || {};
-  const m = q.m || "G";
+  const m = q.m || "C:India";   // owner 2026-12-03: the command centre opens on India
   const set = (v) => navigate("market", { m: v });
   const isCountry = m.startsWith("C:");
   const country = isCountry ? m.slice(2) : null;
@@ -114,26 +124,41 @@ export default function CommandCentre({ route }) {
           {div?.flag && <div className="small" style={{ marginTop: 6 }}><Badge kind="a">Breadth divergence</Badge> {div.reasons[0]}</div>}</div>
       </div>
 
-      <div className="grid g2">
-        <div className="card tight">
-          <div className="row between" style={{ padding: "0 4px 6px" }}><h3>{scopeName} {fam === "EW" ? "EW" : "CW vs EW"}</h3>{main && <a href={href("indices", { key: `${fam}|${ccy}|${m}` })} className="small">Open index →</a>}</div>
-          {main ? <TvChart height={240} series={[
-            { id: "cw", type: "line", data: lineData(main.dates, main.level), options: { color: "#14a44d", lineWidth: 2, title: fam } },
-            ...(ew && fam !== "EW" ? [{ id: "ew", type: "line", data: lineData(ew.dates, ew.level), options: { color: "#2563eb", lineWidth: 1, title: "EW" } }] : []),
-          ]} /> : <div className="small muted">No index for this market.</div>}
-        </div>
-        <div className="card tight">
-          <div className="row between" style={{ padding: "0 4px 6px" }}><h3>Participation: % above 50 / 200-day EMA</h3><a href={href("breadth", { scope: m })} className="small">Breadth →</a></div>
-          {br ? <TvChart height={240} series={[
-            { id: "p50", type: "line", data: lineData(br.dates, br.pct50), options: { color: "#14a44d", lineWidth: 1, title: "% > 50d" }, priceLines: [{ price: 50, color: "#888", title: "" }] },
-            { id: "p200", type: "line", data: lineData(br.dates, br.pct200), options: { color: "#d97706", lineWidth: 1, title: "% > 200d" } },
-          ]} /> : <div className="small muted">No breadth series for this market.</div>}
-        </div>
+      <div className="card tight">
+        <div className="row between" style={{ padding: "0 4px 6px" }}><h3>{scopeName} {fam === "EW" ? "EW" : "CW vs EW"} <span className="small muted">last 5 years, rebased to 100</span></h3>{main && <a href={href("indices", { key: `${fam}|${ccy}|${m}` })} className="small">Open index →</a>}</div>
+        {main ? <TvChart height={460} series={[
+          { id: "cw", type: "line", data: last5(main.dates, main.level, true), options: { color: "#14a44d", lineWidth: 2, title: fam } },
+          ...(ew && fam !== "EW" ? [{ id: "ew", type: "line", data: last5(ew.dates, ew.level, true), options: { color: "#2563eb", lineWidth: 2, title: "EW" } }] : []),
+        ]} /> : <div className="small muted">No index for this market.</div>}
+      </div>
+      <div className="card tight">
+        <div className="row between" style={{ padding: "0 4px 6px" }}><h3>Participation: % above 50 / 200-day EMA <span className="small muted">last 5 years</span></h3><a href={href("breadth", { scope: m })} className="small">Breadth →</a></div>
+        {br ? <TvChart height={460} series={[
+          { id: "p50", type: "line", data: last5(br.dates, br.pct50), options: { color: "#14a44d", lineWidth: 2, title: "% > 50d" }, priceLines: [{ price: 50, color: "#888", title: "" }] },
+          { id: "p200", type: "line", data: last5(br.dates, br.pct200), options: { color: "#d97706", lineWidth: 2, title: "% > 200d" } },
+        ]} /> : <div className="small muted">No breadth series for this market.</div>}
       </div>
 
       <div className="grid g2">
         <div className="card">
           <div className="row between"><h3>Sector strength ({fam}, {ccy === "LCL" ? "local" : "USD"})</h3><a className="small" href={href("glocom", { m, lv: "sector" })}>{sheet} →</a></div>
+          <details className="small" style={{ margin: "2px 0 8px", lineHeight: 1.5 }} open>
+            <summary style={{ cursor: "pointer" }}><b>What is {sheet}?</b></summary>
+            <div className="muted">
+              {sheet === "LOCOM" ? "LOCOM (local comparison) is what GLOCOM is called for Indian sectors and industries. " : "GLOCOM (global comparison) is the house strength rating. "}
+              Each sector is compared with the other sectors of the same market on three returns: 1 week, 6 months and 1 year.
+              Each return becomes a percentile (0% = weakest in the market, 100% = strongest), and the owner's rule sheet turns the three into one of five colours:
+              <div style={{ margin: "4px 0" }}>
+                <b>Dark green</b> (US 80 80, LTS 80): 1-year return in the top 20% and 6-month above the bottom 40%.<br />
+                <b>Light green</b> (US 60 60, LTS 60): 1-year in the 60-80% band, 6-month above the bottom 40%.<br />
+                <b>Yellow</b> (Neutral 40 60): none of the other rows apply.<br />
+                <b>Light red</b> (UW 40 40, LTW 40): 6-month in the bottom 40%.<br />
+                <b>Dark red</b> (UW 30 30, LTW 30): 1-week in the bottom 30%.
+              </div>
+              "US" / "UW" rows need the 1-week move to agree with the longer trend; "LTS" / "LTW" rows are the longer-term reading when this week disagrees.
+              Rows are checked in that order and the first that fits wins. The Change column shows a sector that moved band in the last week.
+            </div>
+          </details>
           <table className="tbl"><thead><tr><th>Sector</th><th className="num">1W</th><th className="num">1M</th><th className="num">3M</th><th>{sheet}</th><th>Change (1W)</th></tr></thead><tbody>
             {secSeries.map((s) => ({ ...s, v: changeOver(s.series, 21) })).sort((a, b) => (b.v ?? -9) - (a.v ?? -9)).map((s) => {
               const g = bandOf.get(s.name);

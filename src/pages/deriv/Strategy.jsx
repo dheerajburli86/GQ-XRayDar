@@ -29,7 +29,7 @@ export default function Strategy({ route }) {
   const hist = useAsync(() => (und ? api.history(und) : Promise.resolve([])), [und]);
   const [tab, setTab] = useState("build");
   return (
-    <div className="stack">
+    <div className="stack deriv-page">
       <PageHead title="Strategy builder" sub="Build any multi-leg position from futures, calls, puts and shares; see its payoff, risk, probabilities and costs. Practice only: no orders are placed." />
       <DerivGate status={status} loading={loading} error={error}>
         <div className="card row wrap" style={{ gap: 10 }}><UndSelect rows={rows} value={und} onChange={(u) => navigate("dstrat", { und: u })} />{chain && <span className="small muted">Prices from session {chain.date}; spot {fn(chain.spot)}; lot {chain.lot}</span>}</div>

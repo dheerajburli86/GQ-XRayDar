@@ -17,7 +17,7 @@ export default function DerivScreener() {
   const { status, rows, loading, error } = useDerivRows();
   const [tab, setTab] = useState("presets");
   return (
-    <div className="stack">
+    <div className="stack deriv-page">
       <PageHead title="Derivatives & confluence screener" sub="Scan every F&O underlying on positioning, volatility, futures and options data, alone or together with the technical signals." />
       <DerivGate status={status} loading={loading} error={error}>
         <DataNote status={status} />

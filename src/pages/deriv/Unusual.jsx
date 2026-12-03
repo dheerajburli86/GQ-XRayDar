@@ -15,7 +15,7 @@ export default function Unusual({ route }) {
   const und = route.query.und || rows?.find((r) => r.und === "NIFTY")?.und || rows?.[0]?.und;
   const [tab, setTab] = useState(route.query.und ? "contract" : "market");
   return (
-    <div className="stack">
+    <div className="stack deriv-page">
       <PageHead title="Unusual activity" sub="Statistically unusual volume, open interest and premium, against each instrument's own baseline (end-of-day)." />
       <DerivGate status={status} loading={loading} error={error}>
         <DataNote status={status} />

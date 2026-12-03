@@ -1,5 +1,5 @@
 // The two index sets from the owner's workbook "New_Index_Creation.xlsx" (Alok Sir's item 21):
-//   1. "Exchange Major Indices"  -> the FG... / ETOTAL$ sets (country equity indices, commodities, nested composites)
+//   1. "Exchange Major Indices"  -> the GQ... / ETOTAL$ sets (country equity indices, commodities, nested composites)
 //   2. "US ETF Indices"          -> the ETF... sets (country / region / asset-class ETF baskets)
 // Membership comes from the workbook (indexSetsData.js, generated). This file says how each workbook ticker is
 // resolved to a series the app holds, what each set is called, and which sheet it belongs to.
@@ -8,16 +8,16 @@ import { EXCHANGE_SETS, EXCHANGE_COUNTRY, ETF_SETS } from "./indexSetsData.js";
 
 export const SET_PREFIX = "GQSET:";
 export const SHEETS = {
-  exchange: { key: "exchange", title: "Exchange major indices (FG set)", sheet: "Exchange Major Indices" },
+  exchange: { key: "exchange", title: "Exchange major indices (GQ set)", sheet: "Exchange Major Indices" },
   etf: { key: "etf", title: "US ETF indices (ETF set)", sheet: "US ETF Indices" },
 };
 
 export const SET_NAMES = {
-  "FGALLEQUITY2$": "All equity, by country (incl. US tech / non-tech)", FGAPEC: "Asia-Pacific equity", FGAGRI: "Agriculture commodities",
-  FGMETAL: "Metals", FGCMDTY: "All commodities", FGMEAST: "Middle East equity", FGAFRICA: "Africa equity", FGIMTL: "Industrial metals",
-  FGPMTL: "Precious metals", FGCMDTY2: "Commodities (agri, industrial metals, precious metals, oil)", FGENERGY: "Energy",
-  FGCMDTY1: "Commodities (agri, energy, industrial and precious metals)", "FGEMERGE$": "Emerging-market equity", "ETOTAL$": "Europe equity",
-  "FGALLEQUITY$": "All equity (Europe, emerging, Japan, US)", "FGALLASSET$": "All assets (equity, commodities, REIT, US Treasuries)",
+  "GQALLEQUITY2$": "All equity, by country (incl. US tech / non-tech)", GQAPEC: "Asia-Pacific equity", GQAGRI: "Agriculture commodities",
+  GQMETAL: "Metals", GQCMDTY: "All commodities", GQMEAST: "Middle East equity", GQAFRICA: "Africa equity", GQIMTL: "Industrial metals",
+  GQPMTL: "Precious metals", GQCMDTY2: "Commodities (agri, industrial metals, precious metals, oil)", GQENERGY: "Energy",
+  GQCMDTY1: "Commodities (agri, energy, industrial and precious metals)", "GQEMERGE$": "Emerging-market equity", "ETOTAL$": "Europe equity",
+  "GQALLEQUITY$": "All equity (Europe, emerging, Japan, US)", "GQALLASSET$": "All assets (equity, commodities, REIT, US Treasuries)",
   ETFEQ: "Country equity ETFs (all)", ETFEM: "Emerging-market country ETFs", ETFEUROPE: "Europe country ETFs", ETFLATAM: "Latin America ETFs",
   ETFASIA: "Asia, Middle East and emerging ETFs", ETFCOMB: "Combined: Asia, Europe, LatAm, Australia, Japan, US", ETFCOMM: "Commodity ETFs",
   ETFPR: "Precious-metal ETFs", ETFASSET: "Multi-asset ETFs (world equity, bonds, commodities, REIT)",
@@ -25,7 +25,7 @@ export const SET_NAMES = {
 
 /** Workbook spellings that mean another ticker (typos / the "$"-less name of the same member). */
 export const ALIAS = {
-  NGASS: "NGAS",                       // FGENERGY says NGASS, FGCMDTY says NGAS
+  NGASS: "NGAS",                       // GQENERGY says NGASS, GQCMDTY says NGAS
   HK: "HK$", INDONESIA: "INDONESIA$", MALAYSIA: "MALAYSIA$", PHILIPPINESPSE: "PHILIPPINES$", SENSEX: "SENSEX$",
   SEOULKOSPI: "SEOUL$", "SET-BANGKOK": "SET$", SINGAPORESTRAI: "SINGAPORE$", TAIWANSTOCKEX: "TAIWAN$", SAFRICA: "SAFRICA$",
 };
@@ -64,7 +64,7 @@ export const LEAF = {
   HEATINGOIL: [fut("HOUSD")], NGAS: [fut("NGUSD")], OIL: [fut("CLUSD")],
   NICKLE: [], STEELMED: [], HRC: [], LEAD: [], COTTON: [],   // no live series (FMP stale or absent): reported missing
   // the two members the workbook uses but never defines (the ETF sheet's multi-asset set uses the same four asset classes)
-  FGREIT: [etf("VNQ")], USTBOND: [etf("IEF")],
+  GQREIT: [etf("VNQ")], USTBOND: [etf("IEF")],
 };
 
 const NAME_OF = (code) => SET_NAMES[code] || code;

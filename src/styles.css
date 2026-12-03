@@ -627,3 +627,32 @@ a.shortcut:hover { border-color: var(--gq); text-decoration: none; transform: tr
 .bot-pre { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; overflow-x: auto; white-space: pre; margin: 0; }
 .seg.seg-wrap { flex-wrap: wrap; }
 .seg.seg-wrap button { white-space: nowrap; font-size: 12px; padding: 3px 9px; }
+
+/* Scrollbars always visible and highlighted in the house green (owner 2026-12-03: easier to spot). */
+* { scrollbar-width: auto; scrollbar-color: var(--gq) var(--gq-soft); }
+*::-webkit-scrollbar { width: 12px; height: 12px; }
+*::-webkit-scrollbar-track { background: var(--gq-soft); border-radius: 10px; }
+*::-webkit-scrollbar-thumb, .side::-webkit-scrollbar-thumb, .content::-webkit-scrollbar-thumb, .tbl-wrap::-webkit-scrollbar-thumb {
+  background: var(--gq); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; min-height: 40px;
+}
+*::-webkit-scrollbar-thumb:hover, .side::-webkit-scrollbar-thumb:hover, .content::-webkit-scrollbar-thumb:hover { background-color: var(--gq-strong); }
+
+/* Derivatives pages on a phone: tight columns so a chain or a screener fits and reads (owner 2026-12-03). */
+@media (max-width: 760px) {
+  .deriv-page .tbl { font-size: 11px; }
+  .deriv-page .tbl th, .deriv-page .tbl td { padding: 3px 4px; white-space: nowrap; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+  .deriv-page .tbl th { font-size: 10px; white-space: normal; line-height: 1.15; }
+  .deriv-page .tbl td.num, .deriv-page .tbl th.num { max-width: 70px; }
+  .deriv-page .tbl.chain td, .deriv-page .tbl.chain th { padding: 2px 3px; }
+  .deriv-page .card { padding: 8px; }
+  .deriv-page .kpi .v, .deriv-page .kpi b { font-size: 15px; }
+}
+
+/* Portfolio manager: compact controls (owner 2026-12-03). */
+.pf-page .tabs button { padding: 5px 9px; font-size: 12.5px; }
+.pf-page .btn, .pf-page .btn.sm { padding: 2px 8px; font-size: 12px; }
+.pf-page .lbl-ctl, .pf-page select, .pf-page .input { font-size: 12.5px; }
+.pf-page .kpi .v, .pf-page .kpi b { font-size: 17px; }
+.pf-page .tbl { font-size: 12.5px; }
+.pf-page .tbl th, .pf-page .tbl td { padding: 4px 6px; }
+.pf-page .hold-btns .btn { padding: 0 4px !important; font-size: 10px !important; line-height: 15px !important; }

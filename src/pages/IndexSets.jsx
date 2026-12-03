@@ -1,5 +1,5 @@
 // The two index sets built from the owner's workbook New_Index_Creation.xlsx (item 21):
-// "Exchange Major Indices" (FG... sets) and "US ETF Indices" (ETF... sets). Shows each set's chart, its members as the workbook
+// "Exchange Major Indices" (GQ... sets) and "US ETF Indices" (ETF... sets). Shows each set's chart, its members as the workbook
 // lists them, how each member was resolved (series held, proxy, or missing) and the method. Series: cli/indexSetsJob.mjs.
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
@@ -36,7 +36,7 @@ export default function IndexSets() {
   return (
     <div className="page">
       <PageHead title="Index sets" sub="Two sets from the workbook New_Index_Creation.xlsx, built in USD, equal-weighted. Search any set by its code in the ticker box.">
-        <Tabs tabs={[{ value: "exchange", label: "Exchange major indices (FG)" }, { value: "etf", label: "US ETF indices (ETF)" }]} value={sheet} onChange={(v) => { setSheet(v); setSel(null); }} />
+        <Tabs tabs={[{ value: "exchange", label: "Exchange major indices (GQ)" }, { value: "etf", label: "US ETF indices (ETF)" }]} value={sheet} onChange={(v) => { setSheet(v); setSel(null); }} />
       </PageHead>
       {!list.length ? <Empty>The sets are built by the server once a day with the chart series (about 20 hours after deploy). Nothing is stored yet.</Empty> : (
         <div className="grid" style={{ gridTemplateColumns: "minmax(260px, 340px) 1fr", gap: 12, alignItems: "start" }}>

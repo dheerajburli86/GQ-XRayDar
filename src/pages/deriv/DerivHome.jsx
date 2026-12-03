@@ -15,7 +15,7 @@ export default function DerivHome() {
   const { status, rows, market, loading, error } = useDerivRows();
   const [tab, setTab] = useState("rank");
   return (
-    <div className="stack">
+    <div className="stack deriv-page">
       <PageHead title="Derivatives dashboard" sub="Index and stock futures & options: positioning, open interest, volatility and the exchange's market-wide data." />
       <DerivGate status={status} loading={loading} error={error}>
         <DataNote status={status} />

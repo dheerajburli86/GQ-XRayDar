@@ -66,12 +66,12 @@ test("build: missing members are reported, duplicates counted once, nested sets 
   const load = async (c) => (c.via === "x" && c.sym !== "USD:^AEX" ? { ...mk("2026-01-01", 60, (i) => 100 + i), symbol: c.sym } : c.via === "etf" ? { ...mk("2026-01-01", 60, (i) => 20 + i), symbol: `etf:${c.sym}` } : null);
   const out = await buildIndexSets(load);
   const by = Object.fromEntries(out.map((o) => [o.def.code, o]));
-  const mid = by.FGMEAST;
+  const mid = by.GQMEAST;
   assert.ok(mid.members.some((m) => m.raw === "KUWAIT" && m.status === "missing"));
   assert.ok(mid.members.some((m) => m.raw === "QATAR" && m.status === "proxy"));
-  assert.ok(by.FGAFRICA.series, "South Africa alone still builds a set");
-  assert.ok(by.FGCMDTY2.series && by.FGCMDTY2.members.find((m) => m.raw === "FGAGRI").status === "ok");
-  assert.ok(by["FGALLEQUITY2$"].members.find((m) => m.raw === "AEX$").status === "missing");
+  assert.ok(by.GQAFRICA.series, "South Africa alone still builds a set");
+  assert.ok(by.GQCMDTY2.series && by.GQCMDTY2.members.find((m) => m.raw === "GQAGRI").status === "ok");
+  assert.ok(by["GQALLEQUITY2$"].members.find((m) => m.raw === "AEX$").status === "missing");
   assert.ok(by.ETFEQ.members.find((m) => m.raw === "VNM").status === "ok");
 });
 

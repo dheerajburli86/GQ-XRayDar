@@ -36,7 +36,7 @@ export default function VolLab({ route }) {
     return h.length ? { time: h.map((x) => x.date), open: c, high: c, low: c, close: c, ohlc: false } : null;
   }, [bars.data, hist.data]);
   return (
-    <div className="stack">
+    <div className="stack deriv-page">
       <PageHead title="Volatility & pricing lab" sub="Smile, skew, surface and term structure from the chain; realised volatility, IV rank, cones and the volatility risk premium from history." />
       <DerivGate status={status} loading={loading} error={error}>
         <div className="card row wrap" style={{ gap: 10 }}><UndSelect rows={rows} value={und} onChange={(u) => navigate("dvol", { und: u })} /><span className="small muted">{b?.ohlc ? "Realised vol from the underlying's OHLC bars" : "Realised vol from the stored spot series (close-to-close only)"}</span></div>

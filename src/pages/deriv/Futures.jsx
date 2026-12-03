@@ -23,7 +23,7 @@ export default function Futures({ route }) {
   const ro = rollover(tbl);
   const rh = useMemo(() => rolloverHistory(hist.data || []), [hist.data]);
   return (
-    <div className="stack">
+    <div className="stack deriv-page">
       <PageHead title="Futures & rollover" sub="Basis, cost of carry, fair value, rollover and calendar spreads for index and stock futures." />
       <DerivGate status={status} loading={loading} error={error}>
         <div className="card row wrap" style={{ gap: 10 }}>

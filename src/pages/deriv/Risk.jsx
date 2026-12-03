@@ -55,7 +55,7 @@ export default function Risk() {
 
   if (!positions.length) return <div className="stack"><PageHead title="Portfolio risk" /><Empty>No saved positions. Build one in the Strategy builder and press “Save position”; it appears here with its risk.</Empty></div>;
   return (
-    <div className="stack">
+    <div className="stack deriv-page">
       <PageHead title="Portfolio risk & attribution" sub="Saved practice positions, marked to the latest stored session. Greeks are Black-76 at each leg's IV; margin is a stress estimate, not exchange SPAN.">
         <label className="small muted">Collateral ₹ <input type="number" value={cfg.capital} onChange={(e) => set({ capital: +e.target.value || 0 })} style={{ width: 120 }} /></label>
         <label className="small muted">Benchmark <select value={cfg.bench} onChange={(e) => set({ bench: e.target.value })}>{["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"].map((x) => <option key={x}>{x}</option>)}</select></label>

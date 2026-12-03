@@ -103,7 +103,7 @@ export default function Portfolio() {
   const del = () => { if (!confirm(`Delete the portfolio “${pf.name}” and all its transactions?`)) return; const rest = pfs.filter((p) => p.id !== pf.id); setPfs(rest); pick(rest[0]?.id || null); };
 
   return (
-    <div className="stack">
+    <div className="stack pf-page">
       <PageHead title="Portfolio manager" sub="Your real holdings from your trades: live prices for India and US stocks in market hours, profit and loss, time- and money-weighted returns, risk against a benchmark, allocation, dividends, realised gains by year and rebalancing.">
         <Select label="Portfolio" value={curId || ""} options={pfs.map((p) => ({ value: p.id, label: `${p.name} (${(p.txs || []).length} trades)` }))} onChange={pick} />
         <input placeholder="New portfolio name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ width: 160 }} />
@@ -261,17 +261,17 @@ function Holdings({ rows, base }) {
       <div className="mincols"><DataTable exportName="portfolio_holdings" rows={list} initialSort={{ key: "mv", dir: "desc" }} pageSize={100}
         columns={[
           { key: "name", label: "Holding", value: (r) => r.label, render: (r) => (r.sec ? <span><StockLink sec={r.sec} /> <span className="small muted">{(r.sec.name || "").slice(0, 26)}</span><HoldingButtons sec={r.sec} onOpen={(p) => setPanel({ ...p, price: r.price })} /></span> : r.label) },
+          { key: "w", label: "Weight", num: true, value: (r) => r.weight, render: (r) => (r.weight != null ? `${(r.weight * 100).toFixed(1)}%` : "—") },
+          { key: "pl", label: "P&L %", num: true, value: (r) => r.unrealPct, render: (r) => <P v={r.unrealPct} /> },
+          { key: "re", label: "Realised profit", num: true, value: (r) => r.realisedBase, render: (r) => <M v={r.realisedBase} c={base} sign /> },
+          { key: "un", label: "Unrealised profit", num: true, value: (r) => r.unrealBase, render: (r) => <M v={r.unrealBase} c={base} sign /> },
+          { key: "mv", label: `Current value (${base})`, num: true, value: (r) => r.mvBase, render: (r) => money(r.mvBase, base) },
+          { key: "dayp", label: "% day change", num: true, value: (r) => r.dayPct, render: (r) => <P v={r.dayPct} /> },
+          { key: "day", label: `Day (${base})`, num: true, value: (r) => r.dayBase, render: (r) => <M v={r.dayBase} c={base} sign /> },
           { key: "qty", label: "Qty", num: true, value: (r) => r.qty, render: (r) => fmtNum(r.qty, Number.isInteger(r.qty) ? 0 : 4) },
           { key: "avg", label: "Avg cost", num: true, value: (r) => r.avgCost, render: (r) => fmtNum(r.avgCost) },
           { key: "px", label: "Price", num: true, value: (r) => r.price, render: (r) => <span className="mono" title={r.live ? "Live" : r.priceDate ? `Close ${r.priceDate}` : ""}>{fmtNum(r.price)}{r.live && <span className="live-dot" />}</span> },
-          { key: "dayp", label: "Day %", num: true, value: (r) => r.dayPct, render: (r) => <P v={r.dayPct} /> },
-          { key: "day", label: `Day (${base})`, num: true, value: (r) => r.dayBase, render: (r) => <M v={r.dayBase} c={base} sign /> },
-          { key: "mv", label: `Value (${base})`, num: true, value: (r) => r.mvBase, render: (r) => money(r.mvBase, base) },
-          { key: "w", label: "Weight", num: true, value: (r) => r.weight, render: (r) => (r.weight != null ? `${(r.weight * 100).toFixed(1)}%` : "—") },
           { key: "cost", label: `Cost (${base})`, num: true, value: (r) => r.costBase, render: (r) => money(r.costBase, base) },
-          { key: "un", label: "Unrealised", num: true, value: (r) => r.unrealBase, render: (r) => <M v={r.unrealBase} c={base} sign /> },
-          { key: "unp", label: "Unrealised %", num: true, value: (r) => r.unrealPct, render: (r) => <P v={r.unrealPct} /> },
-          { key: "re", label: "Realised", num: true, value: (r) => r.realisedBase, render: (r) => <M v={r.realisedBase} c={base} sign /> },
           { key: "dv", label: "Dividends", num: true, value: (r) => r.divBase, render: (r) => money(r.divBase, base) },
           { key: "tot", label: "Total P&L", num: true, value: (r) => r.totalBase, render: (r) => <M v={r.totalBase} c={base} sign /> },
           { key: "fx", label: "of which FX", num: true, value: (r) => r.fxEffect, render: (r) => (r.fxEffect != null && Math.abs(r.fxEffect) > 0.005 ? <M v={r.fxEffect} c={base} sign /> : "—") },

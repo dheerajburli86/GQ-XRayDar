@@ -38,7 +38,7 @@ export default function OptionChain({ route }) {
   const [tab, setTab] = useState("chain");
 
   return (
-    <div className="stack">
+    <div className="stack deriv-page">
       <PageHead title="Option chain" sub="Every listed strike and expiry with implied volatility, Greeks, open interest and positioning. Pick any stored session to replay it." />
       <DerivGate status={status} loading={loading} error={error}>
         <div className="card row wrap" style={{ gap: 10 }}>

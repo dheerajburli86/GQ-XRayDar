@@ -26,7 +26,7 @@ export default function DerivResearch() {
   const { api, status, rows, market, loading, error } = useDerivRows();
   const [tab, setTab] = useState("bt");
   return (
-    <div className="stack">
+    <div className="stack deriv-page">
       <PageHead title="Derivatives research" sub="Test derivatives signals against what the underlying did next, and compare participant positioning with the index." />
       <DerivGate status={status} loading={loading} error={error}>
         <DataNote status={status} />
