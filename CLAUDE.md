@@ -586,3 +586,10 @@ Every chart screen has its own "💬 Send to chat" (`SendChartButton`): Chart la
 - A portfolio whose categories never qualified at any rebalance is reported as skipped, not as a zero.
 - Ratings are computed once per frequency and reused by every run (they do not depend on weights). Cost per unit traded and the risk-free rate come from the page's own boxes; changing them means running the study again.
 - Tests: `tests/glocomOutcomes.test.mjs`. Bump `glocomOutcomes` in `engine/versions.js` when the answers' maths changes.
+
+## Owner's list, 3 Dec 2026 (25 items)
+
+- **AI scores split** (`splitScores` in `engine/scoring.js`, tests `tests/scoreSplit.test.mjs`): Technical = trend 25 / relative 25 / participation 10 / timeframe 20 re-spread over the parts with data; Fundamental = the fundamental part; Combined = 60 / 40, technical alone without fundamentals. Fields `scoreTech`, `scoreFund`, `scoreCombined` (added to every row in `store.jsx`). Early-stage scanner shows all three, explains each stage, and filters by the index tree.
+- **Market briefs** are per market (India, US, Global; Global narrowed to a country): the market's own CW / EW (local currency), sector indices, breadth, rotation and stocks (`writeBrief({market})`, tests `tests/briefs.test.mjs`).
+- **Pattern library** (`engine/patternLibrary.js`, `src/components/PatternLibrary.jsx`, tests `tests/patternLibrary.test.mjs`): patterns = alert-rule states joined by ALL / ANY (+ NOT); occurrence = the candle the combination turns true; entry next close. Runs in the browser on `d.api.bars` (price_history) for a market / sector / largest N / watchlist. Own patterns in synced doc `backtest.patterns`. Classical chart patterns are not replayed historically yet.
+- **Item 9 (India sector index spikes 2016-18)**: Kite `india_indices` history has gaps (Nifty sectorals Jan 2015 - Sep 2016, Nifty 100 2005-16, ...). NSE `ind_close_all_DDMMYYYY.csv` (2013+) fills them; 192 days are in `nse_index_close_archive`; the rest waits for a slow-paced fetch (NSE rate-limits bursts). BSE indices are not covered by that file.
