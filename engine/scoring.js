@@ -114,3 +114,30 @@ export function scoreSetup(row, ctx = {}, weights = METHODOLOGY.scoring.weights)
 }
 
 export const SCORE_COMPONENTS = ["technical", "relative", "participation", "fundamentals", "catalysts", "timeframe"];
+
+/**
+ * Three scores from one setup score (owner 2026-12-03: technical and fundamental kept apart, plus one that
+ * combines them). Built from the stored components, so no engine run is needed.
+ *   technical   = technical, relative, participation, timeframe, weighted 25 / 25 / 10 / 20 over those with data
+ *   fundamental = the fundamentals component (growth, margins, ROE, improving / deteriorating), null without data
+ *   combined    = 60% technical + 40% fundamental; technical alone (combinedBasis "technical only") without fundamentals
+ */
+export const TECH_PARTS = { technical: 0.25, relative: 0.25, participation: 0.1, timeframe: 0.2 };
+export const COMBINED_MIX = { technical: 0.6, fundamental: 0.4 };
+export function splitScores(score) {
+  const c = score?.components;
+  if (!c) return { technical: null, fundamental: null, combined: null, combinedBasis: null };
+  return splitFromParts(Object.fromEntries(Object.keys(c).map((k) => [k, c[k]?.score ?? null])));
+}
+/** Same, from component scores {technical, relative, participation, timeframe, fundamentals} (the flat score_* fields). */
+export function splitFromParts(p) {
+  const c = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { score: v }]));
+  let w = 0, t = 0;
+  for (const [k, wt] of Object.entries(TECH_PARTS)) if (c[k]?.score != null) { w += wt; t += wt * c[k].score; }
+  const technical = w ? Math.round(t / w) : null;
+  const fundamental = c.fundamentals?.score != null ? Math.round(c.fundamentals.score) : null;
+  const combined = technical == null ? fundamental : fundamental == null ? technical
+    : Math.round(COMBINED_MIX.technical * technical + COMBINED_MIX.fundamental * fundamental);
+  const combinedBasis = technical != null && fundamental != null ? "technical + fundamental" : technical != null ? "technical only" : fundamental != null ? "fundamental only" : null;
+  return { technical, fundamental, combined, combinedBasis };
+}

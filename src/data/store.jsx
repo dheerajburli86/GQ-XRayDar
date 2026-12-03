@@ -5,6 +5,7 @@ import { labelIndexSecurity } from "../lib/currencyLabel.js";
 import { getApi, onProgress, DATA_SOURCE } from "./api.js";
 import { decodeFlat } from "../../engine/screenRow.js";
 import { usePersistent } from "../lib/storage.js";
+import { splitFromParts } from "../../engine/scoring.js";
 import { METHODOLOGY } from "../../engine/methodology.js";
 import { clearSeriesCache } from "../lib/series.js";
 import { idbGet, idbSet } from "../lib/idbCache.js";
@@ -71,8 +72,13 @@ export function DataProvider({ children }) {
     const w = s.scoreWeights;
     const def = METHODOLOGY.scoring.weights;
     const same = Object.keys(def).every((k) => (w[k] ?? def[k]) === def[k]);
-    if (same) return base.rows;
-    return base.rows.map((r) => {
+    // technical / fundamental / combined scores (engine/scoring.js splitFromParts) on every row
+    const withSplit = (r) => {
+      const sp = splitFromParts(Object.fromEntries(["technical", "relative", "participation", "fundamentals", "timeframe"].map((k) => [k, r.flat[`score_${k}`] ?? null])));
+      return { ...r, flat: { ...r.flat, scoreTech: sp.technical, scoreFund: sp.fundamental, scoreCombined: sp.combined, scoreBasis: sp.combinedBasis } };
+    };
+    if (same) return base.rows.map(withSplit);
+    return base.rows.map(withSplit).map((r) => {
       let tot = 0, ws = 0;
       for (const k of ["technical", "relative", "participation", "fundamentals", "timeframe"]) {
         const v = r.flat[`score_${k}`];

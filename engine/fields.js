@@ -17,6 +17,7 @@ const F = [];
 const IDENT = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "cap", "capUsd", "currency", "assetClass", "etfType"]);
 // A row may carry `flat` (decoded screen row) instead of the full snapshot; a
 // field then reads its precomputed value. Identity fields always read `sec`.
+import { splitScores } from "./scoring.js";
 const add = (key, label, group, type, get, extra = {}) =>
   F.push({ key, label, group, type, get: IDENT.has(key) ? get : (r) => (r.flat ? r.flat[key] : get(r)), ...extra });
 
@@ -214,6 +215,10 @@ add("wwChange4", "WW weight change over 4 quarters %", "Weight Watcher", "pct", 
 // scores
 add("score", "AI setup score", "Scores", "num", (r) => r.score?.total);
 for (const k of ["technical", "relative", "participation", "fundamentals", "timeframe"]) add(`score_${k}`, `Score: ${k}`, "Scores", "num", (r) => r.score?.components?.[k]?.score);
+// three headline scores (owner 2026-12-03); engine/scoring.js splitScores, filled on the client from the score_* fields
+add("scoreTech", "Technical score", "Scores", "num", (r) => splitScores(r.score).technical);
+add("scoreFund", "Fundamental score", "Scores", "num", (r) => splitScores(r.score).fundamental);
+add("scoreCombined", "Combined score (60% technical + 40% fundamental)", "Scores", "num", (r) => splitScores(r.score).combined);
 
 // GLOCOM / LOCOM (engine/glocom.js; a stock's GLOCOM is the heatmap's own where it has one)
 // codes: 1 dark green (US/LTS 80), 2 light green (US/LTS 60), 3 neutral, 4 light red (UW/LTW 40), 5 dark red (UW/LTW 30)
