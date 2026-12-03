@@ -3,7 +3,7 @@
 // sentence makes a recommendation -- it describes what the data shows.
 
 const H = { daily: { bars: 1, label: "day", ret: "1D" }, weekly: { bars: 5, label: "week", ret: "1W" }, monthly: { bars: 21, label: "month", ret: "1M" } };
-const pct = (v, d = 1) => (v == null ? "n/a" : `${v > 0 ? "+" : ""}${v.toFixed(d)}%`);
+const pct = (v, d = 1) => { if (v == null) return "n/a"; const t = v.toFixed(d); return Number(t) === 0 ? `${(0).toFixed(d)}%` : `${v > 0 ? "+" : ""}${t}%`; };
 const chg = (s, bars) => {
   if (!s?.level?.length) return null;
   const n = s.level.length - 1;
@@ -58,7 +58,7 @@ export function writeBrief(inp) {
   }
 
   if (inp.regimes) {
-    const want = isG ? (k) => /^CW\|USD\|(G|R:[^|]+)$/.test(k) : (k) => k === `CW|LCL|${mk.scopeKey}` || k === `CW|USD|${mk.scopeKey}`;
+    const want = isG ? (k) => /^CW\|USD\|(G|R:[^|]+)$/.test(k) : (k) => k === (inp.regimes[`CW|LCL|${mk.scopeKey}`] ? `CW|LCL|${mk.scopeKey}` : `CW|USD|${mk.scopeKey}`);
     const r = Object.entries(inp.regimes).filter(([k]) => want(k)).map(([, v]) => `${v.name.replace(/ CW \((USD|[A-Z]{3})\)/, "")}: ${v.label} (efficiency ${v.er}, vol percentile ${v.volPctile})`);
     if (r.length) sections.push({ title: "Market regime", lines: r });
   }

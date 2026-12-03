@@ -58,7 +58,8 @@ export default function EarlyStage() {
     return [...best.values()];
   }, [d.indices]);
   const scope = useMemo(() => scopeFilter(scopeKey), [scopeKey]);
-  const inScope = useMemo(() => applyScope(d.rows, scope), [d.rows, scope]);
+  // stocks only: ETFs and indices have their own screens (owner, 2026-12-03)
+  const inScope = useMemo(() => applyScope(d.rows, scope).filter((r) => (r.sec.assetClass || "Stock") === "Stock"), [d.rows, scope]);
   const counts = useMemo(() => { const c = {}; for (const r of inScope) { const k = r.flat.stageId; c[k ?? "none"] = (c[k ?? "none"] || 0) + 1; } return c; }, [inScope]);
   const rows = useMemo(() => (stage == null ? inScope.filter((r) => r.flat.stageId != null) : inScope.filter((r) => r.flat.stageId === stage)), [inScope, stage]);
   const { data: snap, loading } = useAsync(() => (sel ? d.api.snapshot(sel) : null), [sel]);

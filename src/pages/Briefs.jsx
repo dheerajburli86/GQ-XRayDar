@@ -23,7 +23,7 @@ export default function Briefs() {
     const has = new Set(d.indices.map((x) => x.key));
     const fam = isG || !has.has(`CW|LCL|${scope}`) ? "USD" : "LCL";
     const ccy = fam === "USD" ? "USD" : d.secs.find((x) => x.country === scope.slice(2) && x.currency)?.currency || "local currency";
-    const sectors = isG ? [] : d.indices.filter((x) => x.key.startsWith(`CW|${fam}|${scope}|S:`)).map((x) => ({ key: x.key, name: x.key.split("|S:")[1] }));
+    const sectors = isG ? [] : d.indices.filter((x) => x.key.startsWith(`CW|${fam}|${scope}|S:`) && !x.key.slice(`CW|${fam}|${scope}|S:`.length).includes("|")).map((x) => ({ key: x.key, name: x.key.split("|S:")[1] }));
     return { fam, ccy, sectors, cw: `CW|${fam}|${scope}`, ew: `EW|${fam}|${scope}` };
   }, [d.indices, d.secs, scope, isG]);
   const { data, loading, error } = useAsync(async () => {

@@ -203,8 +203,9 @@ export function createSupabaseApi(url, key) {
       return (await all("tas_data_issue", "*", (q) => q.eq("run_id", info.run.runId), "id")).map((r) => ({ id: r.instrument_id, symbol: r.symbol, country: r.country, severity: r.severity, rule: r.rule, detail: r.detail }));
     },
     async revisions(key) {
-      let q = sb.from("tas_index_revision").select("*").order("revised_at", { ascending: false }).limit(500);
-      if (key) q = q.eq("index_key", key);
+      // per index: newest revised DATES first, on the (index_key, date) index; ordering 73M rows by revised_at timed out (2026-12-03)
+      let q = sb.from("tas_index_revision").select("*").limit(500);
+      q = key ? q.eq("index_key", key).order("date", { ascending: false }) : q.order("revised_at", { ascending: false });
       return (await one(q)).map((r) => ({ indexKey: r.index_key, date: r.date, oldLevel: r.old_level, newLevel: r.new_level, runId: r.run_id, revisedAt: r.revised_at }));
     },
     async corporateActions() { return (await all("tas_corporate_action", "*")).map((r) => ({ instrumentId: r.instrument_id, exDate: r.ex_date, factor: +r.factor, type: r.type, source: r.source })); },
