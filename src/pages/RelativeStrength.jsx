@@ -54,9 +54,15 @@ function Ranking() {
         {" "}RSC compares each stock with a <b>cap-weighted</b> index, so when a few large companies carry the market most stocks show a falling RSC even if they rose.
         {ctx.ew?.chg?.[h] != null && <> {" "}Here the benchmark's EW/CW ratio moved <b><Pct v={ctx.ew.chg[h]} /></b> over {h} ({ctx.ew.label?.split(" (")[0]}){ctx.ew.chg[h] < 0 ? ": large caps led, which is why RSC readings are mostly low." : ": the average stock kept up with the large caps."}</>}
         {!ctx.sk && " Pick a country (or the Global benchmark) to see whether large caps led."}
+        {" "}<b>Vs median</b> subtracts that median, so it ranks each stock against its peers and is not pulled down when large caps lead.
       </div>}
+      <div className="note small">
+        <b>Rising</b> = the 10-period average of RSC has been going up for 3 bars. <b>Inflection</b> = it has just turned up after falling in at least 6 of the previous 8 bars (so it is rare, about 3-7% of stocks on any week).
+        {" "}<b>RSC high</b> = RSC is at its 52-bar high.
+      </div>
       <DataTable exportName="rs_ranking" rows={ranked} initialSort={{ key: "rank", dir: "asc" }}
         columns={[{ key: "rank", label: "#", num: true, value: (r) => r.rank }, ...idColumns(["country", "sector", "cap"]), fieldColumn(`rscChg_${bench}_${h}`, { label: `RSC Δ ${h}` }),
+          { key: "vsmed", label: "Vs median", num: true, value: (r) => (ctx ? r.flat[`rscChg_${bench}_${h}`] - ctx.med : null), render: (r) => <Pct v={ctx ? r.flat[`rscChg_${bench}_${h}`] - ctx.med : null} /> },
           { key: "pct", label: "Percentile", num: true, value: (r) => r.pctile }, fieldColumn(`rscRising_${bench}_W`, { label: "Rising (W)" }), fieldColumn(`rscTurnUp_${bench}_W`, { label: "Inflection (W)" }), fieldColumn(`rscHigh_${bench}_W`, { label: "RSC high (W)" }), fieldColumn(`ret${h}`)]} />
     </div>
   );
