@@ -54,15 +54,20 @@ export const LEAF = {
   MSCIARGENTINA: [etf("ARGT")], MSCICHILE: [etf("ECH")], MSCICOLOMBIA: [etf("COLO")], MSCIPERU: [etf("EPU")], MSCIFINLAND: [etf("EFNL")],
   MSCIGREECE: [etf("GREK")], MSCINORWAY: [etf("ENOR")], MSCIPOLAND: [etf("EPOL")],
   // Middle East / Africa: only what is held; the rest is reported missing, never invented
-  EGYPT: [x("USD:^CASE30")], ISRAEL: [x("USD:^TA125.TA")], QATAR: [etf("QAT")], SAUDI: [x("USD:^TASI.SR"), etf("KSA")], UAE: [etf("UAE")],
-  ABU: [], BAHARIN: [], DUBAI: [], JORDAN: [], KUWAIT: [], LEBANON: [], MAURITIUS: [], MUSCAT: [],
-  KENYA: [], MOROCCO: [], NAMIBIA: [], NIGERIA: [], TUNISIA: [],
+  // AN:<ticker> = the owner's Analyst file (daily to Apr 2021, then about every 3rd session, ends with the file), USD:AN:<ticker> its USD copy.
+  // A live series, where one exists, is tried first; the Analyst series fills the members nothing else covers.
+  EGYPT: [x("USD:^CASE30"), x("USD:AN:EGYPT")], ISRAEL: [x("USD:^TA125.TA")], QATAR: [etf("QAT"), x("USD:AN:QATAR")],
+  SAUDI: [x("USD:^TASI.SR"), etf("KSA"), x("USD:AN:SAUDI")], UAE: [etf("UAE")],
+  ABU: [x("USD:AN:ABU")], BAHARIN: [x("USD:AN:BAHARIN")], DUBAI: [x("USD:AN:DUBAI")], JORDAN: [x("USD:AN:JORDAN")], KUWAIT: [x("USD:AN:KUWAIT")],
+  LEBANON: [x("USD:AN:LEBANON")], MAURITIUS: [x("USD:AN:MAURITIUS")], MUSCAT: [x("USD:AN:MUSCAT")],
+  KENYA: [x("USD:AN:KENYA")], MOROCCO: [x("USD:AN:MOROCCO")], NAMIBIA: [], NIGERIA: [x("USD:AN:NIGERIA")], TUNISIA: [x("USD:AN:TUNISIA")],
   // commodities: FMP futures (USD)
   ALUM: [fut("ALIUSD")], COPPER: [fut("HGUSD")], GOLD: [fut("GCUSD")], PALLD: [fut("PAUSD")], PLATINUM: [fut("PLUSD")], SILVER: [fut("SIUSD")],
   ZINC: [fut("ZNUSD")], COCOA: [fut("CCUSD")], COFFEE: [fut("KCUSX")], CORN: [fut("ZCUSX")], LUMBER: [fut("LBUSD")], OATS: [fut("ZOUSX")],
   ORANGE: [fut("OJUSX")], RICE: [fut("ZRUSD")], SOYA: [fut("ZSUSX")], SUGAR: [fut("SBUSD")], WHEAT: [fut("KEUSX")],
   HEATINGOIL: [fut("HOUSD")], NGAS: [fut("NGUSD")], OIL: [fut("CLUSD")],
-  NICKLE: [], STEELMED: [], HRC: [], LEAD: [], COTTON: [],   // no live series (FMP stale or absent): reported missing
+  // no live series at FMP: the owner's Analyst file (USD already)
+  NICKLE: [x("AN:NICKLE")], STEELMED: [x("AN:STEELMED")], HRC: [x("AN:HRC")], LEAD: [x("AN:LEAD")], COTTON: [x("AN:COTTON")],
   // the two members the workbook uses but never defines (the ETF sheet's multi-asset set uses the same four asset classes)
   GQREIT: [etf("VNQ")], USTBOND: [etf("IEF")],
 };

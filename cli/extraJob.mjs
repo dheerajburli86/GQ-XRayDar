@@ -64,13 +64,25 @@ async function runUsd(pool, { byCcy, log }) {
     const { rows } = await pool.query(`select date::text d, close from tas_xasset_bars where symbol = $1 and close > 0 order by date`, [a.symbol]).catch(() => ({ rows: [] }));
     if (rows.length) srcs.push({ ...a, dates: rows.map((r) => r.d), close: rows.map((r) => +r.close) });
   }
+  // Series loaded from the owner's Analyst file (AN:<ticker>): they carry their own currency, and their FX comes from the full
+  // history table (tas_fx holds only the currencies our stocks trade in, and only from 2014).
+  try {
+    const { rows } = await pool.query(`select symbol, label, country, region, currency, source, dates::text[] d, close c from tas_extra_series
+      where symbol like 'AN:%' and category = 'Index' and currency is not null and currency <> 'USD'`);
+    for (const r of rows) srcs.push({ symbol: r.symbol, label: r.label, country: r.country, region: r.region, ccy: r.currency, history: true,
+      note: r.source, dates: r.d, close: r.c.map(Number) });
+  } catch (e) { log(`[extra] USD Analyst series skipped: ${e.message}`); }
+  const fxHist = async (ccy) => {
+    const { rows } = await pool.query(`select date::text d, usd_per_unit r from tas_fx_history where currency = $1 and usd_per_unit > 0`, [ccy]).catch(() => ({ rows: [] }));
+    return new Map(rows.map((r) => [r.d, +r.r]));
+  };
   for (const s of srcs) {
-    const ccy = COUNTRY_CURRENCY[s.country];
+    const ccy = s.ccy || COUNTRY_CURRENCY[s.country];
     if (!ccy || ccy === "USD") continue;
-    const u = toUsd(s.dates, s.close, fxOf(ccy));
+    const u = toUsd(s.dates, s.close, s.history ? await fxHist(ccy) : fxOf(ccy));
     if (u.dates.length < 20) continue;
     await upsert(pool, { symbol: `USD:${s.symbol}`, label: `${s.label} (USD)`, category: "Index", region: s.region, country: s.country, currency: "USD",
-      source: `${s.symbol} x ${ccy}/USD (tas_fx); days without a fixing carry the last rate up to ${CARRY_DAYS} days (estimated)`, dates: u.dates, close: u.close });
+      source: `${s.symbol} x ${ccy}/USD (${s.history ? "tas_fx_history" : "tas_fx"}); days without a fixing carry the last rate up to ${CARRY_DAYS} days (estimated)${s.note ? `. Level: ${s.note}` : ""}`, dates: u.dates, close: u.close });
     n++;
   }
   log(`[extra] wrote ${n} USD index series`);

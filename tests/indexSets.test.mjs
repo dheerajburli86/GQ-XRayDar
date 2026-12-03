@@ -67,7 +67,8 @@ test("build: missing members are reported, duplicates counted once, nested sets 
   const out = await buildIndexSets(load);
   const by = Object.fromEntries(out.map((o) => [o.def.code, o]));
   const mid = by.GQMEAST;
-  assert.ok(mid.members.some((m) => m.raw === "KUWAIT" && m.status === "missing"));
+  assert.ok(by.GQAFRICA.members.some((m) => m.raw === "NAMIBIA" && m.status === "missing"));
+  assert.ok(mid.members.some((m) => m.raw === "KUWAIT" && m.status === "ok"), "Kuwait now resolves to the Analyst series");
   assert.ok(mid.members.some((m) => m.raw === "QATAR" && m.status === "proxy"));
   assert.ok(by.GQAFRICA.series, "South Africa alone still builds a set");
   assert.ok(by.GQCMDTY2.series && by.GQCMDTY2.members.find((m) => m.raw === "GQAGRI").status === "ok");

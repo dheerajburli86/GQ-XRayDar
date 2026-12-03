@@ -152,6 +152,8 @@ export function limitationsOf(members, series, cov) {
   if (prox.length) out.push(`Stand-in series: ${prox.join(", ")}.`);
   const later = held.filter((m) => m.first && m.first > series.dates[0]).sort((a, b) => a.first.localeCompare(b.first));
   if (later.length) out.push(`Members join as their data starts: ${later.slice(0, 8).map((m) => `${m.raw} ${m.first}`).join(", ")}${later.length > 8 ? `, and ${later.length - 8} more` : ""}.`);
+  const an = held.filter((m) => /^(USD:)?AN:/.test(m.symbol || ""));
+  if (an.length) out.push(`From the owner's Analyst file (daily to Apr 2021, then about every 3rd session; no updates after the file's last date): ${an.map((m) => `${m.raw} to ${m.last}`).join(", ")}.`);
   const ext = held.filter((m) => m.extendedFrom);
   if (ext.length) out.push(`${ext.length} member${ext.length > 1 ? "s" : ""} extended back with older exchange / provider history (${ext.slice(0, 6).map((m) => m.raw).join(", ")}${ext.length > 6 ? ", ..." : ""}).`);
   const first = cov.steps[0], total = held.length;

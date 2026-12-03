@@ -40,9 +40,11 @@ const lastOf = Object.fromEntries(lastRows.map((r) => [r.currency, r.d]));
 
 for (const c of currencies) {
   const start = lastOf[c] || from;
-  let pair = `${c}USD`, inverted = false;
+  // USD<CCY> first: FMP quotes 6 decimals, so <CCY>USD for a currency worth a fraction of a cent is coarse
+  // (IDRUSD had steps of ~1.4%, KRWUSD / CLPUSD ~0.1%). The inverse of USD<CCY> keeps full precision.
+  let pair = `USD${c}`, inverted = true;
   let data = await fetchPair(pair, start);
-  if (!data.length) { pair = `USD${c}`; inverted = true; data = await fetchPair(pair, start); }
+  if (!data.length) { pair = `${c}USD`; inverted = false; data = await fetchPair(pair, start); }
   if (!data.length) { console.log(`${c}: no history from FMP (${c}USD / USD${c}) - engine will fall back to a constant latest rate, flagged ESTIMATED`); continue; }
   const rows = data.map((x) => ({ currency: c, date: x.date, usd_per_unit: inverted ? 1 / x.v : x.v, provider_pair: pair, inverted, source: "fmp" }));
   for (let i = 0; i < rows.length; i += 1000) {
