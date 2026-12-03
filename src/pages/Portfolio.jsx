@@ -81,6 +81,9 @@ const tradeResolver = (d) => ({ symbol, isin, exchange }) => {
 };
 const newPortfolio = (name, base = "INR") => ({ id: uid(), name, base, benchmark: null, targets: {}, txs: [], createdAt: new Date().toISOString() });
 
+// A listed fund the engine files under Currency (UUP) is still a US-listed ETF in a portfolio.
+const holdingSector = (sec) => (sec && sec.assetClass === "Currency" && /\b(fund|etf|trust)\b/i.test(sec.name || "") ? "ETF" : sec?.sector || "");
+
 export default function Portfolio() {
   const d = useData();
   const [pfs0, setPfs] = usePersistent("portfolios", []);
@@ -284,7 +287,7 @@ function Holdings({ rows, base }) {
           { key: "tot", label: "Total P&L", num: true, value: (r) => r.totalBase, render: (r) => <M v={r.totalBase} c={base} sign /> },
           { key: "fx", label: "of which FX", num: true, value: (r) => r.fxEffect, render: (r) => (r.fxEffect != null && Math.abs(r.fxEffect) > 0.005 ? <M v={r.fxEffect} c={base} sign /> : "—") },
           { key: "first", label: "First buy", value: (r) => r.firstBuy, render: (r) => <span className="mono small">{r.firstBuy || "—"}</span> },
-          { key: "sector", label: "Sector", value: (r) => r.sec?.sector || "", render: (r) => <span className="small">{r.sec?.sector || "—"}</span> },
+          { key: "sector", label: "Sector", value: (r) => holdingSector(r.sec), render: (r) => <span className="small">{holdingSector(r.sec) || "—"}</span> },
           { key: "mcap", label: "Market cap", num: true, value: (r) => r.sec?.capUsdNow ?? r.sec?.capUsd ?? null, render: (r) => (r.sec ? fmtCapOf(r.sec) : "—") },
         ]} /></div>
       {panel && <HoldingPanel key={`${panel.sec.id}|${panel.tab}`} sec={panel.sec} tab={panel.tab} price={panel.price} onClose={() => setPanel(null)} />}
@@ -400,7 +403,7 @@ function Risk({ hist, bench, base, value, openRows, series }) {
 }
 
 function Allocation({ openRows, base }) {
-  const views = [["Sector", (r) => r.sec?.sector], ["Industry group", (r) => r.sec?.industryGroup], ["Country", (r) => r.sec?.country], ["Currency", (r) => r.currency && majorCurrency(r.currency).major], ["Asset class", (r) => r.sec?.assetClass || "Stock"], ["Size", (r) => r.sec?.capSegment]];
+  const views = [["Sector", (r) => holdingSector(r.sec)], ["Industry group", (r) => r.sec?.industryGroup], ["Country", (r) => r.sec?.country], ["Currency", (r) => r.currency && majorCurrency(r.currency).major], ["Asset class", (r) => r.sec?.assetClass || "Stock"], ["Size", (r) => r.sec?.capSegment]];
   return (
     <div className="grid g3">
       {views.map(([title, f]) => (
