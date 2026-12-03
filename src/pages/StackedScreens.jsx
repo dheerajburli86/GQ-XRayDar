@@ -198,7 +198,7 @@ export default function StackedScreens({ route }) {
     const rowsH = col.rows.map((_, ri) => (ri === 0 ? Math.round(paneH * 1.35) : paneH));
     const exH = (extras[ci]?.panes || []).map(() => Math.round(paneH * 0.8));
     const total = rowsH.reduce((x, y) => x + y, 0) + exH.reduce((x, y) => x + y, 0);
-    const k = full ? Math.max(1, (vh - 54 - 13 * (rowsH.length + exH.length)) / Math.max(1, total)) : 1;
+    const k = full ? Math.max(0.6, (vh - fsBarH - 18 - 13 * (rowsH.length + exH.length)) / Math.max(1, total)) : 1;
     return (
       <div key={ci} className="anl-col" onMouseDown={() => setActive(ci)}>
         <div className={`anl-head ${active === ci ? "on" : ""}`} onDoubleClick={() => !full && setFocus("both")}>
@@ -216,18 +216,8 @@ export default function StackedScreens({ route }) {
     );
   };
 
-  return (
-    <div className="stack" style={{ gap: 6 }}>
-      {picking && <QuickTicker initial={picking.initial} onClose={() => setPicking(null)} onPick={go} />}
-      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <Seg value={mode} options={Object.keys(ANALYST_MODES)} onChange={(x) => navigate(`screens/${x}/${encodeURIComponent(instKey || "")}`, route.query.bench ? { bench: route.query.bench } : undefined)} />
-        <div className="seg" title="Period pairs (keys D W M Q H Y set the selected column)">{PRESETS.map(([a, b]) => <button key={a + b} className={left === a && right === b ? "on" : ""} onClick={() => setTfs({ left: a, right: b })}>{`${tfLabel(a)} | ${tfLabel(b)}`}</button>)}</div>
-        <span className="small muted">Left</span><TfPicker value={left} onChange={(tf) => setTf("left", tf)} />
-        <span className="small muted">Right</span><TfPicker value={right} onChange={(tf) => setTf("right", tf)} />
-        <button className={`btn sm m-only ${toolsOpen ? "primary" : ""}`} onClick={() => setToolsOpen(!toolsOpen)}>{toolsOpen ? "Hide controls ▴" : "More controls ▾"}</button>
-        {columns && <button className="btn sm primary" onClick={() => setFocus("both")} title="Both windows on the whole screen (Esc or ✕ to come back)">⤢ Full screen</button>}
-      </div>
-      <div className={`row anl-tools ${toolsOpen ? "" : "closed"}`} style={{ gap: 8, flexWrap: "wrap" }}>
+  // the whole toolbar and its panels are also shown in full screen (owner 2026-12-03: nothing disappears there)
+  const toolsEls = (<>
         <InstrumentPicker value={inst ? { label: instLabel } : null} onChange={go} placeholder="Instrument… (or press C)" width={230} />
         {cfg.base === "rsc" && <><span className="small muted">vs</span><InstrumentPicker value={{ label: benchLabel }} onChange={setBench} placeholder="Comparison stock or index…" width={200} category={false} /></>}
         <select className="input sm" value={v.price} onChange={(e) => setV({ price: e.target.value })} title="Price drawn as a line (green up / red down), OHLC bars or candles">
@@ -264,7 +254,8 @@ export default function StackedScreens({ route }) {
         <button className="btn sm" onClick={() => savePicture("pdf")} title="Download this whole screen as a PDF page">Download PDF</button></>}
         {data?.aligned && data.aligned.currency === "USD" && data.inst.currency !== "USD" && <Badge>RSC in USD (different currencies)</Badge>}
         {data?.inst?.adjustments?.length > 0 && <Badge kind="b">split-adjusted ({data.inst.adjustments.length})</Badge>}
-      </div>
+  </>);
+  const panelsEls = (<>
       {wiState.open && data?.inst && <WhatIfPanel bars={data.inst} list={wiList} setList={setWiList} wf={wf} columns={columns} baseCols={baseCols} to={to} />}
       {tray.open && (
         <div className="card" style={{ padding: 8 }}>
@@ -276,6 +267,26 @@ export default function StackedScreens({ route }) {
           {(extras[0]?.notes || []).map((m, i) => <div key={i} className="small muted">{m}</div>)}
         </div>
       )}
+  </>);
+  const [fsBarH, setFsBarH] = useState(96);
+  const fsBarRef = useRef(null);
+  useLayoutEffect(() => { const el = fsBarRef.current; if (el) { const h = el.getBoundingClientRect().height; if (Math.abs(h - fsBarH) > 1) setFsBarH(h); } }, [focus, tray.open, tray.tab, wiState.open, vh, fsBarH, mode, left, right]);
+
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      {picking && <QuickTicker initial={picking.initial} onClose={() => setPicking(null)} onPick={go} />}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <Seg value={mode} options={Object.keys(ANALYST_MODES)} onChange={(x) => navigate(`screens/${x}/${encodeURIComponent(instKey || "")}`, route.query.bench ? { bench: route.query.bench } : undefined)} />
+        <div className="seg" title="Period pairs (keys D W M Q H Y set the selected column)">{PRESETS.map(([a, b]) => <button key={a + b} className={left === a && right === b ? "on" : ""} onClick={() => setTfs({ left: a, right: b })}>{`${tfLabel(a)} | ${tfLabel(b)}`}</button>)}</div>
+        <span className="small muted">Left</span><TfPicker value={left} onChange={(tf) => setTf("left", tf)} />
+        <span className="small muted">Right</span><TfPicker value={right} onChange={(tf) => setTf("right", tf)} />
+        <button className={`btn sm m-only ${toolsOpen ? "primary" : ""}`} onClick={() => setToolsOpen(!toolsOpen)}>{toolsOpen ? "Hide controls ▴" : "More controls ▾"}</button>
+        {columns && <button className="btn sm primary" onClick={() => setFocus("both")} title="Both windows on the whole screen (Esc or ✕ to come back)">⤢ Full screen</button>}
+      </div>
+      <div className={`row anl-tools ${toolsOpen ? "" : "closed"}`} style={{ gap: 8, flexWrap: "wrap" }}>
+        {toolsEls}
+      </div>
+      {panelsEls}
       {!inst ? <Empty>Pick an instrument</Empty> : loading ? <Loading what="series" /> : error ? <div className="note warn">{String(error.message)}</div> : !columns ? <Empty>No price history</Empty> : (
         <>
           <div className="anl" ref={(el) => { shotRef.current = el; anlRef.current = el; }}>
@@ -283,6 +294,7 @@ export default function StackedScreens({ route }) {
           </div>
           {focus != null && (focus === "both" || columns[focus]) && (
             <div className="anl-full">
+              <div ref={fsBarRef}>
               <div className="anl-fbar">
                 <Seg value={mode} options={Object.keys(ANALYST_MODES)} onChange={(x) => { carryFocus = focus; navigate(`screens/${x}/${encodeURIComponent(instKey || "")}`, route.query.bench ? { bench: route.query.bench } : undefined); }} />
                 <InstrumentPicker value={inst ? { label: instLabel } : null} onChange={go} placeholder="Change instrument… (or press C)" width={260} />
@@ -292,6 +304,9 @@ export default function StackedScreens({ route }) {
                 <span className="small">Right</span><TfPicker dark value={right} onChange={(tf) => setTf("right", tf)} />
                 {wiOn && <Badge kind="r">HYPOTHETICAL</Badge>}
                 <div className="seg" title="Show both windows, or one of them">{[["both", `Both (${tfLabel(left)} | ${tfLabel(right)})`], [0, `${tfLabel(left)} only`], [1, `${tfLabel(right)} only`]].map(([k, l]) => <button key={String(k)} className={focus === k ? "on" : ""} onClick={() => setFocus(k)}>{l}</button>)}</div>
+              </div>
+              <div className="anl-fbar anl-fbar2">{toolsEls}</div>
+              <div className="anl-fpanels">{panelsEls}</div>
               </div>
               <button className="anl-x" title="Back (Esc)" onClick={() => setFocus(null)}>✕</button>
               <div className={`anl ${focus === "both" ? "" : "anl-one"}`}>{focus === "both" ? columns.map((col, ci) => renderCol(col, ci, true)) : renderCol(columns[focus], focus, true)}</div>

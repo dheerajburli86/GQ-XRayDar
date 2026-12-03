@@ -38,6 +38,36 @@ export default function Tiles({ route }) {
   const s = { ...DEFAULT, ...(st || {}) };
   const set = (patch) => setSt({ ...s, ...patch });
   const [shortcuts, setShortcuts] = usePersistent("tiles.shortcuts", {});
+  const [wls] = usePersistent("watchlists", {});
+  // point-and-click builder (owner 2026-12-03: the typed command alone was hard to use)
+  const [b, setB] = useState({ country: "India", level: "sector", group: "", n: 8, sort: "cap" });
+  const groupOptions = useMemo(() => [...new Set(d.secs.filter((x) => (x.assetClass || "Stock") === "Stock" && (!b.country || x.country === b.country)).map((x) => x[b.level]).filter(Boolean))].sort(), [d.secs, b.country, b.level]);
+  const build = () => {
+    const group = b.group ? { level: b.level, name: b.group } : null;
+    let picked = selectTiles(d.secs, { country: b.country || null, group, n: b.sort === "cap" ? b.n : 400 });
+    if (b.sort !== "cap") {
+      const key = { r1m: "ret1M", r3m: "ret3M", rs: "rsRank" }[b.sort];
+      picked = picked.map((x) => ({ x, v: d.rowById.get(x.id)?.flat?.[key] })).filter((o) => o.v != null).sort((a, c) => c.v - a.v).slice(0, b.n).map((o) => o.x);
+    }
+    if (!picked.length) { setNote({ kind: "warn", text: "Nothing matched these choices." }); return; }
+    const bm = s.relative ? pickBenchmark(d.secs, d.indices, { country: b.country, group }) : null;
+    setMax([]); setPage(0);
+    setSt({ ...s, refs: picked.map((x) => `s:${x.id}`), bench: bm ? encodeRef(bm.ref) : s.bench,
+      title: `${b.group || "All stocks"}${b.country ? ` · ${b.country}` : ""} · top ${picked.length} by ${{ cap: rankedByTurnover(picked) ? "turnover" : "market cap", r1m: "1-month return", r3m: "3-month return", rs: "relative-strength rank" }[b.sort]}` });
+    setNote({ kind: "", text: `${picked.length} stocks${bm ? ` · comparison: ${bm.ref.label}` : ""}.` });
+  };
+  const [page, setPage] = useState(0);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  // a watchlist fills the tiles (owner 2026-12-03); up to 12 tiles, in the list's own order
+  const fromWatchlist = (key) => {
+    const w = wls?.[key];
+    if (!w) return;
+    const ids = (w.ids || []).filter((id) => d.secById.has(id));
+    setMax([]);
+    setPage(0);
+    set({ refs: ids.slice(0, 48).map((id) => `s:${id}`), title: `Watchlist: ${w.name || key}` });
+    setNote({ kind: "", text: `${Math.min(48, ids.length)} stocks from the watchlist "${w.name || key}"${ids.length > 12 ? ", 12 per page" : ""}.` });
+  };
   const [cmd, setCmd] = useState(route.query.q || "");
   const [note, setNote] = useState(null);
   const [max, setMax] = useState([]); // indexes of maximised tiles (0, 1 or 2)
@@ -50,7 +80,7 @@ export default function Tiles({ route }) {
     const picked = selectTiles(d.secs, c);
     if (!picked.length) { setNote({ kind: "warn", text: `Nothing matched (${c.understood.join(" · ")}). Try naming a country and an industry, e.g. "${EXAMPLE}".` }); return; }
     const bm = c.relative ? pickBenchmark(d.secs, d.indices, c) : null;
-    setMax([]);
+    setMax([]); setPage(0);
     setSt({ ...s, refs: picked.map((x) => `s:${x.id}`), tf: c.tf || s.tf, format: c.format, relative: c.relative, bench: bm ? encodeRef(bm.ref) : s.bench,
       title: `${c.group?.name || "Largest stocks"}${c.country ? ` · ${c.country}` : ""} · top ${picked.length} by ${rankedByTurnover(picked) ? "turnover (traded value, not market cap)" : "market cap"}` });
     setNote({ kind: "", text: `Read as: ${c.understood.join(" · ")}${bm ? ` · comparison: ${bm.ref.label} (${bm.why})` : ""}. ${picked.length < c.n ? `Only ${picked.length} found.` : ""}` });
@@ -79,8 +109,9 @@ export default function Tiles({ route }) {
   const [vh, setVh] = useState(window.innerHeight);
   useEffect(() => { const h = () => setVh(window.innerHeight); window.addEventListener("resize", h); return () => window.removeEventListener("resize", h); }, []);
   useLayoutEffect(() => { if (gridRef.current) setTop(gridRef.current.getBoundingClientRect().top + window.scrollY); }, [note, refs.length, max.length, s.relative]);
-  const shown = max.length ? max.filter((i) => i < refs.length) : refs.map((_, i) => i);
-  const cols = max.length ? max.length : Math.min(s.cols, Math.max(1, refs.length));
+  const PER = 12, pages = Math.max(1, Math.ceil(refs.length / PER)), pg = Math.min(page, pages - 1);
+  const shown = max.length ? max.filter((i) => i < refs.length) : refs.map((_, i) => i).slice(pg * PER, pg * PER + PER);
+  const cols = max.length ? max.length : Math.min(s.cols, Math.max(1, shown.length));
   const rowsN = Math.max(1, Math.ceil(shown.length / cols));
   const tileH = Math.max(150, Math.floor((vh - top - 16) / rowsN) - 6);
 
@@ -93,7 +124,7 @@ export default function Tiles({ route }) {
     if (marked != null && marked !== i) { setMax([marked, i]); setMarked(null); return; }
     setMax(max.length === 1 ? [max[0], i] : [i]);
   };
-  const replace = (i, r) => { const k = encodeRef(r); set({ refs: i == null ? [...s.refs, k].slice(0, 12) : s.refs.map((x, j) => (j === i ? k : x)) }); };
+  const replace = (i, r) => { const k = encodeRef(r); set({ refs: i == null ? [...s.refs, k].slice(0, 48) : s.refs.map((x, j) => (j === i ? k : x)) }); };
   const remove = (i) => { set({ refs: s.refs.filter((_, j) => j !== i) }); setMax(max.filter((x) => x !== i).map((x) => (x > i ? x - 1 : x))); };
 
   const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: s.title || "Multi-tile screen", subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` }).toBlob(res, "image/png"); });
@@ -108,6 +139,23 @@ export default function Tiles({ route }) {
   return (
     <div className="stack" style={{ gap: 6 }}>
       {picking && <QuickTicker initial={picking.initial} title={picking.index == null ? "Add a tile" : "Change this tile"} onClose={() => setPicking(null)} onPick={(r) => replace(picking.index, r)} />}
+      <div className="card tiles-builder">
+        <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <b>Build a screen</b>
+          <label className="lbl-ctl">Country<select value={b.country} onChange={(e) => setB({ ...b, country: e.target.value, group: "" })}><option value="">All countries</option>{d.countries.map((c) => <option key={c}>{c}</option>)}</select></label>
+          <label className="lbl-ctl">Group by<select value={b.level} onChange={(e) => setB({ ...b, level: e.target.value, group: "" })}><option value="sector">Sector</option><option value="industryGroup">Industry group</option><option value="industry">Industry</option></select></label>
+          <label className="lbl-ctl">{b.level === "sector" ? "Sector" : b.level === "industryGroup" ? "Industry group" : "Industry"}<select value={b.group} onChange={(e) => setB({ ...b, group: e.target.value })}><option value="">All</option>{groupOptions.map((g) => <option key={g}>{g}</option>)}</select></label>
+          <label className="lbl-ctl">How many<select value={b.n} onChange={(e) => setB({ ...b, n: +e.target.value })}>{[4, 6, 8, 9, 12, 16, 24, 36, 48].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+          <label className="lbl-ctl">Pick by<select value={b.sort} onChange={(e) => setB({ ...b, sort: e.target.value })}><option value="cap">Largest market cap</option><option value="r1m">Best 1-month return</option><option value="r3m">Best 3-month return</option><option value="rs">Best RS rank</option></select></label>
+          <button className="btn sm primary" onClick={build}>Show tiles</button>
+          <select className="input sm" value="" title="Fill the tiles with a watchlist" onChange={(e) => e.target.value && fromWatchlist(e.target.value)}>
+            <option value="">From watchlist…</option>
+            {Object.entries(wls || {}).map(([k, w]) => <option key={k} value={k}>{w.name || k} ({(w.ids || []).length})</option>)}
+          </select>
+          <button className="btn sm ghost" onClick={() => setCmdOpen(!cmdOpen)}>{cmdOpen ? "Hide typed command" : "Or type a command…"}</button>
+          {refs.length > 0 && <button className="btn sm ghost" onClick={() => { set({ refs: [], title: "" }); setNote(null); setMax([]); }}>Clear</button>}
+        </div>
+        {cmdOpen && <div style={{ marginTop: 6 }}>
       <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
         <input className="input" style={{ flex: 1, minWidth: 200 }} value={cmd} placeholder={`Type a command, e.g. "${EXAMPLE}"`} onChange={(e) => setCmd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && cmd.trim()) run(cmd.trim()); }} />
         <button className="btn sm primary" disabled={!cmd.trim()} onClick={() => run(cmd.trim())}>Show</button>
@@ -117,6 +165,12 @@ export default function Tiles({ route }) {
         </select>
         <button className="btn sm" disabled={!refs.length} title="Save this screen as a shortcut" onClick={() => { const n = prompt("Shortcut name", s.title || "My tiles"); if (n) setShortcuts({ ...shortcuts, [n.slice(0, 40)]: s }); }}>Save shortcut</button>
         {Object.keys(shortcuts).length > 0 && <button className="btn sm ghost" title="Delete a shortcut" onClick={() => { const n = prompt(`Delete which shortcut? (${Object.keys(shortcuts).join(", ")})`); if (n && shortcuts[n]) { const c = { ...shortcuts }; delete c[n]; setShortcuts(c); } }}>✕</button>}
+      </div>
+        </div>}
+        {s.title && <div className="small" style={{ marginTop: 6 }}><b>{s.title}</b>{refs.length > 12 && <span className="row" style={{ display: "inline-flex", gap: 4, marginLeft: 10 }}>
+          <button className="btn sm" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>◀ Prev 12</button>
+          <span className="mono small">{pg * 12 + 1}–{Math.min(refs.length, pg * 12 + 12)} of {refs.length}</span>
+          <button className="btn sm" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next 12 ▶</button></span>}</div>}
       </div>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         <div className="seg" title="Period of every tile (keys D W M Q H Y)">{TFS.map((t) => <button key={t} className={s.tf === t ? "on" : ""} onClick={() => set({ tf: t })}>{tfLabel(t)}</button>)}</div>
@@ -128,7 +182,7 @@ export default function Tiles({ route }) {
         <Check checked={s.log} onChange={(x) => set({ log: x })}>Log</Check>
         <Check checked={s.rsi} onChange={(x) => set({ rsi: x })}>RSI pane</Check>
         {!max.length && <Seg value={s.cols} options={[2, 3, 4].map((c) => ({ value: c, label: `${c} col` }))} onChange={(c) => set({ cols: c })} />}
-        <button className="btn sm" onClick={() => setPicking({ index: null, initial: "" })} disabled={refs.length >= 12}>+ Tile</button>
+        <button className="btn sm" onClick={() => setPicking({ index: null, initial: "" })} disabled={refs.length >= 48}>+ Tile</button>
         {max.length > 0 && <button className="btn sm primary" onClick={() => setMax([])}>Back to all tiles</button>}
         {max.length === 1 && refs.length > 1 && <select className="input sm" value="" title="Open a second tile beside this one" onChange={(e) => e.target.value !== "" && setMax([max[0], +e.target.value])}>
           <option value="">Add beside…</option>
@@ -138,7 +192,7 @@ export default function Tiles({ route }) {
         {refs.length > 0 && <><button className="btn sm" onClick={() => savePicture("png")}>Download PNG</button><button className="btn sm" onClick={() => savePicture("pdf")}>Download PDF</button></>}
       </div>
       {note && <div className={`note small ${note.kind}`}>{note.text}</div>}
-      {!refs.length ? <Empty>Type a command above (for example: “{EXAMPLE}”), pick a saved shortcut, or add tiles one by one.</Empty> : (
+      {!refs.length ? <Empty>Choose a country and a sector above and press “Show tiles”, fill from a watchlist, type a command, or add tiles one by one.</Empty> : (
         <div ref={gridRef} className="anl tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {shown.map((i) => (
             <Tile key={s.refs[i] + i} r={refs[i]} i={i} bench={s.relative ? benchRef : null} mode={mode} tf={s.tf} v={view} rsiPane={s.rsi} full={max.length > 0}

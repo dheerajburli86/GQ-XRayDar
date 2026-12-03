@@ -22,9 +22,7 @@ import { useChartKeys } from "../lib/chartKeys.js";
 import { rowRankCmp } from "../../engine/turnover.js";
 import { ShareButton } from "../components/Share.jsx";
 
-const indicatorList = (ind) => [{ value: "price", label: `Price + ${linesLabel(ind.lines.filter((l) => !l.off))}` }, { value: "line", label: "Price line (green up / red down)" }, { value: "rsi", label: `RSI ${ind.rsi}` }, { value: "macd", label: `MACD ${ind.macdFast}/${ind.macdSlow}/${ind.macdSignal}` }, { value: "rsc", label: "RSC vs benchmark" }, { value: "volume", label: "Volume" }, { value: "mma", label: `Price + MMA ${listLabel(ind.mmaShort)} | ${listLabel(ind.mmaLong)}` },
-  ...STUDIES.filter((x) => !["avwap", "pivots"].includes(x.key)).map((x) => ({ value: `st:${x.key}`, label: x.label }))];
-const newPanel = (inst) => ({ id: uid(), inst, tf: "D", ind: "price", bench: { kind: "index", key: "CW|USD|G", label: "Global CW (USD)" } });
+const newPanel = (inst) => ({ id: uid(), inst, tf: "D", base: "price", adds: [], bench: { kind: "index", key: "CW|USD|G", label: "Global CW (USD)" } });
 
 export default function Workspace() {
   const d = useData();
@@ -38,6 +36,16 @@ export default function Workspace() {
   const update = (patch) => setCur({ panels, cols, linked, ...patch });
   const [sync] = useState(() => new ChartSync());
   const [name, setName] = useState("");
+  const [wls] = usePersistent("watchlists", {});
+  // a watchlist fills the workspace (owner 2026-12-03): one panel per stock, up to 12, with the first panel's period and indicators
+  const fromWatchlist = (key) => {
+    const w = wls?.[key];
+    if (!w) return;
+    const tpl = panels[0] || newPanel(null);
+    const ids = (w.ids || []).filter((id) => d.secById.has(id)).slice(0, 12);
+    update({ panels: ids.map((id) => { const sec = d.secById.get(id); return { ...tpl, id: uid(), inst: { kind: "sec", id, label: `${sec.symbol} · ${sec.name}` } }; }), cols: ids.length > 6 ? 3 : 2 });
+    setLoaded(null);
+  };
   const gridRef = useRef(null);
   const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: loaded || "Multi-chart workspace", subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` }).toBlob(res, "image/png"); });
   // D W M Q H Y set every panel's period
@@ -50,6 +58,10 @@ export default function Workspace() {
         <Seg value={cols} options={[1, 2, 3].map((c) => ({ value: c, label: `${c} col` }))} onChange={(c) => update({ cols: c })} />
         <Seg value={linked ? "on" : "off"} options={[{ value: "on", label: "Linked scroll" }, { value: "off", label: "Independent" }]} onChange={(v) => update({ linked: v === "on" })} />
         <button className="btn sm" onClick={() => update({ panels: [...panels, newPanel(panels[0]?.inst || { kind: "index", key: "CW|USD|G", label: "Global CW (USD)" })] })}>+ Panel</button>
+        <select className="input sm" value="" title="One panel per stock of a watchlist (up to 12)" onChange={(e) => e.target.value && fromWatchlist(e.target.value)}>
+          <option value="">From watchlist…</option>
+          {Object.entries(wls || {}).map(([k, w]) => <option key={k} value={k}>{w.name || k} ({(w.ids || []).length})</option>)}
+        </select>
         <input placeholder="Layout name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 130 }} />
         <button className="btn sm" disabled={!name} onClick={() => { setLayouts({ ...layouts, [name]: { panels, cols, linked } }); setName(""); }}>Save</button>
         <Select label="Load" value="" options={Object.keys(layouts)} onChange={(v) => { if (v) { setCur(layouts[v]); setLoaded(v); } }} allowEmpty="—" />
@@ -68,48 +80,95 @@ export default function Workspace() {
   );
 }
 
+// Base drawing of a panel; every other indicator is added on top (price studies) or in its own pane below.
+const BASES = (ind) => [
+  { value: "price", label: `Candles + ${linesLabel(ind.lines.filter((l) => !l.off))}` },
+  { value: "candles", label: "Candles only" },
+  { value: "line", label: "Price line (green up / red down)" },
+  { value: "mma", label: `Candles + MMA ${listLabel(ind.mmaShort)} | ${listLabel(ind.mmaLong)}` },
+];
+const BUILTIN_ADDS = (ind) => [{ value: "rsi", label: `RSI ${ind.rsi}` }, { value: "macd", label: `MACD ${ind.macdFast}/${ind.macdSlow}/${ind.macdSignal}` }, { value: "volume", label: "Volume" }, { value: "rsc", label: "RSC vs benchmark" }];
+const ADDABLE_STUDIES = STUDIES.filter((x) => !["avwap", "pivots"].includes(x.key));
+/** Panels saved before 2026-12-03 had one "ind": read it as a base plus at most one indicator. */
+function panelShape(p) {
+  if (p.base) return { base: p.base, adds: p.adds || [] };
+  const i = p.ind || "price";
+  if (["price", "line", "mma"].includes(i)) return { base: i, adds: [] };
+  return { base: "price", adds: [i] };
+}
+
+/** Searchable checklist of indicators (several at once). */
+function IndicatorMulti({ value, onChange, ind }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const all = useMemo(() => [...BUILTIN_ADDS(ind), ...ADDABLE_STUDIES.map((x) => ({ value: `st:${x.key}`, label: x.label, price: x.pane === "price" }))], [ind]);
+  const shown = all.filter((x) => !q || x.label.toLowerCase().includes(q.toLowerCase()));
+  const toggle = (v) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
+  return (
+    <span style={{ position: "relative" }}>
+      <button className={`btn sm ${value.length ? "primary" : ""}`} onClick={() => setOpen(!open)} title="Add one or more indicators">Indicators{value.length ? ` (${value.length})` : ""} ▾</button>
+      {open && (
+        <div className="ind-multi" onMouseLeave={() => setOpen(false)}>
+          <input className="input sm" autoFocus placeholder="Search indicators…" value={q} onChange={(e) => setQ(e.target.value)} />
+          {value.length > 0 && <button className="btn sm ghost" onClick={() => onChange([])}>Clear all</button>}
+          <div className="ind-multi-list">
+            {shown.map((x) => (
+              <label key={x.value} className="ind-multi-row"><input type="checkbox" checked={value.includes(x.value)} onChange={() => toggle(x.value)} />
+                <span>{x.label}</span>{x.price && <span className="small muted">on price</span>}</label>))}
+          </div>
+        </div>
+      )}
+    </span>
+  );
+}
+
 function ChartPanel({ p, onChange, onRemove, sync }) {
   const d = useData();
+  const { base, adds } = panelShape(p);
+  const addsKey = adds.join(",");
+  const needBench = adds.includes("rsc");
   const { data, loading } = useAsync(async () => {
     const inst = await loadInstrument(d.api, p.inst, d);
     let bench = null, aligned = null;
-    if (p.ind === "rsc" && p.bench) { bench = await loadInstrument(d.api, p.bench, d); if (inst && bench) aligned = await alignCurrency(d.api, inst, bench); }
+    if (needBench && p.bench) { bench = await loadInstrument(d.api, p.bench, d); if (inst && bench) aligned = await alignCurrency(d.api, inst, bench); }
     return { inst, bench, aligned };
-  }, [p.inst?.id, p.inst?.key, p.ind, p.bench?.key, p.bench?.id]);
+  }, [p.inst?.id, p.inst?.key, needBench, p.bench?.key, p.bench?.id]);
   // projections drawn in the chart lab are shared by instrument; shown here on the price panels (edit them in the lab)
   const [allProj] = usePersistent("projections", {});
   const [ind] = useIndSettings();
-  const INDICATORS = useMemo(() => indicatorList(ind), [ind]);
   // studies take the settings typed in the chart lab's Indicators list (same boxes, one place)
   const [lab] = usePersistent("chartlab", {});
   const labStudies = useMemo(() => lab?.studies || {}, [lab]);
   const projList = useMemo(() => allProj[p.inst?.id ?? p.inst?.key] || [], [allProj, p.inst?.id, p.inst?.key]);
   const bars = useMemo(() => (data?.inst ? aggregate({ ...data.inst, volume: data.inst.volume || data.inst.close.map(() => 0) }, p.tf) : null), [data, p.tf]);
-  const series = useMemo(() => {
-    if (!data?.inst) return [];
-    const b = aggregate({ ...data.inst, volume: data.inst.volume || data.inst.close.map(() => 0) }, p.tf);
-    const C = ind.colors;
+  const [paneSync] = useState(() => new ChartSync());
+  const { main, panes } = useMemo(() => {
+    if (!bars) return { main: [], panes: [] };
+    const b = bars, C = ind.colors;
     const L = (vals, color, w = 1, title) => ({ type: "line", data: lineData(b.time, vals), options: { color, lineWidth: w, title, lastValueVisible: false } });
-    if (p.ind === "rsi") return [{ ...L(rsi(b.close, ind.rsi), C.rsi, 2, `RSI ${ind.rsi}`), priceLines: [{ price: ind.rsiHigh, color: C.rsiHighLine }, { price: ind.rsiLow, color: C.rsiLowLine }] }];
-    if (p.ind === "macd") { const m = macd(b.close, ind.macdFast, ind.macdSlow, ind.macdSignal); return [{ type: "histogram", data: lineData(b.time, m.hist).map((x) => ({ ...x, color: x.value >= 0 ? C.histUp : C.histDown })) }, L(m.line, C.macd, 2, "MACD"), L(m.signal, C.macdSignal, 1, "signal")]; }
-    if (p.ind === "volume") return [{ type: "histogram", data: lineData(b.time, b.volume), options: { color: C.volume } }];
-    if (p.ind === "rsc") { if (!data.aligned) return []; const r = rsc(data.inst.time, data.aligned.a, data.bench.time, data.aligned.b, p.tf, ind.rscBase); return [{ type: "line", data: lineData(r.time, r.value), options: { color: C.rsc, lineWidth: 2, title: "RSC" } }, { type: "line", data: lineData(r.time, ema(r.value, ind.rscAvg)), options: { color: C.rscAvg, lineWidth: 1, title: `EMA${ind.rscAvg}` } }]; }
-    const base = data.inst.kind === "sec"
-      ? { type: "candles", data: b.time.map((t, i) => ({ time: t, open: b.open[i], high: b.high[i], low: b.low[i], close: b.close[i] })), options: { upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down } }
-      : L(b.close, C.priceLine, 2);
-    if (p.ind === "line") return [priceSeries(b.time, b, "line", { up: C.up, down: C.down })];
-    if (p.ind.startsWith("st:")) {
-      // a study from the chart lab's library on this panel's candles: price studies over the price,
-      // the others on their own
-      const k = p.ind.slice(3), o = studyOverlays(b, { [k]: { ...(labStudies[k] || {}), on: true } }, p.tf);
-      if (o.panes.length) return o.panes[0].specs;
-      return [{ type: "candles", data: b.time.map((t, i) => ({ time: t, open: b.open[i], high: b.high[i], low: b.low[i], close: b.close[i] })), options: { upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down } }, ...o.price];
-    }
+    const candles = { type: "candles", data: b.time.map((t, i) => ({ time: t, open: b.open[i], high: b.high[i], low: b.low[i], close: b.close[i] })), options: { upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down } };
+    const priceBase = data.inst.kind === "sec" ? candles : L(b.close, C.priceLine, 2);
     let proj = [];
     try { proj = projList.length ? projectionOverlays(b, projList, p.tf).price : []; } catch { proj = []; }
-    if (p.ind === "mma") return [base, ...ind.mmaShort.map((n) => L(emaStrict(b.close, n), C.mmaShort)), ...ind.mmaLong.map((n) => L(emaStrict(b.close, n), C.mmaLong)), ...proj];
-    return [base, ...ind.lines.filter((l) => !l.off).map((l) => L(movingAverage(l.kind, b.close, l.n), l.color, 1, `${l.kind}${l.n}`)), ...proj];
-  }, [data, p.tf, p.ind, projList, ind, labStudies]);
+    const m = base === "line" ? [priceSeries(b.time, b, "line", { up: C.up, down: C.down })]
+      : base === "candles" ? [priceBase]
+        : base === "mma" ? [priceBase, ...ind.mmaShort.map((n) => L(emaStrict(b.close, n), C.mmaShort)), ...ind.mmaLong.map((n) => L(emaStrict(b.close, n), C.mmaLong))]
+          : [priceBase, ...ind.lines.filter((l) => !l.off).map((l) => L(movingAverage(l.kind, b.close, l.n), l.color, 1, `${l.kind}${l.n}`))];
+    const studyKeys = adds.filter((a) => a.startsWith("st:")).map((a) => a.slice(3));
+    const o = studyKeys.length ? studyOverlays(b, Object.fromEntries(studyKeys.map((k) => [k, { ...(labStudies[k] || {}), on: true }])), p.tf) : { price: [], panes: [] };
+    const out = [];
+    for (const a of adds) {
+      if (a === "rsi") out.push({ key: "rsi", title: `RSI ${ind.rsi}`, specs: [{ ...L(rsi(b.close, ind.rsi), C.rsi, 2, `RSI ${ind.rsi}`), priceLines: [{ price: ind.rsiHigh, color: C.rsiHighLine }, { price: ind.rsiLow, color: C.rsiLowLine }] }] });
+      if (a === "macd") { const mc = macd(b.close, ind.macdFast, ind.macdSlow, ind.macdSignal); out.push({ key: "macd", title: "MACD", specs: [{ type: "histogram", data: lineData(b.time, mc.hist).map((x) => ({ ...x, color: x.value >= 0 ? C.histUp : C.histDown })) }, L(mc.line, C.macd, 2, "MACD"), L(mc.signal, C.macdSignal, 1, "signal")] }); }
+      if (a === "volume") out.push({ key: "vol", title: "Volume", specs: [{ type: "histogram", data: lineData(b.time, b.volume), options: { color: C.volume } }] });
+      if (a === "rsc") {
+        if (data.aligned) { const r = rsc(data.inst.time, data.aligned.a, data.bench.time, data.aligned.b, p.tf, ind.rscBase); out.push({ key: "rsc", title: `RSC vs ${p.bench?.label || "benchmark"}`, specs: [{ type: "line", data: lineData(r.time, r.value), options: { color: C.rsc, lineWidth: 2, title: "RSC" } }, { type: "line", data: lineData(r.time, ema(r.value, ind.rscAvg)), options: { color: C.rscAvg, lineWidth: 1, title: `EMA${ind.rscAvg}` } }] });
+        } else out.push({ key: "rsc", title: "RSC: pick a benchmark", specs: [] });
+      }
+    }
+    return { main: [...m, ...o.price, ...proj], panes: [...out, ...o.panes] };
+  }, [bars, data, base, addsKey, projList, ind, labStudies, p.tf, p.bench?.label]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [big, setBig] = useState(false);
   useEffect(() => {
     if (!big) return undefined;
@@ -117,32 +176,46 @@ function ChartPanel({ p, onChange, onRemove, sync }) {
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [big]);
-  const chart = (h) => (loading ? <Loading /> : <TvChart height={h} series={series} sync={big ? null : sync} ohlcv={bars ? { name: data?.inst?.label || p.inst?.label || "", tf: p.tf, bars } : null} legend={!["rsi", "macd", "rsc", "volume"].includes(p.ind)} />);
+  const BASE_OPTS = useMemo(() => BASES(ind), [ind]);
+  // the same controls in the panel head and in full screen (owner 2026-12-03: nothing disappears in full screen)
+  const controls = (dark) => (<>
+    <InstrumentPicker value={p.inst} onChange={(r) => onChange({ inst: r })} width={dark ? 240 : 200} />
+    <TfPicker dark={dark} value={p.tf} onChange={(tf) => onChange({ tf })} />
+    <Select value={base} options={BASE_OPTS} onChange={(v) => onChange({ base: v || "price", adds, ind: undefined })} />
+    <IndicatorMulti value={adds} ind={ind} onChange={(list) => onChange({ base, adds: list, ind: undefined })} />
+    {needBench && <InstrumentPicker value={p.bench} onChange={(r) => onChange({ bench: r })} width={170} placeholder="Benchmark…" />}
+  </>);
+  const stack = (mainH, paneH, syncMain) => (loading ? <Loading /> : (
+    <div>
+      <TvChart height={mainH} series={main} sync={syncMain ?? (sync || paneSync)} ohlcv={bars ? { name: data?.inst?.label || p.inst?.label || "", tf: p.tf, bars } : null} legend />
+      {panes.map((pn) => (
+        <div key={pn.key} className="ws-pane">
+          <div className="ws-pane-t">{pn.title}{adds.length > 0 && <button className="btn sm ghost" title="Remove this indicator" onClick={() => onChange({ base, adds: adds.filter((a) => a !== pn.key && a !== `st:${pn.key}` && !(pn.key === "vol" && a === "volume")), ind: undefined })}>✕</button>}</div>
+          {pn.specs.length ? <TvChart height={paneH} series={pn.specs} sync={syncMain ?? (sync || paneSync)} /> : <div className="small muted" style={{ padding: 6 }}>Pick a benchmark above.</div>}
+        </div>))}
+    </div>
+  ));
+  const fullH = Math.max(320, window.innerHeight - 110);
   return (
     <div className="card tight" style={{ padding: 0 }}>
       {big && (
         <div className="anl-full">
           <div className="anl-fbar">
-            <InstrumentPicker value={p.inst} onChange={(r) => onChange({ inst: r })} width={240} />
-            <span className="small">Period</span><TfPicker dark value={p.tf} onChange={(tf) => onChange({ tf })} />
+            {controls(true)}
             <div className="seg">{["D", "W", "M", "Q", "H", "N", "Y"].map((t) => <button key={t} className={p.tf === t ? "on" : ""} onClick={() => onChange({ tf: t })}>{tfLabel(t)}</button>)}</div>
-            <Select value={p.ind} options={INDICATORS} onChange={(ind) => onChange({ ind })} />
           </div>
           <button className="anl-x" title="Back to all charts (Esc)" onClick={() => setBig(false)}>✕</button>
-          <div>{chart(Math.max(320, window.innerHeight - 70))}</div>
+          {stack(Math.round(fullH * (panes.length ? 0.62 : 1)), Math.max(90, Math.round((fullH * 0.38) / Math.max(1, panes.length))), paneSync)}
         </div>
       )}
       <div className="panel-head">
-        <InstrumentPicker value={p.inst} onChange={(r) => onChange({ inst: r })} width={210} />
+        <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>{controls(false)}</div>
         <div className="row">
-          <TfPicker value={p.tf} onChange={(tf) => onChange({ tf })} />
-          <Select value={p.ind} options={INDICATORS} onChange={(ind) => onChange({ ind })} />
-          {p.ind === "rsc" && <InstrumentPicker value={p.bench} onChange={(r) => onChange({ bench: r })} width={170} placeholder="Benchmark…" />}
           <button className="btn sm ghost" onClick={() => setBig(true)} title="Open this chart full screen">⤢</button>
           <button className="btn sm ghost" onClick={onRemove} title="Remove panel">✕</button>
         </div>
       </div>
-      {chart(280)}
+      {stack(280, 110)}
     </div>
   );
 }
