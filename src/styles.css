@@ -656,3 +656,12 @@ a.shortcut:hover { border-color: var(--gq); text-decoration: none; transform: tr
 .pf-page .tbl { font-size: 12.5px; }
 .pf-page .tbl th, .pf-page .tbl td { padding: 4px 6px; }
 .pf-page .hold-btns .btn { padding: 0 4px !important; font-size: 10px !important; line-height: 15px !important; }
+
+/* Index drill-down tree (CW / EW indices, EW vs CW). */
+.itree { font-size: 13px; }
+.itree-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.itree-row:hover { background: var(--gq-soft); }
+.itree-row.on { background: var(--gq-soft); outline: 1px solid var(--gq); font-weight: 600; }
+.itree-tog { width: 14px; text-align: center; color: var(--gq); flex: none; }
+.itree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.itree-x { flex: none; font-size: 12px; }

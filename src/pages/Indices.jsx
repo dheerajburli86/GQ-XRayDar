@@ -7,7 +7,8 @@ import { navigate } from "../lib/router.js";
 import { PageHead, Seg, Select, Badge, Pct, Loading, StockLink, Tabs } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { TvChart, lineData } from "../components/TvChart.jsx";
-import { LEVEL_LABEL, parseIndexKey } from "../../engine/indexEngine.js";
+import { LEVEL_LABEL, parseIndexKey, scopeName } from "../../engine/indexEngine.js";
+import { IndexTree, geoMaps } from "../components/IndexTree.jsx";
 import { changeOver, HBARS, changeYtd } from "../lib/indexMath.js";
 import { exportXlsx } from "../lib/exporters.js";
 import { fmtInr, fmtMoney } from "../lib/format.js";
@@ -16,15 +17,29 @@ const LEVELS = ["1", "1s", "2", "3", "4", "4s", "5", "5s", "6", "6s"];
 
 export default function Indices({ route }) {
   const d = useData();
-  const [lvl, setLvl] = useState(route.query.level || "");
+  const [lvl, setLvl] = useState(route.query.level || "tree");   // owner 2026-12-03: drill-down tree by default
   const [fam, setFam] = useState("CW");
   const [ccy, setCcy] = useState("");
   const [qText, setQText] = useState("");
   const selected = route.query.key || "CW|USD|G";
   const [tab, setTab] = useState("chart");
 
-  const list = useMemo(() => d.indices.filter((x) => (!lvl || x.level === lvl) && (!fam || x.family === fam) && (!ccy || x.ccy === ccy)
+  const list = useMemo(() => d.indices.filter((x) => (!lvl || lvl === "tree" || x.level === lvl) && (!fam || x.family === fam) && (!ccy || x.ccy === ccy)
     && (!qText || x.name.toLowerCase().includes(qText.toLowerCase()))), [d.indices, lvl, fam, ccy, qText]);
+
+  // tree: one index per scope, in the chosen family; regions / global in USD, countries in local unless USD is chosen
+  const geo = useMemo(() => geoMaps(d.secs), [d.secs]);
+  const treeItems = useMemo(() => {
+    const F = fam || "CW", best = new Map();
+    for (const x of d.indices) {
+      if (x.family !== F) continue;
+      const p0 = parseIndexKey(x.key);
+      const want = p0.scopeType === "C" ? (ccy || "LCL") : "USD";
+      const prev = best.get(p0.scopeKey);
+      if (!prev || (x.ccy === want && prev.ccy !== want)) best.set(p0.scopeKey, { ...x, scopeKey: p0.scopeKey, name: scopeName(p0.scopeKey) || x.name });
+    }
+    return [...best.values()].filter((x) => !qText || x.name.toLowerCase().includes(qText.toLowerCase()) || !parseIndexKey(x.key).sector);
+  }, [d.indices, fam, ccy, qText]);
 
   const meta = d.indexByKey.get(selected);
   const p = parseIndexKey(selected);
@@ -68,14 +83,19 @@ export default function Indices({ route }) {
       <PageHead title="CW / EW index hierarchy" sub="Independent cap-weighted and equal-weighted families at every level: sector-by-cap, cap segment and overall country (local currency and USD), regions, market classifications and global (USD).">
         <Seg value={fam} options={[{ value: "", label: "All" }, "CW", "EW"]} onChange={setFam} />
         <Seg value={ccy} options={[{ value: "", label: "All" }, { value: "LCL", label: "Local" }, "USD"]} onChange={setCcy} />
-        <Select label="Level" value={lvl} options={LEVELS.map((l) => ({ value: l, label: LEVEL_LABEL[l] }))} onChange={(v) => setLvl(v || "")} allowEmpty />
+        <Select label="View" value={lvl} options={[{ value: "tree", label: "Drill-down tree" }, ...LEVELS.map((l) => ({ value: l, label: LEVEL_LABEL[l] }))]} onChange={(v) => setLvl(v || "")} allowEmpty="All levels (list)" />
         <input placeholder="Filter by name…" value={qText} onChange={(e) => setQText(e.target.value)} />
       </PageHead>
       <div className="grid" style={{ gridTemplateColumns: "minmax(320px, 420px) minmax(0, 1fr)" }}>
         <div className="card tight">
-          <DataTable compact pageSize={30} maxHeight={700} exportName="indices" rowKey={(r) => r.key} selectedId={selected} onRowClick={(r) => navigate("indices", { key: r.key })}
-            columns={[{ key: "name", label: "Index", value: (r) => r.name }, { key: "level", label: "Lvl", value: (r) => r.level }, { key: "n", label: "N", num: true, value: (r) => r.nLast }]}
-            rows={list} />
+          {lvl === "tree" ? (
+            <IndexTree items={treeItems} countryRegion={geo.region} countryClass={geo.cls} selectedScope={p.scopeKey}
+              onSelect={(it) => navigate("indices", { key: it.key })} extra={(it) => <span className="muted mono">{it.nLast ?? ""}</span>} />
+          ) : (
+            <DataTable compact pageSize={30} maxHeight={700} exportName="indices" rowKey={(r) => r.key} selectedId={selected} onRowClick={(r) => navigate("indices", { key: r.key })}
+              columns={[{ key: "name", label: "Index", value: (r) => r.name }, { key: "level", label: "Lvl", value: (r) => r.level }, { key: "n", label: "N", num: true, value: (r) => r.nLast }]}
+              rows={list} />
+          )}
         </div>
         <div className="stack">
           {!meta ? <div className="empty">Index not found</div> : loading ? <Loading /> : !data?.s ? <div className="empty">This index's history could not be loaded just now (the database is busy while the nightly engine refreshes). Use Retry above, or try again in a minute.</div> : (
