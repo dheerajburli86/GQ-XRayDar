@@ -26,7 +26,7 @@ import {
   TX_TYPES, TX_LABEL, cleanTxs, runLedger, holdings, valueHistory, xirr, flowsFromHistory, periodReturn, annualise, monthlyTable,
   riskStats, gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseTradesCsv,
 } from "../../engine/portfolio.js";
-import { fmtNum, signClass } from "../lib/format.js";
+import { fmtNum, signClass, fmtCapOf } from "../lib/format.js";
 
 const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
 const SYMBOL = { INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
@@ -277,6 +277,7 @@ function Holdings({ rows, base }) {
           { key: "fx", label: "of which FX", num: true, value: (r) => r.fxEffect, render: (r) => (r.fxEffect != null && Math.abs(r.fxEffect) > 0.005 ? <M v={r.fxEffect} c={base} sign /> : "—") },
           { key: "first", label: "First buy", value: (r) => r.firstBuy, render: (r) => <span className="mono small">{r.firstBuy || "—"}</span> },
           { key: "sector", label: "Sector", value: (r) => r.sec?.sector || "", render: (r) => <span className="small">{r.sec?.sector || "—"}</span> },
+          { key: "mcap", label: "Market cap", num: true, value: (r) => r.sec?.capUsdNow ?? r.sec?.capUsd ?? null, render: (r) => (r.sec ? fmtCapOf(r.sec) : "—") },
         ]} /></div>
       {panel && <HoldingPanel key={`${panel.sec.id}|${panel.tab}`} sec={panel.sec} tab={panel.tab} price={panel.price} onClose={() => setPanel(null)} />}
     </div>

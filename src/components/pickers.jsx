@@ -60,12 +60,12 @@ export function ScopeNote({ scope = {}, market, extra = [], count, onClear }) {
     scope.country && `Country: ${scope.country}`, scope.sector && `Sector: ${scope.sector}`, scope.industryGroup && `Industry group: ${scope.industryGroup}`,
     scope.cap && `Size: ${scope.cap}`, scope.assetClass && `Type: ${scope.assetClass}`, ...extra].filter(Boolean);
   const dropped = scope.cap && capless(scope, market);
-  const leavesIndia = scope.cap && !dropped && (!market || market === "all");
+  const leavesIndia = false; // India has market caps since 2026-11-28 (CMIE Prowess shares x close)
   const removable = Object.keys(scope).some((k) => k !== "assetClass" && scope[k]) || extra.length > 0;
   return (
     <div className="small" style={{ marginTop: 4 }}>
       <span className="muted">Filters in force: {parts.length ? parts.join(" · ") : "none"}.</span>
-      {dropped && <span className="neg"> Size filter not applied: India has no market cap in XRayDar.</span>}
+      {dropped && <span className="neg"> Size filter not applied: this market has no market cap in XRayDar.</span>}
       {leavesIndia && <span className="muted"> A size filter leaves out India stocks (no market cap).</span>}
       {count === 0 && <b className="neg"> Nothing in scope: a filter removes every row.</b>}
       {onClear && removable && <> <button className="btn sm" onClick={onClear} title="Remove sector, size, region, country and watchlist filters">Clear filters</button></>}

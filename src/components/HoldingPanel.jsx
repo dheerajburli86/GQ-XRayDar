@@ -11,7 +11,7 @@ import { loadInstrument } from "../lib/series.js";
 import { aggregate } from "../../engine/indicators.js";
 import { movingAverage } from "../../engine/studies.js";
 import { valuationRatios, statementTable } from "../../engine/valuation.js";
-import { fmtNum, fmtMoney } from "../lib/format.js";
+import { fmtNum, fmtMoney, fmtCapOf } from "../lib/format.js";
 import { useIndSettings } from "../lib/indSettings.js";
 
 export const HOLDING_TABS = [{ value: "fin", label: "Financials" }, { value: "val", label: "Valuation" }, { value: "peers", label: "Comparables" }, { value: "tech", label: "Technicals" }];
@@ -93,7 +93,7 @@ function Peers({ sec }) {
     return { top, n: all.length };
   }, [d.rows, sec, by]); // eslint-disable-line react-hooks/exhaustive-deps
   const median = (k) => { const v = peers.top.map((r) => r.flat?.[k]).filter((z) => typeof z === "number" && Number.isFinite(z)).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
-  const cell = (r, k) => { const v = r.flat?.[k]; if (v == null) return "—"; return k === "capUsd" ? (r.sec.country === "India" ? "—" : fmtMoney(r.sec.capUsdNow ?? r.sec.capUsd)) : k.startsWith("ret") ? <Pct v={v} /> : fmtNum(v, 1); };
+  const cell = (r, k) => { const v = r.flat?.[k]; if (v == null) return "—"; return k === "capUsd" ? fmtCapOf(r.sec) : k.startsWith("ret") ? <Pct v={v} /> : fmtNum(v, 1); };
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className="row wrap"><Seg value={by} onChange={setBy} options={[{ value: "industry", label: `Industry group: ${sec.industryGroup || "—"}` }, { value: "sector", label: `Sector: ${sec.sector || "—"}` }]} /><span className="small muted">{peers.n} stocks in {sec.country}; the {peers.top.length} largest are shown.</span></div>
@@ -101,7 +101,7 @@ function Peers({ sec }) {
         <tbody>{peers.top.map((r) => <tr key={r.id} style={r.id === sec.id ? { fontWeight: 700, background: "rgba(22,163,74,.10)" } : null}>
           <td><a href={href(`stock/${r.id}`)}>{r.sec.symbol}</a> <span className="small muted">{(r.sec.name || "").slice(0, 24)}</span></td>{PEER_COLS.map(([k]) => <td key={k} className="num">{cell(r, k)}</td>)}</tr>)}
           <tr><td className="muted">Median of those shown</td>{PEER_COLS.map(([k]) => <td key={k} className="num muted">{k === "capUsd" ? "" : k.startsWith("ret") ? <Pct v={median(k)} /> : median(k) == null ? "—" : fmtNum(median(k), 1)}</td>)}</tr></tbody></table></div>
-      <div className="small muted">Peers are classified by the same sector / industry group the rest of XRayDar uses. Market caps for India are shown on the stock page, in rupees.</div>
+      <div className="small muted">Peers are classified by the same sector / industry group the rest of XRayDar uses. Market caps: rupees for India, dollars elsewhere.</div>
     </div>
   );
 }

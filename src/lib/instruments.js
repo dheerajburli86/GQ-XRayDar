@@ -7,8 +7,11 @@ import { usePersistent } from "./storage.js";
 import { labelExtra } from "./currencyLabel.js";
 import { secRankCmp } from "../../engine/turnover.js";
 
-export const INDIA_PROXY_LABEL = "India CW (Nifty 500, official index)";
-export const CATEGORIES = ["All", "India", "US", "US ETF", "Europe", "Emerging", "Japan", "Indices", "Currency", "Commodity"]; // "Crypto" is hidden for now (HIDE_CRYPTO in features.js)
+export const INDIA_PROXY_LABEL = "Nifty 500 (official NSE index)";
+// Indices come in three kinds (owner 2026-12-03): "Indices" = published by an exchange or index provider,
+// "GQ indices" = our own house CW / EW indices and the GQ index sets, "Derived indices" = series we compute
+// from someone else's index (the USD copies of local-currency indices).
+export const CATEGORIES = ["All", "India", "US", "US ETF", "Europe", "Emerging", "Japan", "Indices", "GQ indices", "Derived indices", "Currency", "Commodity"]; // "Crypto" is hidden for now (HIDE_CRYPTO in features.js)
 export const CATEGORY_LABEL = { India: "INDIA", US: "US", Europe: "EUROPE", Japan: "JAPAN" };
 
 /** A chart reference as one string for URLs: s:<id> | i:<index key> | x:<extra symbol>. */
@@ -23,6 +26,10 @@ export function decodeRef(str, d) {
   return { kind: "sec", id, label: sec ? `${sec.symbol} · ${sec.name}` : id };
 }
 
+/** House index analysed as a row (id h:<index key>, universe house_indices). */
+const isHouseRow = (s) => String(s.id || "").startsWith("h:") || s.universe === "house_indices";
+/** Kind of a chart-only extra: GQ index set, a USD copy we derive, or a published index. */
+export const extraKind = (x) => (/^GQSET:/.test(x.symbol) ? "gq" : /^USD:/.test(x.symbol) ? "derived" : x.category === "Index" ? "published" : "other");
 const isMsciEtf = (s) => (s.assetClass === "ETF") && /\bMSCI\b/i.test(s.name || "");
 export function secInCategory(s, cat) {
   switch (cat) {
@@ -32,17 +39,19 @@ export function secInCategory(s, cat) {
     case "Emerging": return s.classification === "Emerging Markets";
     case "Japan": return s.country === "Japan";
     case "US ETF": return s.assetClass === "ETF" && s.country === "United States";
-    case "Indices": return s.assetClass === "Index";
+    case "Indices": return s.assetClass === "Index" && !isHouseRow(s);
+    case "GQ indices": return s.assetClass === "Index" && isHouseRow(s);
+    case "Derived indices": return false;
     case "Currency": return s.assetClass === "Currency";
     case "Commodity": return s.assetClass === "Commodity";
     case "Crypto": return s.assetClass === "Crypto";
     default: return true;
   }
 }
-const extraInCategory = (x, cat) => cat === "All" || (cat === "Indices" && x.category === "Index") || (cat === "Currency" && x.category === "Currency")
+const extraInCategory = (x, cat) => cat === "All" || (cat === "Indices" && extraKind(x) === "published") || (cat === "GQ indices" && extraKind(x) === "gq") || (cat === "Derived indices" && extraKind(x) === "derived") || (cat === "Currency" && x.category === "Currency")
   || (cat === "Commodity" && x.category === "Commodity") || (cat === "US" && x.country === "United States") || (cat === "Europe" && x.region === "Europe")
   || (cat === "India" && /INR/.test(x.symbol)) || (cat === "Japan" && /JPY/.test(x.symbol));
-const houseIndexInCategory = (x, cat) => cat === "All" || cat === "Indices" || (cat === "India" && /C:India\b/.test(x.key)) || (cat === "US" && /C:United States\b/.test(x.key))
+const houseIndexInCategory = (x, cat) => cat === "All" || cat === "GQ indices" || (cat === "India" && /C:India\b/.test(x.key)) || (cat === "US" && /C:United States\b/.test(x.key))
   || (cat === "Japan" && /C:Japan\b/.test(x.key)) || (cat === "Europe" && /R:Europe\b/.test(x.key));
 
 let extrasPromise = null;
@@ -68,10 +77,10 @@ export function searchInstruments(d, extras, q, cat = "All", { allowIndex = true
   const out = [];
   const secMatch = (x) => !s || x.symbol.toLowerCase().startsWith(s) || (s.length >= 2 && (x.name || "").toLowerCase().includes(s));
   const rank = (x) => (x.symbol.toLowerCase() === s ? 0 : x.symbol.toLowerCase().startsWith(s) ? 1 : 2);
-  // India has no cap-weighted house index (no reliable market cap): the official Nifty 500 stands in, labelled as such
+  // the official Nifty 500, kept near the top for India searches (the house India CW / EW are under GQ indices)
   const proxy = d.secs.find((x) => x.country === "India" && x.symbol === "NIFTY 500" && x.assetClass === "Index");
-  if (proxy && ["All", "India", "Indices"].includes(cat) && (!s || "india cw nifty 500 official index".includes(s) || s.split(/\s+/).every((w) => "india cw nifty 500 official index".includes(w)))) {
-    out.push({ kind: "sec", id: proxy.id, country: "India", label: INDIA_PROXY_LABEL, sub: "Official index proxy · chart / RSC only, not a house cap-weighted index" });
+  if (proxy && ["All", "India", "Indices", "Derived indices"].includes(cat) && (!s || "india nifty 500 official nse index".includes(s) || s.split(/\s+/).every((w) => "india nifty 500 official nse index".includes(w)))) {
+    out.push({ kind: "sec", id: proxy.id, country: "India", label: INDIA_PROXY_LABEL, sub: "Official index · the house India CW / EW indices are under GQ indices" });
   }
   const secs = d.secs.filter((x) => secInCategory(x, cat) && secMatch(x));
   secs.sort((a, b) => (s ? rank(a) - rank(b) : 0) || secRankCmp(a, b));
@@ -79,15 +88,15 @@ export function searchInstruments(d, extras, q, cat = "All", { allowIndex = true
   for (const x of allowExtra ? extras || [] : []) {
     if (!extraInCategory(x, cat)) continue;
     if (s && !x.symbol.toLowerCase().replace(/^fx:/, "").startsWith(s) && !x.label.toLowerCase().includes(s)) continue;
-    out.push({ kind: "x", key: x.symbol, label: x.label, sub: `${x.category}${x.country ? ` · ${x.country}` : ""} · ${x.source || ""}` });
+    out.push({ kind: "x", key: x.symbol, label: x.label, sub: `${{ gq: "GQ index set", derived: "Derived index (we compute it)", published: "Index" }[extraKind(x)] || x.category}${x.country ? ` · ${x.country}` : ""} · ${x.source || ""}` });
   }
   if (allowIndex) {
     let n = 0;
     for (const x of d.indices || []) {
-      if (n >= 15) break;
+      if (n >= (cat === "GQ indices" ? 60 : 15)) break;
       if (!houseIndexInCategory(x, cat)) continue;
       if (s && !x.name.toLowerCase().includes(s) && !x.key.toLowerCase().includes(s)) continue;
-      if (!s && cat !== "Indices") continue;
+      if (!s && cat !== "GQ indices") continue;
       out.push({ kind: "index", key: x.key, label: x.name, sub: `GQ house index L${x.level}` }); n++;
     }
   }
