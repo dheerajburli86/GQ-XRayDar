@@ -11,7 +11,7 @@ import { METHODOLOGY } from "../../engine/methodology.js";
 
 export default function Scores({ route }) {
   const d = useData();
-  const [scope, setScope] = useState({});
+  const [scope, setScope] = useState({ assetClass: "Stock" }); // stocks by default; ETFs and indices one click away
   const [sel, setSel] = useState(route.query.id || null);
   const w = d.settings.scoreWeights;
   const [rankBy, setRankBy] = useState("scoreCombined");
