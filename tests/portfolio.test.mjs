@@ -226,3 +226,14 @@ test("the IMB v7 preset: two files, 24 buys each, dated from the file names", as
   assert.ok(rs.every((r) => r.txs.every((t) => t.type === "buy" && t.qty > 0 && t.price > 0)));
   assert.equal(rs.flatMap((r) => r.txs).reduce((a, t) => a + (t.ref === "s:INE958L01034" ? t.qty : 0), 0), 49100);
 });
+
+test("IB-style file: 'Buy Price' is the price, day-first dates; a file without a price column is refused", async () => {
+  const { parseTradesCsv } = await import("../engine/portfolio.js");
+  const csv = "Trade Date,Symbol,Name,Exchange,Type,Quantity,Buy Price\n25-11-2026,EWY,iShares MSCI South Korea Capped,NYSE,BUY,20.807,122.47\n24-11-2026,QQQ,Invesco QQQ Trust,NASDAQ,BUY,13.4991,640.7\n";
+  const r = parseTradesCsv(csv, ({ symbol }) => `s:${symbol}`);
+  assert.equal(r.txs.length, 2);
+  assert.deepEqual(r.txs.map((t) => [t.date, t.ref, t.qty, t.price]), [["2026-11-24", "s:QQQ", 13.4991, 640.7], ["2026-11-25", "s:EWY", 20.807, 122.47]]);
+  const bad = parseTradesCsv("Date,Symbol,Type,Quantity,Cost basis\n2026-11-25,EWY,BUY,20,1\n", ({ symbol }) => `s:${symbol}`);
+  assert.equal(bad.txs.length, 0);
+  assert.match(bad.errors[0], /price column/);
+});

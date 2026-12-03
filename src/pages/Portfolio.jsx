@@ -72,6 +72,11 @@ const tradeResolver = (d) => ({ symbol, isin, exchange }) => {
   if (isin) { const s = d.secs.find((x) => x.isin === isin); if (s) return `s:${s.id}`; }
   let hits = d.secs.filter((x) => (x.symbol || "").toUpperCase() === symbol);
   if (exchange && /^(NSE|BSE)$/.test(exchange)) { const ind = hits.filter((x) => x.country === "India"); if (ind.length) hits = ind; }
+  // US exchanges name the US listing (EWC on NYSE is the US ETF, not a same-ticker listing elsewhere, 2026-12-03)
+  if (exchange && /^(NYSE|NASDAQ|AMEX|ARCA|NYSEARCA|BATS|CBOE|US)$/.test(exchange)) { const us = hits.filter((x) => x.country === "United States"); if (us.length) hits = us; }
+  // a trade is in a tradable stock or fund, never in a house / reference index row of the same ticker
+  const tradable = hits.filter((x) => (x.assetClass || "Stock") !== "Index");
+  if (tradable.length) hits = tradable;
   return hits.length ? `s:${[...hits].sort(secRankCmp)[0].id}` : null;
 };
 const newPortfolio = (name, base = "INR") => ({ id: uid(), name, base, benchmark: null, targets: {}, txs: [], createdAt: new Date().toISOString() });
@@ -89,7 +94,7 @@ export default function Portfolio() {
   const [newName, setNewName] = useState("");
   const put = (patch) => setPfs((all) => (Array.isArray(all) ? all : []).map((p) => (p.id === curId ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p)));
 
-  const create = () => { const nm = newName.trim(); if (!nm) return; const p = newPortfolio(nm, d.secs.some((s) => s.country === "India") ? "INR" : "USD"); setPfs([...pfs, p]); pick(p.id); setNewName(""); };
+  const create = () => { const nm = newName.trim(); if (!nm) return; const p = newPortfolio(nm, "INR"); /* the first import switches it to the trades' own currency */ setPfs([...pfs, p]); pick(p.id); setNewName(""); };
   const hasImb = pfs.some((p) => p.name === IMB_V7_NAME);
   const createImb = () => {
     const parts = IMB_V7_FILES.map((f) => parseTradesCsv(f.csv, tradeResolver(d), { defaultDate: f.date }));
@@ -106,6 +111,7 @@ export default function Portfolio() {
     <div className="stack pf-page">
       <PageHead title="Portfolio manager" sub="Your real holdings from your trades: live prices for India and US stocks in market hours, profit and loss, time- and money-weighted returns, risk against a benchmark, allocation, dividends, realised gains by year and rebalancing.">
         <Select label="Portfolio" value={curId || ""} options={pfs.map((p) => ({ value: p.id, label: `${p.name} (${(p.txs || []).length} trades)` }))} onChange={pick} />
+        {pf && <Select label="Show values in" value={pf.base || "INR"} options={BASES} onChange={(v) => put({ base: v })} />}
         <input placeholder="New portfolio name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ width: 160 }} />
         <button className="btn sm primary" disabled={!newName.trim()} onClick={create}>Create</button>
         {!hasImb && <button className="btn sm" onClick={createImb} title="Creates the portfolio from the desk's two trade files (27 and 30 Nov 2026)">＋ {IMB_V7_NAME} (from the 2 trade files)</button>}
@@ -186,16 +192,18 @@ function PortfolioBody({ pf, put, tab, setTab }) {
   const openRows = rows.filter((r) => r.open);
   const t = hold.totals;
   const usedMarkets = [...new Set(openRows.map((r) => marketOf(r.sec)).filter(Boolean))];
+  const holdCcys = [...new Set(openRows.map((r) => majorCurrency(r.sec?.currency || "").major).filter(Boolean))];
+  const ownCcy = holdCcys.length === 1 && holdCcys[0] !== base && BASES.includes(holdCcys[0]) ? holdCcys[0] : null;
 
   return (
     <div className="stack">
       <div className="card row wrap" style={{ gap: 10 }}>
-        <Select label="Base currency" value={base} options={BASES} onChange={(v) => put({ base: v })} />
         <span className="row" style={{ gap: 4 }}><span className="small muted">Benchmark</span><InstrumentPicker value={benchRef} onChange={(r) => put({ benchmark: encodeRef(r) })} placeholder="e.g. Nifty 500, S&P 500" width={200} />{pf.benchmark && <button className="btn sm ghost" onClick={() => put({ benchmark: null })}>✕</button>}</span>
         <WatchlistSync pf={pf} openRows={openRows} />
         <span className="row" style={{ gap: 6 }}>{usedMarkets.map((m) => <span key={m} className="small">{m === "IN" ? "India" : "US"} <MarketBadge market={m} state={markets?.[m]} /></span>)}</span>
         {loading && <span className="small muted">Loading prices…</span>}
       </div>
+      {ownCcy && <div className="note small">Every holding here is priced in {ownCcy}, but values are shown in {base}. <button className="btn sm primary" onClick={() => put({ base: ownCcy })}>Show in {ownCcy}</button></div>}
       {error && <ErrorBox error={error} />}
       {(ledger.warnings.length > 0 || px?.fxMissing?.length > 0 || t.missingPrice.length > 0 || hist?.missing?.length > 0) && (
         <div className="note small stack" style={{ gap: 2 }}>
@@ -480,8 +488,14 @@ function Transactions({ pf, put, ledger, labelOf }) {
   const preview = () => setImp((x) => ({ ...x, preview: parseAll(x.files, x.text, x.dayFirst, x.date) }));
   const doImport = () => {
     const add = imp.preview.txs.map((t) => ({ ...t, id: uid(), note: t.note || undefined }));
-    put((p) => ({ txs: [...(p.txs || []), ...add] }));
-    setImp({ text: "", dayFirst: imp.dayFirst, preview: null, date: "", files: [] });
+    const replace = !!imp.replace;
+    if (replace && (pf.txs || []).length && !confirm(`Replace all ${pf.txs.length} existing transactions of “${pf.name}” with the ${add.length} from the file?`)) return;
+    // A portfolio whose trades are all in one currency is shown in that currency (owner 2026-12-03: a US fund showed INR)
+    const all = replace ? add : [...(pf.txs || []), ...add];
+    const ccys = new Set(all.filter((t) => t.ref?.startsWith("s:")).map((t) => majorCurrency(d.secById.get(t.ref.slice(2))?.currency || "").major).filter(Boolean));
+    const onlyCcy = ccys.size === 1 ? [...ccys][0] : null;
+    put((p) => ({ txs: replace ? add : [...(p.txs || []), ...add], ...(onlyCcy && BASES.includes(onlyCcy) && (replace || !(p.txs || []).length) ? { base: onlyCcy } : {}) }));
+    setImp({ text: "", dayFirst: imp.dayFirst, preview: null, date: "", files: [], replace: false });
   };
   // Several files at once; a file with no date column takes the date written in its name (IMB_trade_20261130.csv = 30 Nov 2026).
   const onFiles = async (list) => {
@@ -523,7 +537,8 @@ function Transactions({ pf, put, ledger, labelOf }) {
         {imp.files.length > 0 && <div className="small muted">{imp.files.map((f) => `${f.name}${f.date ? ` (${f.date})` : ""}`).join(" · ")} <button className="btn sm ghost" onClick={() => setImp((x) => ({ ...x, files: [], preview: null }))}>clear</button></div>}
         <div className="row"><button className="btn sm" disabled={!imp.text.trim() && !imp.files.length} onClick={preview}>Check the file</button>
           {imp.preview && <span className="small">{imp.preview.format === "zerodha" ? "Zerodha tradebook. " : ""}{imp.preview.txs.length} transactions ready{imp.preview.missing.length ? `; not found: ${imp.preview.missing.slice(0, 12).join(", ")}${imp.preview.missing.length > 12 ? "…" : ""}` : ""}{imp.preview.skipped ? `; ${imp.preview.skipped} rows skipped` : ""}.</span>}
-          {imp.preview?.txs.length > 0 && <button className="btn sm primary" onClick={doImport}>Add {imp.preview.txs.length} to “{pf.name}”</button>}
+          {imp.preview?.txs.length > 0 && (pf.txs || []).length > 0 && <label className="small"><input type="checkbox" checked={!!imp.replace} onChange={(e) => setImp((x) => ({ ...x, replace: e.target.checked }))} /> Replace the {pf.txs.length} existing transactions</label>}
+          {imp.preview?.txs.length > 0 && <button className="btn sm primary" onClick={doImport}>{imp.replace ? "Replace with" : "Add"} {imp.preview.txs.length} {imp.replace ? "" : `to “${pf.name}”`}</button>}
         </div>
         {imp.preview?.errors?.length > 0 && <div className="small muted">{imp.preview.errors.join(" · ")}</div>}
         <div className="small muted">Fills of one stock on one day and side are merged at their average price. Futures and options are left out (not equity holdings).</div>

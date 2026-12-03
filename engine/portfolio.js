@@ -467,7 +467,7 @@ const SYN = {
   symbol: ["symbol", "ticker", "tradingsymbol", "trading symbol", "scrip", "scrip name", "instrument", "stock", "security"],
   type: ["type", "trade_type", "trade type", "side", "action", "transaction type", "buy/sell", "b/s", "transaction"],
   qty: ["quantity", "qty", "shares", "units", "no. of shares", "filled qty", "executed qty", "executed quantity", "traded qty"],
-  price: ["price", "rate", "trade price", "avg price", "average price", "trade_price", "net rate", "price per share"],
+  price: ["price", "rate", "trade price", "avg price", "average price", "trade_price", "net rate", "price per share", "buy price", "sell price", "buy/sell price", "executed price", "execution price", "fill price", "t. price", "tradeprice"],
   fees: ["fees", "brokerage", "charges", "commission", "total charges", "fee"],
   amount: ["amount", "value", "net amount", "dividend"],
   ratio: ["ratio"],
@@ -493,6 +493,7 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   if (col.qty < 0 && col.amount >= 0 && col.price >= 0) { col.qty = col.amount; col.amount = -1; }
   const format = head.includes("trade_type") && head.includes("order_execution_time") ? "zerodha" : "generic";
   const fileDate = col.date < 0 ? parseDate(defaultDate) : null;
+  if (col.price < 0 && col.symbol >= 0 && (col.qty >= 0 || col.amount >= 0) && lines.slice(1).some((l) => /\b(buy|sell|b|s|bought|sold|purchase|sale)\b/i.test(l))) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: [`Could not find the price column (headers seen: ${head.join(", ")}).`] };
   if ((col.date < 0 && !fileDate) || col.symbol < 0) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: [col.date < 0 && col.symbol >= 0 ? "The file has no date column: give the trade date." : "Could not find the date and symbol columns."] };
   const agg = new Map(), missing = new Set(), errors = [];
   let skipped = 0;
@@ -509,7 +510,9 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
     if (symbol) { ref = resolve({ symbol, isin: String(get("isin") || "").trim().toUpperCase() || null, exchange: String(get("exchange") || "").trim().toUpperCase() || null }); if (!ref) { missing.add(symbol); continue; } }
     if (type === "buy" || type === "sell") {
       const qty = Math.abs(num("qty") ?? NaN), price = num("price");
-      if (!(qty > 0) || !(price >= 0)) { skipped++; continue; }
+      // a missing or empty price is NOT a zero price (2026-12-03: a "Buy Price" column went unread and every trade
+      // was booked at 0, so the holdings showed nonsense)
+      if (!(qty > 0) || price == null || !(price > 0)) { skipped++; if (errors.length < 5) errors.push(`Row ${i + 1}: ${!(qty > 0) ? "no quantity" : "no price"}`); continue; }
       const key = `${date}|${ref}|${type}`;
       const a = agg.get(key) || { date, type, ref, qty: 0, value: 0, fees: 0, note: get("note") || "" };
       a.qty += qty; a.value += qty * price; a.fees += num("fees") || 0;
