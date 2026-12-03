@@ -7,6 +7,7 @@
 //   RS-Mom    = 100 * RS-Ratio_t / RS-Ratio_{t-k weeks} -> above 100 = relative strength improving
 //   Leading (>=100, >=100) | Weakening (>=100, <100) | Lagging (<100, <100) | Improving (<100, >=100)
 
+import { ewcwStats, windowStart } from "./ewcwStats.js";
 import { METHODOLOGY } from "./methodology.js";
 import { aggregateCloses, sma, efficiencyRatio, realisedVol } from "./indicators.js";
 
@@ -84,9 +85,15 @@ export function ewcw(ewSeries, cwSeries) {
   }
   const n = ratio.length;
   if (n < 30) return { dates, ratio, summary: null };
-  const back = (k) => (n - 1 - k >= 0 ? round((ratio[n - 1] / ratio[n - 1 - k] - 1) * 100) : null);
-  const avg = sma(ratio, 126);
-  const chg = { "1M": back(21), "3M": back(63), "6M": back(126), "12M": back(252) };
+  // calendar windows: house index series carry a row for every calendar day (weekends carried flat), so row counts
+  // (21 / 63 / 126 / 252) were 3 weeks / 2 months / 4 months / 8 months (fixed 2026-12-03)
+  const back = (days) => {
+    if (calDays(dates[0], dates[n - 1]) < days) return null;
+    const j = windowStart(dates, n - 1, days), k = calDays(dates[j], dates[n - 1]) < days && j > 0 ? j - 1 : j;
+    return round((ratio[n - 1] / ratio[k] - 1) * 100);
+  };
+  const avg = ewcwStats(dates, ratio, { dates, level: ratio }, { dates, level: ratio }).avg;
+  const chg = { "1M": back(30), "3M": back(91), "6M": back(182), "12M": back(365) };
   const above = avg[n - 1] ? ratio[n - 1] > avg[n - 1] : null;
   const label = chg["3M"] == null ? "Insufficient history"
     : chg["3M"] > 1 && above ? "Broadening participation (EW leading)"
@@ -94,4 +101,5 @@ export function ewcw(ewSeries, cwSeries) {
   return { dates, ratio, summary: { asOf: dates[n - 1], ratio: round(ratio[n - 1]), chg, aboveTrend: above, label } };
 }
 
+const calDays = (a, b) => (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5;
 const round = (v, d = 2) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);

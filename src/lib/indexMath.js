@@ -1,6 +1,10 @@
 // Small helpers over index series {dates, level}.
+import { changeOverDated } from "../../engine/lookback.js";
+
+/** % change over `bars` trading bars; by calendar when the series has dates (index series have weekend rows). */
 export function changeOver(s, bars) {
   if (!s?.level?.length) return null;
+  if (s.dates?.length === s.level.length) return changeOverDated(s.dates, s.level, bars);
   const n = s.level.length - 1;
   return n - bars >= 0 && s.level[n - bars] ? (s.level[n] / s.level[n - bars] - 1) * 100 : null;
 }

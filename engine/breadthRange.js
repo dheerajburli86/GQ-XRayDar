@@ -90,6 +90,8 @@ export function rowsBetween(series, start, end) {
   return { rows: out, equalWeighted };
 }
 
+const isWeekend = (iso) => [0, 6].includes(new Date(`${iso}T00:00:00Z`).getUTCDay());
+
 /** A look-back spec ("1D", "1W", "1M", "3M", "6M", "1Y", "YTD") -> start date for an end date. */
 export function startForLookback(dates, end, spec) {
   const e = lastOnOrBefore(dates, end);
@@ -98,7 +100,8 @@ export function startForLookback(dates, end, spec) {
   if (/^ytd$/i.test(spec)) return dates[Math.max(0, lastOnOrBefore(dates, `${dates[e].slice(0, 4)}-01-01`))] || null;
   if (!m) return null;
   const k = +m[1], u = m[2].toUpperCase();
-  if (u === "D") return dates[Math.max(0, e - k)];
+  // trading days: index series carry flat weekend rows, which are not sessions (fixed 2026-12-03)
+  if (u === "D") { let i = e, left = k; while (i > 0 && left > 0) { i--; if (!isWeekend(dates[i])) left--; } return dates[i]; }
   const d = new Date(`${dates[e]}T00:00:00Z`);
   if (u === "W") d.setUTCDate(d.getUTCDate() - 7 * k);
   if (u === "M") d.setUTCMonth(d.getUTCMonth() - k);
@@ -123,8 +126,9 @@ export function reverseRange(series, calendar, end, days = 25) {
   const e = lastOnOrBefore(calendar, end);
   if (e < 1) return [];
   const out = [];
-  for (let k = 1; k <= days && e - k >= 0; k++) {
-    const r = breadthForPeriod(series, calendar[e - k], calendar[e]);
+  for (let i = e - 1; i >= 0 && out.length < days; i--) {
+    if (isWeekend(calendar[i])) continue; // weekend rows of the index calendar are not sessions
+    const r = breadthForPeriod(series, calendar[i], calendar[e]);
     if (r) out.push(r);
   }
   return out;

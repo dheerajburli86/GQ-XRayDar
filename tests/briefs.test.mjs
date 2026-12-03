@@ -17,3 +17,9 @@ test("global brief keeps the global wording", () => {
   assert.match(b.title, /global market brief/);
   assert.match(b.sections[0].lines[0], /^The global CW equity index moved \+1\.0%/);
 });
+
+test("index look-backs are by date: Monday's daily move is against Friday, not the flat Sunday row", () => {
+  const dates = ["2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"]; // Fri Sat Sun Mon
+  const b = writeBrief({ period: "daily", asOf: "2026-11-30", global: { CW: { dates, level: [100, 102, 102, 104] }, EW: { dates, level: [100, 100, 100, 100] } } });
+  assert.match(b.sections[0].lines[0], /moved \+4\.0%/);
+});

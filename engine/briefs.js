@@ -1,11 +1,14 @@
+import { changeOverDated } from "./lookback.js";
 // Market briefs: daily / weekly / monthly summaries written from stored
 // calculations only. Every sentence carries its number and its date, and no
 // sentence makes a recommendation -- it describes what the data shows.
 
 const H = { daily: { bars: 1, label: "day", ret: "1D" }, weekly: { bars: 5, label: "week", ret: "1W" }, monthly: { bars: 21, label: "month", ret: "1M" } };
 const pct = (v, d = 1) => { if (v == null) return "n/a"; const t = v.toFixed(d); return Number(t) === 0 ? `${(0).toFixed(d)}%` : `${v > 0 ? "+" : ""}${t}%`; };
+// by calendar (engine/lookback.js): index series carry weekend rows
 const chg = (s, bars) => {
   if (!s?.level?.length) return null;
+  if (s.dates?.length === s.level.length) return changeOverDated(s.dates, s.level, bars);
   const n = s.level.length - 1;
   return n - bars >= 0 ? (s.level[n] / s.level[n - bars] - 1) * 100 : null;
 };

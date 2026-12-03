@@ -15,9 +15,9 @@ import { ewcw } from "../../engine/analytics.js";
 import { LEVEL_LABEL, scopeName } from "../../engine/indexEngine.js";
 import { IndexTree, geoMaps } from "../components/IndexTree.jsx";
 import { buildTree } from "../lib/indexTree.js";
-import { ewcwStats } from "../lib/ewcwStats.js";
+import { ewcwStats, windowStart } from "../../engine/ewcwStats.js";
 
-const PERIODS = [["1Y", 252], ["3Y", 756], ["5Y", 1260], ["All", 0]];
+const PERIODS = [["1Y", 365], ["3Y", 1096], ["5Y", 1826], ["All", 0]]; // calendar days
 const kind = (label) => (label?.startsWith("Broad") ? "g" : label?.startsWith("Narrow") ? "r" : "");
 
 export default function EwCw({ route }) {
@@ -57,7 +57,7 @@ export default function EwCw({ route }) {
   const view5 = useMemo(() => {
     if (!pair?.ratio?.length) return null;
     const n = PERIODS.find((p) => p[0] === period)[1];
-    const from = n ? Math.max(0, pair.dates.length - n) : 0;
+    const from = n ? windowStart(pair.dates, pair.dates.length - 1, n) : 0;
     const cut = (arr) => arr.slice(from);
     const dates = cut(pair.dates);
     // EW and CW rebased to 100 on the first date of the window, on the ratio's common dates
