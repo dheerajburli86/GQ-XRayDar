@@ -10,6 +10,16 @@ import { RULES, DEFAULT_PARAMS } from "../../engine/rules.js";
 import { builtInLibrary, runPatternLibrary, describePattern, patternError, LIBRARY_HORIZONS } from "../../engine/patternLibrary.js";
 import { rowRankCmp } from "../../engine/turnover.js";
 
+/** Run in a Web Worker so the page stays responsive; falls back to the main thread where workers are unavailable. */
+function inWorker(bars, patterns, opts) {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL("../workers/patternLibrary.worker.js", import.meta.url), { type: "module" });
+    w.onmessage = (e) => { w.terminate(); if (e.data.ok) resolve(e.data.rows); else reject(new Error(e.data.error)); };
+    w.onerror = (e) => { w.terminate(); reject(e); };
+    w.postMessage({ bars, patterns, opts });
+  });
+}
+
 const PARAM_LABEL = { level: "level", period: "period", price: "price", bars: "candles", pct: "%" };
 const blank = () => ({ id: `u_${Date.now().toString(36)}`, label: "", join: "all", dir: 1, conds: [{ rule: "rsi_cross_below", params: { level: 30 } }] });
 
@@ -76,9 +86,12 @@ export function PatternLibrary() {
     const queue = [...universe];
     const worker = async () => { while (queue.length) { const id = queue.shift(); try { const b = await d.api.bars(id); if (b) bars.set(id, b); } catch { /* one instrument missing does not stop the run */ } setBusy(`Loading prices ${++done} / ${universe.length}…`); } };
     await Promise.all(Array.from({ length: 6 }, worker));
-    setBusy("Replaying the patterns…");
-    await new Promise((r) => setTimeout(r, 0));
-    setRes({ tf, rows: runPatternLibrary(bars, library.filter((p) => chosen.has(p.id)), { tf }), n: bars.size, asked: universe.length });
+    const pats = library.filter((p) => chosen.has(p.id));
+    setBusy(pats.some((p) => p.chart) ? "Replaying the patterns (chart shapes are checked candle by candle, this takes a few seconds)…" : "Replaying the patterns…");
+    let rows;
+    try { rows = await inWorker([...bars], pats, { tf }); }
+    catch { rows = runPatternLibrary(bars, pats, { tf }); }
+    setRes({ tf, rows, n: bars.size, asked: universe.length });
     setOpen(null);
     setBusy(null);
   };
@@ -87,6 +100,7 @@ export function PatternLibrary() {
   return (
     <div className="stack">
       <div className="card stack">
+        <div className="small">Indicator patterns and classical chart shapes (head and shoulders, double / triple tops and bottoms, triangles, wedges, rectangles, flags). Chart shapes are found from swing pivots using only the candles up to each date; on daily candles they are checked every 5th candle, so a break can be recorded up to 4 candles late, never early.</div>
         <div className="small">Replays each pattern over the stored daily prices of the chosen stocks (the same split-adjusted price history the heatmap uses, bad prints removed) and shows what followed every past occurrence. Entry is the next candle's close; local currency, price only. It describes the past; it does not predict.</div>
         <div className="row wrap" style={{ gap: 8 }}>
           <Seg value={market} options={["India", "United States", "Global"].map((m) => ({ value: m, label: m === "United States" ? "US" : m }))} onChange={(m) => { setMarket(m); setSector(null); setWl(null); }} />

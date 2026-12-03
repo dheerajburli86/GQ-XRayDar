@@ -36,3 +36,15 @@ test("built-in library is valid and an invalid pattern is reported", () => {
   assert.match(patternError({ conds: [] }), /at least one/);
   assert.match(patternError({ conds: [{ rule: "nope" }] }), /Unknown/);
 });
+
+test("chart-pattern replay has no look-ahead: later candles never change earlier occurrences", async () => {
+  const { replayChartPatterns } = await import("../engine/patternLibrary.js");
+  let x = 100, s = 7; const c = [];
+  for (let i = 0; i < 900; i++) { s = (s * 9301 + 49297) % 233280; x *= 1 + (s / 233280 - 0.5) * 0.05; c.push(x); }
+  const mk = (k) => { const b = bars(c.slice(0, k)); b.high = b.close.map((v) => v * 1.01); b.low = b.close.map((v) => v * 0.99); return b; };
+  const full = replayChartPatterns(mk(900), { step: 1 }), part = replayChartPatterns(mk(600), { step: 1 });
+  let total = 0;
+  for (const [k, ix] of full) { const early = ix.filter((i) => i < 600); total += early.length; assert.deepEqual(part.get(k) || [], early, k); }
+  for (const [k, ix] of part) assert.deepEqual(ix, (full.get(k) || []).filter((i) => i < 600), k);
+  assert.ok(total > 0);
+});
