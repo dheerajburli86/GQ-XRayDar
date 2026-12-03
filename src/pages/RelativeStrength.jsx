@@ -36,9 +36,25 @@ function Ranking() {
   const [h, setH] = useState("3M");
   const rows = useMemo(() => applyScope(d.rows, scope).filter((r) => r.flat[`rscChg_${bench}_${h}`] != null), [d.rows, scope, bench, h]);
   const ranked = useMemo(() => { const s = [...rows].sort((a, b) => b.flat[`rscChg_${bench}_${h}`] - a.flat[`rscChg_${bench}_${h}`]); return s.map((r, i) => ({ ...r, rank: i + 1, pctile: Math.round(100 - (i / s.length) * 100) })); }, [rows, bench, h]);
+  // why the numbers lean one way: the median RSC, the share above zero, and the benchmark's own EW/CW move
+  const { data: ewcwRows } = useAsync(() => d.api.ewcw(), []);
+  const ctx = useMemo(() => {
+    const v = ranked.map((r) => r.flat[`rscChg_${bench}_${h}`]).sort((a, b) => a - b);
+    if (!v.length) return null;
+    const med = v[Math.floor(v.length / 2)], up = v.filter((x) => x > 0).length / v.length;
+    const sk = bench === "global" ? "G" : bench === "region" && scope.region ? `R:${scope.region}` : scope.country ? `C:${scope.country}` : null;
+    const ew = sk ? (ewcwRows || []).find((r) => r.scopeKey === sk && (sk === "G" || r.ccy === (sk.startsWith("C:") ? "LCL" : "USD"))) : null;
+    return { med, up, ew, sk };
+  }, [ranked, bench, h, scope, ewcwRows]);
   return (
     <div className="stack">
       <div className="row"><ScopeFilter scope={scope} onChange={setScope} /><Select label="Benchmark" value={bench} options={BENCH} onChange={setBench} /><Seg value={h} options={["1M", "3M", "6M", "12M"]} onChange={setH} /></div>
+      {ctx && <div className="note small">
+        Median RSC change over {h}: <b><Pct v={ctx.med} /></b> · {Math.round(ctx.up * 100)}% of these stocks beat the benchmark.
+        {" "}RSC compares each stock with a <b>cap-weighted</b> index, so when a few large companies carry the market most stocks show a falling RSC even if they rose.
+        {ctx.ew?.chg?.[h] != null && <> {" "}Here the benchmark's EW/CW ratio moved <b><Pct v={ctx.ew.chg[h]} /></b> over {h} ({ctx.ew.label?.split(" (")[0]}){ctx.ew.chg[h] < 0 ? ": large caps led, which is why RSC readings are mostly low." : ": the average stock kept up with the large caps."}</>}
+        {!ctx.sk && " Pick a country (or the Global benchmark) to see whether large caps led."}
+      </div>}
       <DataTable exportName="rs_ranking" rows={ranked} initialSort={{ key: "rank", dir: "asc" }}
         columns={[{ key: "rank", label: "#", num: true, value: (r) => r.rank }, ...idColumns(["country", "sector", "cap"]), fieldColumn(`rscChg_${bench}_${h}`, { label: `RSC Δ ${h}` }),
           { key: "pct", label: "Percentile", num: true, value: (r) => r.pctile }, fieldColumn(`rscRising_${bench}_W`, { label: "Rising (W)" }), fieldColumn(`rscTurnUp_${bench}_W`, { label: "Inflection (W)" }), fieldColumn(`rscHigh_${bench}_W`, { label: "RSC high (W)" }), fieldColumn(`ret${h}`)]} />

@@ -22,7 +22,7 @@ export const PRESETS = [
   { name: "Volume-supported breakouts", conditions: [{ field: "breakoutVolume", op: "is true" }] },
   { name: "Accumulation with rising RSC", conditions: [{ field: "accumulation", op: "is true" }, { field: "rscRising_country_W", op: "is true" }] },
   { name: "Rally on falling volume (caution)", conditions: [{ field: "pvDivergence", op: "is", value: "rally_on_falling_volume" }] },
-  { name: "Oversold in a weekly uptrend", conditions: [{ field: "rsiD", op: "<", value: 35 }, { field: "mmaBullW", op: "is true" }] },
+  { name: "Oversold in a long-term uptrend", conditions: [{ field: "rsiD", op: "<", value: 35 }, { field: "above200", op: "is true" }] },  // a full weekly MMA bull alignment and a daily RSI < 35 almost never coexist (1 stock in 30,000 on 2026-12-03)
   { name: "Strong multi-indicator agreement", conditions: [{ field: "agreement", op: "is", value: "strong_bull" }] },
   { name: "Indicator conflict", conditions: [{ field: "agreement", op: "is", value: "conflict" }] },
   { name: "Trend reversal up (weekly)", conditions: [{ field: "reversalUpW", op: "is true" }] },
