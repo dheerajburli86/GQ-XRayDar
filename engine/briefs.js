@@ -25,11 +25,15 @@ export function writeBrief(inp) {
   const sections = [];
   const g = chg(inp.global?.CW, p.bars), ge = chg(inp.global?.EW, p.bars);
   const lines = [];
-  if (g != null) lines.push(`The global CW equity index moved ${pct(g)} over the ${p.label} to ${inp.asOf}; the equal-weighted index moved ${pct(ge)}${g != null && ge != null ? ` (${ge > g ? "broader participation than the cap-weighted leaders" : ge < g ? "large caps led the equal-weighted average" : "in line"})` : ""}.`);
+  const mk = inp.market || { label: "global", scopeKey: "G", ccy: "USD" };
+  const isG = mk.scopeKey === "G";
+  if (g != null) lines.push(`The ${isG ? "global" : mk.label} CW equity index${isG ? "" : ` (${mk.ccy})`} moved ${pct(g)} over the ${p.label} to ${inp.asOf}; the equal-weighted index moved ${pct(ge)}${g != null && ge != null ? ` (${ge > g ? "broader participation than the cap-weighted leaders" : ge < g ? "large caps led the equal-weighted average" : "in line"})` : ""}.`);
   const reg = (inp.regions || []).map((r) => ({ name: r.name, c: chg(r.series, p.bars) })).filter((r) => r.c != null).sort((a, b) => b.c - a.c);
   if (reg.length) lines.push(`Regions (USD): ${reg.map((r) => `${r.name} ${pct(r.c)}`).join(", ")}.`);
   const ctr = (inp.countries || []).map((r) => ({ name: r.name, c: chg(r.series, p.bars) })).filter((r) => r.c != null).sort((a, b) => b.c - a.c);
   if (ctr.length >= 4) lines.push(`Strongest countries: ${ctr.slice(0, 3).map((r) => `${r.name} ${pct(r.c)}`).join(", ")}. Weakest: ${ctr.slice(-3).reverse().map((r) => `${r.name} ${pct(r.c)}`).join(", ")}.`);
+  const sec = (inp.sectors || []).map((r) => ({ name: r.name, c: chg(r.series, p.bars) })).filter((r) => r.c != null).sort((a, b) => b.c - a.c);
+  if (sec.length) lines.push(`Sectors (CW, ${mk.ccy}): ${sec.map((r) => `${r.name} ${pct(r.c)}`).join(", ")}.`);
   sections.push({ title: "Performance", lines });
 
   const b = inp.breadth?.global;
@@ -40,7 +44,7 @@ export function writeBrief(inp) {
     const nh = sum(b.newHigh, k + 1, n), nl = sum(b.newLow, k + 1, n);
     bl.push(`New 52-week highs vs lows over the ${p.label}: ${nh} vs ${nl}. Advance/decline line ${b.adLine[n] - b.adLine[k] >= 0 ? "rose" : "fell"} by ${Math.abs(b.adLine[n] - b.adLine[k])}.`);
     if (b.pctBullMma?.[n] != null) bl.push(`${b.pctBullMma[n]}% of stocks have a bullish weekly MMA alignment.`);
-    if (inp.divergence?.flag) bl.push(`Breadth divergence: the global index rose ${pct(inp.divergence.indexChg)} over ${inp.divergence.bars} sessions while ${inp.divergence.reasons.join("; ")}.`);
+    if (inp.divergence?.flag) bl.push(`Breadth divergence: the ${isG ? "global" : mk.label} index rose ${pct(inp.divergence.indexChg)} over ${inp.divergence.bars} sessions while ${inp.divergence.reasons.join("; ")}.`);
     sections.push({ title: "Breadth", lines: bl });
   }
 
@@ -50,14 +54,15 @@ export function writeBrief(inp) {
     for (const q of ["Leading", "Improving", "Weakening", "Lagging"]) { const xs = by(q); if (xs.length) rl.push(`${q}: ${xs.join(", ")}.`); }
     const moved = inp.rotation.flatMap((s) => (s.transitions || []).filter((t) => t.date >= (inp.sinceDate || "")).map((t) => `${s.name} ${t.from} -> ${t.to}`));
     if (moved.length) rl.push(`Quadrant changes: ${moved.slice(0, 8).join("; ")}.`);
-    sections.push({ title: "Global sector rotation (vs global CW)", lines: rl });
+    sections.push({ title: isG ? "Global sector rotation (vs global CW)" : `${mk.label} sector rotation (vs ${mk.label} CW)`, lines: rl });
   }
 
   if (inp.regimes) {
-    const r = Object.entries(inp.regimes).filter(([k]) => /^CW\|USD\|(G|R:[^|]+)$/.test(k)).map(([, v]) => `${v.name.replace(" CW (USD)", "")}: ${v.label} (efficiency ${v.er}, vol percentile ${v.volPctile})`);
+    const want = isG ? (k) => /^CW\|USD\|(G|R:[^|]+)$/.test(k) : (k) => k === `CW|LCL|${mk.scopeKey}` || k === `CW|USD|${mk.scopeKey}`;
+    const r = Object.entries(inp.regimes).filter(([k]) => want(k)).map(([, v]) => `${v.name.replace(/ CW \((USD|[A-Z]{3})\)/, "")}: ${v.label} (efficiency ${v.er}, vol percentile ${v.volPctile})`);
     if (r.length) sections.push({ title: "Market regime", lines: r });
   }
-  if (inp.ewcwGlobal) sections.push({ title: "Participation (EW vs CW)", lines: [`Global EW/CW: ${inp.ewcwGlobal.label}; ratio change 1M ${pct(inp.ewcwGlobal.chg?.["1M"])}, 3M ${pct(inp.ewcwGlobal.chg?.["3M"])}.`] });
+  if (inp.ewcwGlobal) sections.push({ title: "Participation (EW vs CW)", lines: [`${isG ? "Global" : mk.label} EW/CW: ${inp.ewcwGlobal.label}; ratio change 1M ${pct(inp.ewcwGlobal.chg?.["1M"])}, 3M ${pct(inp.ewcwGlobal.chg?.["3M"])}.`] });
 
   const rows = inp.rows || [];
   if (rows.length) {
@@ -76,6 +81,6 @@ export function writeBrief(inp) {
     ml.push(`${early} stocks are in an early-stage setup (RSC turn, breakout or volume-confirmed breakout).`);
     sections.push({ title: "Stocks", lines: ml });
   }
-  return { title: `${inp.period[0].toUpperCase()}${inp.period.slice(1)} market brief`, asOf: inp.asOf, sections, note: "Generated from stored calculations; descriptive only, not investment advice." };
+  return { title: `${inp.period[0].toUpperCase()}${inp.period.slice(1)} ${isG ? "global" : mk.label} market brief`, asOf: inp.asOf, sections, note: "Generated from stored calculations; descriptive only, not investment advice." };
 }
 const sum = (a, i, j) => { let s = 0; for (let k = Math.max(0, i); k <= j; k++) s += a?.[k] || 0; return s; };
