@@ -8,7 +8,7 @@ import { usePersistent } from "../lib/storage.js";
 import { splitFromParts } from "../../engine/scoring.js";
 import { METHODOLOGY } from "../../engine/methodology.js";
 import { clearSeriesCache } from "../lib/series.js";
-import { idbGet, idbSet } from "../lib/idbCache.js";
+import { idbGet, idbSet, idbLatest } from "../lib/idbCache.js";
 
 const Ctx = createContext(null);
 export const useData = () => useContext(Ctx);
@@ -29,39 +29,54 @@ export function DataProvider({ children }) {
   useEffect(() => onProgress((p) => setState((x) => ({ ...x, progress: p }))), []);
   useEffect(() => {
     let alive = true;
+    // a bundle (security master, screen rows, index catalogue, regimes) -> the shared app state
+    const build = (info, bundle) => {
+      const { srows, idx, regimes } = bundle;
+      const secs = bundle.secs.map(labelIndexSecurity); // each index name carries its currency (item 19)
+      const secById = new Map(secs.map((x) => [x.id, x]));
+      const keys = info.screenKeys;
+      const rows = [];
+      for (const r of srows) {
+        const sec = secById.get(r.id);
+        if (!sec || !r.flat) continue;
+        rows.push({ id: r.id, sec, flat: decodeFlat(r.flat, keys), rsRank: r.rsRank });
+      }
+      const indexByKey = new Map(idx.map((m) => [m.key, m]));
+      const countries = [...new Set(secs.map((x) => x.country).filter(Boolean))].sort();
+      const regions = [...new Set(secs.map((x) => x.region).filter(Boolean))].sort();
+      const classifications = [...new Set(secs.map((x) => x.classification).filter(Boolean))].sort();
+      // published sectors (FinXray-style for India / US) plus the GICS sectors the cross-market (Global / region) scopes use
+      const sectors = [...new Set(secs.flatMap((x) => [x.sector, x.gicsSector]).filter((v) => v && v !== "Others"))].sort();
+      return { info, secs, secById, rows, rowById: new Map(rows.map((r) => [r.id, r])), indices: idx, indexByKey, regimes, countries, regions, classifications, sectors };
+    };
     (async () => {
+      let shownStale = false;
       try {
         if (reloadKey) { await api.clearCache?.(); clearSeriesCache(); }
+        // First open after a new engine run: show the previous run's bundle at once (it carries its own run info)
+        // and swap in the new one when it has downloaded, instead of a blank loading screen for the whole download.
+        const stale = DATA_SOURCE === "supabase" && !reloadKey ? await idbLatest() : null;
+        if (stale?.value?.info && alive) {
+          setBase(build(stale.value.info, stale.value));
+          setState({ phase: "ready", progress: null, error: null, refreshing: true });
+          shownStale = true;
+        }
         const info = await api.info();
         // the startup tables only change when the engine finishes a new run, so they are cached per run
         const ck = DATA_SOURCE === "supabase" && info.run?.runId ? `bundle:${info.run.runId}:${info.run.finished || ""}` : null;
-        let bundle = ck && !reloadKey ? await idbGet(ck) : null;
+        let bundle = ck && !reloadKey ? (stale?.key === ck ? stale.value : await idbGet(ck)) : null;
+        if (shownStale && stale.key === ck && alive) { setState({ phase: "ready", progress: null, error: null }); return; }
         if (!bundle) {
           const [secs, srows, idx, regimes] = await Promise.all([api.securities(), api.screenRows(), api.indexList(), api.regimes()]);
-          bundle = { secs, srows, idx, regimes };
+          bundle = { secs, srows, idx, regimes, info };
           if (ck) idbSet(ck, bundle);
         }
-        const { srows, idx, regimes } = bundle;
-        const secs = bundle.secs.map(labelIndexSecurity); // each index name carries its currency (item 19)
         if (!alive) return;
-        const secById = new Map(secs.map((x) => [x.id, x]));
-        const keys = info.screenKeys;
-        const rows = [];
-        for (const r of srows) {
-          const sec = secById.get(r.id);
-          if (!sec || !r.flat) continue;
-          rows.push({ id: r.id, sec, flat: decodeFlat(r.flat, keys), rsRank: r.rsRank });
-        }
-        const indexByKey = new Map(idx.map((m) => [m.key, m]));
-        const countries = [...new Set(secs.map((x) => x.country).filter(Boolean))].sort();
-        const regions = [...new Set(secs.map((x) => x.region).filter(Boolean))].sort();
-        const classifications = [...new Set(secs.map((x) => x.classification).filter(Boolean))].sort();
-        // published sectors (FinXray-style for India / US) plus the GICS sectors the cross-market (Global / region) scopes use
-        const sectors = [...new Set(secs.flatMap((x) => [x.sector, x.gicsSector]).filter((v) => v && v !== "Others"))].sort();
-        setBase({ info, secs, secById, rows, rowById: new Map(rows.map((r) => [r.id, r])), indices: idx, indexByKey, regimes, countries, regions, classifications, sectors });
+        setBase(build(info, bundle));
         setState({ phase: "ready", progress: null, error: null });
       } catch (e) {
-        if (alive) setState({ phase: "error", progress: null, error: e });
+        // a failed refresh behind an already-shown bundle keeps the page usable and says so
+        if (alive) setState(shownStale ? { phase: "ready", progress: null, error: null, refreshing: false, refreshError: e } : { phase: "error", progress: null, error: e });
       }
     })();
     return () => { alive = false; };

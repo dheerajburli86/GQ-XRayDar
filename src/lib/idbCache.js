@@ -24,6 +24,15 @@ const done = (t) => new Promise((res) => { t.oncomplete = () => res(); t.onerror
 export async function idbGet(key) {
   try { const db = await open(); return await req(db.transaction(STORE).objectStore(STORE).get(key)); } catch { return null; }
 }
+/** The single startup-bundle entry, whatever run it belongs to: { key, value } or null. */
+export async function idbLatest() {
+  try {
+    const db = await open(); const st = db.transaction(STORE).objectStore(STORE);
+    const keys = await req(st.getAllKeys());
+    if (!keys?.length) return null;
+    return { key: keys[0], value: await req(db.transaction(STORE).objectStore(STORE).get(keys[0])) };
+  } catch { return null; }
+}
 export async function idbSet(key, value) {
   try { const db = await open(); const t = db.transaction(STORE, "readwrite"); t.objectStore(STORE).clear(); t.objectStore(STORE).put(value, key); await done(t); } catch { /* cache is optional */ }
 }

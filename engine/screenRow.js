@@ -6,15 +6,17 @@
 import { FIELDS } from "./fields.js";
 
 // Identity fields come from the security master; everything else is flattened.
-const IDENTITY = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "cap", "capUsd", "currency", "assetClass"]);
+const IDENTITY = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "gicsSector", "gicsIndustryGroup", "cap", "capUsd", "currency", "assetClass"]);
 export const SCREEN_KEYS = FIELDS.filter((f) => !IDENTITY.has(f.key)).map((f) => f.key);
 
 const rnd = (v) => (typeof v === "number" ? (Number.isFinite(v) ? Math.round(v * 10000) / 10000 : null) : v);
 
+// getters resolved once (a FIELDS.find per key per row was ~10^5 comparisons per security in the nightly run)
+let GETTERS = null;
 export function buildFlat(fullRow) {
-  return SCREEN_KEYS.map((k) => {
-    const f = FIELDS.find((x) => x.key === k);
-    const v = f.get(fullRow);
+  if (!GETTERS) { const byKey = new Map(FIELDS.map((f) => [f.key, f])); GETTERS = SCREEN_KEYS.map((k) => byKey.get(k).get); }
+  return GETTERS.map((get) => {
+    const v = get(fullRow);
     return v === undefined ? null : rnd(v);
   });
 }

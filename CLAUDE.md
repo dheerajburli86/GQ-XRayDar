@@ -611,3 +611,20 @@ Every chart screen has its own "💬 Send to chat" (`SendChartButton`): Chart la
 - **Indicator library page** (`indicators`, Charts menu): `engine/indicatorCatalog.js` maps each of the 80 indicators to its study, fields and pages,
   with the document's priority; `tests/indicatorCatalog.test.mjs` fails if a key stops existing. `LIST_PRESETS` are Screener presets;
   `#/screener?preset=<name>` loads one. The document's rule (a focused set, not every indicator a scoring factor) is kept: nothing feeds a score.
+
+## Sectors follow the heatmap dashboard (added 2026-12-04, owner: "all classifications same as the heatmap")
+
+- `toSecurity`: India = the FinXray 25 (`instruments.finxray_sector / finxray_industry`, read by `cli/pgSource.mjs`; none -> Others);
+  US = `engine/reference/usFinxray.js` (vendored heatmap `src/utils/usFinxray.js`: per-symbol label, else the GICS group);
+  Global = GICS. `classSource` = finxray | us_finxray_label | us_finxray_gics | GICS evidence. Supersedes the 2026-11-20 notes
+  that US sectors come from the owner's workbook: the workbook is now only the US sub-industry (`usWorkbook`) and evidence for
+  the Technology group. ETFs / indices: `subIndustry` = the heatmap's class (US ETFs `usEtfClass.js`, India index category).
+- **Two vocabularies, one rule**: country scopes (`C:<country>|S:`, LOCOM, country GLOCOM, country breadth, WW within a country)
+  use the published sector; cross-market scopes (`G|S:`, `R:|S:`, `M:|S:`, Global GLOCOM, region / global WW) use the GICS pair
+  kept on every security (`gicsSector`, `gicsIndustryGroup`; `tas_security.gics_sector / gics_industry_group`, migration
+  20261204000000). So "Global · Information Technology (by country)" has no India / US child: their country-sector index is "IT".
+- FinXray industry names are never folded by `industryAliases.js` (they stay as the heatmap publishes them).
+- Stored sectors, sector indices, GLOCOM and WW change at the next engine run after the deploy; the old GICS-named India / US
+  sector indices are removed by the stale-index sweep. Re-vendor the two reference files when the heatmap changes them.
+- Startup: the previous run's IndexedDB bundle is shown at once while a new run downloads ("UPDATING" banner); regimes are read
+  without their stored history (9 MB); the run list is read light. House index rows show a short symbol (`engine/houseSymbol.js`).

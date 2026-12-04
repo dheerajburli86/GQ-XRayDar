@@ -285,6 +285,8 @@ function Shell() {
       <div className="drawer-back" onClick={() => setDrawer(false)} />
       <div className="main">
         {d.mode === "demo" && <div className="banner demo"><b>DEMO DATA</b> Synthetic universe generated in your browser and run through the real calculation engine. Connect the heatmap Supabase database to see live markets (README).</div>}
+        {d.state.refreshing && <div className="banner demo" role="status"><b>UPDATING</b> Showing the previous run ({d.info?.asOf}) while the latest run downloads; the page updates by itself.</div>}
+        {d.state.refreshError && <div className="banner demo" role="status"><b>NOT UPDATED</b> The latest run could not be loaded ({String(d.state.refreshError.message || d.state.refreshError).slice(0, 120)}); showing the run of {d.info?.asOf}. Use reload to try again.</div>}
         {offline && <div className="banner demo" role="status"><b>OFFLINE</b> No internet connection. What is already on screen still works; new data loads when the connection is back.</div>}
         <div className="topbar">
           <button className="btn sm hamb" onClick={() => setDrawer(true)} title="Menu" aria-label="Menu">☰</button>

@@ -306,7 +306,7 @@ function Alloc({ holdings, cats }) {
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: 150 }} preserveAspectRatio="none">
         {holdings.map((h, i) => {
           let y = 0;
-          return keys.map((c) => { const v = c === "Cash" ? h.cash : h.cats[c] ? h.cats[c] * (1 - h.cash) : 0; const rect = <rect key={`${i}${c}`} x={i * bw} y={y * H} width={Math.max(0.5, bw)} height={v * H} fill={c === "Cash" ? "#6b7280" : catColor(c)} />; y += v; return rect; });
+          return keys.map((c) => { const v = c === "Cash" ? h.cash : h.cats[c] ? h.cats[c] * (1 - h.cash) : 0; const rect = <rect key={`${i}${c}`} x={i * bw} y={y * H} width={Math.max(0.5, bw)} height={Math.max(0, v * H)} fill={c === "Cash" ? "#6b7280" : catColor(c)} />; y += v; return rect; });
         })}
       </svg>
       <div className="row small" style={{ gap: 12, flexWrap: "wrap" }}>{keys.map((c) => <span key={c}><span style={{ display: "inline-block", width: 10, height: 10, background: c === "Cash" ? "#6b7280" : catColor(c), marginRight: 4 }} />{c}</span>)}<span className="muted">{holdings[0].date} → {holdings.at(-1).date}</span></div>

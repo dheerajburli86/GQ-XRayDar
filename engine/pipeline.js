@@ -30,6 +30,7 @@ import { securityIssues, applyCorporateActions, removeBadPrints, shareBreaks, cu
 import { BacktestAccumulator } from "./backtest.js";
 import { GroupAccumulator, checkpointReturns, rateGlocom, groupMoves, weekEnds } from "./glocom.js";
 import { UNCLASSIFIED } from "./classification.js";
+import { houseSymbol } from "./houseSymbol.js";
 import { turnoverUsd } from "./turnover.js";
 
 /**
@@ -391,7 +392,7 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
       if (!an) continue;
       const scope = meta.scopeKey || "G";
       const country = scope.startsWith("C:") ? scope.slice(2).split("|")[0] : null;
-      const sec = { id: `h:${key}`, symbol: key.replace(/\|/g, " "), name: meta.name, universe: "house_indices", exchange: "GQ", isin: null, country: country || "Global",
+      const sec = { id: `h:${key}`, symbol: houseSymbol(key), name: meta.name, universe: "house_indices", exchange: "GQ", isin: null, country: country || "Global",
         region: scope.startsWith("R:") ? scope.slice(2).split("|")[0] : country ? geo[country]?.region ?? null : null, classification: scope.startsWith("M:") ? scope.slice(2) : country ? geo[country]?.classification ?? null : null,
         geoAssigned: true, currency: meta.ccy === "LCL" ? "LCL" : "USD", currencyMajor: meta.ccy === "LCL" ? "LCL" : "USD", currencyDivisor: 1, countryCurrency: null,
         sector: scope.includes("|S:") ? scope.split("|S:")[1] : null, industryGroup: null, industry: null, classSource: "house_index", capLocal: null, capCurrency: null, capUsd: null, capSegment: null,

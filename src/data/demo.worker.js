@@ -39,6 +39,7 @@ const api = {
     return s ? { id, snap: s.snap, f: s.f, ww: s.ww, glocom: s.glocom, rsRank: s.rsRank, score: s.score } : null;
   },
   async indexList() { return [...sink.indexMeta.values()]; },
+  async indexSets() { return []; }, // the workbook index sets need the live database
   async indexSeries(key) { return indexSeriesOut(sink, key); },
   async bars(id) {
     const b = demo.bars.get(id);

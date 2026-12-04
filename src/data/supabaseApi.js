@@ -17,6 +17,7 @@ const PAGE = Number(import.meta.env.VITE_PAGE_ROWS) || 1000;
 
 // Crypto is hidden for now (owner, 2026-11-20): see HIDE_CRYPTO in src/lib/features.js
 import { HIDE_CRYPTO } from "../lib/features.js";
+import { houseSymbol } from "../../engine/houseSymbol.js";
 export function createSupabaseApi(url, key) {
   const sb = createClient(url, key, { auth: { persistSession: false } });
 
@@ -89,9 +90,13 @@ export function createSupabaseApi(url, key) {
     async clearCache() { secCache = null; infoCache = null; mem.clear(); runPrefix = null; },
     async info() {
       if (infoCache) return infoCache;
-      const runs = await one(sb.from("tas_calc_run").select("run_id,started,finished,mode,methodology_version,methodology_hash,methodology,status,stats,error").order("started", { ascending: false }).limit(20));
-      const okRun = runs.find((r) => r.status === "ok");
-      if (!okRun) throw new Error("No successful calculation run yet. Run the engine (npm run engine) against the database first.");
+      // the run list is light (no methodology / screen-key list: ~10 KB per run); only the run in use is read in full.
+      // This request sits in front of everything else at startup.
+      const runs = await one(sb.from("tas_calc_run").select("run_id,started,finished,mode,methodology_version,methodology_hash,status,error,writes:stats->writes").order("started", { ascending: false }).limit(20));
+      const light = runs.find((r) => r.status === "ok");
+      if (!light) throw new Error("No successful calculation run yet. Run the engine (npm run engine) against the database first.");
+      const okRun = { ...light, ...(await one(sb.from("tas_calc_run").select("methodology,stats").eq("run_id", light.run_id).single())) };
+      for (const r of runs) if (!r.stats) r.stats = r === light ? okRun.stats : { writes: r.writes };
       const toRun = (r) => ({ runId: r.run_id, started: r.started, finished: r.finished, mode: r.mode, methodologyVersion: r.methodology_version, methodologyHash: r.methodology_hash, status: r.status, stats: r.stats, error: r.error });
       infoCache = { mode: "supabase", run: toRun(okRun), runs: runs.map(toRun), methodology: okRun.methodology, asOf: okRun.stats?.dates?.to, screenKeys: okRun.stats?.screenKeys || SCREEN_KEYS };
       return infoCache;
@@ -99,15 +104,15 @@ export function createSupabaseApi(url, key) {
     async securities() {
       const rows = await all("tas_security", "*", undefined, "id");
       return rows.filter((r) => !HIDE_CRYPTO || r.asset_class !== "Crypto").map((r) => (CAP_UNRELIABLE_COUNTRIES.has(r.country) ? { ...r, cap_local: null, cap_currency: null, cap_usd: null, cap_usd_now: null, cap_segment: null } : r)).map((r) => ({
-        id: r.id, symbol: r.symbol, name: r.name, universe: r.universe, exchange: r.exchange, isin: r.isin, country: r.country, region: r.region,
+        id: r.id, symbol: r.universe === "house_indices" && String(r.id).startsWith("h:") ? houseSymbol(r.id.slice(2)) : r.symbol, name: r.name, universe: r.universe, exchange: r.exchange, isin: r.isin, country: r.country, region: r.region,
         classification: r.classification, geoAssigned: r.geo_assigned, currency: r.currency, currencyMajor: r.currency_major, currencyDivisor: r.currency_divisor,
         countryCurrency: r.country_currency, sector: r.sector,
         // ETF type in the industry-group slot (Equity / Fixed income / Commodity / ...), also for rows stored before the engine did it
-        industryGroup: r.asset_class === "ETF" && !ETF_TYPES_SET.has(r.industry_group) ? etfType({ name: r.name, category: r.industry_group }).type : canonicalIndustryGroup(r.industry_group), industry: r.industry, subIndustry: r.sub_industry ?? null, gicsSector: r.gics_sector ?? null, gicsIndustryGroup: r.gics_industry_group ?? null, wbSector: r.wb_sector ?? null, wbIndustry: r.wb_industry ?? null, wbAlso: r.wb_also ?? null, wbSource: r.wb_source ?? null, classSource: r.class_source,
+        industryGroup: r.asset_class === "ETF" && !ETF_TYPES_SET.has(r.industry_group) ? etfType({ name: r.name, category: r.industry_group }).type : /finxray/.test(r.class_source || "") ? r.industry_group : canonicalIndustryGroup(r.industry_group), industry: r.industry, subIndustry: r.sub_industry ?? null, gicsSector: r.gics_sector ?? null, gicsIndustryGroup: r.gics_industry_group ?? null, wbSector: r.wb_sector ?? null, wbIndustry: r.wb_industry ?? null, wbAlso: r.wb_also ?? null, wbSource: r.wb_source ?? null, classSource: r.class_source,
         capLocal: r.cap_local, capCurrency: r.cap_currency, capUsd: r.cap_usd, capUsdNow: r.cap_usd_now, turnoverUsd: r.turnover_usd ?? null, capSegment: r.cap_segment, assetClass: r.asset_class || "Stock", active: r.active, dormant: !!r.dormant,
       }));
     },
-    async screenRows() { return (await all("tas_snapshot", "id,flat,rs_rank", undefined, "id")).map((r) => ({ id: r.id, flat: r.flat?.country === "India" ? Object.fromEntries(Object.entries(r.flat).map(([k, v]) => [k, /^cap/i.test(k) ? null : v])) : r.flat, rsRank: r.rs_rank })); },
+    async screenRows() { return (await all("tas_snapshot", "id,flat,rs_rank", undefined, "id")).map((r) => ({ id: r.id, flat: r.flat, rsRank: r.rs_rank })); },
     // Full statements from the heatmap's `fundamentals` table (read-only, one stock at a time, cached).
     async fundamentals(id) {
       return one(sb.from("fundamentals").select("income_statement,income_statement_q,balance_sheet,balance_sheet_q,cash_flow,cash_flow_q,reported_currency,profile,updated_at").eq("instrument_id", id).maybeSingle());
@@ -182,7 +187,11 @@ export function createSupabaseApi(url, key) {
     async glocomScopes() { return (await all("tas_glocom_group", "scope_key")).map((r) => r.scope_key); },
     async glocomGroups(key) { const r = await one(sb.from("tas_glocom_group").select("data").eq("scope_key", key).maybeSingle()); return rerateHistory(r?.data || null, METHODOLOGY.glocom.minGroupStocks); },
     async rotation(key) { const r = await one(sb.from("tas_rotation").select("sectors").eq("scope_key", key).maybeSingle()); return r?.sectors || null; },
-    async regimes() { const rows = await all("tas_regime", "index_key,data"); return Object.fromEntries(rows.map((r) => [r.index_key, r.data])); },
+    // the label and its inputs only: the stored daily history (9 MB in all) is not read by any page
+    async regimes() {
+      const rows = await all("tas_regime", "index_key,name:data->>name,label:data->>label,asOf:data->>asOf,er:data->er,volPctile:data->volPctile,volNow:data->volNow,direction:data->direction");
+      return Object.fromEntries(rows.map(({ index_key: k, ...v }) => [k, v]));
+    },
     async ewcw() {
       return (await all("tas_ewcw", "*")).map((r) => ({ pairKey: r.pair_key, scopeKey: r.scope_key, ccy: r.ccy, name: r.name, level: r.level, asOf: r.as_of, ratio: r.ratio, chg: r.chg, aboveTrend: r.above_trend, label: r.label }));
     },

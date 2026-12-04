@@ -11,6 +11,7 @@ import { US_CLASS } from "./reference/usClassification.js";
 import { canonicalIndustryGroup } from "./reference/industryAliases.js";
 import { usRuleFor } from "./reference/usIndustryRules.js";
 import { usFinxray } from "./reference/usFinxray.js";
+import { usEtfClass } from "./reference/usEtfClass.js";
 import { canonicalCountry, countryMeta, CAP_UNRELIABLE_COUNTRIES } from "./geography.js";
 import { majorCurrency } from "./fx.js";
 import { etfType } from "./etfType.js";
@@ -130,7 +131,9 @@ export function toSecurity(row, indiaMap = null) {
     // sub-industry, one level below the industry group, in every market (Alok Sir, 2026-11-26): US = the owner's workbook;
     // India = the exchanges' official basic industry (NSE / BSE harmonised scheme), else the India business label;
     // Global = the data vendor's industry (about 200 labels, finer than the 25 GICS groups)
-    subIndustry: fund ? null : universe === "us_stocks" ? (wb && wb[2]) || industry || null : universe === "india_stocks" ? row.official_basic_industry || industry || null : universe === "global" ? row.industry || null : null,
+    // funds: the heatmap's own classification (US ETFs: provider category via usEtfClass; India indices: Broad Market /
+    // Sectoral / Thematic / Strategy from instruments.sector)
+    subIndustry: fund ? (universe === "us_etfs" ? usEtfClass({ symbol: row.symbol, name: row.name, etf_category: row.etf_category }) : universe === "india_indices" ? row.sector || null : null) : universe === "us_stocks" ? (wb && wb[2]) || industry || null : universe === "india_stocks" ? row.official_basic_industry || industry || null : universe === "global" ? row.industry || null : null,
     // GICS industry group even where the US workbook relabels the stock: cross-market groups (Global GLOCOM) use it
     gicsIndustryGroup: g.industryGroup || null,
     gicsSector: fund ? null : g.sector || null,

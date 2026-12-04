@@ -14,7 +14,7 @@ const g = (o, path) => path.split(".").reduce((x, k) => (x == null ? x : x[k]), 
 export const FIELD_GROUPS = ["Identity", "Returns", "Price levels", "Trend & MMA", "Momentum", "Relative strength", "Volatility", "Volume & liquidity", "Patterns", "Fundamentals", "Weight Watcher", "Scores", "GLOCOM", "IMB / ETI"];
 
 const F = [];
-const IDENT = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "cap", "capUsd", "currency", "assetClass", "etfType"]);
+const IDENT = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "gicsSector", "gicsIndustryGroup", "cap", "capUsd", "currency", "assetClass", "etfType"]);
 // A row may carry `flat` (decoded screen row) instead of the full snapshot; a
 // field then reads its precomputed value. Identity fields always read `sec`.
 import { splitScores } from "./scoring.js";
@@ -27,10 +27,13 @@ add("name", "Name", "Identity", "text", (r) => r.sec.name);
 add("country", "Country", "Identity", "cat", (r) => r.sec.country);
 add("region", "Region", "Identity", "cat", (r) => r.sec.region);
 add("classification", "Market class", "Identity", "cat", (r) => r.sec.classification);
+// sector / industry as on the heatmap dashboard: FinXray-style for India and US, GICS elsewhere
 add("sector", "Sector", "Identity", "cat", (r) => r.sec.sector);
-add("industryGroup", "Industry group", "Identity", "cat", (r) => r.sec.industryGroup);
-add("industry", "Industry", "Identity", "cat", (r) => r.sec.industry);
-add("subIndustry", "Sub-industry (US stocks and ADRs)", "Identity", "cat", (r) => r.sec.subIndustry);
+add("industryGroup", "Industry", "Identity", "cat", (r) => r.sec.industryGroup);
+add("industry", "Raw industry label", "Identity", "cat", (r) => r.sec.industry);
+add("subIndustry", "Sub-industry", "Identity", "cat", (r) => r.sec.subIndustry);
+add("gicsSector", "GICS sector (all markets)", "Identity", "cat", (r) => r.sec.gicsSector);
+add("gicsIndustryGroup", "GICS industry group (all markets)", "Identity", "cat", (r) => r.sec.gicsIndustryGroup);
 add("wbSector", "Sector (India workbook)", "Identity", "cat", (r) => r.sec.wbSector ?? null);
 add("wbIndustry", "Industry (India workbook)", "Identity", "cat", (r) => r.sec.wbIndustry ?? null);
 add("wbAlso", "Also in (India workbook)", "Identity", "text", (r) => r.sec.wbAlso ?? null);

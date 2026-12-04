@@ -115,7 +115,7 @@ export default function Explorer({ route }) {
   const groupOpts = level === "global" ? ["region", "classification", "country", "sector", "cap"] : level === "region" ? ["country", "sector"] : level === "country" ? ["cap", "sector"] : null;
   return (
     <div className="stack">
-      <PageHead title="Top-down explorer" sub="Global → region → country → cap segment → sector → industry group → stock. Click any row to drill down; use the breadcrumbs (or a stock's page) to go back up.">
+      <PageHead title="Top-down explorer" sub="Global → region → country → cap segment → sector → industry → stock. Click any row to drill down; use the breadcrumbs (or a stock's page) to go back up.">
         <Seg value={fam} options={["CW", "EW"]} onChange={(v) => d.setSetting("family", v)} title="Index family" />
         {q.country && <Seg value={d.settings.ccy} options={[{ value: "LCL", label: "Local" }, { value: "USD", label: "USD" }]} onChange={(v) => d.setSetting("ccy", v)} />}
         <Seg value={rel ? "rel" : "abs"} options={[{ value: "abs", label: "Absolute" }, { value: "rel", label: "Relative to parent" }]} onChange={(v) => d.setSetting("relative", v === "rel")} />
