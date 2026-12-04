@@ -168,7 +168,7 @@ function EtfDetails({ sec }) {
   const w = (v) => (v == null ? "—" : `${(+v).toFixed(2)}%`);
   const rows = [
     ["ETF type", <><b>{typ}</b>{info.typeSource === "name" || !e ? <span className="muted small"> (read from the fund name)</span> : e?.asset_class ? <span className="muted small"> (provider: {e.asset_class})</span> : null}</>],
-    ["Issuer", info.issuer], ["AUM", info.aum != null ? `USD ${fmtBig(info.aum)}` : null], ["Expense ratio", info.expenseRatio != null ? `${info.expenseRatio}%` : null],
+    ["Issuer", info.issuer], ["AUM", info.aum != null && sec.country !== "India" ? `USD ${fmtBig(info.aum)}` : null], ["Expense ratio", info.expenseRatio != null ? `${info.expenseRatio}%` : null],
     ["Inception", info.inception], ["Holdings", info.holdingsCount], ["NAV", info.nav != null ? `${info.nav} ${info.navCurrency || ""}` : null], ["Domicile", info.domicile],
     ["Sector (largest)", sectors[0] ? `${sectors[0].sector} ${w(sectors[0].weight)}` : null], ["Country (largest)", countries[0] ? `${countries[0].country} ${w(countries[0].weight)}` : null],
     ["Listed in", sec.country],
