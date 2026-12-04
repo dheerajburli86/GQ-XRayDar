@@ -48,3 +48,32 @@ test("module runs end to end on a fake Kite", async () => {
   assert.ok(calls.some((c) => c.includes("/quote?")));
   kd.stop();
 });
+
+test("off hours: the board is Friday's session and that session is stored once", async () => {
+  const SAT = Date.parse("2026-12-05T01:30:00+05:30");
+  const fetchImpl = async (url) => {
+    const u = new URL(url);
+    if (u.pathname === "/instruments") return new Response(CSV);
+    if (u.pathname === "/quote") {
+      const data = {};
+      const byTok = Object.fromEntries(Object.values(Q).map((q, i) => [String(q[0]), Object.keys(Q)[i]]));
+      for (const k0 of u.searchParams.getAll("i")) { const k = byTok[k0] || k0; const q = Q[k]; if (q) data[k] = { instrument_token: q[0], last_price: q[1], ohlc: { open: q[2], high: q[1], low: q[2], close: q[2] }, volume: q[3], oi: q[4], last_trade_time: "2026-12-04 15:29:59" }; }
+      return Response.json({ status: "success", data });
+    }
+    return new Response("{}", { status: 404 });
+  };
+  const inserts = [];
+  const pool = { query: async (sql, params) => { if (/insert into tas_deriv_snapshot/.test(sql)) inserts.push(params); return { rows: [] }; } };
+  const kd = createKiteDeriv({ pool, fetchImpl, log: () => {}, now: () => SAT, cfg: { enabled: true, staticToken: "t", apiKey: "k", budget: 9000, stream: false } });
+  for (let i = 0; i < 4; i++) await kd._test.tick();
+  assert.equal(kd.status().lastError, null);
+  const dates = inserts.flatMap((p) => p.filter((_, j) => j % 7 === 2));
+  assert.ok(dates.length > 0 && dates.every((d) => d === "2026-12-04"), JSON.stringify(dates));
+  const n = inserts.length;
+  for (let i = 0; i < 3; i++) await kd._test.tick();
+  assert.equal(inserts.length, n, "stored once");
+  const ch = kd.chain("NIFTY");
+  assert.equal(ch.date, "2026-12-04");
+  assert.equal(ch.options.find((o) => o.cp === 1).vol, 750);
+  kd.stop();
+});

@@ -266,12 +266,26 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
   }
 
   // ------------------------------------------------------------------ minute series and snapshots
+  // Outside an exchange's session the board is the LAST session's: evaluate it at that session's close, so volume,
+  // "traded today" and time to expiry refer to the session the prices come from (not an empty Saturday).
+  const lastSess = {};                      // exch -> { date, at } of the latest session seen in the quotes
+  function findLastSessions() {
+    if (!inst) return;
+    const best = {};
+    for (const c of inst.contracts) { const q = quotes.get(c.token); if (q?.ltt && (!best[c.exch] || q.ltt > best[c.exch])) best[c.exch] = q.ltt; }
+    for (const [x, ltt] of Object.entries(best)) {
+      const date = istDate(ltt), c = KITE_DERIV_EXCHANGES[x];
+      const hm = `${String(Math.floor(c.close / 60)).padStart(2, "0")}:${String(c.close % 60).padStart(2, "0")}`;
+      lastSess[x] = { date, at: Math.min(now(), Date.parse(`${date}T${hm}:00+05:30`)) };
+    }
+  }
+  function refNow(exch) { return sessionState(now())[exch]?.near || !lastSess[exch] ? now() : lastSess[exch].at; }
   function liveDayOf(und) {
     const u = inst?.unds.get(und);
     if (!u) return null;
     const pm = new Map();
     for (const c of [...u.futures, ...u.options]) { const v = prevOi.get(c.token); if (v != null) pm.set(c.token, v); }
-    return liveDay(u, quotes, pm, now());
+    return liveDay(u, quotes, pm, refNow(u.exch));
   }
   function refreshSummaries(force = false) {
     if (!inst || (!force && now() - summariesAt < 4000)) return;
@@ -318,7 +332,7 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
 
   // ------------------------------------------------------------------ main loop
   let lastLogged = "", lastLoggedAt = 0;
-  let lastSnap = {}, closedSaved = {}, lastSeriesSave = 0, busy = false, lastSessionCheck = 0;
+  let lastSnap = {}, closedSaved = {}, lastSeriesSave = 0, busy = false, lastSessionCheck = 0, offSavedRound = -1, offSaved = {};
   async function tick() {
     if (busy || !running) return;
     busy = true;
@@ -336,6 +350,16 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
       // REST sweep: before the first full round take everything (circuits, depth of streamed contracts too)
       await sweepStep(sweepRounds > 0);
       if (now() - lastSeriesSave > 5 * 60_000) { lastSeriesSave = now(); await saveSeries().catch((e) => log(`[kite-deriv] series save: ${e.message}`)); }
+      // off-hours: once the first full round is in, store the last session of every exchange (once per session date),
+      // with the OI-change base taken from the session BEFORE it
+      if (!anyNear && sweepRounds > 0 && offSavedRound !== sweepRounds) {
+        offSavedRound = sweepRounds; findLastSessions();
+        const dates = Object.values(lastSess).map((x) => x.date).sort();
+        if (dates.length && dates[0] < today) { prevOi.clear(); await loadPrevOi(dates[0]).catch((e) => log(`[kite-deriv] previous OI: ${e.message}`)); }
+        const todo = Object.keys(lastSess).filter((x) => offSaved[x] !== lastSess[x].date);
+        if (todo.length) { await saveSnapshots(todo).catch((e) => log(`[kite-deriv] last-session snapshot: ${e.message}`)); todo.forEach((x) => { offSaved[x] = lastSess[x].date; }); }
+        summariesAt = 0; refreshSummaries(true);
+      }
       const openEx = Object.entries(ss).filter(([, s]) => s.open).map(([x]) => x);
       const due = openEx.filter((x) => now() - (lastSnap[x] || 0) > 15 * 60_000);
       if (due.length && sweepRounds > 0) { due.forEach((x) => { lastSnap[x] = now(); }); await saveSnapshots(due).catch((e) => log(`[kite-deriv] snapshot: ${e.message}`)); }
