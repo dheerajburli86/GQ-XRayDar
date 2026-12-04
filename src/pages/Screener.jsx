@@ -11,6 +11,7 @@ import { parseCommand } from "../../engine/nl.js";
 import { usePersistent, uid } from "../lib/storage.js";
 import { navigate } from "../lib/router.js";
 import { ShareButton } from "../components/Share.jsx";
+import { LIST_PRESETS } from "../../engine/indicatorCatalog.js";
 
 export const PRESETS = [
   { name: "New 52-week highs on volume", conditions: [{ field: "atHigh52", op: "is true" }, { field: "volRatio", op: ">=", value: 1.5 }] },
@@ -30,6 +31,7 @@ export const PRESETS = [
   { name: "Improving fundamentals + breakout", conditions: [{ field: "fundImproving", op: "is true" }, { field: "breakoutW", op: "is true" }] },
   { name: "Growth at a reasonable price", conditions: [{ field: "epsGrowthYoY", op: ">", value: 20 }, { field: "pe", op: "<", value: 25 }, { field: "roe", op: ">", value: 15 }] },
   { name: "Liquid large caps (> $50M/day)", conditions: [{ field: "tradedValueUsd", op: ">", value: 5e7 }] },
+  ...LIST_PRESETS,  // the owner's indicator list (2026-12-04)
 ];
 
 export default function Screener({ route }) {
@@ -50,6 +52,11 @@ export default function Screener({ route }) {
     const c = parseCommand(q, { securities: d.secs, countries: d.countries });
     setConds(c.conditions); setScope({ ...c.scope }); setSort(c.sort); setLimit(c.limit); setUnderstood(c);
   }, [route.query.q, d.secs, d.countries]);
+
+  useEffect(() => {
+    const p = PRESETS.find((x) => x.name === route.query.preset);
+    if (p) { setConds(p.conditions); setScope({}); setMatch("all"); setSort(null); setLimit(null); setUnderstood(null); }
+  }, [route.query.preset]);
 
   const rows = useMemo(() => {
     let r = applyScope(d.rows, scope);

@@ -151,7 +151,7 @@ export default function ChartLab({ route }) {
     }
     const evMarks = [...events, ...everyEvents.filter((e) => !events.some((x) => x.id === e.id))].filter((e) => e.date >= bars.time[0] && e.date <= bars.time.at(-1))
       .map((e) => ({ time: bars.time[indexAt(bars.time, e.date)], position: "aboveBar", shape: "circle", color: eventColor(e.kind), text: e.label.slice(0, 18) }));
-    const markers = [...dw.markers, ...fo.markers, ...evMarks, ...(replay?.trades || []).map((t) => ({ time: t.date, position: t.side === "buy" ? "belowBar" : "aboveBar", shape: t.side === "buy" ? "arrowUp" : "arrowDown", color: t.side === "buy" ? "#16a34a" : "#dc2626", text: `${t.side} ${t.price.toFixed(2)}` }))];
+    const markers = [...(so.markers || []), ...dw.markers, ...fo.markers, ...evMarks, ...(replay?.trades || []).map((t) => ({ time: t.date, position: t.side === "buy" ? "belowBar" : "aboveBar", shape: t.side === "buy" ? "arrowUp" : "arrowDown", color: t.side === "buy" ? "#16a34a" : "#dc2626", text: `${t.side} ${t.price.toFixed(2)}` }))];
     return { price, panes: [...so.panes, ...fo.panes], markers, levels: [...so.levels, ...dw.levels, ...pj.levels], notes: [...so.notes, ...dw.notes], errors: fo.errors, projections: pj.results };
   }, [bars, v.style, v.studies, v.tf, drawings, customs, projs, seasonOn, data, replay?.trades, events, everyEvents]);
   const levels = useMemo(() => (bars && v.sr ? supportResistance(bars, { lookback: ind.srLookback || (v.tf === "D" ? 250 : 150) }) : []), [bars, v.sr, v.tf, ind.srLookback]);

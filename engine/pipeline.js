@@ -342,6 +342,20 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
       const v = x.snap.rsc?.country?.D?.chg?.["3M"];
       x.rsRank = v == null || !vals.length ? null : Math.round((lowerBoundNum(vals, v) / vals.length) * 100);
     }
+    // the same rank inside the stock's sector and its industry group (owner's indicator list:
+    // sector / industry relative strength); a group needs METHODOLOGY.glocom.minGroupStocks stocks
+    for (const [field, keyOf] of [["rsRankSector", (sec) => sec.sector], ["rsRankIndustry", (sec) => sec.industryGroup]]) {
+      const groups = new Map();
+      for (const x of snaps) {
+        const sec = secOfId.get(x.id), v = x.snap.rsc?.country?.D?.chg?.["3M"], g = sec && isStock(sec) ? keyOf(sec) : null;
+        if (g && v != null) { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(v); }
+      }
+      for (const a of groups.values()) a.sort((p, q) => p - q);
+      for (const x of snaps) {
+        const sec = secOfId.get(x.id), v = x.snap.rsc?.country?.D?.chg?.["3M"], a = sec ? groups.get(keyOf(sec)) : null;
+        x[field] = v == null || !a || a.length < METHODOLOGY.glocom.minGroupStocks ? null : Math.round((lowerBoundNum(a, v) / a.length) * 100);
+      }
+    }
     // participation (sector % above 50-DMA, latest date) and fundamental percentiles within the country
     const secOf = new Map(stocks.map((x) => [x.sec.id, x.sec]));
     const pct50 = (sector) => {
@@ -358,7 +372,7 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
       const sec = secOf.get(x.id);
       const ctx = { rsRank: x.rsRank, sectorPct50: pct50(sec.sector), fundPct: fpct.get(x.id) || null };
       x.score = scoreSetup({ snap: x.snap, f: x.f }, ctx, m.scoring.weights);
-      x.flat = buildFlat({ sec: { ...sec, capUsdNow: x.capUsdNow }, snap: x.snap, f: x.f, ww: x.ww, glocom: x.glocom, eti: x.eti, score: x.score, rsRank: x.rsRank });
+      x.flat = buildFlat({ sec: { ...sec, capUsdNow: x.capUsdNow }, snap: x.snap, f: x.f, ww: x.ww, glocom: x.glocom, eti: x.eti, score: x.score, rsRank: x.rsRank, rsRankSector: x.rsRankSector, rsRankIndustry: x.rsRankIndustry });
     }
     await sink.countryResults?.(country, { snapshots: snaps, events, issues });
     for (const x of snaps) allSnaps.push({ id: x.id, capUsdNow: x.capUsdNow, turnoverUsd: x.turnoverUsd ?? null });

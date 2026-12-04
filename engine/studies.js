@@ -666,6 +666,253 @@ export function zigzag(h, l, pct = 5) {
 }
 
 /** Studies built on one price series: the UI offers a "source" (close, open, high, low, hl2, hlc3, ohlc4). */
+// ── Indicator list (owner's "List of Indicator for technical analysis software", 2026-12-04) ──
+// Studies the list names that were not yet here. Each follows its common public definition;
+// where the original is proprietary (RRG) or loosely defined (Wyckoff, VCP) the rule used is
+// written out next to it, and the result is labelled a reading, never a signal or a score.
+
+/** ATR as a percent of the close: volatility relative to price. */
+export function atrPercent(h, l, c, n = 14) {
+  const a = atrW(h, l, c, Math.max(1, Math.round(n)));
+  return a.map((x, i) => (num(x) && c[i] > 0 ? (100 * x) / c[i] : null));
+}
+
+/**
+ * TTM Squeeze (John Carter, as published by LazyBear): the squeeze is ON while the Bollinger
+ * Bands (n, bbK) sit inside the Keltner Channels (n, kcMult x ATR(n), SMA mid); it FIRES on the
+ * first bar the bands leave the channels. Momentum = linear-regression value over n of
+ * close - average(average(n-bar high, n-bar low), SMA(close, n)).
+ */
+export function squeeze(h, l, c, n = 20, bbK = 2, kcMult = 1.5) {
+  n = Math.max(2, Math.round(n));
+  const mid = sma(c, n), sd = rstd(c, n), a = sma(trueRange(h, l, c), n);
+  const { hh, ll } = hhll(h, l, n);
+  const on = nulls(c.length), fired = nulls(c.length), base = nulls(c.length);
+  for (let i = 0; i < c.length; i++) {
+    if (!num(mid[i]) || !num(sd[i]) || !num(a[i])) continue;
+    const bu = mid[i] + bbK * sd[i], bl = mid[i] - bbK * sd[i], ku = mid[i] + kcMult * a[i], kl = mid[i] - kcMult * a[i];
+    on[i] = bu < ku && bl > kl;
+    fired[i] = i > 0 && on[i - 1] === true && !on[i];
+    if (num(hh[i])) base[i] = c[i] - ((hh[i] + ll[i]) / 2 + mid[i]) / 2;
+  }
+  return { on, fired, mom: linearRegression(base, n).value };
+}
+
+/** Volume moving average and relative volume (today's volume / average of the PRIOR n bars). */
+export function relativeVolume(v, n = 20) {
+  n = Math.max(1, Math.round(n));
+  const avg = sma(v, n);
+  return { avg, rvol: v.map((x, i) => (i >= n && num(avg[i - 1]) && avg[i - 1] > 0 && num(x) ? x / avg[i - 1] : null)) };
+}
+
+/**
+ * Linear regression channel over the last n bars (as drawn by TradingView): the least-squares
+ * line through the closes plus / minus k standard deviations of the closes around that line.
+ * Returns the line's two end points and the width, or null.
+ */
+export function linRegChannel(c, n = 100, k = 2) {
+  n = Math.max(3, Math.min(Math.round(n), c.length));
+  const from = c.length - n;
+  if (from < 0) return null;
+  let sy = 0, sxy = 0;
+  const sx = (n * (n - 1)) / 2, sxx = ((n - 1) * n * (2 * n - 1)) / 6;
+  for (let j = 0; j < n; j++) { const y = c[from + j]; if (!num(y)) return null; sy += y; sxy += j * y; }
+  const b = (n * sxy - sx * sy) / (n * sxx - sx * sx), a = (sy - b * sx) / n;
+  let ss = 0;
+  for (let j = 0; j < n; j++) ss += (c[from + j] - (a + b * j)) ** 2;
+  const dev = Math.sqrt(ss / n);
+  return { from, to: c.length - 1, start: a, end: a + b * (n - 1), slope: b, dev, k };
+}
+
+/** Williams fractals: a swing high is a high above the n highs on each side (swing low likewise). */
+export function fractals(h, l, n = 2) {
+  n = Math.max(1, Math.round(n));
+  const highs = [], lows = [];
+  for (let i = n; i < h.length - n; i++) {
+    let up = true, dn = true;
+    for (let j = 1; j <= n; j++) {
+      if (!(h[i] > h[i - j] && h[i] > h[i + j])) up = false;
+      if (!(l[i] < l[i - j] && l[i] < l[i + j])) dn = false;
+    }
+    if (up) highs.push({ i, price: h[i] });
+    if (dn) lows.push({ i, price: l[i] });
+  }
+  return { highs, lows };
+}
+
+/**
+ * Hurst exponent by rescaled range (R/S) over the last n log returns, every bar: the slope of
+ * log(R/S) on log(window) for windows 8, 16, 32 ... up to n/2. H > 0.5 = trending (persistent),
+ * H < 0.5 = mean-reverting, ~0.5 = random walk. Fractal dimension = 2 - H.
+ */
+export function hurst(c, n = 100) {
+  n = Math.max(32, Math.round(n));
+  const r = c.map((x, i) => (i > 0 && x > 0 && c[i - 1] > 0 ? Math.log(x / c[i - 1]) : null));
+  const out = nulls(c.length);
+  const sizes = []; for (let s = 8; s <= n / 2; s *= 2) sizes.push(s);
+  if (sizes.length < 2) return out;
+  for (let i = n; i < c.length; i++) {
+    const xs = [], ys = [];
+    let ok = true;
+    for (const s of sizes) {
+      let sum = 0, cnt = 0;
+      for (let st = i - n + 1; st + s - 1 <= i; st += s) {
+        let mean = 0; for (let j = st; j < st + s; j++) { if (!num(r[j])) { ok = false; break; } mean += r[j]; }
+        if (!ok) break;
+        mean /= s;
+        let cum = 0, mx = -Infinity, mn = Infinity, v = 0;
+        for (let j = st; j < st + s; j++) { const d = r[j] - mean; cum += d; if (cum > mx) mx = cum; if (cum < mn) mn = cum; v += d * d; }
+        const sd = Math.sqrt(v / s);
+        if (sd > 0) { sum += (mx - mn) / sd; cnt++; }
+      }
+      if (!ok) break;
+      if (cnt) { xs.push(Math.log(s)); ys.push(Math.log(sum / cnt)); }
+    }
+    if (!ok || xs.length < 2) continue;
+    const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+    let nu = 0, de = 0; for (let k = 0; k < xs.length; k++) { nu += (xs[k] - mx) * (ys[k] - my); de += (xs[k] - mx) ** 2; }
+    out[i] = de > 0 ? nu / de : null;
+  }
+  return out;
+}
+
+/** Turtle breakout (Dennis / Eckhardt): entry channel = prior n-bar high / low, exit channel = prior m-bar low / high. */
+export function turtle(h, l, c, entry = 20, exit = 10) {
+  const prev = (x) => [null, ...x.slice(0, -1)];
+  const e = hhll(h, l, Math.max(1, Math.round(entry))), x = hhll(h, l, Math.max(1, Math.round(exit)));
+  const eh = prev(e.hh), el = prev(e.ll), xh = prev(x.hh), xl = prev(x.ll);
+  return { entryHigh: eh, entryLow: el, exitLow: xl, exitHigh: xh, breakUp: c.map((v, i) => num(eh[i]) && v > eh[i]), breakDown: c.map((v, i) => num(el[i]) && v < el[i]) };
+}
+
+/**
+ * Darvas boxes (Nicolas Darvas): a new high not exceeded for `confirm` bars sets the box top; the
+ * lowest low after it not undercut for `confirm` bars sets the bottom. The box stands until a close
+ * above the top (breakout) or below the bottom (breakdown).
+ */
+export function darvasBoxes(h, l, c, confirm = 3, lookback = 52) {
+  const boxes = [];
+  let i = Math.max(lookback, 0);
+  while (i < h.length) {
+    // a new lookback-bar high
+    let hi = -Infinity; for (let j = Math.max(0, i - lookback); j < i; j++) if (h[j] > hi) hi = h[j];
+    if (!(h[i] > hi)) { i++; continue; }
+    let top = i;
+    let j = i + 1;
+    while (j < h.length && j - top <= confirm) { if (h[j] > h[top]) top = j; j++; }
+    if (j - top <= confirm) break; // not confirmed yet
+    let bot = top + 1;
+    for (let k = top + 1; k < Math.min(h.length, top + 1 + confirm); k++) if (l[k] < l[bot]) bot = k;
+    j = bot + 1;
+    while (j < l.length && j - bot <= confirm) { if (l[j] < l[bot]) bot = j; if (c[j] > h[top]) break; j++; }
+    if (j - bot <= confirm && !(j < c.length && c[j] > h[top])) break;
+    const box = { from: top, top: h[top], bottom: l[bot], to: null, broke: null };
+    let k = Math.max(j, bot + 1);
+    for (; k < c.length; k++) { if (c[k] > box.top) { box.broke = "up"; break; } if (c[k] < box.bottom) { box.broke = "down"; break; } }
+    box.to = Math.min(k, c.length - 1);
+    boxes.push(box);
+    i = k + 1;
+  }
+  return boxes;
+}
+
+/**
+ * Volatility Contraction Pattern (Minervini), as a rule: over the last `lookback` bars the swing
+ * pullbacks (ZigZag at `pct`%) from each swing high to the next swing low get smaller, at least
+ * `minContractions` of them in a row, the newest one shallower than `maxLast`%, price within 25%
+ * of the 52-bar high, and the last 10-bar average volume below the 50-bar average (drying up).
+ * Pivot = the last swing high. Returns null when there is no pattern.
+ */
+export function vcp(h, l, c, v = null, { lookback = 150, pct = 4, minContractions = 2, maxLast = 12 } = {}) {
+  const n = c.length;
+  if (n < 60) return null;
+  const from = Math.max(0, n - lookback);
+  const z = zigzag(h.slice(from), l.slice(from), pct);
+  const sw = z.map((p, k) => ({ ...p, i: p.i + from, type: (z[k + 1] ? p.price > z[k + 1].price : p.price > z[k - 1]?.price) ? "high" : "low" }));
+  const depths = [];
+  for (let k = 0; k + 1 < sw.length; k++) if (sw[k].type === "high" && sw[k + 1].type === "low") depths.push({ hi: sw[k], lo: sw[k + 1], d: (1 - sw[k + 1].price / sw[k].price) * 100 });
+  // the longest run of shrinking pullbacks that ends with the newest one
+  let run = depths.length ? 1 : 0;
+  for (let k = depths.length - 1; k > 0 && depths[k].d < depths[k - 1].d; k--) run++;
+  const used = depths.slice(depths.length - run);
+  if (used.length < minContractions) return null;
+  const last = used[used.length - 1];
+  let hi52 = -Infinity; for (let k = Math.max(0, n - 252); k < n; k++) if (h[k] > hi52) hi52 = h[k];
+  const nearHigh = c[n - 1] >= hi52 * 0.75;
+  let dry = null;
+  if (v && v.length === n) { const a = (p, q) => { let s = 0; for (let k = n - q; k < n - p; k++) s += v[k] || 0; return s / (q - p); }; const v10 = a(0, 10), v50 = a(0, 50); dry = v50 > 0 ? v10 < v50 : null; }
+  const pivot = last.hi.price;
+  const ok = last.d <= maxLast && nearHigh && dry !== false && last.lo.i >= n - 60;
+  return ok ? { contractions: used.map((x) => Math.round(x.d * 10) / 10), pivot, pivotIndex: last.hi.i, brokeOut: c[n - 1] > pivot, volumeDryUp: dry } : null;
+}
+
+/**
+ * Wyckoff accumulation / distribution, a simplified rule (not a full schematic):
+ * a trading range = the last `rangeBars` bars whose high-low spread is within `maxAtr` ATRs;
+ * accumulation when the `trendBars` before it fell at least `trendPct`%, distribution when they rose.
+ * Events in the range's last 10 bars, against the range before them: spring (a low below the range low that closes back inside within 3 bars),
+ * upthrust (the mirror above the high), sign of strength (close above the range high on volume
+ * >= 1.5x its 50-bar average), sign of weakness (the mirror below the low).
+ */
+export function wyckoff(h, l, c, v = null, { rangeBars = 40, maxAtr = 6, trendBars = 60, trendPct = 15 } = {}) {
+  const n = c.length;
+  if (n < rangeBars + trendBars + 2) return null;
+  const a = atrW(h, l, c, 14)[n - 1];
+  const s = n - rangeBars;
+  // support / resistance are set on the range before its last 10 bars; events are read in those 10
+  let rh = -Infinity, rl = Infinity;
+  for (let k = s; k < n - 10; k++) { if (h[k] > rh) rh = h[k]; if (l[k] < rl) rl = l[k]; }
+  if (!num(a) || a <= 0 || (rh - rl) / a > maxAtr) return null;
+  const before = c[s - trendBars], atStart = c[s];
+  const chg = before > 0 ? (atStart / before - 1) * 100 : 0;
+  const phase = chg <= -trendPct ? "accumulation" : chg >= trendPct ? "distribution" : null;
+  if (!phase) return null;
+  const avgV = (k) => { if (!v) return null; let t = 0, q = 0; for (let j = Math.max(0, k - 50); j < k; j++) { t += v[j] || 0; q++; } return q ? t / q : null; };
+  let event = null, at = null;
+  for (let k = n - 10; k < n; k++) {
+    const back = () => c.slice(k, Math.min(n, k + 4)).some((x) => x > rl && x < rh);
+    if (l[k] < rl && back()) { event = "spring"; at = k; }
+    if (h[k] > rh && c.slice(k, Math.min(n, k + 4)).some((x) => x < rh && x > rl)) { event = "upthrust"; at = k; }
+    const av = avgV(k);
+    if (c[k] > rh && v && av && v[k] >= 1.5 * av) { event = "sign_of_strength"; at = k; }
+    if (c[k] < rl && v && av && v[k] >= 1.5 * av) { event = "sign_of_weakness"; at = k; }
+  }
+  return { phase, rangeHigh: rh, rangeLow: rl, priorMovePct: Math.round(chg * 10) / 10, event, eventIndex: at };
+}
+
+/**
+ * Relative-strength family against a benchmark close aligned to the same candles (null where the
+ * benchmark has no value): RS ratio (stock / benchmark x 100), its n-bar % change (RS ROC),
+ * Mansfield RS = (RS / SMA(RS, mansfieldN) - 1) x 100, RRG-style RS-Ratio = 100 x RS / SMA(RS, ratioN)
+ * and RS-Momentum = 100 x RS-Ratio / RS-Ratio k bars earlier (the same transparent GQ formula as the
+ * Rotation page; the JdK formula is proprietary), rolling beta and correlation of returns over betaN.
+ */
+export function relativeStrength(c, bench, { rocN = 63, mansfieldN = 200, ratioN = 26, momN = 4, betaN = 252 } = {}) {
+  const rs = c.map((x, i) => (num(x) && num(bench[i]) && bench[i] > 0 ? (100 * x) / bench[i] : null));
+  const rsRoc = rs.map((x, i) => (i >= rocN && num(x) && num(rs[i - rocN]) && rs[i - rocN] > 0 ? (x / rs[i - rocN] - 1) * 100 : null));
+  const ma = sma(rs, Math.max(2, Math.round(mansfieldN)));
+  const mansfield = rs.map((x, i) => (num(x) && num(ma[i]) && ma[i] > 0 ? (x / ma[i] - 1) * 100 : null));
+  const ma2 = sma(rs, Math.max(2, Math.round(ratioN)));
+  const rrgRatio = rs.map((x, i) => (num(x) && num(ma2[i]) && ma2[i] > 0 ? (100 * x) / ma2[i] : null));
+  const rrgMom = rrgRatio.map((x, i) => (i >= momN && num(x) && num(rrgRatio[i - momN]) && rrgRatio[i - momN] > 0 ? (100 * x) / rrgRatio[i - momN] : null));
+  const ra = c.map((x, i) => (i > 0 && num(x) && num(c[i - 1]) && c[i - 1] > 0 ? x / c[i - 1] - 1 : null));
+  const rb = bench.map((x, i) => (i > 0 && num(x) && num(bench[i - 1]) && bench[i - 1] > 0 ? x / bench[i - 1] - 1 : null));
+  const beta = nulls(c.length), corr = nulls(c.length);
+  const N = Math.max(10, Math.round(betaN));
+  let sa = 0, sb = 0, sab = 0, saa = 0, sbb = 0, q = 0;
+  const ok = (i) => num(ra[i]) && num(rb[i]);
+  for (let i = 0; i < c.length; i++) {
+    if (ok(i)) { sa += ra[i]; sb += rb[i]; sab += ra[i] * rb[i]; saa += ra[i] ** 2; sbb += rb[i] ** 2; q++; }
+    const o = i - N;
+    if (o >= 0 && ok(o)) { sa -= ra[o]; sb -= rb[o]; sab -= ra[o] * rb[o]; saa -= ra[o] ** 2; sbb -= rb[o] ** 2; q--; }
+    if (q >= Math.max(10, N * 0.8)) {
+      const cov = sab / q - (sa / q) * (sb / q), va = saa / q - (sa / q) ** 2, vb = sbb / q - (sb / q) ** 2;
+      beta[i] = vb > 0 ? cov / vb : null;
+      corr[i] = va > 0 && vb > 0 ? cov / Math.sqrt(va * vb) : null;
+    }
+  }
+  return { rs, rsRoc, mansfield, rrgRatio, rrgMom, beta, corr };
+}
+
 export const SOURCE_STUDIES = new Set(["bb", "bbpct", "trix", "cmo", "ppo", "dpo", "coppock", "stochRsi", "momentum", "tsi", "hv", "stddev", "linreg", "lrslope", "envelope", "ulcer", "roc", "kst", "kama"]);
 export const SOURCES = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"];
 
@@ -727,4 +974,21 @@ export const STUDIES = [
   { key: "klinger", label: "Klinger Oscillator", pane: "own", params: { fast: 34, slow: 55, signal: 13 } },
   { key: "pvt", label: "Price Volume Trend", pane: "own", params: {} },
   { key: "bop", label: "Balance of Power", pane: "own", params: { n: 14 } },
+  // owner's indicator list, 2026-12-04
+  { key: "atrPct", label: "ATR % of price", pane: "own", params: { n: 14 } },
+  { key: "squeeze", label: "TTM Squeeze (Bollinger inside Keltner)", pane: "own", params: { n: 20, bbK: 2, kcMult: 1.5 } },
+  { key: "rvol", label: "Volume average + relative volume (RVOL)", pane: "own", params: { n: 20, hi: 2 } },
+  { key: "rsi2", label: "RSI of RSI", pane: "own", params: { n: 14, hi: 70, lo: 30 } },
+  { key: "lrchannel", label: "Linear regression channel", pane: "price", params: { n: 100, k: 2 } },
+  { key: "turtle", label: "Turtle breakout (20 / 55 entry, 10 exit)", pane: "price", params: { entry: 20, entry2: 55, exit: 10 } },
+  { key: "fractals", label: "Fractals (swing highs / lows)", pane: "price", params: { n: 2 } },
+  { key: "darvas", label: "Darvas boxes", pane: "price", params: { confirm: 3, lookback: 52 } },
+  { key: "vcp", label: "VCP (volatility contraction pattern)", pane: "price", params: { lookback: 150, pct: 4, contractions: 2, maxLast: 12 } },
+  { key: "wyckoff", label: "Wyckoff range (simplified)", pane: "price", params: { range: 40, maxAtr: 6, trend: 60, trendPct: 15 } },
+  { key: "hurst", label: "Hurst exponent and fractal dimension", pane: "own", params: { n: 100 } },
+  { key: "rsRatio", label: "Relative strength ratio and RS ROC (needs Compare)", pane: "own", params: { roc: 63 } },
+  { key: "rsiRs", label: "RSI of RS and RSI of RSI of RS (needs Compare)", pane: "own", params: { n: 14, hi: 70, lo: 30 } },
+  { key: "mansfield", label: "Mansfield relative strength (needs Compare)", pane: "own", params: { n: 200 } },
+  { key: "rrg", label: "RRG RS-Ratio / RS-Momentum (needs Compare)", pane: "own", params: { ratio: 26, mom: 4 } },
+  { key: "beta", label: "Beta and correlation (needs Compare)", pane: "own", params: { n: 252 } },
 ];

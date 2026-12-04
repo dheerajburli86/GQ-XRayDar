@@ -11,14 +11,21 @@ import { studyOverlays } from "../src/lib/chartOverlays.js";
 const fx = JSON.parse(fs.readFileSync(new URL("./fixtures/indicatorReference.json", import.meta.url), "utf8")).bars;
 const n = fx.c.length;
 const day = (i) => new Date(Date.UTC(2020, 0, 1) + i * 86400000).toISOString().slice(0, 10);
-const bars = { time: fx.c.map((_, i) => day(i)), open: fx.o, high: fx.h, low: fx.l, close: fx.c, volume: fx.v };
+// a comparison line (b.rsc, as the chart lab sets it when "Compare with" is picked) for the relative-strength studies
+const benchC = fx.c.map((_, i) => 100 * (1 + 0.15 * Math.sin(i / 40)) * (1 + i / 4000));
+const bars = { time: fx.c.map((_, i) => day(i)), open: fx.o, high: fx.h, low: fx.l, close: fx.c, volume: fx.v, rsc: fx.c.map((x, i) => (100 * x) / benchC[i]) };
 
 const draw = (key, cfg = {}) => studyOverlays(bars, { [key]: { on: true, ...cfg } }, "D");
-const points = (o) => [...o.price, ...o.panes.flatMap((p) => p.specs)].flatMap((s) => s.data || []).filter((d) => Number.isFinite(d.value) || Number.isFinite(d.close)).length + o.levels.length + o.notes.length;
-const sig = (o) => JSON.stringify([o.price.map((s) => [s.data, s.priceLines]), o.panes.map((p) => p.specs.map((s) => [s.data, s.priceLines])), o.levels, o.notes]);
+const points = (o) => [...o.price, ...o.panes.flatMap((p) => p.specs)].flatMap((s) => s.data || []).filter((d) => Number.isFinite(d.value) || Number.isFinite(d.close)).length + o.levels.length + o.notes.length + (o.markers?.length || 0);
+const sig = (o) => JSON.stringify([o.price.map((s) => [s.data, s.priceLines]), o.panes.map((p) => p.specs.map((s) => [s.data, s.priceLines])), o.levels, o.notes, o.markers || []]);
 // anchored VWAP is a drawing (click a candle), not a study switched on in the list
 const LISTED = STUDIES.filter((s) => s.key !== "avwap");
-const HIST_ONLY = new Set(["cmf", "elder", "force", "chaikinOsc", "coppock", "volosc", "ao", "bop"]);
+const HIST_ONLY = new Set(["cmf", "elder", "force", "chaikinOsc", "coppock", "volosc", "ao", "bop", "mansfield"]);
+// drawn as markers / one level only, so there is no line width to set (colours are checked)
+const NO_WIDTH = new Set(["fractals", "vcp", "wyckoff"]);
+// pattern detectors: on the random-walk fixture there is no VCP / Wyckoff range, so their settings
+// cannot show; tests/indicatorList.test.mjs builds series that contain them and checks the settings there
+const DETECTORS = new Set(["vcp", "wyckoff"]);
 
 // settings that only matter in a situation the fixture does not create
 const NO_VISIBLE_CHANGE = new Set([
@@ -41,7 +48,7 @@ test("every setting of every study changes what is drawn", () => {
     const base = sig(draw(s.key, { params: { ...s.params } }));
     for (const [k, v0] of Object.entries(s.params || {})) {
       const id = `${s.key}.${k}`;
-      if (NO_VISIBLE_CHANGE.has(id)) continue;
+      if (NO_VISIBLE_CHANGE.has(id) || DETECTORS.has(s.key)) continue;
       const tries = ENUMS[id] ? ENUMS[id].filter((x) => x !== v0)
         : typeof v0 === "number" ? (Number.isInteger(v0) && v0 !== 0 ? [Math.max(1, Math.round(v0 * 1.6) + 1)] : v0 === 0 ? [1] : [v0 * 1.6])
         : [];
@@ -79,12 +86,13 @@ test("every price source works and changes single-series studies", () => {
 test("colour, width and up / down colours reach what is drawn", () => {
   const miss = [];
   for (const s of LISTED) {
-    const updown = ["psar", "supertrend", "pivots", "ppo"].includes(s.key) || HIST_ONLY.has(s.key) || "hi" in (s.params || {});
+    if (DETECTORS.has(s.key)) continue;
+    const updown = ["psar", "supertrend", "pivots", "ppo", "fractals"].includes(s.key) || HIST_ONLY.has(s.key) || "hi" in (s.params || {});
     const o = draw(s.key, { color: "#123456", width: 4, upColor: "#00aa01", downColor: "#aa0002" });
     const specs = [...o.price, ...o.panes.flatMap((p) => p.specs)];
-    const all = JSON.stringify([specs, o.levels]);
-    if (!HIST_ONLY.has(s.key) && !["psar", "supertrend"].includes(s.key) && !all.includes("#123456")) miss.push(`${s.key} colour`);
-    if (!HIST_ONLY.has(s.key) && s.key !== "pivots" && !specs.some((sp) => sp.options?.lineWidth === 4)) miss.push(`${s.key} width`);
+    const all = JSON.stringify([specs, o.levels, o.markers || []]);
+    if (!HIST_ONLY.has(s.key) && !["psar", "supertrend", "fractals"].includes(s.key) && !all.includes("#123456")) miss.push(`${s.key} colour`);
+    if (!HIST_ONLY.has(s.key) && !NO_WIDTH.has(s.key) && s.key !== "pivots" && !specs.some((sp) => sp.options?.lineWidth === 4)) miss.push(`${s.key} width`);
     if (updown && !(all.includes("#00aa01") && all.includes("#aa0002"))) miss.push(`${s.key} up/down`);
   }
   assert.deepEqual(miss, [], `not applied: ${miss.join(", ")}`);
@@ -113,9 +121,9 @@ test("nonsense settings never throw", () => {
   }
 });
 
-test("all 56 at once", () => {
+test("all 72 at once", () => {
   const o = studyOverlays(bars, Object.fromEntries(STUDIES.map((s) => [s.key, { on: true }])), "D");
-  assert.equal(STUDIES.length, 56);
+  assert.equal(STUDIES.length, 72);
   assert.ok(o.panes.length >= 30, `panes ${o.panes.length}`);
   assert.ok(n > 500);
 });

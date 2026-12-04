@@ -79,6 +79,7 @@ const pages = {
   stock: page("stock", () => import("./pages/Stock.jsx")),
   chart: page("chart", () => import("./pages/ChartLab.jsx")),
   scanners: page("scanners", () => import("./pages/Scanners.jsx")),
+  indicators: page("indicators", () => import("./pages/IndicatorLibrary.jsx")),
   tasks: page("tasks", () => import("./pages/Tasks.jsx")),
   paper: page("paper", () => import("./pages/Paper.jsx")),
   myindex: page("myindex", () => import("./pages/MyIndices.jsx")),

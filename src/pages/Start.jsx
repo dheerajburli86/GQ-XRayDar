@@ -27,6 +27,7 @@ const WHAT = {
   "screens/RSCMMA": "The ribbon charts on relative strength against a benchmark.",
   tiles: "Type a command such as top 8 US semiconductor companies and get a wall of charts.",
   workspace: "Several charts on one screen, linked together.",
+  indicators: "Every indicator from the technical-analysis list: what it measures, how important it is, and where to chart or screen it.",
   scanners: "Ready-made lists: breakouts, new highs, turning trends.",
   rs: "Who is beating its market, sector or the world.",
   screener: "Type what you want in plain English, e.g. strongest weekly IT stocks.",

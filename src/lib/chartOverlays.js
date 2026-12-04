@@ -2,7 +2,8 @@
 // projections, the seasonal path, anchored VWAP / volume profile) into series specs:
 //   { price: [spec], panes: [{ key, title, specs: [spec] }], notes: [string] }
 // spec = { type: "line"|"histogram", data, options, priceLines?, markers? }. All maths is in engine/.
-import { ichimoku, parabolicSar, supertrend, pivots, vwap, stochastic, adx, atrW, obv, cmf, adLine, volumeOscillator, roc, kst, bollinger, keltner, donchian, cci, williamsR, mfi, aroon, trix, cmo, ultimateOscillator, elderRay, forceIndex, easeOfMovement, chaikinOscillator, ppo, dpo, vortex, massIndex, coppock, stochRsi, momentum, awesomeOscillator, tsi, historicalVolatility, stdDev, linearRegression, envelope, choppiness, ulcerIndex, kama, alligator, chandelierExit, zigzag, fisherTransform, rvi, klinger, pvt, balanceOfPower } from "../../engine/studies.js";
+import { ichimoku, parabolicSar, supertrend, pivots, vwap, stochastic, adx, atrW, obv, cmf, adLine, volumeOscillator, roc, kst, bollinger, keltner, donchian, cci, williamsR, mfi, aroon, trix, cmo, ultimateOscillator, elderRay, forceIndex, easeOfMovement, chaikinOscillator, ppo, dpo, vortex, massIndex, coppock, stochRsi, momentum, awesomeOscillator, tsi, historicalVolatility, stdDev, linearRegression, envelope, choppiness, ulcerIndex, kama, alligator, chandelierExit, zigzag, fisherTransform, rvi, klinger, pvt, balanceOfPower, atrPercent, squeeze, relativeVolume, linRegChannel, turtle, fractals, darvasBoxes, vcp, wyckoff, hurst, relativeStrength } from "../../engine/studies.js";
+import { rsi as rsiCalc } from "../../engine/indicators.js";
 import { geometry } from "../../engine/drawings.js";
 import { evalFormula, isCondition } from "../../engine/formula.js";
 import { computeProjection } from "../../engine/projection.js";
@@ -14,7 +15,7 @@ import { STUDIES } from "../../engine/studies.js";
 // range falls back to the study's starting value or is held to a range, so a typo can never freeze the
 // page (a period of 1,000,000 once did) or draw nothing without saying why.
 const START_PARAMS = Object.fromEntries(STUDIES.map((x) => [x.key, x.params || {}]));
-const NOT_PERIOD = /^(hi|lo|level|bulge|trigger|scale|constant|pct|step|max|m|mult|w\d|wShort|wMid|wLong)$/;
+const NOT_PERIOD = /^(hi|lo|level|bulge|trigger|scale|constant|pct|step|max|m|mult|w\d|wShort|wMid|wLong|bbK|kcMult|maxAtr|trendPct|maxLast)$/;
 export function cleanParams(key, given, bars) {
   const d = START_PARAMS[key] || {}, g = given && typeof given === "object" ? given : {}, out = { ...d };
   const maxN = Math.max(2, Math.min(2000, bars || 2000));
@@ -46,7 +47,7 @@ export function indexAt(time, t) {
 }
 
 export function studyOverlays(b, studies = {}, tf = "D") {
-  const out = { price: [], panes: [], notes: [], levels: [] };
+  const out = { price: [], panes: [], notes: [], levels: [], markers: [] };
   if (!b?.time?.length) return out;
   const t = b.time, { high: h, low: l, close: c, open: o } = b, v = b.volume || c.map(() => 0);
   const colored = (vals, dir, k) => { const up = studies[k]?.upColor || "#16a34a", dn = studies[k]?.downColor || "#dc2626"; const d = []; for (let i = 0; i < t.length; i++) if (num(vals[i])) d.push({ time: t[i], value: vals[i], color: dir[i] > 0 ? up : dn }); return d; };
@@ -168,6 +169,78 @@ export function studyOverlays(b, studies = {}, tf = "D") {
   if (on("klinger")) { const p0 = out.price.length, q0 = out.panes.length; const x = klinger(h, l, c, v, N("klinger", "fast", 34), N("klinger", "slow", 55), N("klinger", "signal", 13)); pane("klinger", "Klinger Oscillator", [main(x.kvo, "#38bdf8", "KVO", zero), line(L(t, x.signal), "#f59e0b", { title: "Signal" })]); style("klinger", p0, q0); }
   if (on("pvt")) { const p0 = out.price.length, q0 = out.panes.length; pane("pvt", "Price Volume Trend", [line(L(t, pvt(c, v)), "#a78bfa", { title: "PVT", lineWidth: 2, priceFormat: { type: "volume" } })]); style("pvt", p0, q0); }
   if (on("bop")) { const p0 = out.price.length, q0 = out.panes.length; pane("bop", "Balance of Power", [hist(balanceOfPower(o || c, h, l, c, N("bop", "n", 14)), "BOP")]); style("bop", p0, q0); }
+  // ── owner's indicator list (2026-12-04) ──
+  if (on("atrPct")) { const p0 = out.price.length, q0 = out.panes.length; pane("atrPct", "ATR % of price", [main(atrPercent(h, l, c, N("atrPct", "n", 14)), "#a78bfa", "ATR %")]); style("atrPct", p0, q0); }
+  if (on("squeeze")) { const p0 = out.price.length, q0 = out.panes.length; {
+    const x = squeeze(h, l, c, N("squeeze", "n", 20), N("squeeze", "bbK", 2), N("squeeze", "kcMult", 1.5));
+    const dots = []; for (let i = 0; i < t.length; i++) if (x.on[i] != null) dots.push({ time: t[i], value: 0, color: x.on[i] ? "#dc2626" : "#16a34a" });
+    pane("squeeze", "TTM Squeeze", [hist(x.mom, "Momentum"), { type: "line", data: dots, options: { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 2, lastValueVisible: false, priceLineVisible: false, title: "Squeeze" } }]);
+    const k = t.length - 1;
+    out.notes.push(`TTM Squeeze: red dots = Bollinger Bands inside Keltner Channels (squeeze on), green = off.${x.on[k] ? " Squeeze is ON now." : x.fired[k] ? " The squeeze FIRED on the last candle." : ""}`);
+  } style("squeeze", p0, q0); }
+  if (on("rvol")) { const p0 = out.price.length, q0 = out.panes.length; {
+    const n = N("rvol", "n", 20), x = relativeVolume(v, n);
+    pane("rvolAvg", `Volume and ${n}-bar average`, [{ type: "histogram", data: t.map((tt, i) => (num(v[i]) ? { time: tt, value: v[i], color: i > 0 && c[i] < c[i - 1] ? DNC("rvol") : UPC("rvol") } : null)).filter(Boolean), options: { title: "Volume", priceFormat: { type: "volume" } } }, line(L(t, x.avg), "#f59e0b", { title: "Avg", lineWidth: 2, priceFormat: { type: "volume" } })], "rvol");
+    pane("rvol", "Relative volume (RVOL)", [main(x.rvol, "#38bdf8", "RVOL", [{ price: 1, color: "#6b7280" }, { price: N("rvol", "hi", 2), color: DNC("rvol") }])]);
+  } style("rvol", p0, q0); }
+  if (on("rsi2")) { const p0 = out.price.length, q0 = out.panes.length; { const n = N("rsi2", "n", 14), r1 = rsiCalc(c, n); pane("rsi2", "RSI of RSI", [main(rsiCalc(r1, n), "#c084fc", "RSI²", lv("rsi2", 70, 30)), line(L(t, r1), "#64748b", { title: "RSI" })]); } style("rsi2", p0, q0); }
+  if (on("lrchannel")) { const p0 = out.price.length, q0 = out.panes.length; {
+    const x = linRegChannel(c, N("lrchannel", "n", 100), N("lrchannel", "k", 2));
+    if (x) {
+      const a = t[x.from], z = t[x.to], cc = col("lrchannel", "#e879f9");
+      out.price.push(line([{ time: a, value: x.start }, { time: z, value: x.end }], cc, { title: "LR", lineWidth: 2 }),
+        line([{ time: a, value: x.start + x.k * x.dev }, { time: z, value: x.end + x.k * x.dev }], cc, { title: `+${x.k}σ`, lineStyle: 2 }),
+        line([{ time: a, value: x.start - x.k * x.dev }, { time: z, value: x.end - x.k * x.dev }], cc, { title: `-${x.k}σ`, lineStyle: 2 }));
+      out.notes.push(`Linear regression channel over the last ${x.to - x.from + 1} candles: slope ${x.slope >= 0 ? "+" : ""}${(100 * x.slope / (Math.abs(x.start) || 1)).toFixed(2)}% of the start price per candle, bands ±${x.k} standard deviations.`);
+    }
+  } style("lrchannel", p0, q0); }
+  if (on("turtle")) { const p0 = out.price.length, q0 = out.panes.length; {
+    const e1 = N("turtle", "entry", 20), e2 = N("turtle", "entry2", 55), ex = N("turtle", "exit", 10);
+    const a = turtle(h, l, c, e1, ex), b2 = turtle(h, l, c, e2, ex);
+    out.price.push(line(L(t, a.entryHigh), col("turtle", "#22c55e"), { title: `${e1}-bar high` }), line(L(t, b2.entryHigh), "#15803d", { title: `${e2}-bar high`, lineStyle: 2 }), line(L(t, a.exitLow), "#ef4444", { title: `${ex}-bar low (exit)`, lineStyle: 1 }));
+    for (let i = 1; i < t.length; i++) {
+      if (b2.breakUp[i] && !b2.breakUp[i - 1]) out.markers.push({ time: t[i], position: "belowBar", shape: "arrowUp", color: "#15803d", text: `${e2}H` });
+      else if (a.breakUp[i] && !a.breakUp[i - 1]) out.markers.push({ time: t[i], position: "belowBar", shape: "arrowUp", color: "#22c55e", text: `${e1}H` });
+    }
+  } style("turtle", p0, q0); }
+  if (on("fractals")) { const x = fractals(h, l, N("fractals", "n", 2)); for (const p of x.highs) out.markers.push({ time: t[p.i], position: "aboveBar", shape: "arrowDown", color: DNC("fractals"), text: "" }); for (const p of x.lows) out.markers.push({ time: t[p.i], position: "belowBar", shape: "arrowUp", color: UPC("fractals"), text: "" }); out.notes.push(`Fractals: a swing high / low is a candle whose high (low) beats the ${N("fractals", "n", 2)} candles on each side.`); }
+  if (on("darvas")) { const p0 = out.price.length, q0 = out.panes.length; {
+    const boxes = darvasBoxes(h, l, c, N("darvas", "confirm", 3), N("darvas", "lookback", 52)).slice(-12);
+    for (const bx of boxes) {
+      const a = t[bx.from], z = t[bx.to], cc = bx.broke === "up" ? UPC("darvas") : bx.broke === "down" ? DNC("darvas") : col("darvas", "#f59e0b");
+      out.price.push(line([{ time: a, value: bx.top }, { time: z, value: bx.top }], cc, { lineWidth: 2 }), line([{ time: a, value: bx.bottom }, { time: z, value: bx.bottom }], cc, { lineWidth: 2 }));
+    }
+    const last = boxes.at(-1);
+    if (last) out.notes.push(`Darvas: last box ${last.bottom.toFixed(2)} – ${last.top.toFixed(2)} from ${t[last.from]}${last.broke ? `, broke ${last.broke} on ${t[last.to]}` : ", still standing"}.`);
+  } style("darvas", p0, q0); }
+  if (on("vcp")) { const p0 = out.price.length, q0 = out.panes.length; {
+    const P0 = P("vcp"), x = vcp(h, l, c, v, { lookback: N("vcp", "lookback", 150), pct: +P0.pct || 4, minContractions: N("vcp", "contractions", 2), maxLast: +P0.maxLast || 12 });
+    if (x) { out.levels.push({ price: x.pivot, color: col("vcp", "#22c55e"), title: `VCP pivot ${x.pivot.toFixed(2)}` }); out.notes.push(`VCP: pullbacks ${x.contractions.map((d) => d + "%").join(" → ")}${x.volumeDryUp ? ", volume drying up" : ""}; pivot ${x.pivot.toFixed(2)}${x.brokeOut ? " — price is above the pivot" : ""}.`); }
+    else out.notes.push("VCP: no volatility contraction pattern on these candles (rule: at least two shrinking pullbacks, the last one shallow, price within 25% of the 52-bar high, volume drying up).");
+  } style("vcp", p0, q0); }
+  if (on("wyckoff")) { const p0 = out.price.length, q0 = out.panes.length; {
+    const x = wyckoff(h, l, c, v, { rangeBars: N("wyckoff", "range", 40), maxAtr: +P("wyckoff").maxAtr || 6, trendBars: N("wyckoff", "trend", 60), trendPct: +P("wyckoff").trendPct || 15 });
+    if (x) {
+      const a = t[Math.max(0, t.length - N("wyckoff", "range", 40))], z = t[t.length - 1], cc = x.phase === "accumulation" ? UPC("wyckoff") : DNC("wyckoff");
+      out.price.push(line([{ time: a, value: x.rangeHigh }, { time: z, value: x.rangeHigh }], cc, { lineStyle: 2, title: "range high" }), line([{ time: a, value: x.rangeLow }, { time: z, value: x.rangeLow }], cc, { lineStyle: 2, title: "range low" }));
+      if (x.eventIndex != null) out.markers.push({ time: t[x.eventIndex], position: x.event === "spring" || x.event === "sign_of_weakness" ? "belowBar" : "aboveBar", shape: "circle", color: cc, text: x.event.replace(/_/g, " ") });
+      out.notes.push(`Wyckoff (simplified): a trading range after a ${x.priorMovePct}% move reads as ${x.phase}${x.event ? `; last event: ${x.event.replace(/_/g, " ")}` : ""}. A reading of the rule, not a full Wyckoff schematic.`);
+    } else out.notes.push("Wyckoff: no trading range after a clear prior move on these candles.");
+  } style("wyckoff", p0, q0); }
+  if (on("hurst")) { const p0 = out.price.length, q0 = out.panes.length; { const x = hurst(c, N("hurst", "n", 100)); pane("hurst", "Hurst exponent", [main(x, "#38bdf8", "Hurst", [{ price: 0.5, color: "#6b7280" }])]); pane("fdim", "Fractal dimension (2 − Hurst)", [main(x.map((y) => (y == null ? null : 2 - y)), "#94a3b8", "FD", [{ price: 1.5, color: "#6b7280" }])], "hurst"); } style("hurst", p0, q0); }
+  // relative-strength family: needs the "Compare with" series (b.rsc = stock / comparison on these candles)
+  const rsKeys = ["rsRatio", "rsiRs", "mansfield", "rrg", "beta"].filter((k) => studies[k]?.on);
+  if (rsKeys.length) {
+    if (!b.rsc || !b.rsc.some(num)) out.notes.push(`${rsKeys.map((k) => STUDIES.find((x) => x.key === k)?.label.replace(" (needs Compare)", "")).join(", ")}: pick an index or stock in "Compare with" to draw ${rsKeys.length > 1 ? "these" : "this"}.`);
+    else {
+      const bench = c.map((x, i) => (num(b.rsc[i]) && b.rsc[i] > 0 ? x / b.rsc[i] : null));
+      if (on("rsRatio")) { const p0 = out.price.length, q0 = out.panes.length; const x = relativeStrength(c, bench, { rocN: N("rsRatio", "roc", 63) }); pane("rsRatio", "RS ratio (stock / comparison)", [main(b.rsc, "#22d3ee", "RS")]); pane("rsRoc", `RS rate of change (${N("rsRatio", "roc", 63)} candles) %`, [hist(x.rsRoc, "RS ROC", "rsRatio")], "rsRatio"); style("rsRatio", p0, q0); }
+      if (on("rsiRs")) { const p0 = out.price.length, q0 = out.panes.length; const n = N("rsiRs", "n", 14), r1 = rsiCalc(b.rsc, n); pane("rsiRs", "RSI of RS", [main(r1, "#22d3ee", "RSI of RS", lv("rsiRs", 70, 30))]); pane("rsiRs2", "RSI of RSI of RS", [main(rsiCalc(r1, n), "#c084fc", "RSI² of RS", lv("rsiRs", 70, 30))], "rsiRs"); style("rsiRs", p0, q0); }
+      if (on("mansfield")) { const p0 = out.price.length, q0 = out.panes.length; const x = relativeStrength(c, bench, { mansfieldN: N("mansfield", "n", 200) }); pane("mansfield", `Mansfield RS (vs its ${N("mansfield", "n", 200)}-candle average) %`, [hist(x.mansfield, "Mansfield")]); style("mansfield", p0, q0); }
+      if (on("rrg")) { const p0 = out.price.length, q0 = out.panes.length; const x = relativeStrength(c, bench, { ratioN: N("rrg", "ratio", 26), momN: N("rrg", "mom", 4) }); const k = t.length - 1; pane("rrg", "RRG: RS-Ratio and RS-Momentum", [main(x.rrgRatio, "#22d3ee", "RS-Ratio", [{ price: 100, color: "#6b7280" }]), line(L(t, x.rrgMom), "#f59e0b", { title: "RS-Mom", lineWidth: 2 })]); if (num(x.rrgRatio[k]) && num(x.rrgMom[k])) out.notes.push(`RRG quadrant now: ${x.rrgRatio[k] >= 100 ? (x.rrgMom[k] >= 100 ? "Leading" : "Weakening") : (x.rrgMom[k] >= 100 ? "Improving" : "Lagging")} (RS-Ratio ${x.rrgRatio[k].toFixed(1)}, RS-Momentum ${x.rrgMom[k].toFixed(1)}; the same transparent formula as the Rotation page).`); style("rrg", p0, q0); }
+      if (on("beta")) { const p0 = out.price.length, q0 = out.panes.length; const x = relativeStrength(c, bench, { betaN: N("beta", "n", 252) }); pane("beta", `Beta vs comparison (${N("beta", "n", 252)} candles)`, [main(x.beta, "#38bdf8", "Beta", [{ price: 1, color: "#6b7280" }])]); pane("corr", "Correlation vs comparison", [main(x.corr, "#94a3b8", "Corr", zero)], "beta"); style("beta", p0, q0); }
+    }
+  }
   return out;
 }
 

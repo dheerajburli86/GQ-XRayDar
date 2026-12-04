@@ -15,7 +15,10 @@ import {
 import { HORIZONS, lowerBound } from "./calendar.js";
 import { candleSummary } from "./candles.js";
 import { mmaBreakoutSummary } from "./consolidation.js";
-import { stochastic, adx as adxStudy, supertrend, parabolicSar, ichimoku, cmf, kst } from "./studies.js";
+import { stochastic, adx as adxStudy, supertrend, parabolicSar, ichimoku, cmf, kst,
+  aroon, linearRegression, stochRsi, roc, cci, williamsR, trix, ppo, bollinger, squeeze, atrPercent, historicalVolatility,
+  choppiness, obv, mfi, pvt, adLine, forceIndex, easeOfMovement, volumeOscillator, relativeVolume, ulcerIndex, turtle,
+  hurst, vcp, darvasBoxes, wyckoff, fractals, relativeStrength } from "./studies.js";
 
 const num = isFiniteNum;
 const r4 = (v) => (num(v) ? Math.round(v * 1e4) / 1e4 : null);
@@ -89,8 +92,23 @@ export function analyzeRsc(times, closes, bench, tf, m = METHODOLOGY) {
   const rising = slopeSign(e, i, 3) > 0;
   const back = (k) => (i - k >= 0 ? pct(v[i], v[i - k]) : null);
   const per = tf === "D" ? HORIZONS : tf === "W" ? { "1M": 4, "3M": 13, "6M": 26, "12M": 52 } : { "3M": 3, "6M": 6, "12M": 12 };
+  // owner's indicator list (2026-12-04): Mansfield RS, RRG quadrant, RSI of RSC (and of its RSI), beta and correlation
+  let ext = null;
+  if (tf === "D" || tf === "W") {
+    const own = new Map(times.map((t, k) => [t, closes[k]]));
+    const sc = s.time.map((t) => own.get(t) ?? null);
+    const bc = sc.map((x, k) => (num(x) && v[k] > 0 ? x / v[k] : null));
+    const rsx = relativeStrength(sc, bc, { mansfieldN: tf === "D" ? 200 : 52, ratioN: tf === "D" ? 130 : 26, momN: tf === "D" ? 20 : 4, betaN: tf === "D" ? 252 : 104, rocN: tf === "D" ? 63 : 13 });
+    const ri = rsi(v, m.indicators.rsiPeriod, m.indicators.rsiMethod), ri2 = rsi(ri, m.indicators.rsiPeriod, m.indicators.rsiMethod);
+    const ra = rsx.rrgRatio[i], rm = rsx.rrgMom[i];
+    ext = {
+      mansfield: r2(rsx.mansfield[i]), rsiRsc: r2(ri[i]), rsi2Rsc: r2(ri2[i]),
+      rrgRatio: r2(ra), rrgMom: r2(rm), rrg: num(ra) && num(rm) ? (ra >= 100 ? (rm >= 100 ? "Leading" : "Weakening") : (rm >= 100 ? "Improving" : "Lagging")) : null,
+      beta: r2(rsx.beta[i]), corr: r2(rsx.corr[i]),
+    };
+  }
   return {
-    time: s.time, value: v, ema: e,
+    time: s.time, value: v, ema: e, ext,
     last: r4(v[i]),
     rising, falling: slopeSign(e, i, 3) < 0,
     atHigh: num(hi[i]) && v[i] >= hi[i], atLow: num(lo[i]) && v[i] <= lo[i],
@@ -112,7 +130,7 @@ function packBox(b) {
 }
 
 /** Standard studies on the last candle of one timeframe (screens / alerts), daily and weekly only. */
-function studiesAt(b) {
+function studiesAt(b, tf = "D") {
   const n = b.close.length, k = n - 1;
   if (n < 60) return null;
   const { high: h, low: l, close: c } = b, v = b.volume || c.map(() => 0);
@@ -123,6 +141,68 @@ function studiesAt(b) {
     st: su.dir[k], stFlip: su.dir[k] != null && su.dir[k - 1] != null && su.dir[k] !== su.dir[k - 1],
     sar: ps.dir[k], cloud: Number.isFinite(top) && Number.isFinite(bot) ? (c[k] > top ? "above" : c[k] < bot ? "below" : "inside") : null,
     cmf: r2(cm[k] != null ? cm[k] * 100 : null),
+    ...listStudies(b, k, tf),
+  };
+}
+
+/**
+ * The owner's indicator list (2026-12-04), last-candle readings for screens: one value or state
+ * per indicator, on daily and weekly candles. Definitions are the studies' own (engine/studies.js).
+ */
+function listStudies(b0, k0, tf = "D") {
+  // the last 600 candles are plenty for every look-back below (the longest is 200) and keep the
+  // nightly run fast on 30-year daily histories
+  const cut = Math.max(0, b0.close.length - 600), sl = (a) => (a ? a.slice(cut) : a);
+  const b = { high: sl(b0.high), low: sl(b0.low), close: sl(b0.close), volume: sl(b0.volume) }, k = k0 - cut;
+  const { high: h, low: l, close: c } = b, v = b.volume || c.map(() => 0);
+  const hasVol = v.some((x) => x > 0);
+  const ar = aroon(h, l, 25), lr = linearRegression(c, 50), sr = stochRsi(c), bb = bollinger(c, 20, 2), sq = squeeze(h, l, c);
+  const pp = ppo(c), tx = trix(c);
+  const rising = (arr, n = 20) => { const ma = sma(arr, n); return num(arr[k]) && num(ma[k]) ? arr[k] > ma[k] : null; };
+  const out = {
+    aroonUp: r2(ar.up[k]), aroonDown: r2(ar.down[k]), aroonOsc: r2(ar.osc[k]),
+    lrSlope: num(lr.slope[k]) && c[k] > 0 ? r2((100 * lr.slope[k]) / c[k]) : null, lrR2: r2(lr.r2[k]),
+    stochRsiK: r2(sr.k[k]), roc12: r2(roc(c, 12)[k]), cci: r2(cci(h, l, c)[k]), willr: r2(williamsR(h, l, c)[k]),
+    trix: r4(tx.trix[k]), trixAbove: num(tx.trix[k]) && num(tx.signal[k]) ? tx.trix[k] > tx.signal[k] : null,
+    ppo: r2(pp.ppo[k]), ppoHistUp: num(pp.hist[k]) && num(pp.hist[k - 1]) ? pp.hist[k] > pp.hist[k - 1] : null,
+    bbPctB: r2(bb.pctB[k]), bbWidth: r2(bb.width[k]),
+    bbWidthLow: (() => { const w = bb.width, s0 = Math.max(0, k - 125); let mn = Infinity; for (let j = s0; j <= k; j++) if (num(w[j]) && w[j] < mn) mn = w[j]; return num(w[k]) && k - s0 >= 60 ? w[k] <= mn * 1.05 : null; })(),
+    squeezeOn: sq.on[k], squeezeFired: sq.fired[k], squeezeMomUp: num(sq.mom[k]) && num(sq.mom[k - 1]) ? sq.mom[k] > sq.mom[k - 1] : null,
+    atrPct: r2(atrPercent(h, l, c)[k]), hv20: r2(historicalVolatility(c, 20, tf === "W" ? 52 : 252)[k]), chop: r2(choppiness(h, l, c)[k]), ulcer: r2(ulcerIndex(c)[k]),
+    donchian20Break: turtle(h, l, c, 20, 10).breakUp[k], donchian55Break: turtle(h, l, c, 55, 20).breakUp[k],
+  };
+  if (hasVol) {
+    const rv = relativeVolume(v, 20), vo = volumeOscillator(v), fi = forceIndex(c, v), em = easeOfMovement(h, l, v);
+    Object.assign(out, {
+      obvRising: rising(obv(c, v)), pvtRising: rising(pvt(c, v)), adRising: rising(adLine(h, l, c, v)),
+      mfi: r2(mfi(h, l, c, v)[k]), forceUp: num(fi[k]) ? fi[k] > 0 : null, eomUp: num(em[k]) ? em[k] > 0 : null,
+      volOsc: r2(vo[k]), rvol: r2(rv.rvol[k]), rvolBreakout: num(rv.rvol[k]) && rv.rvol[k] >= 2 && turtle(h, l, c, 20, 10).breakUp[k],
+    });
+  }
+  return out;
+}
+
+/** Daily-only readings from the indicator list: Hurst, VCP, Darvas, Wyckoff, swing points. */
+function dailyListReadings(daily) {
+  const cut = Math.max(0, daily.close.length - 500), sl = (a) => (a ? a.slice(cut) : a);
+  const h = sl(daily.high), l = sl(daily.low), c = sl(daily.close), v = daily.volume ? sl(daily.volume) : null, n = c.length, k = n - 1;
+  if (n < 120) return null;
+  const hu = hurst(c.slice(-300), 100).at(-1);
+  const vc = vcp(h, l, c, v);
+  const boxes = darvasBoxes(h, l, c);
+  const box = boxes.at(-1), off = 0;
+  const wy = wyckoff(h, l, c, v);
+  const fr = fractals(h.slice(-200), l.slice(-200), 2);
+  const sh = fr.highs.at(-1), swl = fr.lows.at(-1);
+  return {
+    hurst: r2(hu), fractalDim: num(hu) ? r2(2 - hu) : null,
+    vcp: !!vc, vcpPivot: vc ? r4(vc.pivot) : null, vcpContractions: vc ? vc.contractions.length : null, vcpBreak: vc ? vc.brokeOut : null,
+    darvas: box ? (box.broke ? (box.broke === "up" ? "broke_up" : "broke_down") : "in_box") : null,
+    darvasBreakRecent: box && box.broke === "up" && box.to + off >= k - 4,
+    darvasTop: box ? r4(box.top) : null, darvasBottom: box ? r4(box.bottom) : null,
+    wyckoff: wy ? wy.phase : null, wyckoffEvent: wy?.event || null,
+    swingHigh: sh ? r4(sh.price) : null, swingLow: swl ? r4(swl.price) : null,
+    pctFromSwingHigh: sh ? r2(pct(c[k], sh.price)) : null, pctFromSwingLow: swl ? r2(pct(c[k], swl.price)) : null,
   };
 }
 
@@ -225,7 +305,7 @@ export function analyzeSecurity(daily, usdClose, ccClose, bench, ctx = {}, m = M
         // RSIMMA pane (RSI of price) and RSAACC pane (RSI of the RSC line): the owner ranks these above RSC
         rsiBox: packBox(mmaBreakoutSummary(A.b.time, A.r1, tf)), rsiRscBox: rsiRscBoxFor(daily, ccClose, bench?.country, tf, m.indicators.rsiPeriod),
       }),
-      ...(tf === "D" || tf === "W" ? { studies: studiesAt(A.b) } : {}),
+      ...(tf === "D" || tf === "W" ? { studies: studiesAt(A.b, tf) } : {}),
     };
   }
 
@@ -256,7 +336,10 @@ export function analyzeSecurity(daily, usdClose, ccClose, bench, ctx = {}, m = M
     const val = (c[k] / div) * (v[k] || 0);
     tv += val; tvUsd += c[k] > 0 ? val * (usdClose[k] / c[k]) * div : 0; tq++;
   }
+  const s50 = sma(c, 50), s200 = sma(c, 200);
   const dayState = {
+    aboveSma50: num(s50[i]) ? c[i] > s50[i] : null, aboveSma200: num(s200[i]) ? c[i] > s200[i] : null,
+    list: dailyListReadings(daily),
     above20: c[i] > e20[i], above50: c[i] > e50[i], above200: i >= 199 && c[i] > e200[i],
     ema20: r4(e20[i]), ema50: r4(e50[i]), ema200: i >= 199 ? r4(e200[i]) : null,
     priceCross50: cross(c, e50), priceCross200: i >= 200 ? cross(c, e200) : null,
@@ -289,7 +372,7 @@ export function analyzeSecurity(daily, usdClose, ccClose, bench, ctx = {}, m = M
     for (const tf of ["D", "W", "M"]) {
       const a = analyzeRsc(daily.time, own, bser, tf, m);
       if (!a) continue;
-      per[tf] = { last: a.last, rising: a.rising, falling: a.falling, atHigh: a.atHigh, atLow: a.atLow, turnUp: a.turnUp, turnDown: a.turnDown, chg: a.chg };
+      per[tf] = { last: a.last, rising: a.rising, falling: a.falling, atHigh: a.atHigh, atLow: a.atLow, turnUp: a.turnUp, turnDown: a.turnDown, chg: a.chg, ...(a.ext ? { x: a.ext } : {}) };
       if (tf === "W") {
         // price vs RSC divergence on the weekly
         const W = tfs.W, k = W.n - 1;

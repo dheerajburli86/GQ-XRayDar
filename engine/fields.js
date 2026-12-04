@@ -11,7 +11,7 @@ import { confluence } from "./confluence.js";
 import { PATTERN_INFO } from "./patterns.js";
 const g = (o, path) => path.split(".").reduce((x, k) => (x == null ? x : x[k]), o);
 
-export const FIELD_GROUPS = ["Identity", "Returns", "Price levels", "Trend & MMA", "Momentum", "Relative strength", "Volume & liquidity", "Patterns", "Fundamentals", "Weight Watcher", "Scores", "GLOCOM", "IMB / ETI"];
+export const FIELD_GROUPS = ["Identity", "Returns", "Price levels", "Trend & MMA", "Momentum", "Relative strength", "Volatility", "Volume & liquidity", "Patterns", "Fundamentals", "Weight Watcher", "Scores", "GLOCOM", "IMB / ETI"];
 
 const F = [];
 const IDENT = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "cap", "capUsd", "currency", "assetClass", "etfType"]);
@@ -151,7 +151,59 @@ for (const tf of ["D", "W"]) {
   add(`sarUp${tf}`, `Parabolic SAR below price (${T})`, "Trend & MMA", "bool", (r) => (S(r)?.sar == null ? null : S(r).sar > 0));
   add(`ichimokuCloud${tf}`, `Price vs Ichimoku cloud (${T})`, "Trend & MMA", "cat", (r) => S(r)?.cloud, { values: ["above", "inside", "below"] });
   add(`cmf${tf}`, `Chaikin Money Flow x100 (${T})`, "Volume & liquidity", "num", (r) => S(r)?.cmf);
+  // owner's indicator list (2026-12-04): trend
+  add(`aroonUp${tf}`, `Aroon up (${T})`, "Trend & MMA", "num", (r) => S(r)?.aroonUp);
+  add(`aroonDown${tf}`, `Aroon down (${T})`, "Trend & MMA", "num", (r) => S(r)?.aroonDown);
+  add(`aroonOsc${tf}`, `Aroon oscillator (${T})`, "Trend & MMA", "num", (r) => S(r)?.aroonOsc);
+  add(`lrSlope${tf}`, `Linear regression slope, % of price per candle, 50 candles (${T})`, "Trend & MMA", "num", (r) => S(r)?.lrSlope);
+  add(`lrR2${tf}`, `Linear regression R², 50 candles (${T})`, "Trend & MMA", "num", (r) => S(r)?.lrR2);
+  // momentum
+  add(`stochRsi${tf}`, `Stochastic RSI %K (${T})`, "Momentum", "num", (r) => S(r)?.stochRsiK);
+  add(`roc12${tf}`, `Rate of change, 12 candles % (${T})`, "Momentum", "num", (r) => S(r)?.roc12);
+  add(`cci${tf}`, `CCI 20 (${T})`, "Momentum", "num", (r) => S(r)?.cci);
+  add(`willr${tf}`, `Williams %R 14 (${T})`, "Momentum", "num", (r) => S(r)?.willr);
+  add(`trixAbove${tf}`, `TRIX above its signal (${T})`, "Momentum", "bool", (r) => S(r)?.trixAbove);
+  add(`ppo${tf}`, `PPO % (${T})`, "Momentum", "num", (r) => S(r)?.ppo);
+  add(`ppoHistUp${tf}`, `PPO histogram rising (${T})`, "Momentum", "bool", (r) => S(r)?.ppoHistUp);
+  // volatility
+  add(`bbPctB${tf}`, `Bollinger %B (${T})`, "Volatility", "num", (r) => S(r)?.bbPctB);
+  add(`bbWidth${tf}`, `Bollinger bandwidth % (${T})`, "Volatility", "num", (r) => S(r)?.bbWidth);
+  add(`bbWidthLow${tf}`, `Bollinger bandwidth at a 6-month low (${T})`, "Volatility", "bool", (r) => S(r)?.bbWidthLow);
+  add(`squeezeOn${tf}`, `TTM Squeeze on: Bollinger inside Keltner (${T})`, "Volatility", "bool", (r) => S(r)?.squeezeOn);
+  add(`squeezeFired${tf}`, `TTM Squeeze fired on the last candle (${T})`, "Volatility", "bool", (r) => S(r)?.squeezeFired);
+  add(`squeezeMomUp${tf}`, `TTM Squeeze momentum rising (${T})`, "Volatility", "bool", (r) => S(r)?.squeezeMomUp);
+  add(`atrPct${tf}`, `ATR % of price (${T})`, "Volatility", "num", (r) => S(r)?.atrPct);
+  add(`hv20${tf}`, `Historical volatility 20, annualised % (${T})`, "Volatility", "num", (r) => S(r)?.hv20);
+  add(`chop${tf}`, `Choppiness Index 14 (${T})`, "Volatility", "num", (r) => S(r)?.chop);
+  add(`ulcer${tf}`, `Ulcer Index 14 (${T})`, "Volatility", "num", (r) => S(r)?.ulcer);
+  add(`donchian20Break${tf}`, `Close above the prior 20-candle high (Donchian / Turtle) (${T})`, "Price levels", "bool", (r) => S(r)?.donchian20Break);
+  add(`donchian55Break${tf}`, `Close above the prior 55-candle high (Turtle) (${T})`, "Price levels", "bool", (r) => S(r)?.donchian55Break);
+  // volume
+  add(`obvRising${tf}`, `OBV above its 20-candle average (${T})`, "Volume & liquidity", "bool", (r) => S(r)?.obvRising);
+  add(`pvtRising${tf}`, `Price Volume Trend above its 20-candle average (${T})`, "Volume & liquidity", "bool", (r) => S(r)?.pvtRising);
+  add(`adRising${tf}`, `Accumulation / Distribution above its 20-candle average (${T})`, "Volume & liquidity", "bool", (r) => S(r)?.adRising);
+  add(`mfi${tf}`, `Money Flow Index 14 (${T})`, "Volume & liquidity", "num", (r) => S(r)?.mfi);
+  add(`forceUp${tf}`, `Force Index positive (${T})`, "Volume & liquidity", "bool", (r) => S(r)?.forceUp);
+  add(`eomUp${tf}`, `Ease of Movement positive (${T})`, "Volume & liquidity", "bool", (r) => S(r)?.eomUp);
+  add(`volOsc${tf}`, `Volume oscillator 5/10 % (${T})`, "Volume & liquidity", "num", (r) => S(r)?.volOsc);
+  add(`rvol${tf}`, `Relative volume: last candle / prior 20 average (${T})`, "Volume & liquidity", "num", (r) => S(r)?.rvol);
+  add(`rvolBreakout${tf}`, `Relative-volume breakout: 20-candle high on >= 2x volume (${T})`, "Volume & liquidity", "bool", (r) => S(r)?.rvolBreakout);
 }
+// daily-only readings from the owner's indicator list
+const DL = (r) => r.snap?.day?.list;
+add("aboveSma50", "Above 50-day SMA", "Trend & MMA", "bool", (r) => r.snap?.day?.aboveSma50);
+add("aboveSma200", "Above 200-day SMA", "Trend & MMA", "bool", (r) => r.snap?.day?.aboveSma200);
+add("hurst", "Hurst exponent, 100 days (>0.5 trending, <0.5 mean-reverting)", "Volatility", "num", (r) => DL(r)?.hurst);
+add("fractalDim", "Fractal dimension (2 − Hurst)", "Volatility", "num", (r) => DL(r)?.fractalDim);
+add("vcp", "VCP: volatility contraction pattern (daily)", "Patterns", "bool", (r) => DL(r)?.vcp);
+add("vcpBreak", "VCP: price above its pivot (daily)", "Patterns", "bool", (r) => DL(r)?.vcpBreak);
+add("vcpContractions", "VCP: number of shrinking pullbacks", "Patterns", "num", (r) => DL(r)?.vcpContractions);
+add("darvas", "Darvas box state (daily)", "Patterns", "cat", (r) => DL(r)?.darvas, { values: ["in_box", "broke_up", "broke_down"] });
+add("darvasBreakRecent", "Darvas box breakout, last 5 days", "Patterns", "bool", (r) => DL(r)?.darvasBreakRecent);
+add("wyckoff", "Wyckoff range, simplified (daily)", "Patterns", "cat", (r) => DL(r)?.wyckoff, { values: ["accumulation", "distribution"] });
+add("wyckoffEvent", "Wyckoff last event (daily)", "Patterns", "cat", (r) => DL(r)?.wyckoffEvent, { values: ["spring", "upthrust", "sign_of_strength", "sign_of_weakness"] });
+add("pctFromSwingHigh", "% from the last swing high (fractal, daily)", "Price levels", "pct", (r) => DL(r)?.pctFromSwingHigh);
+add("pctFromSwingLow", "% from the last swing low (fractal, daily)", "Price levels", "pct", (r) => DL(r)?.pctFromSwingLow);
 // confluence: how many signals agree (a count with every vote visible on the chart page), daily and weekly
 for (const tf of ["D", "W"]) {
   const T = tf === "D" ? "Daily" : "Weekly";
@@ -183,6 +235,21 @@ for (const [bk, bl] of Object.entries(BENCH)) {
 }
 add("rscDivergence", "Price-RSC divergence (weekly, vs country)", "Relative strength", "cat", (r) => r.snap?.rsc?.country?.W?.divergence, { values: ["bullish", "bearish"] });
 add("rsRank", "RS rank vs country (percentile)", "Relative strength", "num", (r) => r.rsRank);
+add("rsRankSector", "RS rank within its sector in the country (percentile)", "Relative strength", "num", (r) => r.rsRankSector ?? null);
+add("rsRankIndustry", "RS rank within its industry group in the country (percentile)", "Relative strength", "num", (r) => r.rsRankIndustry ?? null);
+// owner's indicator list (2026-12-04): Mansfield RS, RRG quadrant, RSI of RSC, beta and correlation, vs the country index
+for (const tf of ["D", "W"]) {
+  const T = tf === "D" ? "daily" : "weekly", X = (r) => r.snap?.rsc?.country?.[tf]?.x;
+  add(`mansfield${tf}`, `Mansfield RS vs country % (${T}, ${tf === "D" ? "200-day" : "52-week"} average)`, "Relative strength", "num", (r) => X(r)?.mansfield);
+  add(`mansfieldUp${tf}`, `Mansfield RS above zero (${T})`, "Relative strength", "bool", (r) => (X(r)?.mansfield == null ? null : X(r).mansfield > 0));
+  add(`rrg${tf}`, `RRG quadrant vs country (${T})`, "Relative strength", "cat", (r) => X(r)?.rrg, { values: ["Leading", "Weakening", "Lagging", "Improving"] });
+  add(`rrgRatio${tf}`, `RRG RS-Ratio vs country (${T})`, "Relative strength", "num", (r) => X(r)?.rrgRatio);
+  add(`rrgMom${tf}`, `RRG RS-Momentum vs country (${T})`, "Relative strength", "num", (r) => X(r)?.rrgMom);
+  add(`rsiRsc${tf}`, `RSI of RSC vs country (${T})`, "Relative strength", "num", (r) => X(r)?.rsiRsc);
+  add(`rsi2Rsc${tf}`, `RSI of RSI of RSC vs country (${T})`, "Relative strength", "num", (r) => X(r)?.rsi2Rsc);
+  add(`beta${tf}`, `Beta vs country index (${T}, ${tf === "D" ? "1 year" : "2 years"})`, "Relative strength", "num", (r) => X(r)?.beta);
+  add(`corr${tf}`, `Correlation with country index (${T}, ${tf === "D" ? "1 year" : "2 years"})`, "Relative strength", "num", (r) => X(r)?.corr);
+}
 
 // volume & liquidity
 add("volRatio", "Volume / 50-day average", "Volume & liquidity", "num", (r) => r.snap?.day?.volRatio);

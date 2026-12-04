@@ -597,3 +597,17 @@ Every chart screen has its own "💬 Send to chat" (`SendChartButton`): Chart la
 - **`tas_index_revision` is 73M rows / 14 GB** and grows ~3M rows a night (real historical changes from repairs and estimated caps, not noise). Reads must use the (index_key, date) index or the primary key; never sort it by revised_at.
 - **Portfolio currency**: "Show values in" sits next to the portfolio picker; a portfolio whose holdings are all in one currency offers a one-click switch to it, and an import into an empty portfolio (or with "Replace the existing transactions") sets the base to the trades' single currency. Trade files: "Buy Price" / "Sell Price" are price columns, and a buy / sell with no price is skipped (it was booked at 0 before: `null >= 0` is true in JS). The resolver prefers the US listing for NYSE / NASDAQ rows and never books a trade on an `Index` row.
 - **Older history from the Analyst-2005 files** (owner 2026-12-03): heatmap repo `pipeline/analyst_history_backfill.py` + `reference_lists/analyst_history/` wrote index bars only BEFORE each instrument's first stored bar (33 series, matched by price on shared dates) into `price_history`, logged in `price_history_backfill_log`, and FX before 2014 into `tas_fx_history` (source `analyst_2005`, 23 currencies checked within 0.5% of FMP on 2014-21; IDR / KRW / ZAR refused, ILS had no overlap). US index files stop Mar 2014, so I:DJT / I:DJU / I:OEX / I:RUT have a hole Mar 2014 - Jan 2015; I:COMP was left out (9-year hole).
+
+## Owner's indicator list incorporated (added 2026-12-04)
+
+`List_of_Indicator_for_technical_analysis_software.docx` (trend, momentum, relative strength, volatility, volume, price structure, advanced) is in:
+- **Chart lab studies** (72 now): ATR %, TTM squeeze, RVOL + volume SMA, RSI of RSI, LR channel, Turtle, fractals, Darvas, VCP, Wyckoff,
+  Hurst + fractal dimension, and the RS family (RS ratio / ROC, RSI of RS, Mansfield, RRG, beta / correlation), which need "Compare with" (`b.rsc`).
+  VCP / Darvas / Wyckoff are rule-based DETECTORS with stated settings (engine/studies.js), never a forecast.
+- **Screen fields** (nightly, `listStudies` / `dailyListReadings` in signals.js, RS extras in `analyzeRsc` as `per[tf].x`; D and W only):
+  aroon, LR slope / R², StochRSI, ROC, CCI, W%R, TRIX, PPO, %B, bandwidth, squeeze, ATR %, HV, chop, ulcer, Donchian 20/55, OBV / PVT / A/D rising,
+  MFI, force, EOM, volume osc, RVOL; Mansfield, RRG quadrant, RSI(RSC), beta, corr vs the country index; `rsRankSector`, `rsRankIndustry`.
+  Fill after the next engine run. analyzeSecurity got ~20% slower.
+- **Indicator library page** (`indicators`, Charts menu): `engine/indicatorCatalog.js` maps each of the 80 indicators to its study, fields and pages,
+  with the document's priority; `tests/indicatorCatalog.test.mjs` fails if a key stops existing. `LIST_PRESETS` are Screener presets;
+  `#/screener?preset=<name>` loads one. The document's rule (a focused set, not every indicator a scoring factor) is kept: nothing feeds a score.

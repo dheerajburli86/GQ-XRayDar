@@ -174,7 +174,8 @@ test("every study in the catalogue draws, with its starting settings and with ch
   const t = c.map((_, i) => `2020-${String(1 + Math.floor(i / 28) % 12).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`);
   const time = t.map((_, i) => new Date(Date.UTC(2015, 0, 1 + i)).toISOString().slice(0, 10));
   const b = { time, open: c, high: h, low: l, close: c, volume: v };
-  for (const s of S.STUDIES.filter((x) => !["avwap", "pivots"].includes(x.key))) {
+  // markers / notes-only studies and the ones that need a comparison are checked in studyOverlays.test.mjs and indicatorList.test.mjs
+  for (const s of S.STUDIES.filter((x) => !["avwap", "pivots", "fractals", "vcp", "wyckoff", "rsRatio", "rsiRs", "mansfield", "rrg", "beta"].includes(x.key))) {
     const o = studyOverlays(b, { [s.key]: { on: true } }, "D");
     const specs = [...o.price, ...o.panes.flatMap((p) => p.specs)];
     assert.ok(specs.length && specs.every((sp) => sp.data.length > 0), `${s.key} draws`);

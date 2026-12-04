@@ -24,7 +24,7 @@ export const MODEL_VERSIONS = {
   analystScreens: "1.0 two-column RSI/RSC stacks, MMA 3-15/30-60, ACC 4/14/26/39, n-month / n-week candles",
   assistant: "1.0 deterministic parser + stored calculations (built-in)",
   foCollector: "3 (FO_VERSION)",
-  studies: "1.1 Wilder ATR / ADX / SAR, Lane stochastics, Hosoda Ichimoku, Chaikin CMF / A-D, supertrend, pivots (5 kinds), OBV, VWAP / anchored VWAP; 1.1 adds ROC and Pring KST (all periods and weights editable)",
+  studies: "1.1 Wilder ATR / ADX / SAR, Lane stochastics, Hosoda Ichimoku, Chaikin CMF / A-D, supertrend, pivots (5 kinds), OBV, VWAP / anchored VWAP; 1.1 adds ROC and Pring KST (all periods and weights editable); 1.2 owner's indicator list: ATR %, TTM Squeeze, RVOL, RSI of RSI, linear regression channel, Turtle / Donchian breakouts, fractals, Darvas boxes, VCP and Wyckoff (stated rules), Hurst / fractal dimension, Mansfield RS, RRG quadrant, RSI of RSC, beta and correlation, RS rank within sector and industry group",
   drawings: "1.0 Fibonacci retracement / extension / fan / arcs / time zones, pitchforks, Gann fan / grid, R/R, measure",
   valuation: "1.0 TTM (4 quarters) else latest annual; price ratios only when statements and price share a currency",
   ewcw: "1.1 ratio changes and the 6-month average on calendar windows (30 / 91 / 182 / 365 days); 1.0 counted rows",
