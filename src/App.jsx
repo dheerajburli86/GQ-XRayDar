@@ -65,6 +65,7 @@ const pages = {
   breadth: page("breadth", () => import("./pages/Breadth.jsx")),
   breadthan: page("breadthan", () => import("./pages/BreadthAnalyser.jsx")),
   indexsets: page("indexsets", () => import("./pages/IndexSets.jsx")),
+  etfperf: page("etfperf", () => import("./pages/EtfPerformance.jsx")),
   gport: page("gport", () => import("./pages/GlocomPortfolios.jsx")),
   scores: page("scores", () => import("./pages/Scores.jsx")),
   assistant: page("assistant", () => import("./pages/Assistant.jsx")),

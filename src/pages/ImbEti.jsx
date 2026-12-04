@@ -1,6 +1,7 @@
 // IMB / ETI characteristics from the ETI project: which companies have which
 // characteristic (yes / no / unknown), the notes behind each answer, recent
 // changes, and alerts on a change. No score, no rank, no view.
+import { sizeColumn } from "../components/pickers.jsx";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -59,6 +60,7 @@ export default function ImbEti() {
             <DataTable exportName="imb_eti_characteristics" rows={rows} initialSort={{ key: "sym", dir: "asc" }} onRowClick={(c) => setSel(c.id)} selectedId={sel}
               columns={[
                 { key: "sym", label: "Company", value: (c) => c.symbol, render: (c) => <span title={c.name}><b>{c.symbol}</b> <span className="small muted">{c.name}</span></span> },
+                sizeColumn((c) => c.row?.sec),
                 { key: "ind", label: "Industry", value: (c) => c.industry, render: (c) => <span className="small">{c.industry || "—"}</span> },
                 { key: "ig", label: "Ind. GLOCOM", value: (c) => c.row?.flat.industryGlocomCode, render: (c) => (c.row ? <span><GBadge small code={c.row.flat.industryGlocomCode} label={c.row.flat.industryGlocom} /> <Jump v={c.row.flat.industryRankJump1W} /></span> : <span className="muted small">not matched</span>) },
                 ...ETI_CHARACTERISTICS.map((x) => ({ key: x.key, label: x.short, value: (c) => c.flags[x.key], render: (c) => <span title={c.detail[x.key]?.note || x.rule}><Answer v={c.flags[x.key]} /></span> })),

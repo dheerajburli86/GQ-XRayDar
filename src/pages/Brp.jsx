@@ -6,7 +6,7 @@ import { useAsync } from "../lib/useAsync.js";
 import { href } from "../lib/router.js";
 import { PageHead, Seg, Select, Check, Badge, Loading, Empty, ErrorBox, StockLink } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
-import { InstrumentPicker } from "../components/pickers.jsx";
+import { InstrumentPicker, sizeColumn } from "../components/pickers.jsx";
 import { TvChart, PALETTE } from "../components/TvChart.jsx";
 import { ShareButton } from "../components/Share.jsx";
 import { usePersistent, uid } from "../lib/storage.js";
@@ -310,6 +310,7 @@ export default function Brp({ route }) {
                   {r.startsLater && <Badge kind="a" title="No price on or before the start date: this line starts at 0 on its first price">starts {r.base.date}</Badge>}
                   {r.endedEarly && <Badge kind="r" title="No prices after this date">ends {r.endedEarly}</Badge>}
                 </span>) },
+              sizeColumn((r) => r.sec),
               { key: "bd", label: "Base date", value: (r) => r.base?.date, render: (r) => <span className="mono">{r.base?.date || "—"}</span> },
               { key: "bp", label: "Base price", num: true, value: (r) => r.base?.close, render: (r) => (r.base?.close != null ? `${fmtNum(r.base.close)} ${r.currency || ""}` : "—") },
               { key: "lp", label: "Latest price", num: true, value: (r) => r.latest?.close, render: (r) => (r.latest?.close != null ? `${fmtNum(r.latest.close)} ${r.currency || ""}` : "—") },

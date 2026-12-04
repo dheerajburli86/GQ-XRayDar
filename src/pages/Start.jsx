@@ -37,6 +37,7 @@ const WHAT = {
   rotation: "Which sectors are leading, improving, weakening or lagging.",
   glocom: "Colour bands comparing a stock, industry or sector with its peers over 1 week, 6 months and 1 year.",
   breadth: "How many stocks sit above their averages; new highs and lows over time.",
+  etfperf: "Every India and US ETF ranked on 1M to 10-year returns, CAGR since launch, volatility, drawdowns and the difference to its benchmark.",
   indexsets: "GQ Index and US ETF Index, the two index families from the workbook (GQ country / commodity sets and the US ETF baskets): charts, members and what is missing.",
   gport: "Back-test strong, weak and neutral GLOCOM baskets of indices / ETFs, rebalanced weekly or monthly, with editable weights.",
   breadthan: "CCR, OUP, RR, RRM, RRMK, TR and TRMK for an index and its parts over chosen periods.",

@@ -1,6 +1,7 @@
 // Market command centre (owner, Nov 2026): one screen per market -- Global, a region, a market
 // classification or a country (US and India one click away). Index strength, breadth, sector and
 // industry strength with their GLOCOM / LOCOM bands, rotation, a setup report and a PDF of it all.
+import { sizeText } from "../lib/etfAum.js";
 import { useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -207,7 +208,7 @@ export default function CommandCentre({ route }) {
                 <div className="small muted" style={{ marginBottom: 4 }}>{STAGE_NOTE[id]}</div>
                 {list.slice(0, 6).map((r) => (
                   <div key={r.id} className="row between small" style={{ gap: 6 }}>
-                    <span><StockLink sec={r.sec} /> <span className="muted">{isCountry ? r.sec.industryGroup : r.sec.country}</span></span>
+                    <span><StockLink sec={r.sec} /> <span className="muted">{isCountry ? r.sec.industryGroup : r.sec.country} · {sizeText(r.sec)}</span></span>
                     <span className="row" style={{ gap: 4 }}>{r.flat.glocom && <GBadge small code={r.flat.glocomCode} label={r.flat.glocom} />}<ScoreBar v={r.flat.score} /></span>
                   </div>))}
                 {!list.length && <div className="small muted">none</div>}
@@ -228,12 +229,12 @@ export default function CommandCentre({ route }) {
         </div>
         <div className="card">
           <div className="row between"><h3>Top AI setup scores</h3><a href={href("scores")} className="small">Scores →</a></div>
-          {top.map((r) => <div key={r.id} className="row between small"><span><StockLink sec={r.sec} /> <span className="muted">{isCountry ? r.sec.sector : r.sec.country}</span></span><ScoreBar v={r.flat.score} /></div>)}
+          {top.map((r) => <div key={r.id} className="row between small"><span><StockLink sec={r.sec} /> <span className="muted">{isCountry ? r.sec.sector : r.sec.country} · {sizeText(r.sec)}</span></span><ScoreBar v={r.flat.score} /></div>)}
           {!top.length && <div className="small muted">No scored stocks in this market.</div>}
         </div>
         <div className="card">
           <h3>Weight Watcher: turning up from a low</h3>
-          {wwUp.length ? wwUp.map((r) => <div key={r.id} className="row between small"><StockLink sec={r.sec} /><span className="muted">{r.sec.sector} · {r.sec.country}</span></div>) : <div className="small muted">None this quarter{country === "India" ? " (India has no market cap, so no Weight Watcher)" : ""}</div>}
+          {wwUp.length ? wwUp.map((r) => <div key={r.id} className="row between small"><StockLink sec={r.sec} /><span className="muted">{r.sec.sector} · {r.sec.country} · {sizeText(r.sec)}</span></div>) : <div className="small muted">None this quarter</div>}
         </div>
       </div>
 

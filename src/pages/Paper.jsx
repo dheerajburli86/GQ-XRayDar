@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { PageHead, Kpi, Pct, StockLink, Empty, Badge } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
-import { InstrumentPicker } from "../components/pickers.jsx";
+import { InstrumentPicker, sizeColumn } from "../components/pickers.jsx";
 import { usePersistent, uid } from "../lib/storage.js";
 import { fmtMoney } from "../lib/format.js";
 import { paperStats } from "../../engine/paperStats.js";
@@ -91,6 +91,7 @@ export default function Paper() {
         <div className="card"><h3>Holdings</h3>
           <DataTable rows={open} exportName="practice_holdings" columns={[
             { key: "s", label: "Stock", value: (p) => p.sec?.symbol, render: (p) => <StockLink sec={p.sec} /> },
+            sizeColumn((p) => p.sec),
             { key: "q", label: "Shares", num: true, value: (p) => p.qty },
             { key: "a", label: "Avg cost (USD)", num: true, value: (p) => p.avg, render: (p) => p.avg?.toFixed(2) },
             { key: "l", label: "Last (USD)", num: true, value: (p) => p.last, render: (p) => p.last?.toFixed(2) },
@@ -105,6 +106,7 @@ export default function Paper() {
           <DataTable compact pageSize={20} exportName="practice_trades" rows={[...book.trades].reverse().map((t) => ({ ...t, idx: t.tid }))} rowKey={(t) => t.tid} columns={[
             { key: "d", label: "Price date", value: (t) => t.date }, { key: "side", label: "Side", value: (t) => t.side, render: (t) => <Badge kind={t.side === "buy" ? "g" : "r"}>{t.side}</Badge> },
             { key: "s", label: "Stock", value: (t) => d.secById.get(t.id)?.symbol, render: (t) => <StockLink sec={d.secById.get(t.id)} /> },
+            sizeColumn((t) => d.secById.get(t.id)),
             { key: "q", label: "Shares", num: true, value: (t) => t.qty }, { key: "p", label: "Price (USD)", num: true, value: (t) => t.priceUsd, render: (t) => t.priceUsd.toFixed(2) },
           ]} />
         </div>

@@ -1,6 +1,7 @@
 // Data API over Supabase (anon key, read only). Market data comes from the
 // heatmap dashboard's tables; computed analytics from this app's tas_* tables,
 // which the batch engine (cli/run.mjs) fills.
+import { normalisePerf } from "../../engine/etfPerformance.js";
 import { canonicalIndustryGroup } from "../../engine/reference/industryAliases.js";
 import { etfType, ETF_TYPES } from "../../engine/etfType.js";
 const ETF_TYPES_SET = new Set(ETF_TYPES);
@@ -24,6 +25,7 @@ export function createSupabaseApi(url, key) {
   // Pages are fetched in parallel (PostgREST caps a response at PAGE rows, so a 29k-row table is 29 requests).
   // The first page also returns the row count; the rest go out PAR at a time and are joined in order.
   const PAR = 8;
+  let perfCache = null; // ETF performance, ~4,800 rows: one read per 30 minutes
   async function all(table, select, build = (q) => q, order = null) {
     const page = async (from, count) => {
       let q = sb.from(table).select(select, count ? { count: "exact" } : undefined).range(from, from + PAGE - 1);
@@ -186,6 +188,13 @@ export function createSupabaseApi(url, key) {
     async rotationScopes() { return (await all("tas_rotation", "scope_key")).map((r) => r.scope_key); },
     async etiRows() { return all("tas_eti_characteristic", "company_id,characteristic,framework,isin,nse_symbol,bse_code,company_name,instrument_id,as_of,meets,value,note,method_version,synced_at", undefined, "company_id"); },
     async etfAum() { try { return await all("tas_etf_info", "symbol,aum:info->aum"); } catch { return []; } },
+    // ETF fund performance from the heatmap's etf_performance (read-only; price returns, no dividends)
+    async etfPerformance() {
+      if (perfCache && Date.now() - perfCache.at < 30 * 60_000) return perfCache.p;
+      const p = all("etf_performance", "*", (q) => q, "instrument_id").then((rows) => rows.map(normalisePerf).filter(Boolean)).catch(() => { perfCache = null; return []; });
+      perfCache = { at: Date.now(), p };
+      return p;
+    },
     async etfInfo(symbol) { try { return await one(sb.from("tas_etf_info").select("symbol,asset_class,info,holdings,sectors,countries,source,status,updated_at").eq("symbol", symbol).maybeSingle()); } catch { return null; } },
     async etiFor(instrumentId) { return one(sb.from("tas_eti_characteristic").select("company_id,characteristic,company_name,nse_symbol,isin,instrument_id,as_of,meets,value,note,method_version").eq("instrument_id", instrumentId)); },
     async etiChanges(limit = 300) { return one(sb.from("tas_eti_change").select("id,company_id,instrument_id,characteristic,from_meets,to_meets,as_of,at").order("at", { ascending: false }).limit(limit)); },

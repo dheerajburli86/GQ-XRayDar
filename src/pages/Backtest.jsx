@@ -7,7 +7,7 @@ import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { PageHead, Tabs, Select, Seg, Pct, Loading, StockLink, Badge } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
-import { ScopeFilter, applyScope, InstrumentPicker } from "../components/pickers.jsx";
+import { ScopeFilter, applyScope, InstrumentPicker, sizeColumn } from "../components/pickers.jsx";
 import { backtestEvents, HORIZON_KEYS } from "../../engine/backtest.js";
 import { EVENT_LABEL } from "../../engine/signals.js";
 import { usePersistent } from "../lib/storage.js";
@@ -108,7 +108,7 @@ function Custom() {
           {stats.excursion && <div className="small">Over the next 63 sessions: average maximum favourable move <Pct v={stats.excursion.mfe} />, average maximum adverse move <Pct v={stats.excursion.mae} /> (n={stats.excursion.n}).</div>}
           <Histogram values={events.map((e) => e.fwd["3M"]).filter((v) => v != null)} />
           <DataTable exportName={`backtest_${type}`} rows={events.map((e, i) => ({ ...e, rid: i }))} rowKey={(r) => r.rid} initialSort={{ key: "date", dir: "desc" }}
-            columns={[{ key: "sym", label: "Symbol", value: (e) => e.sec?.symbol, render: (e) => <StockLink sec={e.sec} /> }, { key: "date", label: "Signal", value: (e) => e.date }, { key: "entry", label: "Entry", value: (e) => e.entryDate },
+            columns={[{ key: "sym", label: "Symbol", value: (e) => e.sec?.symbol, render: (e) => <StockLink sec={e.sec} /> }, sizeColumn((e) => e.sec), { key: "date", label: "Signal", value: (e) => e.date }, { key: "entry", label: "Entry", value: (e) => e.entryDate },
               ...HORIZON_KEYS.map((h) => ({ key: h, label: h, num: true, value: (e) => e.fwd[h], render: (e) => <Pct v={e.fwd[h]} /> })), { key: "x3", label: "Excess 3M", num: true, value: (e) => e.excess["3M"], render: (e) => <Pct v={e.excess["3M"]} /> },
               { key: "mfe", label: "MFE", num: true, value: (e) => e.mfe, render: (e) => <Pct v={e.mfe} /> }, { key: "mae", label: "MAE", num: true, value: (e) => e.mae, render: (e) => <Pct v={e.mae} /> }]} />
         </>)}

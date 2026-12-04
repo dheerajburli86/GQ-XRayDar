@@ -1,5 +1,6 @@
 // Weight Watcher: quarterly CW weights of each constituent inside its parent
 // CW index, one line per constituent, latest observation at the far right.
+import { fmtInr } from "../../engine/format.js";
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -149,7 +150,8 @@ export default function WeightWatcher({ route }) {
               { key: "p", label: "Prior quarter %", num: true, value: (c) => c.tr.prev, render: (c) => c.tr.prev?.toFixed(3) ?? "—" },
               { key: "c4", label: "Change vs 4 quarters ago", num: true, value: (c) => (c.tr.change4 != null ? c.tr.change4 * 100 : null), render: (c) => (c.tr.change4 != null ? `${(c.tr.change4 * 100).toFixed(1)}%` : "—") },
               { key: "t", label: "Trend / turning point", value: (c) => c.tr.trend, render: (c) => <Badge kind={TREND_BADGE[c.tr.trend]}>{WW_TREND_LABEL[c.tr.trend]}</Badge> },
-              { key: "cap", label: "Latest cap (USD)", num: true, value: (c) => c.caps.at(-1), render: (c) => fmtMoney(c.caps.at(-1)) },
+              // the cap the weights use (USD); India stocks shown in rupees (owner: India market caps in rupees only)
+              { key: "cap", label: "Latest cap", num: true, value: (c) => c.caps.at(-1), render: (c) => (c.sec?.country === "India" && c.sec.capLocal && c.sec.capUsdNow && c.caps.at(-1) != null ? fmtInr(c.caps.at(-1) * c.sec.capLocal / c.sec.capUsdNow) : fmtMoney(c.caps.at(-1))) },
               { key: "show", label: "Chart", value: () => null, export: false, render: (c) => <Check checked={shown.has(c.key)} onChange={(on) => toggle(c.key, on)} /> },
             ]} />
           <div className="small muted">Observations: {grp.dates.length} ({grp.dates[0]} → {grp.dates.at(-1)}{grp.latestFlags.at(-1) ? ", last = latest partial quarter" : ""}). Turning-point rules: rising/falling = two consecutive moves; turn up/down = the prior observation was the low/high of the last {d.info.methodology.ww.turnLookbackQuarters} quarters; sideways = within ±{d.info.methodology.ww.sidewaysRel * 100}% over 4 observations.</div>

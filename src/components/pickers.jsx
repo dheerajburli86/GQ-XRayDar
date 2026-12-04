@@ -25,6 +25,8 @@ export function fieldColumn(key, opts = {}) {
     ...opts,
   };
 }
+/** Market cap (stocks; rupees for India) / AUM (ETFs) for any table whose rows carry a security somewhere. */
+export const sizeColumn = (getSec = (r) => r.sec, opts = {}) => ({ key: "size", label: "Market cap / AUM", num: true, title: "Market cap for stocks (rupees for India), AUM for ETFs", value: (r) => sizeValue(getSec(r)), render: (r) => (getSec(r) ? sizeText(getSec(r)) : "—"), ...opts });
 export const symbolColumn = { key: "symbol", label: "Symbol", value: (r) => r.sec.symbol, render: (r) => <StockLink sec={r.sec} /> };
 export const nameColumn = { key: "name", label: "Name", value: (r) => r.sec.name, render: (r) => <span title={r.sec.name}>{(r.sec.name || "").slice(0, 32)}</span> };
 // the size column (market cap, or AUM for an ETF) is always part of the identity columns (owner, 2026-12-04)

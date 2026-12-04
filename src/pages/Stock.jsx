@@ -1,3 +1,4 @@
+import { FundPerformancePanel } from "../components/FundPerformance.jsx";
 import { TechnicalRatingPanel } from "../components/TechnicalRating.jsx";
 import { CHART_TFS } from "../../engine/calendar.js";
 // Security page: bottom-up entry point. Every parent (sector, cap segment,
@@ -87,6 +88,7 @@ export default function Stock({ route }) {
             <div className="card"><Kpi label="Weight Watcher" value={data.snap.ww ? <Badge kind={TREND_BADGE[data.snap.ww.trend]}>{WW_TREND_LABEL[data.snap.ww.trend]}</Badge> : "—"} sub={data.snap.ww?.last != null ? `${data.snap.ww.last.toFixed(3)}% of ${sec.country} ${sec.sector}` : ""} /></div>
           </div>
           {sec.assetClass === "ETF" && <EtfDetails sec={sec} />}
+          {sec.assetClass === "ETF" && <FundPerformancePanel sec={sec} />}
           <IntradayChart sec={sec} />
           <div className="card tight">
             <div className="row between" style={{ padding: "0 4px 4px" }}><span className="small muted">{linesLabel(ind.lines.filter((l) => !l.off))} · purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}</span><span className="row" style={{ gap: 6 }}><IndicatorSettingsButton only={["lines", "colors"]} /><Seg value={tf} options={CHART_TFS} onChange={setTf} /></span></div>

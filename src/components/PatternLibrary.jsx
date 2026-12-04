@@ -1,5 +1,6 @@
 // Pattern library tab (owner, 2026-12-03): built-in and own patterns replayed over the stored price history
 // (heatmap price_history) of a market, sector, the largest N stocks or a watchlist. Maths: engine/patternLibrary.js.
+import { sizeColumn } from "./pickers.jsx";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { usePersistent } from "../lib/storage.js";
@@ -139,7 +140,7 @@ export function PatternLibrary() {
             <tbody>{sel.summary.map((s) => <tr key={s.horizon}><td>{s.horizon}</td><td className="num">{s.n}</td><td className="num"><Pct v={s.mean} /></td><td className="num"><Pct v={s.median} /></td><td className="num">{s.p25 == null ? "—" : `${s.p25}% to ${s.p75}%`}</td><td className="num">{s.hitRate == null ? "n/a" : `${s.hitRate}%`}</td></tr>)}</tbody></table>
           {sel.activeNow.length > 0 && <div className="small"><b>Happened in the last 5 candles:</b> {sel.activeNow.slice(0, 40).map((a, i) => <span key={i}>{i ? ", " : ""}<StockLink sec={d.secById.get(a.id)} /> ({a.date})</span>)}{sel.activeNow.length > 40 ? ` and ${sel.activeNow.length - 40} more` : ""}</div>}
           <DataTable compact pageSize={15} exportName={`pattern_${sel.pattern}`} rows={sel.trades.map((t, i) => ({ ...t, rid: i }))} rowKey={(t) => t.rid} initialSort={{ key: "date", dir: "desc" }}
-            columns={[{ key: "date", label: "Occurred", value: (t) => t.date }, { key: "sym", label: "Stock", value: (t) => d.secById.get(t.id)?.symbol, render: (t) => <StockLink sec={d.secById.get(t.id)} /> },
+            columns={[{ key: "date", label: "Occurred", value: (t) => t.date }, { key: "sym", label: "Stock", value: (t) => d.secById.get(t.id)?.symbol, render: (t) => <StockLink sec={d.secById.get(t.id)} /> }, sizeColumn((t) => d.secById.get(t.id)),
               { key: "entry", label: "Entry (next close)", num: true, value: (t) => t.entry }, ...hz.map((h) => ({ key: h, label: h, num: true, value: (t) => t.ret[h] ?? null, render: (t) => <Pct v={t.ret[h]} /> }))]} />
         </div>}
       </>}
