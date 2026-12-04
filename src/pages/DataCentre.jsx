@@ -63,7 +63,7 @@ function Master() {
   const [country, setCountry] = useState(null);
   const rows = useMemo(() => d.secs.filter((s) => !country || s.country === country), [d.secs, country]);
   return <DataTable exportName="security_master" rows={rows} toolbar={<Select label="Country" value={country} options={d.countries} onChange={setCountry} allowEmpty />}
-    columns={[["symbol", "Symbol"], ["name", "Name"], ["universe", "Universe"], ["exchange", "Exchange"], ["isin", "ISIN"], ["country", "Country"], ["region", "Region"], ["classification", "Class"], ["currency", "Quote ccy"], ["sector", "GICS sector"], ["industryGroup", "Industry group"], ["industry", "Raw industry"], ["classSource", "Class. evidence"], ["capSegment", "Cap segment"]].map(([k, l]) => ({ key: k, label: l, value: (s) => s[k] }))
+    columns={[["symbol", "Symbol"], ["name", "Name"], ["universe", "Universe"], ["exchange", "Exchange"], ["isin", "ISIN"], ["country", "Country"], ["region", "Region"], ["classification", "Class"], ["currency", "Quote ccy"], ["sector", "Sector"], ["industryGroup", "Industry"], ["gicsSector", "GICS sector"], ["gicsIndustryGroup", "GICS industry group"], ["industry", "Raw industry"], ["classSource", "Class. evidence"], ["capSegment", "Cap segment"]].map(([k, l]) => ({ key: k, label: l, value: (s) => s[k] }))
       .concat([{ key: "cap", label: "Market cap (est.)", num: true, value: (s) => s.capUsdNow, render: (s) => fmtCapOf(s) }, { key: "active", label: "Active", value: (s) => s.active }])} />;
 }
 

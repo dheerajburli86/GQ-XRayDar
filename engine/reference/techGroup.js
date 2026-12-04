@@ -23,8 +23,17 @@ export const TECH_SUB_INDUSTRIES = new Set([
   "Vertical Marketplaces & Online Resale",             // eBay-type
 ]);
 
+/** FinXray-style sectors / industries (India and US, 2026-12-04) that count as technology. */
+export const TECH_FX_SECTORS = new Set(["IT", "Internet & E-Comm"]);
+export const TECH_FX_INDUSTRIES = new Set(["Internet Platforms"]);
+
+// Published sectors follow the heatmap (FinXray names for India / US, GICS for Global), so the test reads the GICS
+// sector and the owner's US workbook placement as well: Sir's definition does not move with the sector labels.
 export function techGroup(sec) {
-  if (TECH_SECTORS.has(sec?.sector)) return TECH;
+  if (TECH_SECTORS.has(sec?.sector) || TECH_SECTORS.has(sec?.gicsSector)) return TECH;
+  if (TECH_FX_SECTORS.has(sec?.sector) || TECH_FX_INDUSTRIES.has(sec?.industryGroup)) return TECH;
+  const wb = sec?.usWorkbook;
+  if (wb && (TECH_SECTORS.has(wb.sector) || TECH_INDUSTRIES.has(wb.industry) || (wb.subIndustry && TECH_SUB_INDUSTRIES.has(wb.subIndustry)))) return TECH;
   if (TECH_INDUSTRIES.has(sec?.industryGroup)) return TECH;
   if (sec?.subIndustry && TECH_SUB_INDUSTRIES.has(sec.subIndustry)) return TECH;
   return NON_TECH;

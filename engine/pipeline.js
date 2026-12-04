@@ -291,11 +291,11 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
         accC.industry.add(sec.industryGroup, rc); accC.sector.add(sec.sector, rc);
         // one vocabulary across markets: the US workbook's own groups stay inside the US
         accG.industry.add(sec.gicsIndustryGroup && sec.gicsIndustryGroup !== UNCLASSIFIED ? sec.gicsIndustryGroup : sec.industryGroup, rg);
-        accG.sector.add(sec.sector, rg); accG.country.add(country, rg);
+        accG.sector.add(sec.gicsSector || sec.sector, rg); accG.country.add(country, rg);
         const rcW = checkpointReturns(b.time, cc, ckW), rgW = checkpointReturns(b.time, usd, ckW);
         accCW.industry.add(sec.industryGroup, rcW); accCW.sector.add(sec.sector, rcW);
         accGW.industry.add(sec.gicsIndustryGroup && sec.gicsIndustryGroup !== UNCLASSIFIED ? sec.gicsIndustryGroup : sec.industryGroup, rgW);
-        accGW.sector.add(sec.sector, rgW); accGW.country.add(country, rgW);
+        accGW.sector.add(sec.gicsSector || sec.sector, rgW); accGW.country.add(country, rgW);
         if (rc[rc.length - 1]) latestRet.set(sec.id, rc[rc.length - 1]);
       }
       const shares = estimateSharesFromRow(sec, b, fx, T);
@@ -334,7 +334,7 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
       }
       if (isStock(sec)) breadth.add({ firstT: s.first, lastT: s.last, barAt: s.barAt, traded: s.traded, close: b.close, e20: an.dayEma.e20, e50: an.dayEma.e50, e200: an.dayEma.e200, hi52: an.dayEma.hi52, lo52: an.dayEma.lo52, weeklyBullAt: wb },
         ["G", `R:${sec.region}`, `M:${sec.classification}`, `C:${country}`],
-        [`G|S:${sec.sector}`, `R:${sec.region}|S:${sec.sector}`, `C:${country}|S:${sec.sector}`]);
+        [`G|S:${sec.gicsSector || sec.sector}`, `R:${sec.region}|S:${sec.gicsSector || sec.sector}`, `C:${country}|S:${sec.sector}`]);
     }
     // RS rank within country (percentile of 3M RSC change vs the country index)
     const vals = snaps.filter((x) => isStock(secOfId.get(x.id))).map((x) => x.snap.rsc?.country?.D?.chg?.["3M"]).filter((v) => v != null).sort((a, b) => a - b);

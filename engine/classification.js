@@ -10,6 +10,7 @@ import { INDUSTRY_MAP } from "./reference/industryMap.js";
 import { US_CLASS } from "./reference/usClassification.js";
 import { canonicalIndustryGroup } from "./reference/industryAliases.js";
 import { usRuleFor } from "./reference/usIndustryRules.js";
+import { usFinxray } from "./reference/usFinxray.js";
 import { canonicalCountry, countryMeta, CAP_UNRELIABLE_COUNTRIES } from "./geography.js";
 import { majorCurrency } from "./fx.js";
 import { etfType } from "./etfType.js";
@@ -85,13 +86,19 @@ export function toSecurity(row, indiaMap = null) {
   // ETFs: the industry-group slot carries the ETF type (Equity / Fixed income / Commodity / Currency / Real estate ...)
   const dormant = !fund && isDormantRow(row);
   const g = fund ? { sector: fund, industryGroup: fund === "ETF" ? etfType({ name: row.name, category: row.etf_category }).type : row.etf_category || fund, source: "asset_class" } : classifyGics({ symbol: row.symbol, industry, sector: dormant ? null : row.sector, universe });
-  // owner's US workbook: sector / industry / sub-industry for US stocks and US-listed ADRs (replaces the GICS-derived labels where listed)
-  let us = universe === "us_stocks" ? US_CLASS[row.symbol] || null : null;
-  let usSource = us ? "us_workbook" : null;
-  if (universe === "us_stocks" && !us) {
-    // not in the workbook: place by the FMP profile industry (best fit), else keep the GICS-derived sector with no sub-industry
-    us = usRuleFor(row.fmp_industry, row.market_cap_usd != null ? Number(row.market_cap_usd) : null);
-    if (us) usSource = "us_rule";
+  // Sector / industry follow the heatmap dashboard exactly (owner, 2026-12-04: "all classifications same as the heatmap"):
+  //   India  = the FinXray 25 sectors (instruments.finxray_sector / finxray_industry, written by the heatmap's EOD)
+  //   US     = the FinXray-style sectors of heatmap src/utils/usFinxray.js (per-symbol label, else the GICS group)
+  //   Global = GICS sector / industry group (same crosswalk as the heatmap's Global tile)
+  // The owner's US workbook is kept only as the sub-industry and as evidence for the Technology group (techGroup.js).
+  let wb = universe === "us_stocks" ? US_CLASS[row.symbol] || null : null;
+  if (universe === "us_stocks" && !wb) wb = usRuleFor(row.fmp_industry, row.market_cap_usd != null ? Number(row.market_cap_usd) : null);
+  let fx = null;
+  if (!fund && universe === "india_stocks") {
+    fx = row.finxray_sector ? { sector: row.finxray_sector, group: row.finxray_industry || row.finxray_sector, source: "finxray" } : { sector: OTHERS, group: OTHERS, source: "finxray_missing" };
+  } else if (!fund && universe === "us_stocks") {
+    const u = usFinxray({ symbol: row.symbol, gicsIndustry: g.industryGroup }, INDUSTRY_MAP);
+    if (u.fxSector) fx = { sector: u.fxSector, group: u.fxIndustry, source: `us_finxray_${u.fxSource}` };
   }
   const country = canonicalCountry(row.country) || UNIVERSE_COUNTRY[universe] || (universe === "india_stocks" ? "India" : universe === "us_stocks" ? "United States" : null);
   const meta = countryMeta(country);
@@ -117,19 +124,22 @@ export function toSecurity(row, indiaMap = null) {
     currencyMajor: major,
     currencyDivisor: divisor,
     countryCurrency: meta.currency || major,
-    sector: us ? us[0] : g.sector,
-    industryGroup: canonicalIndustryGroup(us ? us[1] : g.industryGroup),
-    industry: us ? canonicalIndustryGroup(us[1]) : industry || null,
+    sector: fx ? fx.sector : g.sector,
+    industryGroup: fx ? fx.group : canonicalIndustryGroup(g.industryGroup),
+    industry: industry || null,
     // sub-industry, one level below the industry group, in every market (Alok Sir, 2026-11-26): US = the owner's workbook;
     // India = the exchanges' official basic industry (NSE / BSE harmonised scheme), else the India business label;
     // Global = the data vendor's industry (about 200 labels, finer than the 25 GICS groups)
-    subIndustry: fund ? null : us ? us[2] : universe === "india_stocks" ? row.official_basic_industry || industry || null : universe === "global" ? row.industry || null : null,
+    subIndustry: fund ? null : universe === "us_stocks" ? (wb && wb[2]) || industry || null : universe === "india_stocks" ? row.official_basic_industry || industry || null : universe === "global" ? row.industry || null : null,
     // GICS industry group even where the US workbook relabels the stock: cross-market groups (Global GLOCOM) use it
     gicsIndustryGroup: g.industryGroup || null,
+    gicsSector: fund ? null : g.sector || null,
+    // the owner's US workbook placement (not the published sector): Technology group evidence only
+    usWorkbook: wb ? { sector: wb[0], industry: wb[1], subIndustry: wb[2] || null } : null,
     // inputs of the India workbook classification (engine/reference/indiaClass.js)
     officialBasic: universe === "india_stocks" ? row.official_basic_industry || null : null,
     indiaLabel: universe === "india_stocks" ? industry || null : null,
-    classSource: us ? usSource : g.source,
+    classSource: fx ? fx.source : g.source,
     capLocal: !noCap && capLocal && capLocal > 0 ? capLocal : null, // in capCurrency (major units)
     capCurrency: !noCap && capCurrency ? majorCurrency(capCurrency).major : null,
     capUsd: !noCap && row.market_cap_usd != null ? Number(row.market_cap_usd) : null,

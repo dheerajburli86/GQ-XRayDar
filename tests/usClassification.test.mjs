@@ -4,13 +4,20 @@ import { US_CLASS } from "../engine/reference/usClassification.js";
 import { toSecurity } from "../engine/classification.js";
 import { FIELDS } from "../engine/fields.js";
 
-test("US workbook gives three layers and wins over GICS", () => {
+test("US sectors follow the heatmap (FinXray-style); the workbook stays as sub-industry and tech evidence", () => {
   assert.ok(Object.keys(US_CLASS).length > 1400);
   const row = { id: 1, symbol: "NVDA", name: "NVIDIA", country: "United States", currency: "USD", universe: "us_stocks", sector: "Technology", industry: null };
   const s = toSecurity(row, "us_stocks");
-  assert.equal(s.classSource, "us_workbook");
-  assert.equal(s.sector, US_CLASS.NVDA[0]);
+  assert.equal(s.classSource, "us_finxray_label");
+  assert.equal(s.sector, "IT"); assert.equal(s.industryGroup, "Semiconductors");
   assert.equal(s.subIndustry, US_CLASS.NVDA[2]);
+  assert.equal(s.gicsSector, "Information Technology");
+});
+test("India sectors are the heatmap's FinXray 25; a stock without one is Others", () => {
+  const base = { id: "i", universe: "india_stocks", type: "stock", country: "India", currency: "INR", symbol: "HDFCBANK", name: "HDFC Bank" };
+  const s = toSecurity({ ...base, finxray_sector: "Pvt. Bank", finxray_industry: "Private Sector Bank" });
+  assert.equal(s.sector, "Pvt. Bank"); assert.equal(s.industryGroup, "Private Sector Bank"); assert.equal(s.classSource, "finxray");
+  assert.equal(toSecurity(base).sector, "Others");
 });
 
 test("9-month and quarterly MMA fields exist with exact keys", () => {
@@ -22,11 +29,10 @@ test("9-month and quarterly MMA fields exist with exact keys", () => {
 import { toSecurity as toSec } from "../engine/classification.js";
 import { usRuleFor, US_INDUSTRY_RULES } from "../engine/reference/usIndustryRules.js";
 
-test("a US stock outside the workbook is placed by its FMP industry, workbook rows still win", () => {
+test("a US stock with no heatmap label falls back to its GICS group, as on the heatmap", () => {
   const base = { id: "x", universe: "us_stocks", country: "United States", currency: "USD" };
-  const r = toSec({ ...base, symbol: "ZZZZ", name: "Z", fmp_industry: "Banks - Regional" });
-  assert.equal(r.sector, "Financials"); assert.equal(r.classSource, "us_rule"); assert.ok(r.subIndustry);
-  assert.equal(toSec({ ...base, symbol: "AAPL", name: "Apple", fmp_industry: "Banks - Regional" }).classSource, "us_workbook");
+  const r = toSec({ ...base, symbol: "ZZZZ", name: "Z", sector: "Banks", fmp_industry: "Banks - Regional" });
+  assert.equal(r.sector, "Bank"); assert.equal(r.classSource, "us_finxray_gics"); assert.ok(r.subIndustry); // FMP rule still gives the sub-industry
 });
 test("biotech splits on size; every rule has three non-empty levels", () => {
   assert.equal(usRuleFor("Biotechnology", 5e9)[2], "Commercial-Stage Biotech");
@@ -38,4 +44,14 @@ test("biotech splits on size; every rule has three non-empty levels", () => {
 test("consolidation boxes exist for the RSIMMA and RSAACC panes and the hierarchy counts", () => {
   const keys = (Array.isArray(FIELDS) ? FIELDS : Object.values(FIELDS)).map((f) => f.key);
   for (const k of ["rsiBoxBreakoutW", "rsiRscBoxBreakoutM", "rsiRscBoxStateQ", "boxPrimaryBreakoutScreens", "boxPrimaryConsolidatingScreens"]) assert.ok(keys.includes(k), k);
+});
+
+import { techGroup } from "../engine/reference/techGroup.js";
+test("Technology group keeps Sir's definition under the heatmap sectors", () => {
+  const us = (symbol, extra = {}) => toSecurity({ id: symbol, universe: "us_stocks", country: "United States", currency: "USD", symbol, name: symbol, ...extra });
+  assert.equal(techGroup(us("NVDA")), "Technology");
+  assert.equal(techGroup(us("TSLA")), "Technology"); // EV maker via the workbook sub-industry
+  assert.equal(techGroup(us("JPM")), "Non Technology");
+  const ind = toSecurity({ id: "t", universe: "india_stocks", type: "stock", country: "India", currency: "INR", symbol: "TCS", name: "TCS", finxray_sector: "IT", finxray_industry: "IT - Software" });
+  assert.equal(techGroup(ind), "Technology");
 });

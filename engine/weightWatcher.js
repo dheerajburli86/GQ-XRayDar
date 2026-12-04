@@ -19,18 +19,18 @@ const PARENTS = [
   ["country", "industryGroup", (m, c) => `C:${c}`, (m) => m.ig],
   ["country", "cap", (m, c) => `C:${c}`, (m) => m.seg],
   ["region", "country", (m, c, g) => `R:${g.region}`, (m, c) => c],
-  ["region", "sector", (m, c, g) => `R:${g.region}`, (m) => m.sector],
+  ["region", "sector", (m, c, g) => `R:${g.region}`, (m) => m.gs || m.sector], // cross-market: GICS (one vocabulary)
   ["classification", "country", (m, c, g) => `M:${g.classification}`, (m, c) => c],
   ["global", "region", () => "G", (m, c, g) => g.region],
   ["global", "classification", () => "G", (m, c, g) => g.classification],
   ["global", "country", () => "G", (m, c) => c],
-  ["global", "sector", () => "G", (m) => m.sector],
+  ["global", "sector", () => "G", (m) => m.gs || m.sector],
   ["global", "cap", () => "G", (m) => m.seg],
   // owner (Nov 2026): Weight Watcher by industry as well
   ["countryIndustry", "stock", (m, c) => `C:${c}|I:${m.ig}`, (m) => m.id],
-  ["region", "industryGroup", (m, c, g) => `R:${g.region}`, (m) => m.ig],
-  ["global", "industryGroup", () => "G", (m) => m.ig],
-  ["globalIndustry", "country", (m) => `G|I:${m.ig}`, (m, c) => c],
+  ["region", "industryGroup", (m, c, g) => `R:${g.region}`, (m) => m.gig || m.ig],
+  ["global", "industryGroup", () => "G", (m) => m.gig || m.ig],
+  ["globalIndustry", "country", (m) => `G|I:${m.gig || m.ig}`, (m, c) => c],
 ];
 
 /**

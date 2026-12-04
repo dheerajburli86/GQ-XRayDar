@@ -56,7 +56,8 @@ export function DataProvider({ children }) {
         const countries = [...new Set(secs.map((x) => x.country).filter(Boolean))].sort();
         const regions = [...new Set(secs.map((x) => x.region).filter(Boolean))].sort();
         const classifications = [...new Set(secs.map((x) => x.classification).filter(Boolean))].sort();
-        const sectors = [...new Set(secs.map((x) => x.sector).filter((v) => v && v !== "Others"))].sort();
+        // published sectors (FinXray-style for India / US) plus the GICS sectors the cross-market (Global / region) scopes use
+        const sectors = [...new Set(secs.flatMap((x) => [x.sector, x.gicsSector]).filter((v) => v && v !== "Others"))].sort();
         setBase({ info, secs, secById, rows, rowById: new Map(rows.map((r) => [r.id, r])), indices: idx, indexByKey, regimes, countries, regions, classifications, sectors });
         setState({ phase: "ready", progress: null, error: null });
       } catch (e) {

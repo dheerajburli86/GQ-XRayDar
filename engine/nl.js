@@ -20,6 +20,19 @@ const SECTOR_ALIASES = {
   telecom: "Communication Services", media: "Communication Services", communication: "Communication Services",
   consumer: null, staples: "Consumer Staples", fmcg: "Consumer Staples", discretionary: "Consumer Discretionary", auto: "Consumer Discretionary", autos: "Consumer Discretionary", retail: "Consumer Discretionary",
 };
+// India and US stocks carry the heatmap's FinXray-style sectors (2026-12-04); a sector word read for those markets
+// maps here instead of to the GICS sector, so "Indian bank stocks" filters on "Bank", not on "Financials".
+const FX_SECTORS = ["IT", "Digital", "Internet & E-Comm", "Bank", "Pvt. Bank", "PSU Bank", "Financial Services", "Capital Markets", "Pharma", "Healthcare", "Auto",
+  "Oil & Gas", "Energy", "Metal", "Chemicals", "FMCG", "Consumer Durables", "Realty", "Infra", "Mfg.", "Media", "Defence", "Transport & Logistics", "Services Sector", "PSE"];
+const FX_ALIASES = {
+  it: "IT", tech: "IT", technology: "IT", software: "IT", semiconductor: "IT", semis: "IT", digital: "Digital", internet: "Internet & E-Comm", ecommerce: "Internet & E-Comm",
+  bank: "Bank", banks: "Bank", banking: "Bank", "private bank": "Pvt. Bank", "psu bank": "PSU Bank", financial: "Financial Services", financials: "Financial Services", finance: "Financial Services",
+  insurance: "Financial Services", "capital markets": "Capital Markets", pharma: "Pharma", healthcare: "Healthcare", "health care": "Healthcare", biotech: "Pharma",
+  auto: "Auto", autos: "Auto", oil: "Oil & Gas", energy: "Energy", power: "Energy", utilities: "Energy", utility: "Energy", metals: "Metal", metal: "Metal", mining: "Metal",
+  chemicals: "Chemicals", materials: "Chemicals", fmcg: "FMCG", staples: "FMCG", durables: "Consumer Durables", "real estate": "Realty", realty: "Realty", reit: "Realty", reits: "Realty",
+  infra: "Infra", infrastructure: "Infra", industrials: "Mfg.", industrial: "Mfg.", manufacturing: "Mfg.", media: "Media", telecom: "Digital", defence: "Defence", defense: "Defence",
+  transport: "Transport & Logistics", logistics: "Transport & Logistics", services: "Services Sector", retail: "Services Sector", pse: "PSE",
+};
 const COUNTRY_ALIASES = { us: "United States", usa: "United States", america: "United States", american: "United States", uk: "United Kingdom", britain: "United Kingdom", british: "United Kingdom", japanese: "Japan", indian: "India", chinese: "China", german: "Germany", korea: "South Korea", korean: "South Korea", "hong kong": "Hong Kong", swiss: "Switzerland", brazilian: "Brazil", canadian: "Canada", australian: "Australia", taiwanese: "Taiwan" };
 const REGION_ALIASES = { asia: "Asia", asian: "Asia", europe: "Europe", european: "Europe", africa: "Africa", african: "Africa", latam: "LATAM", "latin america": "LATAM" };
 const CLASS_ALIASES = { "emerging markets": "Emerging Markets", emerging: "Emerging Markets", em: "Emerging Markets", "developed europe": "European Developed Markets", "other developed": "Other Developed Markets" };
@@ -125,7 +138,7 @@ function normalise(t) {
 const HORIZON_WORDS = [[/(this|1|one|past|last) week|weekly (return|performance)/, "1W"], [/(1|one|past|last) month|this month/, "1M"], [/(3|three) months?|quarter/, "3M"], [/(6|six) months?|half[- ]year/, "6M"], [/(12|twelve) months?|(1|one|past|last) year|this year|annual/, "12M"], [/ytd|year to date/, "YTD"]];
 
 // Tokens that are vocabulary here, never a ticker ("IT stocks" is a sector, not Gartner).
-const STOP = new Set([...Object.keys(SECTOR_ALIASES), ...Object.keys(COUNTRY_ALIASES), ...Object.keys(REGION_ALIASES), ...Object.keys(CLASS_ALIASES),
+const STOP = new Set([...Object.keys(SECTOR_ALIASES), ...Object.keys(FX_ALIASES), ...Object.keys(COUNTRY_ALIASES), ...Object.keys(REGION_ALIASES), ...Object.keys(CLASS_ALIASES),
   "a", "an", "the", "all", "on", "in", "of", "for", "and", "or", "by", "to", "is", "are", "with", "show", "find", "top", "best", "rsi", "mma", "rsc", "macd", "ema", "dma", "pe", "roe", "eps", "ww", "ew", "cw", "usd", "go", "open", "me", "my", "now", "today", "week", "weekly", "daily", "monthly", "cap", "large", "mid", "small", "high", "low", "new", "stocks", "stock"]);
 
 export function parseCommand(text, ctx = {}) {
@@ -177,12 +190,16 @@ export function parseCommand(text, ctx = {}) {
   if (out.scope.region) understood.push(`region: ${out.scope.region}`);
   if (out.scope.classification) understood.push(`market class: ${out.scope.classification}`);
 
-  // sector / industry group
-  for (const s of SECTORS) if (t.includes(` ${s.toLowerCase()} `)) { out.scope.sector = s; break; }
+  // sector / industry group (India / US use the heatmap's FinXray-style names)
+  if (out.scope.country === "India" || out.scope.country === "United States") {
+    for (const s of FX_SECTORS) if (t.includes(` ${s.toLowerCase()} `)) { out.scope.sector = s; break; }
+    if (!out.scope.sector) for (const [a, s] of Object.entries(FX_ALIASES).sort((x, y) => y[0].length - x[0].length)) if (t.includes(` ${a} `)) { out.scope.sector = s; break; }
+  }
+  if (!out.scope.sector) for (const s of SECTORS) if (t.includes(` ${s.toLowerCase()} `)) { out.scope.sector = s; break; }
   if (!out.scope.sector) for (const g of INDUSTRY_GROUPS) if (g.length > 4 && t.includes(` ${g.toLowerCase()} `)) { out.scope.industryGroup = g; break; }
   if (!out.scope.sector && !out.scope.industryGroup) for (const [a, s] of Object.entries(SECTOR_ALIASES)) if (s && t.includes(` ${a} `)) { out.scope.sector = s; break; }
-  if (/consumer staples/.test(t)) out.scope.sector = "Consumer Staples";
-  if (/consumer discretionary/.test(t)) out.scope.sector = "Consumer Discretionary";
+  if (!FX_SECTORS.includes(out.scope.sector) && /consumer staples/.test(t)) out.scope.sector = "Consumer Staples";
+  if (!FX_SECTORS.includes(out.scope.sector) && /consumer discretionary/.test(t)) out.scope.sector = "Consumer Discretionary";
   if (out.scope.sector) understood.push(`sector: ${out.scope.sector}`);
   if (out.scope.industryGroup) understood.push(`industry group: ${out.scope.industryGroup}`);
   if (/large[- ]?cap/.test(t)) out.scope.cap = "Large"; else if (/mid[- ]?cap/.test(t)) out.scope.cap = "Mid"; else if (/small[- ]?cap/.test(t)) out.scope.cap = "Small";

@@ -16,7 +16,8 @@ test("the spec's example query", () => {
 
 test("geography, cap, numeric thresholds", () => {
   const q = parseCommand("top 20 large cap indian banks near 52 week high with rsi below 70");
-  assert.equal(q.scope.country, "India"); assert.equal(q.scope.cap, "Large"); assert.equal(q.scope.industryGroup, "Banks"); // the finer GICS level wins
+  assert.equal(q.scope.country, "India"); assert.equal(q.scope.cap, "Large"); assert.equal(q.scope.sector, "Bank"); // India / US read the heatmap's FinXray-style sector names
+  assert.equal(parseCommand("european banks near 52 week high").scope.industryGroup, "Banks"); // elsewhere the finer GICS level wins
   assert.equal(q.limit, 20);
   assert.ok(q.conditions.some((c) => c.field === "nearHigh52"));
   assert.ok(q.conditions.some((c) => c.field === "rsiW" && c.op === "<" && c.value === 70));

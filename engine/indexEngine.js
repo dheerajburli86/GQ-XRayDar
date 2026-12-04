@@ -213,7 +213,7 @@ export class IndexBuilder {
       }
       if (!capless) this.memberships.push({
         country, date: dates[start], idx: start, latest: false,
-        members: members.map((e) => ({ id: e.s.sec.id, sector: e.s.sec.sector, ig: e.s.sec.industryGroup, seg: e.seg, capUsd: e.capU })),
+        members: members.map((e) => ({ id: e.s.sec.id, sector: e.s.sec.sector, ig: e.s.sec.industryGroup, gs: e.s.sec.gicsSector || e.s.sec.sector, gig: e.s.sec.gicsIndustryGroup || e.s.sec.industryGroup, seg: e.seg, capUsd: e.capU })),
       });
       for (const e of members) this.stats.stocksIndexed.add(e.s.sec.id);
 
@@ -221,14 +221,17 @@ export class IndexBuilder {
       const cells = new Map();
       for (const e of members) {
         const tg = techGroup(e.s.sec);
-        const key = `${e.s.sec.sector}|${e.seg}|${tg}`;
+        // country scopes use the published sector (FinXray-style for India / US, as the heatmap); cross-market scopes
+        // (Global, region, classification) need one vocabulary for every market, so they use the GICS sector
+        const gs = e.s.sec.gicsSector || e.s.sec.sector;
+        const key = `${e.s.sec.sector}|${gs}|${e.seg}|${tg}`;
         let c = cells.get(key);
         if (!c) {
           c = { sector: e.s.sec.sector, seg: e.seg, mem: [], GL: 1, GU: 1 };
           const targetsL = capless ? [cS, `${cS}|S:${e.s.sec.sector}`, `${cS}|T:${tg}`]
             : [cS, `${cS}|K:${e.seg}`, `${cS}|S:${e.s.sec.sector}`, `${cS}|S:${e.s.sec.sector}|K:${e.seg}`, `${cS}|T:${tg}`];
           c.loc = targetsL.map(loc);
-          const sec = e.s.sec.sector;
+          const sec = gs;
           c.hi = capless ? [] : ["G", `G|S:${sec}`, `G|K:${e.seg}`, `R:${region}`, `R:${region}|S:${sec}`, `R:${region}|K:${e.seg}`,
             `M:${cls}`, `M:${cls}|S:${sec}`, `M:${cls}|K:${e.seg}`, `G|T:${tg}`, `R:${region}|T:${tg}`, `M:${cls}|T:${tg}`].map((sk) => this._higher(sk));
           cells.set(key, c);
@@ -305,7 +308,7 @@ export class IndexBuilder {
         const latestMembers = [];
         for (const c of cells.values()) for (const x of c.mem) {
           if (x.s.last < end || !(x.s.close[end] > 0)) continue;
-          latestMembers.push({ id: x.s.sec.id, sector: c.sector, ig: x.s.sec.industryGroup, seg: c.seg, capUsd: x.s.shares * x.s.close[end] * x.s.fxOwn[end] });
+          latestMembers.push({ id: x.s.sec.id, sector: c.sector, ig: x.s.sec.industryGroup, gs: x.s.sec.gicsSector || c.sector, gig: x.s.sec.gicsIndustryGroup || x.s.sec.industryGroup, seg: c.seg, capUsd: x.s.shares * x.s.close[end] * x.s.fxOwn[end] });
         }
         this.memberships.push({ country, date: dates[end], idx: end, latest: true, members: latestMembers });
       }

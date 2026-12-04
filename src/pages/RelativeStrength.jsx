@@ -112,7 +112,7 @@ function presetPairs(d, sec) {
     out.push(["Stock vs its region", { kind: "sec", id: sec.id }, { kind: "index", key: `CW|USD|R:${sec.region}` }]);
     out.push(["Stock vs global", { kind: "sec", id: sec.id }, { kind: "index", key: "CW|USD|G" }]);
     out.push(["Sector vs country", { kind: "index", key: `${F}|LCL|C:${sec.country}|S:${sec.sector}` }, { kind: "index", key: `${F}|LCL|C:${sec.country}` }]);
-    if (hasCap) out.push(["Sector vs global sector", { kind: "index", key: `CW|USD|C:${sec.country}|S:${sec.sector}` }, { kind: "index", key: `CW|USD|G|S:${sec.sector}` }]);
+    if (hasCap) out.push(["Sector vs global sector", { kind: "index", key: `CW|USD|C:${sec.country}|S:${sec.sector}` }, { kind: "index", key: `CW|USD|G|S:${sec.gicsSector || sec.sector}` }]);
     if (hasCap) out.push(["Country vs region", { kind: "index", key: `CW|USD|C:${sec.country}` }, { kind: "index", key: `CW|USD|R:${sec.region}` }]);
     if (hasCap) out.push(["Country vs global", { kind: "index", key: `CW|USD|C:${sec.country}` }, { kind: "index", key: "CW|USD|G" }]);
     if (hasCap) out.push(["Country EW vs CW", { kind: "index", key: `EW|LCL|C:${sec.country}` }, { kind: "index", key: `CW|LCL|C:${sec.country}` }]);
