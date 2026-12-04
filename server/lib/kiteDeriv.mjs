@@ -66,7 +66,9 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
   async function getSession(force = false) {
     if (cfg.staticToken) return (session = { token: cfg.staticToken, apiKey: cfg.apiKey, at: now(), source: "env" });
     if (!force && session && session.at > last6am()) return session;
-    if (now() - sessionTriedAt < (force ? 20_000 : 60_000) && !session) throw new Error(sessionErr || "waiting for the Kite session");
+    // waiting on a person (the app's one-time Authorize in a browser): ask every 5 minutes, not every minute
+    const gap = force ? 20_000 : /one-time Authorize/.test(sessionErr || "") ? 5 * 60_000 : 60_000;
+    if (now() - sessionTriedAt < gap && !session) throw new Error(sessionErr || "waiting for the Kite session");
     sessionTriedAt = now();
     try {
       const r = await fetchImpl(`${cfg.sessionUrl}${force ? "?force=1" : ""}`, { headers: { "x-deriv-secret": cfg.secret }, signal: AbortSignal.timeout(90_000) });
