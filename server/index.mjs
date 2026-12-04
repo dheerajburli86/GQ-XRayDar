@@ -582,6 +582,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // ------------------------------------------------------------- derivatives (F&O end-of-day collector)
   // ------------------------------------------------------------- live derivatives (Kite): every exchange Kite carries
   const qn = (url, k, d) => { const v = Number(q(url, k, d)); return Number.isFinite(v) ? v : d; };
+  // Redirect URL of the derivatives Kite app: the daily session is minted by india-live, so this page only confirms.
+  r.get("/api/deriv/kite-callback", async (_req, _res, url) => ({ __raw: { status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: `<!doctype html><meta name="viewport" content="width=device-width"><body style="font-family:system-ui;padding:40px;max-width:560px"><h2 style="color:#16a34a">Kite app ${url.searchParams.get("status") === "success" ? "authorised" : "returned"}</h2><p>XRayDar's live derivatives feed will pick up the session automatically within a few minutes. You can close this tab.</p></body>` } }));
   r.get("/api/deriv/live/status", async (req) => { await auth.any(req); return kd.status(); });
   r.get("/api/deriv/live/underlyings", async (req) => { await auth.any(req); return kd.underlyings(); });
   r.get("/api/deriv/live/chain", async (req, _, url) => { await auth.any(req); return kd.chain(q(url, "und", "NIFTY")); });

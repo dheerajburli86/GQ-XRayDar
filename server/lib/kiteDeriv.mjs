@@ -315,6 +315,7 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
   }
 
   // ------------------------------------------------------------------ main loop
+  let lastLogged = "", lastLoggedAt = 0;
   let lastSnap = {}, closedSaved = {}, lastSeriesSave = 0, busy = false, lastSessionCheck = 0;
   async function tick() {
     if (busy || !running) return;
@@ -342,8 +343,8 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
       }
     } catch (e) {
       stats.restErrors++; stats.lastError = e.message;
-      if (!/waiting|session service/.test(e.message)) log(`[kite-deriv] ${e.message}`);
-      await new Promise((r) => setTimeout(r, 5000));
+      if (e.message !== lastLogged || now() - lastLoggedAt > 10 * 60_000) { lastLogged = e.message; lastLoggedAt = now(); log(`[kite-deriv] ${e.message}`); }
+      await new Promise((r) => setTimeout(r, session ? 5000 : 30_000));
     } finally { busy = false; }
   }
 
