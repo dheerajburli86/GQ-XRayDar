@@ -262,34 +262,85 @@ function WatchlistSync({ pf, openRows }) {
   return <span className="row" style={{ gap: 4 }}><button className="btn sm" disabled={!ids.length} onClick={run} title="Create or refresh a watchlist of the open holdings (with their weights), so alerts can follow them">☰ Holdings → watchlist</button>{msg && <span className="small muted">{msg}</span>}</span>;
 }
 
+// Holdings table columns. DEFAULT_COLS is the owner's sheet order (4 Dec 2026), then the remaining fields; every column can be
+// shown / hidden / re-ordered from "Columns" and the choice is remembered per browser (`portfolio.cols`).
+const DEFAULT_COLS = ["sl", "symbol", "name", "alloc", "totpct", "totpnl", "mv", "px", "qty", "daypct", "daypnl", "avg", "cost", "asset", "region", "country", "sector",
+  "realised", "unreal", "unrealpct", "div", "fx", "first", "mcap"];
+const sym = (b) => SYMBOL[b] || b;
+function holdingColumns(base, setPanel) {
+  const C = (key, label, o) => ({ key, label, ...o });
+  return [
+    C("sl", "Sl No", { num: true, value: (r) => r.sl }),
+    C("symbol", "Symbol", { value: (r) => r.sec?.symbol || r.label, render: (r) => (r.sec ? <span><StockLink sec={r.sec} /><HoldingButtons sec={r.sec} onOpen={(p) => setPanel({ ...p, price: r.price })} /></span> : r.label) }),
+    C("name", "Name", { value: (r) => r.sec?.name || "", render: (r) => <span className="small">{r.sec?.name || "—"}</span> }),
+    C("alloc", "Allocation (%)", { num: true, value: (r) => r.weight, render: (r) => (r.weight != null ? `${(r.weight * 100).toFixed(2)}%` : "—") }),
+    C("totpct", "Total PnL %", { num: true, title: "Total P&L (unrealised + realised + dividends) over the money put into the holding", value: (r) => (r.buysBase > 0 ? r.totalBase / r.buysBase : null), render: (r) => <P v={r.buysBase > 0 ? r.totalBase / r.buysBase : null} /> }),
+    C("totpnl", `PnL (${sym(base)})`, { num: true, value: (r) => r.totalBase, render: (r) => <M v={r.totalBase} c={base} sign /> }),
+    C("mv", `Current Value (${sym(base)})`, { num: true, value: (r) => r.mvBase, render: (r) => money(r.mvBase, base) }),
+    C("px", "Close Price", { num: true, value: (r) => r.price, render: (r) => <span className="mono" title={r.live ? "Live" : r.priceDate ? `Close ${r.priceDate}` : ""}>{fmtNum(r.price)}{r.live && <span className="live-dot" />}</span> }),
+    C("qty", "Quantity", { num: true, value: (r) => r.qty, render: (r) => fmtNum(r.qty, Number.isInteger(r.qty) ? 0 : 4) }),
+    C("daypct", "Daily P&L %", { num: true, value: (r) => r.dayPct, render: (r) => <P v={r.dayPct} /> }),
+    C("daypnl", `Daily PnL (${sym(base)})`, { num: true, value: (r) => r.dayBase, render: (r) => <M v={r.dayBase} c={base} sign /> }),
+    C("avg", "Average Cost", { num: true, value: (r) => r.avgCost, render: (r) => fmtNum(r.avgCost) }),
+    C("cost", `Cost Basis (${sym(base)})`, { num: true, value: (r) => r.costBase, render: (r) => money(r.costBase, base) }),
+    C("asset", "Asset Class", { value: (r) => r.sec?.assetClass || "Stock" }),
+    C("region", "Region", { value: (r) => r.sec?.region || "" }),
+    C("country", "Countries", { value: (r) => r.sec?.country || "" }),
+    C("sector", "Sectors", { value: (r) => holdingSector(r.sec), render: (r) => <span className="small">{holdingSector(r.sec) || "—"}</span> }),
+    C("realised", "Realised profit", { num: true, value: (r) => r.realisedBase, render: (r) => <M v={r.realisedBase} c={base} sign /> }),
+    C("unreal", "Unrealised profit", { num: true, value: (r) => r.unrealBase, render: (r) => <M v={r.unrealBase} c={base} sign /> }),
+    C("unrealpct", "Unrealised P&L %", { num: true, value: (r) => r.unrealPct, render: (r) => <P v={r.unrealPct} /> }),
+    C("div", "Dividends", { num: true, value: (r) => r.divBase, render: (r) => money(r.divBase, base) }),
+    C("fx", "of which FX", { num: true, value: (r) => r.fxEffect, render: (r) => (r.fxEffect != null && Math.abs(r.fxEffect) > 0.005 ? <M v={r.fxEffect} c={base} sign /> : "—") }),
+    C("first", "First buy", { value: (r) => r.firstBuy, render: (r) => <span className="mono small">{r.firstBuy || "—"}</span> }),
+    C("mcap", "Market cap", { num: true, value: (r) => r.sec?.capUsdNow ?? r.sec?.capUsd ?? null, render: (r) => (r.sec ? fmtCapOf(r.sec) : "—") }),
+  ];
+}
+/** Saved order -> valid list: unknown keys dropped, duplicates dropped. */
+function cleanCols(saved, all) { const ok = new Set(all); const out = []; for (const k of Array.isArray(saved) ? saved : []) if (ok.has(k) && !out.includes(k)) out.push(k); return out.length ? out : DEFAULT_COLS.filter((k) => ok.has(k)); }
+
+function ColumnPicker({ all, shown, onChange }) {
+  const [open, setOpen] = useState(false);
+  const label = (k) => all.find((c) => c.key === k)?.label || k;
+  const move = (i, d) => { const a = [...shown], j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; onChange(a); };
+  const hidden = all.filter((c) => !shown.includes(c.key));
+  return (
+    <span style={{ position: "relative" }}>
+      <button className="btn sm" onClick={() => setOpen(!open)}>Columns ▾</button>
+      {open && (
+        <div className="card" style={{ position: "absolute", zIndex: 30, top: 28, left: 0, width: 300, maxHeight: 420, overflow: "auto", padding: 8 }}>
+          <div className="row between" style={{ marginBottom: 6 }}><b className="small">Shown, in order</b><span className="row" style={{ gap: 4 }}><button className="btn sm" onClick={() => onChange(DEFAULT_COLS)}>Reset</button><button className="btn sm" onClick={() => setOpen(false)}>Done</button></span></div>
+          {shown.map((k, i) => (
+            <div key={k} className="row between" style={{ padding: "1px 0" }}>
+              <span className="small">{label(k)}</span>
+              <span className="row" style={{ gap: 2 }}>
+                <button className="btn sm" disabled={i === 0} onClick={() => move(i, -1)} title="Move left">▲</button>
+                <button className="btn sm" disabled={i === shown.length - 1} onClick={() => move(i, 1)} title="Move right">▼</button>
+                <button className="btn sm" disabled={shown.length <= 1} onClick={() => onChange(shown.filter((x) => x !== k))} title="Remove column">✕</button>
+              </span>
+            </div>
+          ))}
+          {hidden.length > 0 && <div className="small muted" style={{ margin: "8px 0 4px" }}>Add a column</div>}
+          {hidden.map((c) => <div key={c.key} className="row between" style={{ padding: "1px 0" }}><span className="small">{c.label}</span><button className="btn sm" onClick={() => onChange([...shown, c.key])}>＋ Add</button></div>)}
+        </div>
+      )}
+    </span>
+  );
+}
+
 function Holdings({ rows, base }) {
   const [showClosed, setShowClosed] = useState(false);
   const [panel, setPanel] = useState(null);
-  const list = rows.filter((r) => showClosed || r.open);
+  const [saved, setSaved] = usePersistent("portfolio.cols", DEFAULT_COLS);
+  const all = useMemo(() => holdingColumns(base, setPanel), [base]);
+  const shown = cleanCols(saved, all.map((c) => c.key));
+  const columns = shown.map((k) => all.find((c) => c.key === k));
+  // serial number = rank by current value, so it stays fixed whatever column is sorted
+  const list = useMemo(() => rows.filter((r) => showClosed || r.open).slice().sort((a, b) => (b.mvBase ?? -Infinity) - (a.mvBase ?? -Infinity)).map((r, i) => ({ ...r, sl: i + 1 })), [rows, showClosed]);
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <div className="row"><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>
-      <div className="mincols"><DataTable exportName="portfolio_holdings" rows={list} initialSort={{ key: "mv", dir: "desc" }} pageSize={100}
-        columns={[
-          { key: "name", label: "Holding", value: (r) => r.label, render: (r) => (r.sec ? <span><StockLink sec={r.sec} /> <span className="small muted">{(r.sec.name || "").slice(0, 26)}</span><HoldingButtons sec={r.sec} onOpen={(p) => setPanel({ ...p, price: r.price })} /></span> : r.label) },
-          { key: "w", label: "Weight", num: true, value: (r) => r.weight, render: (r) => (r.weight != null ? `${(r.weight * 100).toFixed(1)}%` : "—") },
-          { key: "pl", label: "P&L %", num: true, value: (r) => r.unrealPct, render: (r) => <P v={r.unrealPct} /> },
-          { key: "re", label: "Realised profit", num: true, value: (r) => r.realisedBase, render: (r) => <M v={r.realisedBase} c={base} sign /> },
-          { key: "un", label: "Unrealised profit", num: true, value: (r) => r.unrealBase, render: (r) => <M v={r.unrealBase} c={base} sign /> },
-          { key: "mv", label: `Current value (${base})`, num: true, value: (r) => r.mvBase, render: (r) => money(r.mvBase, base) },
-          { key: "dayp", label: "% day change", num: true, value: (r) => r.dayPct, render: (r) => <P v={r.dayPct} /> },
-          { key: "day", label: `Day (${base})`, num: true, value: (r) => r.dayBase, render: (r) => <M v={r.dayBase} c={base} sign /> },
-          { key: "qty", label: "Qty", num: true, value: (r) => r.qty, render: (r) => fmtNum(r.qty, Number.isInteger(r.qty) ? 0 : 4) },
-          { key: "avg", label: "Avg cost", num: true, value: (r) => r.avgCost, render: (r) => fmtNum(r.avgCost) },
-          { key: "px", label: "Price", num: true, value: (r) => r.price, render: (r) => <span className="mono" title={r.live ? "Live" : r.priceDate ? `Close ${r.priceDate}` : ""}>{fmtNum(r.price)}{r.live && <span className="live-dot" />}</span> },
-          { key: "cost", label: `Cost (${base})`, num: true, value: (r) => r.costBase, render: (r) => money(r.costBase, base) },
-          { key: "dv", label: "Dividends", num: true, value: (r) => r.divBase, render: (r) => money(r.divBase, base) },
-          { key: "tot", label: "Total P&L", num: true, value: (r) => r.totalBase, render: (r) => <M v={r.totalBase} c={base} sign /> },
-          { key: "fx", label: "of which FX", num: true, value: (r) => r.fxEffect, render: (r) => (r.fxEffect != null && Math.abs(r.fxEffect) > 0.005 ? <M v={r.fxEffect} c={base} sign /> : "—") },
-          { key: "first", label: "First buy", value: (r) => r.firstBuy, render: (r) => <span className="mono small">{r.firstBuy || "—"}</span> },
-          { key: "sector", label: "Sector", value: (r) => holdingSector(r.sec), render: (r) => <span className="small">{holdingSector(r.sec) || "—"}</span> },
-          { key: "mcap", label: "Market cap", num: true, value: (r) => r.sec?.capUsdNow ?? r.sec?.capUsd ?? null, render: (r) => (r.sec ? fmtCapOf(r.sec) : "—") },
-        ]} /></div>
+      <div className="row wrap"><ColumnPicker all={all} shown={shown} onChange={setSaved} /><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>
+      <div className="mincols"><DataTable exportName="portfolio_holdings" rows={list} initialSort={{ key: "sl", dir: "asc" }} pageSize={100} columns={columns} /></div>
       {panel && <HoldingPanel key={`${panel.sec.id}|${panel.tab}`} sec={panel.sec} tab={panel.tab} price={panel.price} onClose={() => setPanel(null)} />}
     </div>
   );
