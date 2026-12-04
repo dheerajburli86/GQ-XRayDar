@@ -122,12 +122,16 @@ export function breadthForPeriod(series, start, end) {
  * "Reverse CCR for ranges": the end date is fixed and the start date steps back one trading day
  * at a time. calendar: ascending ISO dates; returns the newest start first, as in the workbook.
  */
-export function reverseRange(series, calendar, end, days = 25) {
+export function reverseRange(series, calendar, end, days = 25, { from = null, step = 1 } = {}) {
   const e = lastOnOrBefore(calendar, end);
   if (e < 1) return [];
+  const every = Math.max(1, Math.floor(step) || 1), cap = from ? 1000 : days; // an explicit From date lets the list run as far back as asked
   const out = [];
-  for (let i = e - 1; i >= 0 && out.length < days; i--) {
+  let seen = 0;
+  for (let i = e - 1; i >= 0 && out.length < cap; i--) {
     if (isWeekend(calendar[i])) continue; // weekend rows of the index calendar are not sessions
+    if (from && calendar[i] < from) break;
+    if (seen++ % every) continue; // every 5th session = one start per week, every 21st = about one a month
     const r = breadthForPeriod(series, calendar[i], calendar[e]);
     if (r) out.push(r);
   }

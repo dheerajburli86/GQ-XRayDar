@@ -2,7 +2,7 @@
 //   chart styles   candles, Heikin-Ashi, line, Renko, Kagi, Point & Figure
 //   overlays       EMA 20/50/200, MMA groups, support/resistance, compare line,
 //                  busiest price levels (volume profile)
-//   panes          volume, RSI (+ RSI of RSI), MACD
+//   panes          volume, RSI, MACD
 //   drawing        trend line, horizontal line, channel, text note (saved per stock)
 //   explain        a plain-English read of the chart; ask the GQ Agent about it
 //   export         PNG, PDF; notes saved next to the chart
@@ -411,7 +411,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     if (timeStyle) {
       const src = v.style === "ha" ? heikinAshi(bars) : bars;
       main = v.style === "line"
-        ? add(LineSeries, priceSeries(t, bars, "line", { up: UP, down: DOWN }).data, { color: C.priceLine, lineWidth: 2, lastValueVisible: true })
+        ? add(LineSeries, priceSeries(t, bars, "line", { up: C.priceLine, down: C.priceLine }).data, { color: C.priceLine, lineWidth: 2, lastValueVisible: true })
         : v.style === "bar" ? add(BarSeries, t.map((x, i) => ({ time: x, open: src.open[i], high: src.high[i], low: src.low[i], close: src.close[i] })), { upColor: UP, downColor: DOWN, lastValueVisible: true })
         : add(CandlestickSeries, t.map((x, i) => ({ time: x, open: src.open[i], high: src.high[i], low: src.low[i], close: src.close[i] })), { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN, lastValueVisible: true });
       if (v.ema) ind.lines.filter((l) => !l.off).forEach((l) => add(LineSeries, L(t, movingAverage(l.kind, bars.close, l.n)), { color: l.color, lineWidth: 1, title: `${l.kind}${l.n}` }));
@@ -476,11 +476,10 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     mainRef.current = main;
     if (v.rsi) {
       pane++;
-      const r = rsi(bars.close, ind.rsi), rr = rsi(r.map((x) => (x == null ? null : x)), ind.rsiNested);
+      const r = rsi(bars.close, ind.rsi);
       const series = timeStyle ? (vals) => L(t, vals) : null;
       if (series) {
         const s = add(LineSeries, series(r), { color: C.rsi, lineWidth: 2, title: `RSI ${ind.rsi}`, lastValueVisible: true }, pane);
-        add(LineSeries, series(rr), { color: C.rsiNested, lineWidth: 1, title: `RSI ${ind.rsiNested} of RSI` }, pane);
         s?.createPriceLine({ price: ind.rsiHigh, color: C.rsiHighLine, lineStyle: LineStyle.Dashed, lineWidth: 1 }); s?.createPriceLine({ price: ind.rsiLow, color: C.rsiLowLine, lineStyle: LineStyle.Dashed, lineWidth: 1 });
       } else pane--;
     }

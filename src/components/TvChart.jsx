@@ -127,7 +127,7 @@ export function cleanSeriesData(data) {
  * hoverNames: line names are not printed on the price axis; the name of the line under the
  * cursor (nearest within 14 px) shows next to the pointer instead (owner: Weight Watcher).
  */
-export function TvChart({ series, height = 300, sync, onReady, logScale = false, scaleMargins, visibleRange, fit = true, rangeKey, theme, hoverNames = false, downloadName, ohlcv = null, legend = false, timeline = null }) {
+export function TvChart({ series, height = 300, sync, onReady, logScale = false, scaleMargins, visibleRange, fit = true, rangeKey, theme, hoverNames = false, downloadName, ohlcv = null, legend = false, timeline = null, title = null }) {
   const el = useRef(null), chartRef = useRef(null), seriesRef = useRef([]), memberRef = useRef(null), namesRef = useRef(new Map());
   const [hover, setHover] = useState(null);
   // bumped whenever the chart instance is (re)created, e.g. when `sync` changes, so the series
@@ -253,7 +253,7 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
   return (
     <div className="tvwrap" style={{ position: "relative" }}>
       <div ref={el} className="chartbox" style={{ height }} />
-      {legend && ohlcv && <OhlcvLegend src={ohlcv} />}
+      {legend && ohlcv ? <OhlcvLegend src={ohlcv} /> : title ? <div className="chart-title">{title}</div> : null}
       <button className="chart-dl" title="Download this chart (PNG)" onClick={dl} data-html2canvas-ignore>⤓</button>
       <SendChartButton className="chart-dl chart-send" label="💬" tip="Send this chart to a chat" title={downloadName || ohlcv?.name || "Chart"} getBlob={sendBlob} link={() => window.location.hash || "#/home"} />
       {hover && (

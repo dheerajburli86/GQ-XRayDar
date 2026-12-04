@@ -162,7 +162,11 @@ export function createSupabaseApi(url, key) {
       try { return (await all("tas_extra_series", "symbol,label,category,region,country,currency,source")).map((r) => ({ ...r })); } catch { return []; }
     },
     /** The workbook index sets and what each holds (tas_index_set, cli/indexSetsJob.mjs). */
-    async indexSets() { try { return await all("tas_index_set", "symbol,code,sheet,label,members,n_members,n_resolved,start_date,last_date,method,coverage,limitations,full_from,updated_at"); } catch { return []; } },
+    async indexSets() {
+      const base = "symbol,code,sheet,label,members,n_members,n_resolved,start_date,last_date,method,coverage,limitations,full_from,updated_at";
+      try { return await all("tas_index_set", `${base},ww`); } catch { /* column not added yet */ }
+      try { return await all("tas_index_set", base); } catch { return []; }
+    },
     async extraSeries(symbol) { const r = await one(sb.from("tas_extra_series").select("dates,close,currency,label").eq("symbol", symbol).maybeSingle()); return r; },
     async fxSeries(ccy) { const r = await one(sb.from("tas_fx").select("dates,rate,stale").eq("currency", ccy).maybeSingle()); return r; },
     async wwGroups() { return (await all("tas_ww", "parent_key,parent_type,child_type")).map((r) => ({ parentKey: r.parent_key, parentType: r.parent_type, childType: r.child_type })); },
@@ -181,6 +185,7 @@ export function createSupabaseApi(url, key) {
     async breadth(key) { const r = await one(sb.from("tas_breadth").select("data").eq("scope_key", key).maybeSingle()); return r?.data || null; },
     async rotationScopes() { return (await all("tas_rotation", "scope_key")).map((r) => r.scope_key); },
     async etiRows() { return all("tas_eti_characteristic", "company_id,characteristic,framework,isin,nse_symbol,bse_code,company_name,instrument_id,as_of,meets,value,note,method_version,synced_at", undefined, "company_id"); },
+    async etfAum() { try { return await all("tas_etf_info", "symbol,aum:info->aum"); } catch { return []; } },
     async etfInfo(symbol) { try { return await one(sb.from("tas_etf_info").select("symbol,asset_class,info,holdings,sectors,countries,source,status,updated_at").eq("symbol", symbol).maybeSingle()); } catch { return null; } },
     async etiFor(instrumentId) { return one(sb.from("tas_eti_characteristic").select("company_id,characteristic,company_name,nse_symbol,isin,instrument_id,as_of,meets,value,note,method_version").eq("instrument_id", instrumentId)); },
     async etiChanges(limit = 300) { return one(sb.from("tas_eti_change").select("id,company_id,instrument_id,characteristic,from_meets,to_meets,as_of,at").order("at", { ascending: false }).limit(limit)); },

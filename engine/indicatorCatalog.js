@@ -43,7 +43,7 @@ export const AREAS = [
       { name: "Williams %R", measures: "Price position within recent range", priority: "Medium", study: "willr", fields: ["willrD", "willrW"] },
       { name: "TRIX", measures: "Smoothed momentum and trend changes", priority: "Medium", study: "trix", fields: ["trixAboveD", "trixAboveW"] },
       { name: "PPO", measures: "Percentage-based moving average convergence", priority: "Medium", study: "ppo", fields: ["ppoD", "ppoHistUpD"] },
-      { name: "RSI of RSI", measures: "Second-order momentum", priority: "High", study: "rsi2", fields: ["rsi2D", "rsi2W"], pages: ["screens/RSIMMA"] },
+      { name: "RSI of RSI", measures: "Second-order momentum", priority: "High", fields: ["rsi2D", "rsi2W"], pages: ["screens/RSIMMA"] },
     ],
   },
   {

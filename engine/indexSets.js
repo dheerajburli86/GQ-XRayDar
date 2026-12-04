@@ -23,13 +23,22 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
   const last = live.map(() => null), lastAt = live.map(() => 0), val = live.map(() => 0);
   const need = Math.max(1, Math.ceil(startShare * live.length));
   const dates = [], close = [], count = [];
+  // Weight Watcher for the sets: each member's share of the set at every quarter end and on the last day (value / level, so drift between monthly rebalances is included)
+  const ww = { dates: [], w: live.map(() => []) };
+  const markWeights = (d, i) => {
+    const q = (x) => `${x.slice(0, 4)}-${Math.floor((+x.slice(5, 7) - 1) / 3)}`;
+    if (i < all.length - 1 && q(d) === q(all[i + 1])) return;
+    ww.dates.push(d);
+    for (let k = 0; k < live.length; k++) ww.w[k].push(level > 0 && val[k] > 0 ? Math.round((val[k] / level) * 1e6) / 1e4 : null);
+  };
   let level = 100, started = false, month = null, idle = false;
   const reweigh = (t) => {
     const act = []; for (let k = 0; k < live.length; k++) if (last[k] != null && (t - lastAt[k]) / 864e5 <= carry) act.push(k);
     if (!act.length) { idle = true; val.fill(0); return; }   // nobody has a fresh close: hold the level, re-weigh when a member returns
     idle = false; val.fill(0); for (const k of act) val[k] = level / act.length;
   };
-  for (const d of all) {
+  for (let di = 0; di < all.length; di++) {
+    const d = all[di];
     const t = Date.parse(d);
     const m = d.slice(0, 7);
     const rebal = started && (rebalance === "daily" || m !== month);
@@ -42,13 +51,16 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
         last[k] = v; lastAt[k] = t;
       }
     }
-    if (!started) { if (n >= need) { started = true; reweigh(t); dates.push(d); close.push(level); count.push(n); month = m; } continue; }
+    if (!started) { if (n >= need) { started = true; reweigh(t); dates.push(d); close.push(level); count.push(n); month = m; markWeights(d, di); } continue; }
     month = m;
     if (idle) { if (n > 0) reweigh(t); }     // a member is back: start from the held level (its own return that day is skipped)
     else level = val.reduce((a, b) => a + b, 0);
     dates.push(d); close.push(level); count.push(n);
+    markWeights(d, di);
   }
-  return dates.length >= 2 ? { dates, close, count } : null;
+  // `live` drops series with under 2 bars, so map each kept series back to its place in the input
+  const keptIdx = []; series.forEach((s, i) => { if (s && s.dates?.length >= 2) keptIdx.push(i); });
+  return dates.length >= 2 ? { dates, close, count, ww: { dates: ww.dates, w: ww.w, idx: keptIdx } } : null;
 }
 
 /**
@@ -92,8 +104,10 @@ export async function buildIndexSets(load) {
       members.push(info);
     }
     const series = composeEqualWeight(parts);
+    // quarterly weights of each member inside the set, keyed by the series it resolved to (for Weight Watcher)
+    const wwOut = series?.ww ? { dates: series.ww.dates, children: series.ww.idx.map((pi, j) => ({ key: parts[pi].symbol, weights: series.ww.w[j] })).filter((c) => c.weights.some((x) => x != null)) } : null;
     busy.delete(key);
-    const res = { def, series, members };
+    const res = { def, series, members, ww: wwOut };
     done.set(key, res);
     return res;
   }

@@ -3,6 +3,7 @@
 //   { price: [spec], panes: [{ key, title, specs: [spec] }], notes: [string] }
 // spec = { type: "line"|"histogram", data, options, priceLines?, markers? }. All maths is in engine/.
 import { ichimoku, parabolicSar, supertrend, pivots, vwap, stochastic, adx, atrW, obv, cmf, adLine, volumeOscillator, roc, kst, bollinger, keltner, donchian, cci, williamsR, mfi, aroon, trix, cmo, ultimateOscillator, elderRay, forceIndex, easeOfMovement, chaikinOscillator, ppo, dpo, vortex, massIndex, coppock, stochRsi, momentum, awesomeOscillator, tsi, historicalVolatility, stdDev, linearRegression, envelope, choppiness, ulcerIndex, kama, alligator, chandelierExit, zigzag, fisherTransform, rvi, klinger, pvt, balanceOfPower, atrPercent, squeeze, relativeVolume, linRegChannel, turtle, fractals, darvasBoxes, vcp, wyckoff, hurst, relativeStrength } from "../../engine/studies.js";
+import { zlema, smma, mcginley, alma, vwma, t3, accelerator, qstick, connorsRsi, volumeIndex, chaikinVolatility, zScore, starc, stdErrorBands, averageRangePct, volatilityRatio, upDownVolume, volumeZoneOscillator, schaffTrendCycle, stochasticMomentum, marketStructure, fairValueGaps } from "../../engine/studiesMore.js";
 import { rsi as rsiCalc } from "../../engine/indicators.js";
 import { geometry } from "../../engine/drawings.js";
 import { evalFormula, isCondition } from "../../engine/formula.js";
@@ -15,7 +16,7 @@ import { STUDIES } from "../../engine/studies.js";
 // range falls back to the study's starting value or is held to a range, so a typo can never freeze the
 // page (a period of 1,000,000 once did) or draw nothing without saying why.
 const START_PARAMS = Object.fromEntries(STUDIES.map((x) => [x.key, x.params || {}]));
-const NOT_PERIOD = /^(hi|lo|level|bulge|trigger|scale|constant|pct|step|max|m|mult|w\d|wShort|wMid|wLong|bbK|kcMult|maxAtr|trendPct|maxLast)$/;
+const NOT_PERIOD = /^(hi|lo|level|bulge|trigger|scale|constant|pct|step|max|m|mult|w\d|wShort|wMid|wLong|bbK|kcMult|maxAtr|trendPct|maxLast|offset|sigma|vf|minPct)$/;
 export function cleanParams(key, given, bars) {
   const d = START_PARAMS[key] || {}, g = given && typeof given === "object" ? given : {}, out = { ...d };
   const maxN = Math.max(2, Math.min(2000, bars || 2000));
@@ -26,7 +27,7 @@ export function cleanParams(key, given, bars) {
     const x = +v;
     if (!Number.isFinite(x)) continue;
     if (typeof dv !== "number") { out[k] = x; continue; }
-    const isMult = NOT_PERIOD.test(k) || ((key === "bb" || key === "bbpct") && k === "k");
+    const isMult = NOT_PERIOD.test(k) || (["bb", "bbpct", "mcginley", "stderr"].includes(key) && k === "k");
     if (k === "centered") out[k] = x ? 1 : 0;
     else if (/shift$/i.test(k)) out[k] = Math.min(500, Math.max(0, Math.round(x)));
     else if (isMult) out[k] = Math.min(1e12, Math.max(-1e12, x));
@@ -111,6 +112,30 @@ export function studyOverlays(b, studies = {}, tf = "D") {
   if (on("aroon")) { const p0 = out.price.length, q0 = out.panes.length; { const x = aroon(h, l, N("aroon", "n", 25)); pane("aroon", "Aroon", [main(x.up, "#16a34a", "Up"), line(L(t, x.down), "#dc2626", { title: "Down", lineWidth: 2 })]); pane("aroonOsc", "Aroon oscillator", [main(x.osc, "#38bdf8", "Osc", zero)]); } style("aroon", p0, q0); }
   if (on("trix")) { const p0 = out.price.length, q0 = out.panes.length; { const x = trix(S("trix"), N("trix", "n", 15), N("trix", "signal", 9)); pane("trix", "TRIX", [main(x.trix, "#38bdf8", "TRIX", zero), line(L(t, x.signal), "#f59e0b", { title: "Signal" })]); } style("trix", p0, q0); }
   if (on("cmo")) { const p0 = out.price.length, q0 = out.panes.length; pane("cmo", "CMO", [main(cmo(S("cmo"), N("cmo", "n", 9)), "#38bdf8", "CMO", lv("cmo", 50, -50))]); style("cmo", p0, q0); }
+  // owner's second indicator list (engine/studiesMore.js)
+  const maLine = (k, vals, color, title) => { const p0 = out.price.length, q0 = out.panes.length; out.price.push(line(L(t, vals), col(k, color), { title, lineWidth: 2 })); style(k, p0, q0); };
+  if (on("zlema")) maLine("zlema", zlema(S("zlema"), N("zlema", "n", 21)), "#22d3ee", "ZLEMA");
+  if (on("alma")) maLine("alma", alma(S("alma"), N("alma", "n", 9), N("alma", "offset", 0.85), N("alma", "sigma", 6)), "#a78bfa", "ALMA");
+  if (on("mcginley")) maLine("mcginley", mcginley(S("mcginley"), N("mcginley", "n", 14), N("mcginley", "k", 0.6)), "#f59e0b", "McGinley");
+  if (on("vwma")) maLine("vwma", vwma(c, v, N("vwma", "n", 20)), "#34d399", "VWMA");
+  if (on("smma")) maLine("smma", smma(S("smma"), N("smma", "n", 14)), "#fb7185", "SMMA");
+  if (on("t3")) maLine("t3", t3(S("t3"), N("t3", "n", 5), N("t3", "vf", 0.7)), "#60a5fa", "T3");
+  if (on("starc")) { const p0 = out.price.length, q0 = out.panes.length; { const x = starc(h, l, c, N("starc", "n", 6), N("starc", "atr", 15), N("starc", "mult", 2)); out.price.push(line(L(t, x.upper), col("starc", "#f472b6"), { title: "STARC upper" }), line(L(t, x.mid), "#9ca3af", { title: "STARC mid", lineStyle: 2 }), line(L(t, x.lower), "#f472b6", { title: "STARC lower" })); } style("starc", p0, q0); }
+  if (on("stderr")) { const p0 = out.price.length, q0 = out.panes.length; { const x = stdErrorBands(c, N("stderr", "n", 21), N("stderr", "k", 2)); out.price.push(line(L(t, x.upper), col("stderr", "#2dd4bf"), { title: "SE upper" }), line(L(t, x.mid), "#9ca3af", { title: "Regression", lineStyle: 2 }), line(L(t, x.lower), "#2dd4bf", { title: "SE lower" })); } style("stderr", p0, q0); }
+  if (on("structure")) { const x = marketStructure(h, l, c, N("structure", "n", 3)); for (const s of x.swings) out.markers.push({ time: t[s.i], position: s.type === "high" ? "aboveBar" : "belowBar", shape: s.type === "high" ? "arrowDown" : "arrowUp", color: s.label === "HH" || s.label === "HL" ? UPC("structure") : s.label === "H" || s.label === "L" ? "#9ca3af" : DNC("structure"), text: s.label }); for (const e of x.events) out.markers.push({ time: t[e.i], position: e.dir > 0 ? "belowBar" : "aboveBar", shape: "circle", color: e.dir > 0 ? UPC("structure") : DNC("structure"), text: e.kind }); out.notes.push(`Market structure: swings need ${N("structure", "n", 3)} candles on each side. BOS = a close beyond the last swing in the trend's direction; CHOCH = the first such break against it. Rule-based labels, not a forecast.`); }
+  if (on("fvg")) { const g = fairValueGaps(h, l, c, N("fvg", "minPct", 0.2)).slice(-N("fvg", "maxShown", 12)); for (const x of g) out.markers.push({ time: t[x.i], position: x.dir > 0 ? "belowBar" : "aboveBar", shape: x.dir > 0 ? "arrowUp" : "arrowDown", color: x.dir > 0 ? UPC("fvg") : DNC("fvg"), text: "FVG" }); out.notes.push(`Fair value gaps: ${g.length} shown (3-candle gaps of at least ${N("fvg", "minPct", 0.2)}% of price).`); }
+  if (on("accel")) { const p0 = out.price.length, q0 = out.panes.length; pane("accel", "Accelerator Oscillator", [hist(accelerator(h, l, N("accel", "fast", 5), N("accel", "slow", 34), N("accel", "n", 5)), "AC")]); style("accel", p0, q0); }
+  if (on("qstick")) { const p0 = out.price.length, q0 = out.panes.length; pane("qstick", "Qstick", [main(qstick(o || c, c, N("qstick", "n", 8)), "#38bdf8", "Qstick", zero)]); style("qstick", p0, q0); }
+  if (on("connors")) { const p0 = out.price.length, q0 = out.panes.length; pane("connors", "Connors RSI", [main(connorsRsi(c, N("connors", "rsi", 3), N("connors", "streak", 2), N("connors", "rank", 100)), "#a78bfa", "CRSI", lv("connors", 90, 10))]); style("connors", p0, q0); }
+  if (on("stc")) { const p0 = out.price.length, q0 = out.panes.length; pane("stc", "Schaff Trend Cycle", [main(schaffTrendCycle(c, N("stc", "fast", 23), N("stc", "slow", 50), N("stc", "cycle", 10)), "#f59e0b", "STC", lv("stc", 75, 25))]); style("stc", p0, q0); }
+  if (on("smi")) { const p0 = out.price.length, q0 = out.panes.length; pane("smi", "Stochastic Momentum Index", [main(stochasticMomentum(h, l, c, N("smi", "n", 10), N("smi", "s1", 3), N("smi", "s2", 3)), "#38bdf8", "SMI", lv("smi", 40, -40))]); style("smi", p0, q0); }
+  if (on("nvipvi")) { const p0 = out.price.length, q0 = out.panes.length; { const x = volumeIndex(c, v, N("nvipvi", "signal", 255)); pane("nvipvi", "Negative / Positive Volume Index", [main(x.nvi, "#38bdf8", "NVI"), line(L(t, x.nviSignal), "#38bdf8", { title: "NVI signal", lineStyle: 2 }), line(L(t, x.pvi), "#f59e0b", { title: "PVI", lineWidth: 2 }), line(L(t, x.pviSignal), "#f59e0b", { title: "PVI signal", lineStyle: 2 })]); } style("nvipvi", p0, q0); }
+  if (on("vzo")) { const p0 = out.price.length, q0 = out.panes.length; pane("vzo", "Volume Zone Oscillator", [main(volumeZoneOscillator(c, v, N("vzo", "n", 14)), "#34d399", "VZO", lv("vzo", 40, -40))]); style("vzo", p0, q0); }
+  if (on("udvol")) { const p0 = out.price.length, q0 = out.panes.length; pane("udvol", "Up / down volume ratio", [main(upDownVolume(c, v, N("udvol", "n", 20)), "#22d3ee", "Up/Down", [{ price: 1, color: "#6b7280" }])]); style("udvol", p0, q0); }
+  if (on("chaikinVol")) { const p0 = out.price.length, q0 = out.panes.length; pane("chaikinVol", "Chaikin Volatility", [main(chaikinVolatility(h, l, N("chaikinVol", "n", 10), N("chaikinVol", "roc", 10)), "#fb7185", "ChV", zero)]); style("chaikinVol", p0, q0); }
+  if (on("zscore")) { const p0 = out.price.length, q0 = out.panes.length; pane("zscore", "Z-score", [main(zScore(S("zscore"), N("zscore", "n", 20)), "#a78bfa", "Z", lv("zscore", 2, -2))]); style("zscore", p0, q0); }
+  if (on("adr")) { const p0 = out.price.length, q0 = out.panes.length; pane("adr", "Average daily range %", [main(averageRangePct(h, l, N("adr", "n", 20)), "#f59e0b", "ADR%")]); style("adr", p0, q0); }
+  if (on("volratio")) { const p0 = out.price.length, q0 = out.panes.length; pane("volratio", "Volatility ratio", [main(volatilityRatio(h, l, c, N("volratio", "n", 14)), "#38bdf8", "VR", [{ price: 1, color: "#6b7280" }])]); style("volratio", p0, q0); }
   if (on("uo")) { const p0 = out.price.length, q0 = out.panes.length; pane("uo", "Ultimate Oscillator", [main(ultimateOscillator(h, l, c, N("uo", "short", 7), N("uo", "mid", 14), N("uo", "long", 28), N("uo", "wShort", 4), N("uo", "wMid", 2), N("uo", "wLong", 1)), "#38bdf8", "UO", lv("uo", 70, 30))]); style("uo", p0, q0); }
   if (on("elder")) { const p0 = out.price.length, q0 = out.panes.length; { const x = elderRay(h, l, c, N("elder", "n", 13)); pane("elderBull", "Elder Ray bull power", [hist(x.bull, "Bull")]); pane("elderBear", "Elder Ray bear power", [hist(x.bear, "Bear")]); } style("elder", p0, q0); }
   if (on("force")) { const p0 = out.price.length, q0 = out.panes.length; pane("force", "Force Index", [hist(forceIndex(c, v, N("force", "n", 13)), "Force")]); style("force", p0, q0); }

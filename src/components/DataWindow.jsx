@@ -14,7 +14,7 @@ export function OhlcvLegend({ src }) {
   const flat = info.open === info.high && info.high === info.low && info.low === info.close; // a level series has no OHLC
   return (
     <div className="ohlcv-legend" data-html2canvas-ignore>
-      <span className="muted">{dmy(info.time)}</span> {!flat && <><span>O <b>{fmtPx(info.open)}</b></span> <span>H <b>{fmtPx(info.high)}</b></span> <span>L <b>{fmtPx(info.low)}</b></span></>} <span>{flat ? "Value" : "C"} <b>{fmtPx(info.close)}</b></span>
+      {src.name && <b className="ohlcv-name">{src.name}</b>} <span className="muted">{dmy(info.time)}</span> {!flat && <><span>O <b>{fmtPx(info.open)}</b></span> <span>H <b>{fmtPx(info.high)}</b></span> <span>L <b>{fmtPx(info.low)}</b></span></>} <span>{flat ? "Value" : "C"} <b>{fmtPx(info.close)}</b></span>
       {info.chg != null && <span className={up ? "pos" : "neg"}>{up ? "+" : ""}{info.chg.toFixed(2)}%</span>}
       {info.volume != null && <span>V <b>{fmtVol(info.volume)}</b></span>}
     </div>

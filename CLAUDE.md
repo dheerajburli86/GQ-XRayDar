@@ -628,3 +628,12 @@ Every chart screen has its own "💬 Send to chat" (`SendChartButton`): Chart la
   sector indices are removed by the stale-index sweep. Re-vendor the two reference files when the heatmap changes them.
 - Startup: the previous run's IndexedDB bundle is shown at once while a new run downloads ("UPDATING" banner); regimes are read
   without their stored history (9 MB); the run list is read light. House index rows show a short symbol (`engine/houseSymbol.js`).
+
+## Items 24-40 of the owner's 4 Dec 2026 list (added 2026-12-04)
+
+- **Menu / WW**: "GQ Index and US ETF Index" (was Index sets) sits right after Weight Watcher; WW also holds the two sets (`tas_index_set.ww`, filled by the next index-set job) and country drill is Sectors -> Industries -> Stocks, or Country -> Industry directly. Index-set WW appears only after the next engine / index-set run.
+- **Chart lab**: no RSI of RSI; the price line is one colour (per-point up/down colours made it change while scrolling). Chart name is always shown on every chart (`title` prop, data window legend). Market cap (stocks) / AUM (ETFs) is a column in every instrument table (`idColumns`, `src/lib/etfAum.js`). Every table has an "add to watchlist" column (`AddToWatchlist`).
+- **Tiles / Workspace**: user-built indicator sets (`indicatorSets`, `StudySets`), per-tile period, no predefined indicator screens. Reverse CCR takes From + Step.
+- **Second indicator list** (`engine/studiesMore.js`, 22 studies + MA kinds ZLEMA / SMMA / MCGINLEY; catalogue in `engine/indicatorCatalog2.js` with Basic / Advanced / Professional levels and the default-settings table; risk calculators in `engine/riskTools.js`, shown on the Indicator library page). "Technical ratings" are NOT built as buy / sell / hold (house rule): the signal-agreement count (Confluence) stands in. Order blocks / liquidity pools are not built (no agreed rule).
+- **Intraday chart** (`Live.jsx`): Indicators button = same studies, MAs from ⚙ Settings and saved sets as the EOD charts; the study maths gets ISO times and the result is mapped back to chart times.
+- **House index names** come from `engine/indexNomenclature.js` ("GQ <market> ... CW|EW (ccy)", codes "GQ-CW-USD-C-IND"). Keys never change. Stored names change at the next engine run. Excel list: `GQ_House_Indices_Nomenclature.xlsx` (generated from the same module).

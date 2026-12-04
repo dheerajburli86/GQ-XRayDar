@@ -46,7 +46,9 @@ export default function Briefs() {
   const bars = { daily: 1, weekly: 5, monthly: 21 }[period];
   const since = data.br?.dates?.[Math.max(0, data.br.dates.length - 1 - bars)];
   const ewcwRow = data.ewcw.find((e) => e.pairKey === `${idx.fam}|${scope}`) || data.ewcw.find((e) => e.pairKey === `USD|${scope}`);
-  const brief = writeBrief({ period, asOf: d.info.asOf, sinceDate: since, market: { label, scopeKey: scope, ccy: idx.ccy }, global: { CW: data.gc, EW: data.ge },
+  // the date of THIS market's own newest index point (India / US / a country can end on a different day from the run's overall as-of)
+  const marketAsOf = (data.gc?.dates?.length ? data.gc.dates[data.gc.dates.length - 1] : null) || d.info.asOf;
+  const brief = writeBrief({ period, asOf: marketAsOf, sinceDate: since, market: { label, scopeKey: scope, ccy: idx.ccy }, global: { CW: data.gc, EW: data.ge },
     regions: data.regions.filter((r) => r.series), countries: data.countries.filter((c) => c.series), sectors: data.sectors.filter((s) => s.series),
     breadth: { global: data.br }, rotation: data.rot || [], regimes: d.regimes, ewcwGlobal: ewcwRow, rows, divergence: data.gc && data.br ? breadthDivergence(data.gc, data.br, bars < 5 ? 5 : bars) : null });
   const text = `${brief.title} — ${brief.asOf}\n\n${brief.sections.map((s) => `${s.title}\n${s.lines.map((l) => `- ${l}`).join("\n")}`).join("\n\n")}\n\n${brief.note}\n`;
@@ -59,6 +61,7 @@ export default function Briefs() {
       </PageHead>
       <div className="card brief" style={{ maxWidth: 980 }}>
         <h2>{brief.title} · {brief.asOf}</h2>
+        {marketAsOf !== d.info.asOf && <p className="small muted">{label} data runs to {marketAsOf}; the latest date across all markets is {d.info.asOf}.</p>}
         {!data.gc && <p className="muted">No stored {label} index series yet.</p>}
         {brief.sections.map((s) => <div key={s.title} style={{ marginBottom: 10 }}><h3>{s.title}</h3>{s.lines.map((l, i) => <p key={i}>{l}</p>)}</div>)}
         <div className="small muted">{brief.note}</div>

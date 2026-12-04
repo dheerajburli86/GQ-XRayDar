@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { FIELD, fieldValue } from "../../engine/fields.js";
-import { fmtField, fmtCapOf, signClass } from "../lib/format.js";
+import { fmtField, signClass } from "../lib/format.js";
 import { Select, StockLink } from "./ui.jsx";
 import { CAPS } from "../../engine/indexEngine.js";
 import { ANALYST_TFS, normaliseTf, tfLabel } from "../../engine/calendar.js";
 import { CATEGORIES, CATEGORY_LABEL, searchInstruments, useExtras } from "../lib/instruments.js";
 import { usePersistent } from "../lib/storage.js";
 import { capless, effectiveScope } from "../lib/scope.js";
+import { sizeText, sizeValue } from "../lib/etfAum.js";
+import { AddToWatchlist } from "./AddToWatchlist.jsx";
 export { capless, effectiveScope };
 
 /** Table column from a field key. */
@@ -16,7 +18,7 @@ export function fieldColumn(key, opts = {}) {
   if (!f) return { key, label: key, value: (r) => fieldValue(key, r) };
   const num = ["num", "pct", "money"].includes(f.type);
   // Market cap: the value (for sorting) stays USD so mixed-market tables order correctly; India shows rupees only.
-  if (key === "capUsd") return { key, label: opts.label || "Market cap", num, title: f.label, value: (r) => f.get(r), render: (r) => <span>{fmtCapOf(r.sec)}</span>, ...opts };
+  if (key === "capUsd") return { key, label: opts.label || "Market cap / AUM", num, title: "Market cap for stocks (rupees for India), AUM for ETFs", value: (r) => sizeValue(r.sec), render: (r) => <span>{sizeText(r.sec)}</span>, ...opts };
   return {
     key, label: opts.label || f.label, num, title: f.label, value: (r) => f.get(r),
     render: (r) => { const v = f.get(r); return <span className={f.type === "pct" ? signClass(v) : ""}>{fmtField(f.type, v)}</span>; },
@@ -25,7 +27,10 @@ export function fieldColumn(key, opts = {}) {
 }
 export const symbolColumn = { key: "symbol", label: "Symbol", value: (r) => r.sec.symbol, render: (r) => <StockLink sec={r.sec} /> };
 export const nameColumn = { key: "name", label: "Name", value: (r) => r.sec.name, render: (r) => <span title={r.sec.name}>{(r.sec.name || "").slice(0, 32)}</span> };
-export const idColumns = (keys = ["country", "sector", "cap"]) => [symbolColumn, nameColumn, ...keys.map((k) => fieldColumn(k))];
+// the size column (market cap, or AUM for an ETF) is always part of the identity columns (owner, 2026-12-04)
+// "＋" puts the row on a watchlist without opening the security (owner, 2026-12-04)
+export const watchColumn = { key: "wl", label: "", sortable: false, export: false, value: () => 0, render: (r) => <AddToWatchlist sec={r.sec} row={r} /> };
+export const idColumns = (keys = ["country", "sector", "cap"]) => [watchColumn, symbolColumn, nameColumn, ...(keys.includes("capUsd") ? keys : [...keys, "capUsd"]).map((k) => fieldColumn(k))];
 
 /** Region / country / sector / cap filter controls bound to a scope object. */
 export function ScopeFilter({ scope, onChange, show = ["region", "country", "sector", "cap", "asset"] }) {

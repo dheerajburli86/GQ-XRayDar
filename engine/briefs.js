@@ -69,10 +69,10 @@ export function writeBrief(inp) {
 
   const rows = inp.rows || [];
   if (rows.length) {
-    const key = p.ret === "1D" ? null : `ret${p.ret}`;
+    const key = `ret${p.ret}`; // daily uses the 1D return too (it was skipped, so the daily brief had no movers)
     const ml = [];
     if (key) {
-      const s = rows.filter((r) => r.flat?.[key] != null && (r.sec.capUsdNow || 0) > 0).sort((a, b) => b.flat[key] - a.flat[key]);
+      const s = rows.filter((r) => r.flat?.[key] != null && Math.abs(r.flat[key]) < 90 && (r.sec.capUsdNow || r.sec.capUsd || 0) > 0).sort((a, b) => b.flat[key] - a.flat[key]);
       ml.push(`Top movers (local currency, ${p.ret}): ${s.slice(0, 5).map((r) => `${r.sec.symbol} ${pct(r.flat[key])}`).join(", ")}.`);
       ml.push(`Bottom movers: ${s.slice(-5).reverse().map((r) => `${r.sec.symbol} ${pct(r.flat[key])}`).join(", ")}.`);
     }

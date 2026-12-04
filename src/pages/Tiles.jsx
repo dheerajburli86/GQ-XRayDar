@@ -13,9 +13,12 @@ import { Seg, Check, Badge, Loading, Empty } from "../components/ui.jsx";
 import { ChartSync } from "../components/TvChart.jsx";
 import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
 import { QuickTicker } from "../components/QuickTicker.jsx";
-import { Pane, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
+import { Pane, StudyPane, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
 import { loadInstrument, alignCurrency } from "../lib/series.js";
 import { usePersistent } from "../lib/storage.js";
+import { StudiesPanel } from "../components/ChartLabPanels.jsx";
+import { StudySets } from "../components/StudySets.jsx";
+import { studyOverlays } from "../lib/chartOverlays.js";
 import { useChartKeys } from "../lib/chartKeys.js";
 import { decodeRef, encodeRef } from "../lib/instruments.js";
 import { PRICE_STYLES } from "../lib/chartStyle.js";
@@ -38,6 +41,8 @@ export default function Tiles({ route }) {
   const s = { ...DEFAULT, ...(st || {}) };
   const set = (patch) => setSt({ ...s, ...patch });
   const [shortcuts, setShortcuts] = usePersistent("tiles.shortcuts", {});
+  const [studies, setStudies] = usePersistent("tiles.studies", {});
+  const [trayOpen, setTrayOpen] = useState(false);
   const [wls] = usePersistent("watchlists", {});
   // point-and-click builder (owner 2026-12-03: the typed command alone was hard to use)
   const [b, setB] = useState({ country: "India", level: "sector", group: "", n: 8, sort: "cap" });
@@ -101,7 +106,7 @@ export default function Tiles({ route }) {
   const mode = s.relative ? (s.format === "ACC" ? "RSCACC" : "RSCMMA") : (s.format === "ACC" ? "RSIACC" : "RSIMMA");
   const view = useMemo(() => ({ ...DEFAULT_VIEW, log: s.log, price: s.price, short: s.format !== "PLAIN", long: s.format !== "PLAIN" }), [s.log, s.price, s.format]);
 
-  useChartKeys({ onTf: (tf) => set({ tf }), onSearch: (ch) => setPicking({ index: null, initial: ch }) });
+  useChartKeys({ onTf: (tf) => set({ tf, tileTf: {} }), onSearch: (ch) => setPicking({ index: null, initial: ch }) });
 
   // layout: every tile fits the window
   const gridRef = useRef(null);
@@ -173,8 +178,9 @@ export default function Tiles({ route }) {
           <button className="btn sm" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next 12 ▶</button></span>}</div>}
       </div>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <div className="seg" title="Period of every tile (keys D W M Q H Y)">{TFS.map((t) => <button key={t} className={s.tf === t ? "on" : ""} onClick={() => set({ tf: t })}>{tfLabel(t)}</button>)}</div>
-        <TfPicker value={s.tf} onChange={(tf) => set({ tf })} />
+        <div className="seg" title="Period of every tile (keys D W M Q H Y)">{TFS.map((t) => <button key={t} className={s.tf === t ? "on" : ""} onClick={() => set({ tf: t, tileTf: {} })}>{tfLabel(t)}</button>)}</div>
+        <TfPicker value={s.tf} onChange={(tf) => set({ tf, tileTf: {} })} />
+        <button className={`btn sm ${Object.values(studies).some((x) => x?.on) ? "primary" : ""}`} onClick={() => setTrayOpen(!trayOpen)} title="Add any indicator from the library to every tile">Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""} ▾</button>
         <Seg value={s.relative ? "rel" : "abs"} options={[{ value: "abs", label: "Absolute price" }, { value: "rel", label: "Relative" }]} onChange={(x) => set({ relative: x === "rel" })} />
         {s.relative && <><span className="small muted">vs</span><InstrumentPicker value={benchRef ? { label: benchRef.label } : null} onChange={(r) => set({ bench: encodeRef(r) })} placeholder="Comparison index or stock…" width={200} category={false} /></>}
         <Seg value={s.format} options={[{ value: "MMA", label: "MMA" }, { value: "ACC", label: "ACC" }, { value: "PLAIN", label: "Plain" }]} onChange={(format) => set({ format })} />
@@ -191,11 +197,17 @@ export default function Tiles({ route }) {
         {refs.length > 0 && <SendChartButton title={s.title || "Multi-tile screen"} getBlob={sendBlob} link={() => window.location.hash || "#/tiles"} />}
         {refs.length > 0 && <><button className="btn sm" onClick={() => savePicture("png")}>Download PNG</button><button className="btn sm" onClick={() => savePicture("pdf")}>Download PDF</button></>}
       </div>
+      {trayOpen && <div className="card tight stack" style={{ gap: 6 }}>
+        <div className="row between"><b>Indicators on every tile</b><button className="btn sm ghost" onClick={() => setTrayOpen(false)}>Close</button></div>
+        <StudySets kind="studies" value={studies} onLoad={setStudies} />
+        <StudiesPanel studies={studies} onChange={setStudies} />
+        <div className="small muted">Pick any indicator, set its periods, and save the set under a name to load it again later. Each tile calculates it on its own candles and period. Choose "Plain" above for tiles with no moving-average format.</div>
+      </div>}
       {note && <div className={`note small ${note.kind}`}>{note.text}</div>}
       {!refs.length ? <Empty>Choose a country and a sector above and press “Show tiles”, fill from a watchlist, type a command, or add tiles one by one.</Empty> : (
         <div ref={gridRef} className="anl tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {shown.map((i) => (
-            <Tile key={s.refs[i] + i} r={refs[i]} i={i} bench={s.relative ? benchRef : null} mode={mode} tf={s.tf} v={view} rsiPane={s.rsi} full={max.length > 0}
+            <Tile key={s.refs[i] + i} r={refs[i]} i={i} bench={s.relative ? benchRef : null} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set({ tileTf: { ...(s.tileTf || {}), [i]: t } })} studies={studies} v={view} rsiPane={s.rsi} full={max.length > 0}
               height={tileH} sync={max.length ? null : sync} maximised={max.includes(i)} marked={marked === i}
               onMax={(e) => toggleMax(i, e)} onChange={() => setPicking({ index: i, initial: "" })} onRemove={() => remove(i)} />
           ))}
@@ -206,7 +218,7 @@ export default function Tiles({ route }) {
   );
 }
 
-function Tile({ r, i, bench, mode, tf, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
+function Tile({ r, i, bench, mode, tf, onTf, studies, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
   const [ind] = useIndSettings();
   const d = useData();
   const sec = r.kind === "sec" ? d.secById.get(r.id) : null;
@@ -223,14 +235,23 @@ function Tile({ r, i, bench, mode, tf, v, rsiPane, full, height, sync, maximised
     return buildAnalystColumn({ mode, tf, bars: data.bars, benchLabel: bench?.label?.split(" · ")[0] || "", bench: data.b && data.aligned ? { time: data.b.time, close: data.aligned.b } : null, rscCloses: data.aligned?.a,
       rsiPeriod: ind.rsi, rsiMethod: m0.rsiMethod, rscBase: ind.rscBase, mmaShort: ind.mmaShort, mmaLong: ind.mmaLong, accPeriods: ind.acc });
   }, [data, mode, tf, bench?.label, m0, ind]);
+  const extra = useMemo(() => {
+    const o = col?.rows?.[0]?.ohlc || col?.rows?.find((x) => x.kind === "price")?.ohlc;
+    const pr = col?.rows?.find((x) => x.kind === "price");
+    if (!o || !pr?.time?.length || !Object.values(studies || {}).some((x) => x?.on)) return null;
+    const b = { time: pr.time, open: o.open, high: o.high, low: o.low, close: o.close, volume: o.volume };
+    try { const so = studyOverlays(b, studies, tf); return { bars: b, price: so.price, levels: so.levels, markers: so.markers, panes: so.panes, notes: so.notes }; } catch { return null; }
+  }, [col, studies, tf]);
   const relative = mode.startsWith("RSC");
   const mainIdx = relative ? 1 : 0;
   // a maximised tile shows its whole Analyst column; a small one its main pane (+ RSI if asked)
   const rowIdx = col ? (full ? col.rows.map((_, k) => k) : rsiPane ? [mainIdx, mainIdx + 1] : [mainIdx]) : [];
   const head = col?.header;
   const hH = 20;
-  const avail = height - hH - 3 * rowIdx.length - 3 * Math.max(0, rowIdx.length - 1); // column gaps and pane borders
-  const hs = rowIdx.length <= 1 ? [avail] : rowIdx.map((_, k) => Math.floor(k === 0 ? avail * (full ? 0.34 : 0.62) : (avail * (full ? 0.66 : 0.38)) / (rowIdx.length - 1)));
+  const nExtra = extra?.panes?.length || 0;
+  const avail = height - hH - 3 * (rowIdx.length + nExtra) - 3 * Math.max(0, rowIdx.length + nExtra - 1); // column gaps and pane borders
+  const availMain = nExtra ? Math.floor(avail * 0.62) : avail, exEach = nExtra ? Math.max(50, Math.floor((avail - availMain) / nExtra)) : 0;
+  const hs = rowIdx.length <= 1 ? [availMain] : rowIdx.map((_, k) => Math.floor(k === 0 ? availMain * (full ? 0.34 : 0.62) : (availMain * (full ? 0.66 : 0.38)) / (rowIdx.length - 1)));
   const name = sec ? sec.symbol : (r.label || "").split(" · ")[0];
   return (
     <div className="anl-col tile" style={{ height }}>
@@ -238,6 +259,7 @@ function Tile({ r, i, bench, mode, tf, v, rsiPane, full, height, sync, maximised
         <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{i + 1}. {name}{head ? `  ${head.close.toFixed(2)}  [${head.chg == null ? "—" : `${head.chg >= 0 ? "+" : ""}${(head.chg * 100).toFixed(2)}%`}]  ${analystDate(head.date)}` : ""}{sec?.capUsdNow ? `  · ${fmtCapOf(sec)}` : ""}</span>
         <span className="tile-tools" data-html2canvas-ignore>
           {sec && <a title="Open in the Analyst screens" onClick={() => navigate(`screens/${mode}/${encodeURIComponent(`s:${sec.id}`)}`, bench ? { bench: bench.kind === "index" ? `idx:${bench.key}` : bench.kind === "x" ? `x:${bench.key}` : bench.id } : undefined)}>↗</a>}
+          <TfPicker dark value={tf} onChange={onTf} />
           <a title="Change instrument" onClick={onChange}>✎</a>
           <a title={maximised ? "Back to all tiles" : marked ? "Marked: click ⤢ on another tile to open both" : "Maximise (Shift + click marks it to open with another)"} onClick={onMax}>{maximised ? "⤡" : "⤢"}</a>
           <a title="Remove" onClick={onRemove}>✕</a>
@@ -247,9 +269,13 @@ function Tile({ r, i, bench, mode, tf, v, rsiPane, full, height, sync, maximised
         : !col ? <div className="anl-empty" style={{ height: avail }}>no price history</div>
         : rowIdx.map((k, j) => (
           <Pane key={k} row={col.rows[k]} ri={k} last={j === rowIdx.length - 1} mode={mode} overlay={mode.endsWith("ACC") ? "acc" : "mma"} v={v} tf={tf} from=""
-            height={Math.max(60, hs[j])} sync={sync} rangeKey={`${tf}|${mode}|${r.id || r.key}`}
+            height={Math.max(60, hs[j])} sync={sync} rangeKey={`${tf}|${mode}|${r.id || r.key}`} extra={col.rows[k].kind === "price" ? extra : null}
             dw={rowBars(col.rows.find((x) => x.kind === "price")) ? { name: sec?.symbol || r.label || r.key || "", tf, bars: rowBars(col.rows.find((x) => x.kind === "price")), overlay: mode.endsWith("ACC") ? "acc" : "mma" } : null} />
         ))}
+      {extra?.panes?.map((pn, pi, all) => (
+        <StudyPane key={pn.key} pane={pn} time={col.rows.find((x) => x.kind === "price").time} last={pi === all.length - 1} tf={tf} from="" height={exEach} sync={sync} rangeKey={`${tf}|${mode}|${r.id || r.key}|${pn.key}`}
+          dw={{ name: sec?.symbol || r.label || r.key || "", tf, bars: rowBars(col.rows.find((x) => x.kind === "price")) }} />
+      ))}
       {relative && col && !col.rows[1]?.time?.length && <Badge kind="r">no comparison series</Badge>}
     </div>
   );

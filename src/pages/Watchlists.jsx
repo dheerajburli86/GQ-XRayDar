@@ -118,7 +118,7 @@ export default function Watchlists() {
     return [
       { key: "flag", label: "", value: (r) => FLAG_ORDER.indexOf(wl.meta[r.id]?.flag || null), export: false, render: (r) => { const f = wl.meta[r.id]?.flag; return <button className="wl-flag" title="Flag (click to change colour)" style={{ background: f ? FLAGS[f] : "transparent" }} onClick={() => cycleFlag(r.id)} />; } },
       { key: "order", label: "#", num: true, value: (r) => r.order, render: (r) => <span className="small muted">{r.order + 1}</span> },
-      symbolColumn, nameColumn,
+      symbolColumn, nameColumn, fieldColumn("capUsd"),
       { key: "px", label: "Price", num: true, value: priceOf, render: (r) => { const q = live(r); return <span className="mono" title={q ? `Live (${marketOf(r.sec) === "IN" ? "Zerodha Kite" : "Massive"})` : "Last close"}>{fmtNum(priceOf(r))}{q && markets?.[marketOf(r.sec)]?.live ? <span className="live-dot" /> : null}</span>; } },
       { key: "day", label: "Day", num: true, value: dayOf, render: (r) => <F v={dayOf(r)} /> },
       { key: "added", label: "Added", value: (r) => wl.meta[r.id]?.addedAt || "", render: (r) => <span className="small mono" title={wl.meta[r.id]?.addedPrice != null ? `at ${fmtNum(wl.meta[r.id].addedPrice)}` : ""}>{wl.meta[r.id]?.addedAt || "—"}</span> },
@@ -249,7 +249,7 @@ function Exposure({ rows, wl, put }) {
         <span className="small">Avg AI score <b>{wavg("score")?.toFixed(0) ?? "—"}</b></span>
       </div>
       <DataTable exportName={`watchlist_${wl.name}_exposure`} rows={rows}
-        columns={[symbolColumn, nameColumn, fieldColumn("country"), fieldColumn("sector"), fieldColumn("cap"),
+        columns={[symbolColumn, nameColumn, fieldColumn("country"), fieldColumn("sector"), fieldColumn("cap"), fieldColumn("capUsd"),
           { key: "w", label: "Weight", num: true, value: (r) => +weights[r.id] || null, render: (r) => <Cell value={weights[r.id]} onSave={(v) => put({ ...wl, weights: { ...weights, [r.id]: v } })} /> },
           { key: "ew", label: "Effective %", num: true, value: (r) => w(r) * 100, render: (r) => (w(r) * 100).toFixed(1) },
           fieldColumn("ret1M"), fieldColumn("ret3M"), fieldColumn("rscChg_country_3M"), fieldColumn("mmaW"), fieldColumn("rsiW"), fieldColumn("stage"), fieldColumn("wwTrend"), fieldColumn("revenueGrowthYoY"), fieldColumn("score")]} />

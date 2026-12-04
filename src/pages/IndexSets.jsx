@@ -35,8 +35,8 @@ export default function IndexSets() {
   if (error) return <ErrorBox error={error} />;
   return (
     <div className="page">
-      <PageHead title="Index sets" sub="Two sets from the workbook New_Index_Creation.xlsx, built in USD, equal-weighted. Search any set by its code in the ticker box.">
-        <Tabs tabs={[{ value: "exchange", label: "Exchange major indices (GQ)" }, { value: "etf", label: "US ETF indices (ETF)" }]} value={sheet} onChange={(v) => { setSheet(v); setSel(null); }} />
+      <PageHead title="GQ Index and US ETF Index" sub="Two sets from the workbook New_Index_Creation.xlsx, built in USD, equal-weighted. Search any set by its code in the ticker box.">
+        <Tabs tabs={[{ value: "exchange", label: "GQ Index" }, { value: "etf", label: "US ETF Index" }]} value={sheet} onChange={(v) => { setSheet(v); setSel(null); }} />
       </PageHead>
       {!list.length ? <Empty>The sets are built by the server once a day with the chart series (about 20 hours after deploy). Nothing is stored yet.</Empty> : (
         <div className="grid" style={{ gridTemplateColumns: "minmax(260px, 340px) 1fr", gap: 12, alignItems: "start" }}>

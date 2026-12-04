@@ -18,6 +18,7 @@ import { useIndSettings, linesLabel, listLabel } from "../lib/indSettings.js";
 import { IndicatorSettingsButton } from "../components/IndicatorSettings.jsx";
 import { studyOverlays, projectionOverlays } from "../lib/chartOverlays.js";
 import { usePersistent, uid } from "../lib/storage.js";
+import { StudySets } from "../components/StudySets.jsx";
 import { useChartKeys } from "../lib/chartKeys.js";
 import { rowRankCmp } from "../../engine/turnover.js";
 import { ShareButton } from "../components/Share.jsx";
@@ -108,9 +109,10 @@ function IndicatorMulti({ value, onChange, ind }) {
     <span style={{ position: "relative" }}>
       <button className={`btn sm ${value.length ? "primary" : ""}`} onClick={() => setOpen(!open)} title="Add one or more indicators">Indicators{value.length ? ` (${value.length})` : ""} ▾</button>
       {open && (
-        <div className="ind-multi" onMouseLeave={() => setOpen(false)}>
+        <div className="ind-multi">
           <input className="input sm" autoFocus placeholder="Search indicators…" value={q} onChange={(e) => setQ(e.target.value)} />
           {value.length > 0 && <button className="btn sm ghost" onClick={() => onChange([])}>Clear all</button>}
+          <StudySets kind="adds" value={value} onLoad={onChange} />
           <div className="ind-multi-list">
             {shown.map((x) => (
               <label key={x.value} className="ind-multi-row"><input type="checkbox" checked={value.includes(x.value)} onChange={() => toggle(x.value)} />

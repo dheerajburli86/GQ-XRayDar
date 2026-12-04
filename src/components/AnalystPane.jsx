@@ -96,7 +96,7 @@ export function Pane({ row, ri, last, mode, overlay, v, tf, from, height, sync, 
   return (
     <div className="anl-pane">
       <div className="anl-label">{row.label}</div>
-      {built ? <TvChart height={height} series={built} sync={sync} logScale={v.log} visibleRange={visibleRange} rangeKey={rangeKey} fit theme={darkTheme(c, last)} ohlcv={dw} legend={row.kind === "price"} timeline={timeline} />
+      {built ? <TvChart height={height} series={built} sync={sync} logScale={v.log} visibleRange={visibleRange} rangeKey={rangeKey} fit theme={darkTheme(c, last)} ohlcv={dw} legend={row.kind === "price"} timeline={timeline} title={dw?.name} />
         : <div className="anl-empty" style={{ height }}>{row.missing || "no data"}</div>}
     </div>
   );
@@ -116,7 +116,7 @@ export function StudyPane({ pane, time, last, height, sync, rangeKey, tf, from, 
   return (
     <div className="anl-pane">
       <div className="anl-label">{pane.title}</div>
-      <TvChart height={height} series={series} sync={sync} visibleRange={visibleRange} rangeKey={rangeKey} fit theme={darkTheme(ind.colors, last)} ohlcv={dw} timeline={timeline || time} />
+      <TvChart height={height} series={series} sync={sync} visibleRange={visibleRange} rangeKey={rangeKey} fit theme={darkTheme(ind.colors, last)} ohlcv={dw} timeline={timeline || time} title={dw?.name} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 // App-wide data: security master, screen rows, index catalogue and regimes,
 // loaded once from whichever data source is configured, plus user settings.
+import { setEtfAum } from "../lib/etfAum.js";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { labelIndexSecurity } from "../lib/currencyLabel.js";
 import { getApi, onProgress, DATA_SOURCE } from "./api.js";
@@ -23,6 +24,7 @@ export function DataProvider({ children }) {
   const [state, setState] = useState({ phase: "loading", progress: null, error: null });
   const [base, setBase] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [aumTick, setAumTick] = useState(0);
   const [settings, setSettings] = usePersistent("settings", DEFAULT_SETTINGS);
   const s = useMemo(() => ({ ...DEFAULT_SETTINGS, ...settings }), [settings]);
 
@@ -105,10 +107,18 @@ export function DataProvider({ children }) {
     });
   }, [base, s.scoreWeights]);
 
+  // ETF AUM, for the size column of every table (loaded after the main data, never blocks it)
+  useEffect(() => {
+    if (!base || !api?.etfAum) return undefined;
+    let on = true;
+    Promise.resolve(api.etfAum()).then((r) => { if (on) { setEtfAum(r); setAumTick((x) => x + 1); } }).catch(() => {});
+    return () => { on = false; };
+  }, [base, api]);
+
   const value = useMemo(() => ({
     api, mode: DATA_SOURCE, state, ...(base || {}), rows, settings: s,
     reload: () => setReloadKey((k) => k + 1),
     setSetting: (k, v) => setSettings((old) => ({ ...DEFAULT_SETTINGS, ...old, [k]: v })),
-  }), [api, state, base, rows, s, setSettings]);
+  }), [api, state, base, rows, s, setSettings, aumTick]); // eslint-disable-line react-hooks/exhaustive-deps
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

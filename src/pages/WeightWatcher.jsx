@@ -12,55 +12,73 @@ import { exportXlsx } from "../lib/exporters.js";
 import { quarterLabel } from "../../engine/calendar.js";
 import { fmtMoney } from "../lib/format.js";
 
-const CHILD_LABEL = { industryGroup: "Industry group", country: "Country", region: "Region", sector: "Sector", cap: "Cap segment", classification: "Classification", stock: "Stock" };
+const CHILD_LABEL = { member: "Member", industryGroup: "Industry group", country: "Country", region: "Region", sector: "Sector", cap: "Cap segment", classification: "Classification", stock: "Stock" };
 const VIEWS = [
   { value: "G#region", label: "Regions in global" }, { value: "G#classification", label: "DM / EM classifications in global" },
   { value: "G#country", label: "Countries in global" }, { value: "G#sector", label: "Sectors in global" }, { value: "G#cap", label: "Cap segments in global" },
   { value: "R#country", label: "Countries in a region" }, { value: "R#sector", label: "Sectors in a region" }, { value: "M#country", label: "Countries in a classification" },
-  { value: "C#sector", label: "Sectors in a country" }, { value: "C#industryGroup", label: "Industry groups in a country" }, { value: "C#cap", label: "Cap segments in a country" },
-  { value: "CS#stock", label: "Stocks in a country sector" },
+  { value: "C#sector", label: "Country: Sectors  (then Industries, then Stocks)" }, { value: "C#industryGroup", label: "Country: Industries (direct)" }, { value: "C#cap", label: "Cap segments in a country" },
+  { value: "CS#industryGroup", label: "Country sector: Industries" }, { value: "CSI#stock", label: "Country sector industry: Stocks" }, { value: "CS#stock", label: "Country sector: all Stocks" },
   { value: "G#industryGroup", label: "Industry groups in global" }, { value: "R#industryGroup", label: "Industry groups in a region" },
-  { value: "GI#country", label: "Countries in a global industry group" }, { value: "CI#stock", label: "Stocks in a country industry group" },
+  { value: "GI#country", label: "Countries in a global industry group" }, { value: "CI#stock", label: "Country industry: Stocks" },
+  { value: "IS#member", label: "Members of a GQ Index / US ETF Index" },
 ];
 // drill: from a child of view X, which view opens next
 const DRILL = { "G#region": (k) => ({ v: "R#country", p: `R:${k}` }), "G#classification": (k) => ({ v: "M#country", p: `M:${k}` }), "G#country": (k) => ({ v: "C#sector", p: `C:${k}` }),
-  "R#country": (k) => ({ v: "C#sector", p: `C:${k}` }), "M#country": (k) => ({ v: "C#sector", p: `C:${k}` }), "C#sector": (k, p) => ({ v: "CS#stock", p: `${p}|S:${k}` }),
+  "R#country": (k) => ({ v: "C#sector", p: `C:${k}` }), "M#country": (k) => ({ v: "C#sector", p: `C:${k}` }), "C#sector": (k, p) => ({ v: "CS#industryGroup", p: `${p}|S:${k}` }), "CS#industryGroup": (k, p) => ({ v: "CSI#stock", p: `${p}|I:${k}` }),
   "C#industryGroup": (k, p) => ({ v: "CI#stock", p: `${p}|I:${k}` }), "G#industryGroup": (k) => ({ v: "GI#country", p: `G|I:${k}` }), "R#industryGroup": (k) => ({ v: "GI#country", p: `G|I:${k}` }),
   "GI#country": (k, p) => ({ v: "CI#stock", p: `C:${k}|I:${p.split("|I:")[1]}` }) };
+
+function setGroup(isSet) {
+  if (!isSet?.ww?.dates?.length) return null;
+  const nameOf = (k) => isSet.members?.find((m) => m.symbol === k)?.raw || k;
+  return { dates: isSet.ww.dates, latestFlags: isSet.ww.dates.map(() => false), gaps: [], children: isSet.ww.children.map((c) => ({ key: c.key, weights: c.weights, caps: c.weights.map(() => null), label: nameOf(c.key) })) };
+}
 
 export default function WeightWatcher({ route }) {
   const d = useData();
   const q = route.query;
   const view = q.view || "G#region";
   const [ptype, ctype] = view.split("#");
+  // country / sector / industry parts of a parent key such as C:India|S:Bank|I:Private Banks
+  const part = (re) => parent.match(re)?.[1] || "";
   const igs = useMemo(() => [...new Set(d.secs.map((x) => x.industryGroup).filter((x) => x && x !== "Others"))].sort(), [d.secs]);
   // a country is needed: India by default (owner 2026-12-03), never the alphabetically first one
   const defCountry = d.countries.includes("India") ? "India" : d.countries[0];
+  const bySectors = (c) => [...new Set(d.secs.filter((x) => x.country === c && x.sector && x.sector !== "Others" && (x.assetClass || "Stock") === "Stock").map((x) => x.sector))].sort();
+  const byInds = (c, sc) => [...new Set(d.secs.filter((x) => x.country === c && x.sector === sc && x.industryGroup && x.industryGroup !== "Others" && (x.assetClass || "Stock") === "Stock").map((x) => x.industryGroup))].sort();
+  const { data: setsAll } = useAsync(() => (ptype === "IS" ? d.api.indexSets() : []), [ptype]);
+  const sets = setsAll || [];
   const parent = q.parent || (ptype === "G" ? "G" : ptype === "R" ? `R:${d.regions[0]}` : ptype === "M" ? `M:${d.classifications[0]}` : ptype === "C" ? `C:${defCountry}`
-    : ptype === "GI" ? `G|I:${igs[0]}` : ptype === "CI" ? `C:${defCountry}|I:${igs[0]}` : `C:${defCountry}|S:${d.sectors[0]}`);
+    : ptype === "GI" ? `G|I:${igs[0]}` : ptype === "CI" ? `C:${defCountry}|I:${igs[0]}` : ptype === "IS" ? `IS:${sets[0]?.symbol || ""}`
+    : ptype === "CSI" ? `C:${defCountry}|S:${bySectors(defCountry)[0]}|I:${byInds(defCountry, bySectors(defCountry)[0])[0]}` : `C:${defCountry}|S:${bySectors(defCountry)[0]}`);
   const set = (p) => navigate("ww", { view, parent, ...p });
-  const { data: grp, loading } = useAsync(() => d.api.ww(parent, ctype), [parent, ctype]);
+  const { data: grp0, loading: l0 } = useAsync(() => (ptype === "IS" ? null : d.api.ww(parent, ctype)), [parent, ctype, ptype]);
+  // a GQ Index / US ETF Index: each member's share of the set at every quarter end, from the nightly index-set build
+  const isSet = ptype === "IS" ? sets.find((x) => `IS:${x.symbol}` === parent) || sets[0] : null;
+  const grp = ptype === "IS" ? setGroup(isSet) : grp0;
+  const loading = ptype === "IS" ? !setsAll : l0;
   const [visible, setVisible] = useState(null);
   const [page, setPage] = useState(0); // which block of 10 (by latest weight) is on the chart
   const [log, setLog] = useState(true); // owner (Nov 2026): log scale by default, so small weights are readable
   useEffect(() => { setVisible(null); setPage(0); }, [parent, ctype]);
 
-  const children = useMemo(() => {
+  const children = (() => {
     if (!grp) return [];
     // ordered by latest weight, largest first, so "Top 10", "Next 10" ... walk down the list
     return grp.children.map((c) => ({ c, tr: wwTrend(c.weights) }))
       .sort((a, b) => (b.tr.last ?? -1) - (a.tr.last ?? -1))
       .map(({ c, tr }, i) => {
         const sec = ctype === "stock" ? d.secById.get(c.key) : null;
-        return { ...c, id: c.key, name: sec ? `${sec.symbol} · ${(sec.name || "").slice(0, 22)}` : c.key, sec, color: PALETTE[i % PALETTE.length], tr };
+        return { ...c, id: c.key, name: sec ? `${sec.symbol} · ${(sec.name || "").slice(0, 22)}` : c.label || c.key, sec, color: PALETTE[i % PALETTE.length], tr };
       });
-  }, [grp, ctype, d.secById]);
-  const shown = useMemo(() => visible || new Set(children.slice(0, 10).map((c) => c.key)), [visible, children]);
+  })();
+  const shown = visible || new Set(children.slice(0, 10).map((c) => c.key));
   const pages = Math.max(1, Math.ceil(children.length / 10));
   const showPage = (p) => { const k = Math.max(0, Math.min(pages - 1, p)); setPage(k); setVisible(new Set(children.slice(k * 10, k * 10 + 10).map((c) => c.key))); };
   const toggle = (k, on) => { const n = new Set(shown); if (on) n.add(k); else n.delete(k); setVisible(n); };
 
-  const series = useMemo(() => {
+  const series = (() => {
     if (!grp) return [];
     return children.filter((c) => shown.has(c.key)).map((c) => {
       const data = [];
@@ -71,9 +89,9 @@ export default function WeightWatcher({ route }) {
       // names show on hover only (owner): no titles or last values on the price axis
       return { id: c.key, name: c.name, type: "line", data, markers, options: { color: c.color, lineWidth: 2, lastValueVisible: false, pointMarkersVisible: true } };
     });
-  }, [children, shown, grp]);
+  })();
 
-  const parentOptions = ptype === "R" ? d.regions.map((r) => ({ value: `R:${r}`, label: r })) : ptype === "M" ? d.classifications.map((c) => ({ value: `M:${c}`, label: c }))
+  const parentOptions = ptype === "IS" ? sets.map((x) => ({ value: `IS:${x.symbol}`, label: `${x.sheet === "etf" ? "US ETF Index" : "GQ Index"} · ${x.label}` })) : ptype === "R" ? d.regions.map((r) => ({ value: `R:${r}`, label: r })) : ptype === "M" ? d.classifications.map((c) => ({ value: `M:${c}`, label: c }))
     : ptype === "C" ? d.countries.map((c) => ({ value: `C:${c}`, label: c })) : null;
   const doExport = () => exportXlsx(`weight_watcher_${parent.replace(/[|:]/g, "_")}_${ctype}`, [{
     name: "weights", note: `CW weight (%) of each ${ctype} in ${parent}; quarter-end observations${grp.latestFlags.some(Boolean) ? "; the last column is the latest (partial-quarter) observation" : ""}`,
@@ -91,9 +109,10 @@ export default function WeightWatcher({ route }) {
           <Select label="Country" value={parent.split("|")[0].slice(2)} options={d.countries} onChange={(v) => set({ parent: `C:${v}|I:${parent.split("|I:")[1]}` })} />
           <Select label="Industry group" value={parent.split("|I:")[1]} options={igs} onChange={(v) => set({ parent: `${parent.split("|")[0]}|I:${v}` })} />
         </>}
-        {ptype === "CS" && <>
-          <Select label="Country" value={parent.split("|")[0].slice(2)} options={d.countries} onChange={(v) => set({ parent: `C:${v}|S:${parent.split("|S:")[1]}` })} />
-          <Select label="Sector" value={parent.split("|S:")[1]} options={d.sectors} onChange={(v) => set({ parent: `${parent.split("|")[0]}|S:${v}` })} />
+        {(ptype === "CS" || ptype === "CSI") && <>
+          <Select label="Country" value={part(/^C:([^|]*)/)} options={d.countries} onChange={(v) => { const sc = bySectors(v)[0]; set({ parent: ptype === "CSI" ? `C:${v}|S:${sc}|I:${byInds(v, sc)[0]}` : `C:${v}|S:${sc}` }); }} />
+          <Select label="Sector" value={part(/\|S:([^|]*)/)} options={bySectors(part(/^C:([^|]*)/))} onChange={(v) => { const c = part(/^C:([^|]*)/); set({ parent: ptype === "CSI" ? `C:${c}|S:${v}|I:${byInds(c, v)[0]}` : `C:${c}|S:${v}` }); }} />
+          {ptype === "CSI" && <Select label="Industry" value={part(/\|I:([^|]*)/)} options={byInds(part(/^C:([^|]*)/), part(/\|S:([^|]*)/))} onChange={(v) => set({ parent: `${parent.split("|I:")[0]}|I:${v}` })} />}
         </>}
         {grp && <button className="btn sm" onClick={doExport}>Export Excel</button>}
       </PageHead>

@@ -25,6 +25,7 @@
 import { techGroup } from "./reference/techGroup.js";
 import { METHODOLOGY } from "./methodology.js";
 import { CAP_UNRELIABLE_COUNTRIES } from "./geography.js";
+import { indexFullName } from "./indexNomenclature.js";
 
 export const CAPS = ["Large", "Mid", "Small"];
 
@@ -330,7 +331,7 @@ export class IndexBuilder {
     const key = indexKey(family, ccy, sk);
     const p = parseScope(sk);
     this.series.set(key, {
-      key, family, ccy, currencyCode, scopeKey: sk, name: `${scopeName(sk)} ${family}${ccy === "LCL" ? ` (${currencyCode})` : " (USD)"}`,
+      key, family, ccy, currencyCode, scopeKey: sk, name: indexFullName(key, currencyCode),
       level: levelOf(sk), scopeType: p.scopeType, scopeValue: p.scopeValue, sector: p.sector, cap: p.cap, tech: p.tech,
       country: meta.country || null, region: meta.region || null, classification: meta.classification || null,
       start: s.start, values: s.level, rets: s.ret, n: src.n, nStale: src.nStale, capSeries: src.cap,

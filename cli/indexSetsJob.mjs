@@ -105,17 +105,17 @@ export async function runIndexSets(pool, { log = console.log, fmpKey = process.e
   const built = await buildIndexSets(load);
   let n = 0;
   for (const b of built) {
-    const { def, series, members } = b;
+    const { def, series, members, ww } = b;
     const resolved = members.filter((m) => m.status === "ok" || m.status === "proxy").length;
     const note = members.some((m) => m.status === "proxy") ? " Some members are stand-ins (shown as proxy)." : "";
     const meta = `${def.members.length} workbook members, ${resolved} resolved.`;
     const cov = coverageOf(series, resolved);
     const limits = limitationsOf(members, series, cov);
-    await pool.query(`insert into tas_index_set (symbol, code, sheet, label, members, n_members, n_resolved, start_date, last_date, method, coverage, limitations, full_from, updated_at)
-      values ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11::jsonb,$12::text[],$13,now())
+    await pool.query(`insert into tas_index_set (symbol, code, sheet, label, members, n_members, n_resolved, start_date, last_date, method, coverage, limitations, full_from, ww, updated_at)
+      values ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11::jsonb,$12::text[],$13,$14::jsonb,now())
       on conflict (symbol) do update set code = excluded.code, sheet = excluded.sheet, label = excluded.label, members = excluded.members,
-        n_members = excluded.n_members, n_resolved = excluded.n_resolved, start_date = excluded.start_date, last_date = excluded.last_date, method = excluded.method, coverage = excluded.coverage, limitations = excluded.limitations, full_from = excluded.full_from, updated_at = now()`,
-    [def.symbol, def.code, def.sheet, def.label, JSON.stringify(members), def.members.length, resolved, series?.dates[0] || null, series?.dates.at(-1) || null, METHOD, JSON.stringify(cov), limits, cov.fullFrom]);
+        n_members = excluded.n_members, n_resolved = excluded.n_resolved, start_date = excluded.start_date, last_date = excluded.last_date, method = excluded.method, coverage = excluded.coverage, limitations = excluded.limitations, full_from = excluded.full_from, ww = excluded.ww, updated_at = now()`,
+    [def.symbol, def.code, def.sheet, def.label, JSON.stringify(members), def.members.length, resolved, series?.dates[0] || null, series?.dates.at(-1) || null, METHOD, JSON.stringify(cov), limits, cov.fullFrom, ww ? JSON.stringify(ww) : null]);
     if (!series) { log(`[sets] ${def.code}: no data`); continue; }
     await pool.query(`insert into tas_extra_series (symbol, label, category, region, country, currency, source, dates, close, updated_at)
       values ($1,$2,'Index','Global',null,'USD',$3,$4::date[],$5,now())

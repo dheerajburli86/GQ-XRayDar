@@ -102,6 +102,8 @@ export default function BreadthAnalyser() {
     if (!series?.length) return [];
     return series.reduce((a, s) => (s.dates.length > a.length ? s.dates : a), []);
   }, [series]);
+  const [revFrom, setRevFrom] = useState("");
+  const [revStep, setRevStep] = useState(1);
   const lastDate = calendar.at(-1) || "";
   const end = endSel && endSel <= lastDate ? endSel : lastDate;
 
@@ -113,7 +115,7 @@ export default function BreadthAnalyser() {
       return r ? { label: p, ...r } : null;
     }).filter(Boolean);
   }, [series, calendar, end, picked]);
-  const rev = useMemo(() => (series?.length && end ? reverseRange(series, calendar, end, days) : []), [series, calendar, end, days]);
+  const rev = useMemo(() => (series?.length && end ? reverseRange(series, calendar, end, days, { from: revFrom && revFrom < end ? revFrom : null, step: revStep }) : []), [series, calendar, end, days, revFrom, revStep]);
   const equalW = periods[0]?.equalWeighted || rev[0]?.equalWeighted;
   const toggle = (p) => setPicked((x) => (x.includes(p) ? x.filter((y) => y !== p) : [...x, p]));
 
@@ -156,8 +158,11 @@ export default function BreadthAnalyser() {
           {periods.length ? renderTable(periods, true) : <div className="empty">Pick at least one period.</div>}
           <h3 style={{ margin: "18px 0 6px" }}>Reverse CCR for ranges</h3>
           <div className="row" style={{ gap: 8, marginBottom: 8 }}>
-            <span className="note">End date fixed at {end}; the start date steps back one trading day per row.</span>
-            <label className="lbl-ctl">Rows<input type="number" min={2} max={250} value={days} onChange={(e) => setDays(Math.max(2, Math.min(250, +e.target.value || 25)))} style={{ width: 70 }} /></label>
+            <span className="note">End date fixed at {end}; the start date steps back {revStep === 1 ? "one trading day" : revStep === 5 ? "one week" : "about one month"} per row{revFrom && revFrom < end ? `, back to ${revFrom}` : ""}.</span>
+            <label className="lbl-ctl" title="Earliest start date to analyse. Leave empty to use the number of rows instead">Analyse from<input type="date" value={revFrom} max={end} onChange={(e) => setRevFrom(e.target.value)} /></label>
+            <Select label="Step" value={revStep} options={[{ value: 1, label: "Daily" }, { value: 5, label: "Weekly" }, { value: 21, label: "Monthly" }]} onChange={(v) => setRevStep(+v || 1)} />
+            {!(revFrom && revFrom < end) && <label className="lbl-ctl">Rows<input type="number" min={2} max={250} value={days} onChange={(e) => setDays(Math.max(2, Math.min(250, +e.target.value || 25)))} style={{ width: 70 }} /></label>}
+            {revFrom && <button onClick={() => setRevFrom("")}>Clear From</button>}
             <button onClick={() => exportRows(rev, false)} disabled={!rev.length}>Export CSV</button>
           </div>
           {rev.length ? renderTable(rev, false) : <div className="empty">Not enough history before the end date.</div>}

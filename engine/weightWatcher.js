@@ -15,6 +15,9 @@ import { METHODOLOGY } from "./methodology.js";
 const PARENTS = [
   // parentType, childType, parentKeyFn, childKeyFn
   ["countrySector", "stock", (m, c) => `C:${c}|S:${m.sector}`, (m) => m.id],
+  // owner (4 Dec 2026, item 26): inside a country the hierarchy is Sectors > Industries > Stocks; Country > Industry stays as a direct view
+  ["countrySector", "industryGroup", (m, c) => `C:${c}|S:${m.sector}`, (m) => m.ig],
+  ["countrySectorIndustry", "stock", (m, c) => `C:${c}|S:${m.sector}|I:${m.ig}`, (m) => m.id],
   ["country", "sector", (m, c) => `C:${c}`, (m) => m.sector],
   ["country", "industryGroup", (m, c) => `C:${c}`, (m) => m.ig],
   ["country", "cap", (m, c) => `C:${c}`, (m) => m.seg],

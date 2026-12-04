@@ -26,7 +26,8 @@ import {
   TX_TYPES, TX_LABEL, cleanTxs, runLedger, holdings, valueHistory, xirr, flowsFromHistory, periodReturn, annualise, monthlyTable,
   riskStats, gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseTradesCsv,
 } from "../../engine/portfolio.js";
-import { fmtNum, signClass, fmtCapOf } from "../lib/format.js";
+import { fmtNum, signClass } from "../lib/format.js";
+import { sizeText, sizeValue } from "../lib/etfAum.js";
 
 const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
 const SYMBOL = { INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
@@ -293,7 +294,7 @@ function holdingColumns(base, setPanel) {
     C("div", "Dividends", { num: true, value: (r) => r.divBase, render: (r) => money(r.divBase, base) }),
     C("fx", "of which FX", { num: true, value: (r) => r.fxEffect, render: (r) => (r.fxEffect != null && Math.abs(r.fxEffect) > 0.005 ? <M v={r.fxEffect} c={base} sign /> : "—") }),
     C("first", "First buy", { value: (r) => r.firstBuy, render: (r) => <span className="mono small">{r.firstBuy || "—"}</span> }),
-    C("mcap", "Market cap", { num: true, value: (r) => r.sec?.capUsdNow ?? r.sec?.capUsd ?? null, render: (r) => (r.sec ? fmtCapOf(r.sec) : "—") }),
+    C("mcap", "Market cap / AUM", { num: true, value: (r) => (r.sec ? sizeValue(r.sec) : null), render: (r) => (r.sec ? sizeText(r.sec) : "—") }),
   ];
 }
 /** Saved order -> valid list: unknown keys dropped, duplicates dropped. */

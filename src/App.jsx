@@ -13,7 +13,8 @@ import { SendToChatButton } from "./components/SendToChat.jsx";
 import { TelegramIcon } from "./components/TelegramIcon.jsx";
 import { TelegramLinkWatcher } from "./components/TelegramLink.jsx";
 import { onUnread } from "./lib/community.js";
-import { NAV } from "./lib/nav.js";
+import { NAV, searchPages } from "./lib/nav.js";
+import { useExtras, searchInstruments } from "./lib/instruments.js";
 import { AgentPanel } from "./components/AgentPanel.jsx";
 import { resolveTheme, watchSystemTheme } from "./lib/theme.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
@@ -128,26 +129,45 @@ function CommandBar() {
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, []);
+  const extras = useExtras(d.api);
+  const [hi, setHi] = useState(-1);
+  // Pages first when the text names a section (Community, Scanners, GLOCOM ...), then instruments (stocks, ETFs, indices), then countries.
   const sugg = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = q.trim();
     if (!s || !d.secs) return [];
     const out = [];
-    for (const x of d.secs) { if (x.symbol.toLowerCase().startsWith(s) || (s.length > 2 && (x.name || "").toLowerCase().includes(s))) out.push({ label: `${x.symbol} · ${x.name}`, sub: `${x.country} · ${x.sector}`, go: () => navigate(`stock/${x.id}`) }); if (out.length >= 7) break; }
-    for (const c of d.countries || []) if (c.toLowerCase().startsWith(s)) out.push({ label: c, sub: "Country", go: () => navigate("explorer", { country: c }) });
-    for (const [, items] of NAV) for (const [p, , l] of items) if (!isHidden(p) && l.toLowerCase().includes(s)) out.push({ label: l, sub: "Page", go: () => navigate(p) });
-    return out.slice(0, 12);
-  }, [q, d.secs, d.countries]);
+    const pages = searchPages(s, isHidden);
+    for (const m of pages.slice(0, 5)) out.push({ label: m.label, sub: `Page · ${m.group}`, exact: m.exact, go: () => navigate(m.page) });
+    for (const r of searchInstruments(d, extras, s, "All", { limit: 8 }).slice(0, 8)) {
+      if (r.kind === "sec") out.push({ label: r.label, sub: `${r.sub || ""} · chart`, go: () => navigate(`chart/${r.id}`) });
+      else if (r.kind === "index") out.push({ label: r.label, sub: "GQ index · chart", go: () => navigate(`screens/RSIMMA/i:${r.key}`) });
+      else if (r.kind === "x") out.push({ label: r.label, sub: `${r.sub || "Index"} · chart`, go: () => navigate(`screens/RSIMMA/x:${r.key}`) });
+    }
+    const low = s.toLowerCase();
+    for (const c of d.countries || []) if (c.toLowerCase().startsWith(low)) out.push({ label: c, sub: "Country", go: () => navigate("explorer", { country: c }) });
+    return out.slice(0, 14);
+  }, [q, d.secs, d.countries, d.indices, extras]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setHi(-1); }, [q]);
 
   const run = (text) => {
-    // "show us the top 8 US semiconductor companies ... daily charts in MMA format" -> chart tiles
-    if (isTilesCommand(text)) { setOpen(false); return navigate("tiles", { q: text }); }
-    const cmd = parseCommand(text, { securities: d.secs, countries: d.countries });
     setOpen(false);
+    // an arrow-selected suggestion, or text that IS a page name / a security's exact symbol, opens directly (before any command parsing)
+    if (hi >= 0 && sugg[hi]) return sugg[hi].go();
+    const exactPage = sugg.find((x) => x.exact);
+    if (exactPage) return exactPage.go();
+    const t = text.trim().toLowerCase();
+    const symHit = d.secs?.find((x) => x.symbol.toLowerCase() === t);
+    if (symHit && t.length >= 2) return navigate(`chart/${symHit.id}`);
+    // "show us the top 8 US semiconductor companies ... daily charts in MMA format" -> chart tiles
+    if (isTilesCommand(text)) return navigate("tiles", { q: text });
+    const cmd = parseCommand(text, { securities: d.secs, countries: d.countries });
     if (cmd.intent === "theme") { d.setSetting("theme", cmd.theme); return; }
     if (cmd.intent === "navigate") return navigate(cmd.page);
     if (cmd.intent === "chart") return navigate(`${cmd.page}/${cmd.securityId}`);
     if (cmd.intent === "stock") return navigate(`stock/${cmd.securityId}`);
     if (cmd.intent === "screen") return navigate("screener", { q: text });
+    // one clear page or instrument match for a short phrase opens it; anything longer is a question for the agent
+    if (text.trim().split(/\s+/).length <= 4 && sugg.length) return sugg[0].go();
     return navigate("assistant", { q: text });
   };
 
@@ -168,15 +188,20 @@ function CommandBar() {
       <span className="ico">⌕</span>
       <input ref={inputRef} value={q} title="Search (Ctrl+K)" placeholder="Search or ask…"
         onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={(e) => { if (e.key === "Enter" && q.trim()) run(q.trim()); if (e.key === "Escape") setOpen(false); }} />
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(sugg.length - 1, h + 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(-1, h - 1)); }
+          else if (e.key === "Enter" && q.trim()) run(q.trim());
+          else if (e.key === "Escape") setOpen(false);
+        }} />
       <div className="btns">
         {!HIDE_VOICE && <button className={`btn sm ${listening ? "primary" : "ghost"}`} title="Voice command" onClick={voice}>{listening ? "● rec" : "🎙"}</button>}
       </div>
       {open && q.trim() && (
         <div className="dropdown">
-          <div className="hint">Enter runs it as a command · voice works the same way</div>
-          <div className="it" onMouseDown={() => run(q.trim())}><span>Run: <b>{q}</b></span><span className="muted small">command</span></div>
-          {sugg.map((s, i) => <div key={i} className="it" onMouseDown={() => { s.go(); setOpen(false); }}><span>{s.label}</span><span className="muted small">{s.sub}</span></div>)}
+          <div className="hint">Type a stock, ETF, index or section name · ↑ ↓ to choose, Enter to open · or ask a question</div>
+          {sugg.map((s, i) => <div key={i} className="it" style={i === hi ? { background: "var(--hover, rgba(34,197,94,.15))" } : null} onMouseDown={() => { s.go(); setOpen(false); }}><span>{s.label}</span><span className="muted small">{s.sub}</span></div>)}
+          <div className="it" onMouseDown={() => { setHi(-1); setOpen(false); navigate("assistant", { q: q.trim() }); }}><span>Ask the GQ Agent: <b>{q}</b></span><span className="muted small">question</span></div>
         </div>
       )}
     </div>

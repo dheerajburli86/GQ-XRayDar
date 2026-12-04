@@ -267,7 +267,7 @@ export function hma(x, n) {
 export function dema(x, n) { const e1 = emaS(x, n), e2 = emaS(e1, n); return e1.map((v, i) => (num(v) && num(e2[i]) ? 2 * v - e2[i] : null)); }
 /** Triple EMA (Mulloy): 3 E1 - 3 E2 + E3. */
 export function tema(x, n) { const e1 = emaS(x, n), e2 = emaS(e1, n), e3 = emaS(e2, n); return e1.map((v, i) => (num(v) && num(e2[i]) && num(e3[i]) ? 3 * v - 3 * e2[i] + e3[i] : null)); }
-/** Any moving average by name: SMA, EMA, WMA, HMA, DEMA, TEMA. */
+/** Any moving average by name: SMA, EMA, WMA, HMA, DEMA, TEMA, ZLEMA, SMMA, MCGINLEY. */
 export function movingAverage(kind, x, n) {
   n = Math.max(1, Math.round(n));
   switch (String(kind).toUpperCase()) {
@@ -276,10 +276,13 @@ export function movingAverage(kind, x, n) {
     case "HMA": return hma(x, n);
     case "DEMA": return dema(x, n);
     case "TEMA": return tema(x, n);
+    case "ZLEMA": { const lag = Math.round((n - 1) / 2); return emaS(x.map((v, i) => (num(v) && num(x[i - lag]) ? v + (v - x[i - lag]) : null)), n); }
+    case "SMMA": return wilder(x, n);
+    case "MCGINLEY": { const out = nulls(x.length); let p = null; for (let i = 0; i < x.length; i++) { const v = x[i]; if (!num(v)) continue; p = p == null || p <= 0 ? v : p + (v - p) / (0.6 * n * Math.pow(v / p, 4)); out[i] = p; } return out; }
     default: return emaS(x, n);
   }
 }
-export const MA_KINDS = ["EMA", "SMA", "WMA", "HMA", "DEMA", "TEMA"];
+export const MA_KINDS = ["EMA", "SMA", "WMA", "HMA", "DEMA", "TEMA", "ZLEMA", "SMMA", "MCGINLEY"];
 
 /** Rolling population standard deviation over n (null until n values). */
 function rstd(x, n) {
@@ -913,7 +916,7 @@ export function relativeStrength(c, bench, { rocN = 63, mansfieldN = 200, ratioN
   return { rs, rsRoc, mansfield, rrgRatio, rrgMom, beta, corr };
 }
 
-export const SOURCE_STUDIES = new Set(["bb", "bbpct", "trix", "cmo", "ppo", "dpo", "coppock", "stochRsi", "momentum", "tsi", "hv", "stddev", "linreg", "lrslope", "envelope", "ulcer", "roc", "kst", "kama"]);
+export const SOURCE_STUDIES = new Set(["bb", "bbpct", "trix", "cmo", "ppo", "dpo", "coppock", "stochRsi", "momentum", "tsi", "hv", "stddev", "linreg", "lrslope", "envelope", "ulcer", "roc", "kst", "kama", "zlema", "alma", "mcginley", "smma", "t3", "zscore"]);
 export const SOURCES = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"];
 
 /** Catalogue for the UI: key, label, where it is drawn, default parameters. */
@@ -978,11 +981,32 @@ export const STUDIES = [
   { key: "atrPct", label: "ATR % of price", pane: "own", params: { n: 14 } },
   { key: "squeeze", label: "TTM Squeeze (Bollinger inside Keltner)", pane: "own", params: { n: 20, bbK: 2, kcMult: 1.5 } },
   { key: "rvol", label: "Volume average + relative volume (RVOL)", pane: "own", params: { n: 20, hi: 2 } },
-  { key: "rsi2", label: "RSI of RSI", pane: "own", params: { n: 14, hi: 70, lo: 30 } },
   { key: "lrchannel", label: "Linear regression channel", pane: "price", params: { n: 100, k: 2 } },
   { key: "turtle", label: "Turtle breakout (20 / 55 entry, 10 exit)", pane: "price", params: { entry: 20, entry2: 55, exit: 10 } },
   { key: "fractals", label: "Fractals (swing highs / lows)", pane: "price", params: { n: 2 } },
   { key: "darvas", label: "Darvas boxes", pane: "price", params: { confirm: 3, lookback: 52 } },
+  { key: "zlema", label: "Zero-lag EMA", pane: "price", params: { n: 21 } },
+  { key: "alma", label: "Arnaud Legoux MA (ALMA)", pane: "price", params: { n: 9, offset: 0.85, sigma: 6 } },
+  { key: "mcginley", label: "McGinley Dynamic", pane: "price", params: { n: 14, k: 0.6 } },
+  { key: "vwma", label: "Volume-weighted MA (VWMA)", pane: "price", params: { n: 20 } },
+  { key: "smma", label: "Smoothed MA (SMMA / Wilder)", pane: "price", params: { n: 14 } },
+  { key: "t3", label: "Tillson T3", pane: "price", params: { n: 5, vf: 0.7 } },
+  { key: "starc", label: "STARC bands", pane: "price", params: { n: 6, atr: 15, mult: 2 } },
+  { key: "stderr", label: "Standard error bands", pane: "price", params: { n: 21, k: 2 } },
+  { key: "structure", label: "Market structure (HH / HL / LH / LL, BOS, CHOCH)", pane: "price", params: { n: 3 } },
+  { key: "fvg", label: "Fair value gaps", pane: "price", params: { minPct: 0.2, maxShown: 12 } },
+  { key: "accel", label: "Accelerator Oscillator", pane: "own", params: { fast: 5, slow: 34, n: 5 } },
+  { key: "qstick", label: "Qstick", pane: "own", params: { n: 8 } },
+  { key: "connors", label: "Connors RSI", pane: "own", params: { rsi: 3, streak: 2, rank: 100, hi: 90, lo: 10 } },
+  { key: "stc", label: "Schaff Trend Cycle", pane: "own", params: { fast: 23, slow: 50, cycle: 10, hi: 75, lo: 25 } },
+  { key: "smi", label: "Stochastic Momentum Index", pane: "own", params: { n: 10, s1: 3, s2: 3, hi: 40, lo: -40 } },
+  { key: "nvipvi", label: "Negative / Positive Volume Index", pane: "own", params: { signal: 255 } },
+  { key: "vzo", label: "Volume Zone Oscillator", pane: "own", params: { n: 14, hi: 40, lo: -40 } },
+  { key: "udvol", label: "Up / down volume ratio", pane: "own", params: { n: 20 } },
+  { key: "chaikinVol", label: "Chaikin Volatility", pane: "own", params: { n: 10, roc: 10 } },
+  { key: "zscore", label: "Z-score of the close", pane: "own", params: { n: 20, hi: 2, lo: -2 } },
+  { key: "adr", label: "Average daily range %", pane: "own", params: { n: 20 } },
+  { key: "volratio", label: "Volatility ratio", pane: "own", params: { n: 14 } },
   { key: "vcp", label: "VCP (volatility contraction pattern)", pane: "price", params: { lookback: 150, pct: 4, contractions: 2, maxLast: 12 } },
   { key: "wyckoff", label: "Wyckoff range (simplified)", pane: "price", params: { range: 40, maxAtr: 6, trend: 60, trendPct: 15 } },
   { key: "hurst", label: "Hurst exponent and fractal dimension", pane: "own", params: { n: 100 } },
