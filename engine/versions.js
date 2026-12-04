@@ -27,6 +27,7 @@ export const MODEL_VERSIONS = {
   studies: "1.1 Wilder ATR / ADX / SAR, Lane stochastics, Hosoda Ichimoku, Chaikin CMF / A-D, supertrend, pivots (5 kinds), OBV, VWAP / anchored VWAP; 1.1 adds ROC and Pring KST (all periods and weights editable); 1.2 owner's indicator list: ATR %, TTM Squeeze, RVOL, RSI of RSI, linear regression channel, Turtle / Donchian breakouts, fractals, Darvas boxes, VCP and Wyckoff (stated rules), Hurst / fractal dimension, Mansfield RS, RRG quadrant, RSI of RSC, beta and correlation, RS rank within sector and industry group",
   drawings: "1.0 Fibonacci retracement / extension / fan / arcs / time zones, pitchforks, Gann fan / grid, R/R, measure",
   valuation: "1.0 TTM (4 quarters) else latest annual; price ratios only when statements and price share a currency",
+  technicalRating: "1 indicator votes (12 averages, 10 oscillators, 5 trend, 4 volume) -> Strongly Bullish .. Strongly Bearish at +/-0.5 and +/-0.1 of (bull - bear) / counted; no buy / sell wording",
   ewcw: "1.1 ratio changes and the 6-month average on calendar windows (30 / 91 / 182 / 365 days); 1.0 counted rows",
   glocomOutcomes: "1.0 three portfolios x weekly / monthly on one window, category-weight sweep in 10% steps, answers to 18.11 (a)-(f) with a first / second half Sharpe check",
   formula: "1.0 safe expression language (no eval)",

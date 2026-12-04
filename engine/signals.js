@@ -15,6 +15,7 @@ import {
 import { HORIZONS, lowerBound } from "./calendar.js";
 import { candleSummary } from "./candles.js";
 import { mmaBreakoutSummary } from "./consolidation.js";
+import { technicalRating, packRating } from "./technicalRating.js";
 import { stochastic, adx as adxStudy, supertrend, parabolicSar, ichimoku, cmf, kst,
   aroon, linearRegression, stochRsi, roc, cci, williamsR, trix, ppo, bollinger, squeeze, atrPercent, historicalVolatility,
   choppiness, obv, mfi, pvt, adLine, forceIndex, easeOfMovement, volumeOscillator, relativeVolume, ulcerIndex, turtle,
@@ -306,6 +307,8 @@ export function analyzeSecurity(daily, usdClose, ccClose, bench, ctx = {}, m = M
         rsiBox: packBox(mmaBreakoutSummary(A.b.time, A.r1, tf)), rsiRscBox: rsiRscBoxFor(daily, ccClose, bench?.country, tf, m.indicators.rsiPeriod),
       }),
       ...(tf === "D" || tf === "W" ? { studies: studiesAt(A.b, tf) } : {}),
+      // technical rating (Alok Sir 2026-12-04): Strongly Bullish .. Strongly Bearish from indicator votes, D / W / M
+      ...(tf === "D" || tf === "W" || tf === "M" ? { rating: packRating(technicalRating(A.b)) } : {}),
     };
   }
 

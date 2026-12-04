@@ -1,3 +1,4 @@
+import { TechnicalRatingPanel } from "../components/TechnicalRating.jsx";
 import { CHART_TFS } from "../../engine/calendar.js";
 // Security page: bottom-up entry point. Every parent (sector, cap segment,
 // country, region, global) is one click away, with the stock's full technical,
@@ -92,6 +93,7 @@ export default function Stock({ route }) {
             <TvChart height={330} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend />
             <TvChart height={90} series={charts.vol} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} />
           </div>
+          {data?.inst && <TechnicalRatingPanel daily={data.inst} />}
           <div className="grid g2">
             <div className="card"><h3>Timeframe states</h3>
               <table className="tbl"><thead><tr><th></th><th>Daily</th><th>Weekly</th><th>Monthly</th></tr></thead><tbody>

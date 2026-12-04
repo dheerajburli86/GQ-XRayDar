@@ -1,6 +1,7 @@
 // One registry of every screenable / displayable field. Screens, tables,
 import { ETI_CHARACTERISTICS } from "./eti.js";
 import { confluence } from "./confluence.js";
+import { RATING_LABELS, ratingOf } from "./technicalRating.js";
 // heatmap colouring, alerts and the natural-language parser all read fields
 // through here, so a "3M return" means the same number everywhere.
 //
@@ -11,7 +12,7 @@ import { confluence } from "./confluence.js";
 import { PATTERN_INFO } from "./patterns.js";
 const g = (o, path) => path.split(".").reduce((x, k) => (x == null ? x : x[k]), o);
 
-export const FIELD_GROUPS = ["Identity", "Returns", "Price levels", "Trend & MMA", "Momentum", "Relative strength", "Volatility", "Volume & liquidity", "Patterns", "Fundamentals", "Weight Watcher", "Scores", "GLOCOM", "IMB / ETI"];
+export const FIELD_GROUPS = ["Identity", "Returns", "Price levels", "Trend & MMA", "Technical rating", "Momentum", "Relative strength", "Volatility", "Volume & liquidity", "Patterns", "Fundamentals", "Weight Watcher", "Scores", "GLOCOM", "IMB / ETI"];
 
 const F = [];
 const IDENT = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "gicsSector", "gicsIndustryGroup", "cap", "capUsd", "currency", "assetClass", "etfType"]);
@@ -213,6 +214,17 @@ for (const tf of ["D", "W"]) {
   const C = (r) => confluence(r.snap?.tf?.[tf]);
   add(`confluenceNet${tf}`, `Signals agreeing: bullish minus bearish (${T})`, "Trend & MMA", "num", (r) => C(r)?.net);
   add(`confluenceLean${tf}`, `Signals lean (${T})`, "Trend & MMA", "cat", (r) => { const c = C(r); return c && c.lean !== "too few signals" ? c.lean : null; }, { values: ["bullish", "mixed", "bearish"] });
+}
+// technical rating (Alok Sir 2026-12-04): label from indicator votes, no buy / sell wording; counts beside it
+for (const tf of ["D", "W", "M"]) {
+  const T = { D: "Daily", W: "Weekly", M: "Monthly" }[tf];
+  const R = (r) => r.snap?.tf?.[tf]?.rating;
+  add(`rating${tf}`, `Technical rating (${T})`, "Technical rating", "cat", (r) => ratingOf(R(r)), { values: RATING_LABELS });
+  add(`ratingScore${tf}`, `Technical rating score, -1 to +1 (${T})`, "Technical rating", "num", (r) => R(r)?.s);
+  add(`ratingBull${tf}`, `Technical rating: bullish votes (${T})`, "Technical rating", "num", (r) => R(r)?.a?.[0]);
+  add(`ratingBear${tf}`, `Technical rating: bearish votes (${T})`, "Technical rating", "num", (r) => R(r)?.a?.[1]);
+  add(`ratingMa${tf}`, `Technical rating: moving averages bullish minus bearish (${T})`, "Technical rating", "num", (r) => (R(r)?.ma ? R(r).ma[0] - R(r).ma[1] : null));
+  add(`ratingOsc${tf}`, `Technical rating: oscillators bullish minus bearish (${T})`, "Technical rating", "num", (r) => (R(r)?.osc ? R(r).osc[0] - R(r).osc[1] : null));
 }
 add("above20", "Above 20-day EMA", "Trend & MMA", "bool", (r) => r.snap?.day?.above20);
 add("above50", "Above 50-day EMA", "Trend & MMA", "bool", (r) => r.snap?.day?.above50);

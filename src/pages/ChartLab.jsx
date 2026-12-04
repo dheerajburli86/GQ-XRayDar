@@ -7,6 +7,7 @@
 //   explain        a plain-English read of the chart; ask the GQ Agent about it
 //   export         PNG, PDF; notes saved next to the chart
 // Everything shown is computed by the engine from stored prices.
+import { TechnicalRatingPanel } from "../components/TechnicalRating.jsx";
 import { SendChartButton } from "../components/SendToChat.jsx";
 import { isHidden } from "../lib/features.js";
 import { OhlcvLegend } from "../components/DataWindow.jsx";
@@ -307,13 +308,14 @@ export default function ChartLab({ route }) {
       {fullBars && v.style !== "tpo" && (
         <div className="card">
           <Tabs value={toolTab} onChange={setToolTab} tabs={[{ value: "studies", label: "Indicators" }, { value: "formula", label: `My formulas (${customs.length})` }, { value: "draw", label: `Drawings (${drawings.length})` },
-            { value: "proj", label: `Projections (${projs.length})` }, { value: "replay", label: replay ? "Replay ●" : "Replay & practice" }, { value: "season", label: "Seasonality" }, { value: "conf", label: "Confluence" }, ...(isHidden("chartEvents") ? [] : [{ value: "events", label: `Events (${events.length})` }])]} />
+            { value: "proj", label: `Projections (${projs.length})` }, { value: "replay", label: replay ? "Replay ●" : "Replay & practice" }, { value: "season", label: "Seasonality" }, { value: "rating", label: "Technical rating" }, { value: "conf", label: "Confluence" }, ...(isHidden("chartEvents") ? [] : [{ value: "events", label: `Events (${events.length})` }])]} />
           <div style={{ marginTop: 8 }}>
             {toolTab === "studies" && <StudiesPanel studies={v.studies} onChange={(studies) => set({ studies })} />}
             {toolTab === "formula" && <FormulaPanel list={customs} setList={setCustoms} onScan={(f) => setScan({ f })} />}
             {toolTab === "draw" && <DrawingsPanel drawings={drawings} setDrawings={setDrawings} bars={fullBars} sec={sec} notes={overlays?.notes || []} onAlert={alertFromDrawing} />}
             {toolTab === "proj" && <ProjectionPanel list={projs} setList={setProjs} results={overlays?.projections} bars={fullBars} tf={v.tf} onAlert={alertFromDrawing} shareId={id} shareTitle={`Projections on ${sec?.symbol || id}`} />}
             {toolTab === "replay" && <ReplayPanel replay={replay} setReplay={setReplay} fullBars={fullBars} sec={sec} />}
+            {toolTab === "rating" && <TechnicalRatingPanel daily={data?.inst} />}
             {toolTab === "conf" && <ConfluencePanel snap={data?.snap} />}
             {toolTab === "events" && !isHidden("chartEvents") && <EventsPanel list={events} setList={setEvents} />}
             {toolTab === "season" && <SeasonalityPanel daily={data?.inst} overlay={seasonOn} setOverlay={setSeasonOn} />}

@@ -133,6 +133,9 @@ export const AREAS = [
 
 /** Ready screens built from the list (Screener presets), so a reading can be found across the market. */
 export const LIST_PRESETS = [
+  { name: "Technical rating Strongly Bullish on daily and weekly", conditions: [{ field: "ratingD", op: "is", value: "Strongly Bullish" }, { field: "ratingW", op: "is", value: "Strongly Bullish" }] },
+  { name: "Technical rating Strongly Bearish on daily and weekly", conditions: [{ field: "ratingD", op: "is", value: "Strongly Bearish" }, { field: "ratingW", op: "is", value: "Strongly Bearish" }] },
+  { name: "Technical rating Bullish or better on the monthly", conditions: [{ field: "ratingScoreM", op: ">=", value: 0.1 }] },
   { name: "TTM squeeze fired, momentum rising (daily)", conditions: [{ field: "squeezeFiredD", op: "is true" }, { field: "squeezeMomUpD", op: "is true" }] },
   { name: "In a squeeze on the weekly", conditions: [{ field: "squeezeOnW", op: "is true" }] },
   { name: "VCP setups (daily)", conditions: [{ field: "vcp", op: "is true" }] },
