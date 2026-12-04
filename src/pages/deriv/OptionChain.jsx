@@ -13,6 +13,9 @@ import { useDerivRows, DerivGate, UndSelect, DataNote, FP, fp, fn, fiv, pc } fro
 import { QUOTE_FLAGS, chainQuality, enrichChain, pcr, pcrOverall, maxPain, oiWalls, atmIv, expectedMove, gex, gexProfile, parity, termStructure, moneyness, DERIV_DEFAULTS } from "../../../engine/deriv/chain.js";
 import { optionFlow } from "../../../engine/deriv/positioning.js";
 import { MODEL_INFO } from "../../../engine/deriv/pricing.js";
+import { usePoll, useLiveStatus, liveReady, pollMs, istTime, EXCH_NAME } from "../../lib/derivLive.js";
+import { istDate } from "../../../engine/deriv/kiteLive.js";
+import { ContractPanel, LiveTape, IntradaySeries, LiveFeedLine } from "./live.jsx";
 
 const HEAT = [{ value: "oi", label: "OI" }, { value: "chgOi", label: "OI chg" }, { value: "vol", label: "Volume" }, { value: "iv", label: "IV" }, { value: "gamma", label: "Gamma" }, { value: "chgPx", label: "Premium chg" }];
 const SEVERE = new Set(["dead", "below_intrinsic", "iv_fail", "locked"]);
@@ -24,10 +27,13 @@ export default function OptionChain({ route }) {
   const { api, status, rows, loading, error } = useDerivRows();
   const und = route.query.und || rows?.find((r) => r.und === "NIFTY")?.und || rows?.[0]?.und;
   const [date, setDate] = useState(route.query.date || "");
+  const lst = useLiveStatus();
+  const liveOk = liveReady(lst);
   const dates = useAsync(() => (und ? api.chainDates(und) : Promise.resolve([])), [und]);
-  const sel = date && dates.data?.includes(date) ? date : dates.data?.at(-1);
-  const prevDate = dates.data && sel ? dates.data[dates.data.indexOf(sel) - 1] : null;
-  const cur = useAsync(() => (und && sel ? api.chain(und, sel) : Promise.resolve(null)), [und, sel]);
+  const sel = date === "LIVE" && liveOk ? "LIVE" : date && dates.data?.includes(date) ? date : liveOk ? "LIVE" : dates.data?.at(-1);
+  const today = istDate();
+  const prevDate = sel === "LIVE" ? (dates.data || []).filter((d) => d < today).at(-1) : dates.data && sel ? dates.data[dates.data.indexOf(sel) - 1] : null;
+  const cur = usePoll(() => (und && sel ? api.chain(und, sel) : Promise.resolve(null)), [und, sel], sel === "LIVE" ? pollMs(lst) : null);
   const prev = useAsync(() => (und && prevDate ? api.chain(und, prevDate) : Promise.resolve(null)), [und, prevDate]);
   const [r, setR] = useState(DERIV_DEFAULTS.riskFree);
   const chain = useMemo(() => (cur.data ? enrichChain(cur.data, { riskFree: r }) : null), [cur.data, r]);
@@ -43,18 +49,20 @@ export default function OptionChain({ route }) {
       <DerivGate status={status} loading={loading} error={error}>
         <div className="card row wrap" style={{ gap: 10 }}>
           <UndSelect rows={rows} value={und} onChange={(u) => navigate("dchain", { und: u })} />
-          <Select value={sel || ""} options={(dates.data || []).slice().reverse().map((d) => ({ value: d, label: d }))} onChange={setDate} label="Session" />
+          <Select value={sel || ""} options={(liveOk ? [{ value: "LIVE", label: "LIVE (Kite)" }] : []).concat((dates.data || []).slice().reverse().map((d) => ({ value: d, label: d })))} onChange={setDate} label="Session" />
           {chain && <Select value={ex?.expiry || ""} options={chain.expiries.map((e) => ({ value: e.expiry, label: `${e.expiry} (${e.dte}d)` }))} onChange={setExp} label="Expiry" />}
           <label className="small muted">Risk-free <input type="number" step="0.25" value={(r * 100).toFixed(2)} onChange={(e) => setR((+e.target.value || 0) / 100)} style={{ width: 70 }} />%</label>
           <div className="grow" />
           {chain && <button className="btn sm" onClick={() => downloadBlob(new Blob([JSON.stringify(cur.data, null, 1)], { type: "application/json" }), `${und}-${sel}-chain.json`)}>JSON</button>}
         </div>
         <DataNote status={status} />
-        {(cur.loading || dates.loading) && <Loading what="chain" />}
+        <LiveFeedLine />
+        {!cur.data && (cur.loading || dates.loading) && <Loading what="chain" />}
+        {!cur.data && cur.error && <div className="note warn">{String(cur.error.message || cur.error)}</div>}
         {chain && ex && (
           <>
             <Header chain={chain} ex={ex} prevChain={prevChain} />
-            <Tabs value={tab} onChange={setTab} tabs={[{ value: "chain", label: "Chain" }, { value: "oi", label: "OI profile" }, { value: "multi", label: "Multi-expiry" }, { value: "greeks", label: "Greeks & dealer gamma" }, { value: "parity", label: "Synthetic futures & parity" }, { value: "flow", label: "Writing / buying" }, { value: "hist", label: "History" }]} />
+            <Tabs value={tab} onChange={setTab} tabs={[{ value: "chain", label: "Chain" }, { value: "oi", label: "OI profile" }, { value: "multi", label: "Multi-expiry" }, { value: "greeks", label: "Greeks & dealer gamma" }, { value: "parity", label: "Synthetic futures & parity" }, { value: "flow", label: "Writing / buying" }, { value: "hist", label: "History" }].concat(liveOk ? [{ value: "tape", label: "Live tape" }, { value: "intra", label: "Intraday" }] : [])} />
             {tab === "chain" && <ChainTable chain={chain} ex={ex} und={und} date={sel} />}
             {tab === "oi" && <OiProfile chain={chain} ex={ex} prevChain={prevChain} />}
             {tab === "multi" && <MultiExpiry chain={chain} />}
@@ -62,6 +70,8 @@ export default function OptionChain({ route }) {
             {tab === "parity" && <ParityTab chain={chain} ex={ex} r={r} />}
             {tab === "flow" && <FlowTab ex={ex} prevChain={prevChain} />}
             {tab === "hist" && <HistoryTab api={api} und={und} />}
+            {tab === "tape" && <LiveTape und={und} />}
+            {tab === "intra" && <IntradaySeries und={und} />}
           </>
         )}
       </DerivGate>
@@ -81,7 +91,7 @@ function Header({ chain, ex, prevChain }) {
   return (
     <div className="card">
       <div className="kpis" style={{ border: 0, padding: 0 }}>
-        <Kpi label="Spot" value={fn(chain.spot)} sub={chain.kind} />
+        <Kpi label="Spot" value={fn(chain.spot)} sub={chain.live ? <span><b className="pos">LIVE</b> {istTime(chain.asOf)} · {EXCH_NAME[chain.exch] || chain.exch}{chain.spotEstimated ? " · nearest future" : ""}</span> : chain.kind} />
         <Kpi label={`Forward (${ex.dte}d)`} value={fn(ex.F)} sub={ex.fSource} />
         <Kpi label="PCR OI · expiry / all" value={`${p.oi?.toFixed(2) ?? "—"} / ${all.oi?.toFixed(2) ?? "—"}`} sub={`volume ${p.vol?.toFixed(2) ?? "—"} / ${all.vol?.toFixed(2) ?? "—"}`} />
         <Kpi label="ATM IV" value={fiv(atmIv(ex))} sub={`straddle ${fn(em.straddle)}`} />
@@ -100,6 +110,9 @@ function ChainTable({ chain, ex, und, date }) {
   const [ref, setRef] = useState("spot");
   const [heat, setHeat] = useState("oi");
   const [greeks, setGreeks] = useState(false);
+  const [ba, setBa] = useState(true);
+  const [pick, setPick] = useState(null);
+  const showBa = ba && chain.live;
   const refPx = ref === "spot" ? chain.spot : ex.F;
   const atmK = ex.rows.reduce((b, x) => (Math.abs(x.strike - refPx) < Math.abs(b - refPx) ? x.strike : b), ex.rows[0]?.strike);
   const ai = ex.rows.findIndex((x) => x.strike === atmK);
@@ -112,7 +125,7 @@ function ChainTable({ chain, ex, und, date }) {
     return k === "oi" ? <td className="num cell-bar"><i style={{ [side === "ce" ? "right" : "left"]: 0, width: `${w}%`, background: col }} /><span>{fn(v, 0)}</span></td> : <td className="num">{render ? render(leg) : fn(v)}</td>;
   };
   const flat = ex.rows.flatMap((x) => [x.ce, x.pe].filter(Boolean).map((l) => ({ id: `${x.strike}${l.cp}`, strike: x.strike, type: l.cp > 0 ? "CE" : "PE", ...l })));
-  const exportFlat = () => exportXlsx(`${und}-${date}-${ex.expiry}`, [{ name: "chain", columns: ["strike", "type", "px", "settle", "chgPx", "oi", "chgOi", "vol", "iv"].map((k) => ({ label: k, value: (r) => r[k] })).concat([{ label: "quality", value: (r) => (r.q || []).join(" ") }]).concat(["delta", "gamma", "theta", "vega"].map((k) => ({ label: k, value: (r) => r.g?.[k] }))), rows: flat }]);
+  const exportFlat = () => exportXlsx(`${und}-${date}-${ex.expiry}`, [{ name: "chain", columns: ["strike", "type", "px", "settle", "chgPx", "oi", "chgOi", "vol", "iv"].concat(chain.live ? ["bid", "ask", "bidQty", "askQty", "bidIv", "askIv", "ltt"] : []).map((k) => ({ label: k, value: (r) => r[k] })).concat([{ label: "quality", value: (r) => (r.q || []).join(" ") }]).concat(["delta", "gamma", "theta", "vega"].map((k) => ({ label: k, value: (r) => r.g?.[k] }))), rows: flat }]);
   return (
     <div className="card">
       <div className="row wrap" style={{ gap: 10, marginBottom: 8 }}>
@@ -120,14 +133,15 @@ function ChainTable({ chain, ex, und, date }) {
         <Seg value={ref} onChange={setRef} options={[{ value: "spot", label: "ATM by spot" }, { value: "fwd", label: "ATM by forward" }]} />
         <span className="small muted">Heat:</span><Seg value={heat} onChange={setHeat} options={HEAT} />
         <Check checked={greeks} onChange={setGreeks}>Greeks</Check>
+        {chain.live && <Check checked={ba} onChange={setBa}>Bid / ask</Check>}
         <div className="grow" /><button className="btn sm" onClick={exportFlat}>Excel</button>
       </div>
       <div className="tbl-wrap" style={{ maxHeight: 640, overflow: "auto" }}>
         <table className="tbl chain">
           <thead><tr>
-            <th className="ce">OI</th><th className="ce">Chg OI</th><th className="ce">Vol</th><th className="ce">IV</th>{greeks && <><th className="ce">Δ</th><th className="ce">Γ</th><th className="ce">Θ/day</th><th className="ce">Vega</th></>}<th className="ce">Price</th><th className="ce">Chg</th>
+            <th className="ce">OI</th><th className="ce">Chg OI</th><th className="ce">Vol</th><th className="ce">IV</th>{greeks && <><th className="ce">Δ</th><th className="ce">Γ</th><th className="ce">Θ/day</th><th className="ce">Vega</th></>}{showBa && <><th className="ce">Bid IV</th><th className="ce">Ask IV</th><th className="ce">Bid qty</th><th className="ce">Bid</th><th className="ce">Ask</th><th className="ce">Ask qty</th></>}<th className="ce">Price</th><th className="ce">Chg</th>
             <th>Strike</th><th>PCR</th>
-            <th className="pe">Chg</th><th className="pe">Price</th>{greeks && <><th className="pe">Vega</th><th className="pe">Θ/day</th><th className="pe">Γ</th><th className="pe">Δ</th></>}<th className="pe">IV</th><th className="pe">Vol</th><th className="pe">Chg OI</th><th className="pe">OI</th>
+            <th className="pe">Chg</th><th className="pe">Price</th>{showBa && <><th className="pe">Bid qty</th><th className="pe">Bid</th><th className="pe">Ask</th><th className="pe">Ask qty</th><th className="pe">Bid IV</th><th className="pe">Ask IV</th></>}{greeks && <><th className="pe">Vega</th><th className="pe">Θ/day</th><th className="pe">Γ</th><th className="pe">Δ</th></>}<th className="pe">IV</th><th className="pe">Vol</th><th className="pe">Chg OI</th><th className="pe">OI</th>
           </tr></thead>
           <tbody>
             {shown.map((x) => {
@@ -137,10 +151,12 @@ function ChainTable({ chain, ex, und, date }) {
                 <tr key={x.strike} className={x.strike === atmK ? "atm" : ""}>
                   {cell(x.ce, "ce", "oi")}{cell(x.ce, "ce", "chgOi", (l) => <span className={l?.chgOi > 0 ? "pos" : l?.chgOi < 0 ? "neg" : ""}>{fn(l?.chgOi, 0)}</span>)}{cell(x.ce, "ce", "vol", (l) => fn(l?.vol, 0))}{cell(x.ce, "ce", "iv", ivCell)}
                   {greeks && <><td className="num">{g(x.ce, "delta", 2)}</td><td className="num">{g(x.ce, "gamma", 5)}</td><td className="num">{g(x.ce, "theta", 2)}</td><td className="num">{g(x.ce, "vega", 2)}</td></>}
-                  <td className="num" style={{ background: ceItm ? "var(--panel-2)" : undefined }}>{fn(x.ce?.px)}</td>{cell(x.ce, "ce", "chgPx", (l) => <span className={l?.chgPx > 0 ? "pos" : l?.chgPx < 0 ? "neg" : ""}>{fn(l?.chgPx)}</span>)}
+                  {showBa && <><td className="num muted">{fiv(x.ce?.bidIv)}</td><td className="num muted">{fiv(x.ce?.askIv)}</td><td className="num muted">{fn(x.ce?.bidQty, 0)}</td><td className="num pos">{fn(x.ce?.bid)}</td><td className="num neg">{fn(x.ce?.ask)}</td><td className="num muted">{fn(x.ce?.askQty, 0)}</td></>}
+                  <td className="num" title={x.ce?.token ? "Depth, trades and chart" : ""} onClick={x.ce?.token ? () => setPick(x.ce.token) : undefined} style={{ background: ceItm ? "var(--panel-2)" : undefined, cursor: x.ce?.token ? "pointer" : undefined, textDecoration: x.ce?.token ? "underline dotted" : undefined }}>{fn(x.ce?.px)}</td>{cell(x.ce, "ce", "chgPx", (l) => <span className={l?.chgPx > 0 ? "pos" : l?.chgPx < 0 ? "neg" : ""}>{fn(l?.chgPx)}</span>)}
                   <td className="num"><b>{x.strike}</b></td>
                   <td className="num muted">{x.ce?.oi > 0 && x.pe?.oi != null ? (x.pe.oi / x.ce.oi).toFixed(2) : "—"}</td>
-                  {cell(x.pe, "pe", "chgPx", (l) => <span className={l?.chgPx > 0 ? "pos" : l?.chgPx < 0 ? "neg" : ""}>{fn(l?.chgPx)}</span>)}<td className="num" style={{ background: peItm ? "var(--panel-2)" : undefined }}>{fn(x.pe?.px)}</td>
+                  {cell(x.pe, "pe", "chgPx", (l) => <span className={l?.chgPx > 0 ? "pos" : l?.chgPx < 0 ? "neg" : ""}>{fn(l?.chgPx)}</span>)}<td className="num" title={x.pe?.token ? "Depth, trades and chart" : ""} onClick={x.pe?.token ? () => setPick(x.pe.token) : undefined} style={{ background: peItm ? "var(--panel-2)" : undefined, cursor: x.pe?.token ? "pointer" : undefined, textDecoration: x.pe?.token ? "underline dotted" : undefined }}>{fn(x.pe?.px)}</td>
+                  {showBa && <><td className="num muted">{fn(x.pe?.bidQty, 0)}</td><td className="num pos">{fn(x.pe?.bid)}</td><td className="num neg">{fn(x.pe?.ask)}</td><td className="num muted">{fn(x.pe?.askQty, 0)}</td><td className="num muted">{fiv(x.pe?.bidIv)}</td><td className="num muted">{fiv(x.pe?.askIv)}</td></>}
                   {greeks && <><td className="num">{g(x.pe, "vega", 2)}</td><td className="num">{g(x.pe, "theta", 2)}</td><td className="num">{g(x.pe, "gamma", 5)}</td><td className="num">{g(x.pe, "delta", 2)}</td></>}
                   {cell(x.pe, "pe", "iv", ivCell)}{cell(x.pe, "pe", "vol", (l) => fn(l?.vol, 0))}{cell(x.pe, "pe", "chgOi", (l) => <span className={l?.chgOi > 0 ? "pos" : l?.chgOi < 0 ? "neg" : ""}>{fn(l?.chgOi, 0)}</span>)}{cell(x.pe, "pe", "oi")}
                 </tr>
@@ -149,7 +165,8 @@ function ChainTable({ chain, ex, und, date }) {
           </tbody>
         </table>
       </div>
-      <p className="legend-note">Price = last traded price if the contract traded today, else the exchange settlement price. IV and Greeks: {chain.assumptions.model}, risk-free {(DERIV_DEFAULTS.riskFree * 100).toFixed(2)}% unless changed above, {chain.assumptions.time}. Bid / ask and bid / ask IV need a live feed (Data sources). Shaded price = in the money. Quote hygiene: * did not trade today (settlement price); † unreliable quote ({Object.entries(chainQuality(chain).counts).filter(([, n]) => n).map(([k, n]) => `${QUOTE_FLAGS[k].toLowerCase()} ${n}`).join(", ") || "none"}); IV and Greeks are suppressed for contracts with no OI and no volume, or priced below intrinsic value. Hover an IV for its flags.</p>
+      {pick && <ContractPanel token={pick} exch={chain.exch} onClose={() => setPick(null)} />}
+      <p className="legend-note">{chain.live ? "LIVE from Kite: price = last traded price if the contract traded today, else the mid of the live bid / ask, else the previous close. Bid / ask = best five-level depth; bid IV / ask IV solve Black-76 at those prices. Click a price for depth, trades, footprint and the minute chart with OI." : "Price = last traded price if the contract traded today, else the exchange settlement price."} IV and Greeks: {chain.assumptions.model}, risk-free {(DERIV_DEFAULTS.riskFree * 100).toFixed(2)}% unless changed above, {chain.assumptions.time}.{chain.live ? "" : " Bid / ask: pick the LIVE session."} Shaded price = in the money. Quote hygiene: * did not trade today (settlement price); † unreliable quote ({Object.entries(chainQuality(chain).counts).filter(([, n]) => n).map(([k, n]) => `${QUOTE_FLAGS[k].toLowerCase()} ${n}`).join(", ") || "none"}); IV and Greeks are suppressed for contracts with no OI and no volume, or priced below intrinsic value. Hover an IV for its flags.</p>
     </div>
   );
 }

@@ -5,7 +5,8 @@ import { barIndex, barInfo, dayName, dmy, rowBars } from "../src/lib/dataWindow.
 
 test("hidden features carry a reason and only listed keys are hidden", () => {
   for (const [k, why] of Object.entries(HIDDEN)) assert.ok(why.length > 20, k);
-  assert.equal(isHidden("dunusual"), true);
+  assert.equal(isHidden("dunusual"), false); // back since the live Kite feed (2026-12-04)
+  assert.equal(isHidden("chartEvents"), true);
   assert.equal(isHidden("chart"), false);
   assert.equal(isHidden("toString"), false);
 });

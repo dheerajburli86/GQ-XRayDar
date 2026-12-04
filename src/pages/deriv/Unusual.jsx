@@ -8,21 +8,30 @@ import { useAsync } from "../../lib/useAsync.js";
 import { navigate, href } from "../../lib/router.js";
 import { useDerivRows, DerivGate, UndSelect, DataNote, FP, fp, fn, fiv } from "./common.jsx";
 import { enrichChain } from "../../../engine/deriv/chain.js";
+import { LiveTape, LiveUnusual, ContractPanel, LiveFeedLine } from "./live.jsx";
+import { useLiveStatus, liveReady } from "../../lib/derivLive.js";
 import { chainAnomalies, attributeFlow, optionFlow } from "../../../engine/deriv/positioning.js";
 
 export default function Unusual({ route }) {
   const { api, status, rows, loading, error } = useDerivRows();
   const und = route.query.und || rows?.find((r) => r.und === "NIFTY")?.und || rows?.[0]?.und;
-  const [tab, setTab] = useState(route.query.und ? "contract" : "market");
+  const liveOk = liveReady(useLiveStatus());
+  const [tabSel, setTab] = useState(null);
+  const tab = tabSel || (route.query.und ? "contract" : liveOk ? "tape" : "market");
+  const [pick, setPick] = useState(null);
   return (
     <div className="stack deriv-page">
-      <PageHead title="Unusual activity" sub="Statistically unusual volume, open interest and premium, against each instrument's own baseline (end-of-day)." />
+      <PageHead title="Unusual activity" sub="The live tape (large prints, blocks, sweeps), live unusual volume / OI, and end-of-day spikes against each instrument's own baseline." />
       <DerivGate status={status} loading={loading} error={error}>
         <DataNote status={status} />
-        <Tabs value={tab} onChange={setTab} tabs={[{ value: "market", label: "Market-wide" }, { value: "contract", label: "By contract" }]} />
+        <LiveFeedLine />
+        <Tabs value={tab} onChange={setTab} tabs={(liveOk ? [{ value: "tape", label: "Live tape" }, { value: "live", label: "Live unusual" }] : []).concat([{ value: "market", label: "Market-wide (end of day)" }, { value: "contract", label: "By contract (end of day)" }])} />
+        {pick && <ContractPanel token={pick} onClose={() => setPick(null)} />}
+        {tab === "tape" && <LiveTape onPick={(p) => setPick(p.token)} />}
+        {tab === "live" && <LiveUnusual onPick={(x) => setPick(x.token)} />}
         {tab === "market" && <Market rows={rows} />}
         {tab === "contract" && <Contracts api={api} und={und} rows={rows} />}
-        <p className="legend-note">Not available from end-of-day files and therefore not shown: the live tape, block and sweep detection across strikes, multi-leg prints and aggressive buyer / seller classification. They need the live feed listed under Data sources.</p>
+        <p className="legend-note">Live tabs come from the Kite feed (streamed contracts: every future and the strikes nearest the money). Buyer / seller classification, blocks and sweeps are interpretations; multi-leg orders are not identified by the exchange feed.</p>
       </DerivGate>
     </div>
   );

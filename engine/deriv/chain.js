@@ -9,6 +9,7 @@
 // feed (see engine/deriv/sources.js) and are never imitated from this data.
 
 import { gbs, impliedVol, yearFrac, ninv, ncdf, strikeForDelta } from "./pricing.js";
+import { liveYearFrac, bidAskIv } from "./kiteLive.js";
 
 export const DERIV_DEFAULTS = {
   riskFree: 0.065,          // INR risk-free proxy (91-day T-bill area); shown on every Greeks view
@@ -42,9 +43,10 @@ export function forwardFor(day, expiry, T, r = DERIV_DEFAULTS.riskFree) {
 export function enrichChain(day, opts = {}) {
   const o = { ...DERIV_DEFAULTS, ...opts };
   // End-of-day data: a contract expiring today has already settled at the close, so only later expiries are live.
-  const exps = [...new Set(day.options.map((x) => x.expiry))].filter((e) => e > day.date).sort();
+  // A live session (Kite) still trades today's expiry until its expiry time, and T runs to the exact expiry minute.
+  const exps = [...new Set(day.options.map((x) => x.expiry))].filter((e) => (day.live ? e >= day.date : e > day.date)).sort();
   const expiries = exps.map((expiry) => {
-    const T = Math.max(yearFrac(day.date, expiry), 0.5 / 365); // expiry day: half a day left at the close is still informative for Greeks
+    const T = day.live ? liveYearFrac(day.exch || "NFO", expiry, day.asOf) : Math.max(yearFrac(day.date, expiry), 0.5 / 365); // expiry day: half a day left at the close is still informative for Greeks
     const { F, source } = forwardFor(day, expiry, T, o.riskFree);
     const byK = new Map();
     for (const c of day.options) {
@@ -58,14 +60,17 @@ export function enrichChain(day, opts = {}) {
       if (!suppress && px >= o.minPremium && !iv) q.push("iv_fail");
       const g = iv ? gbs(c.cp, F, c.strike, T, o.riskFree, 0, iv) : null;
       const leg = { ...c, px, iv, g, q, chgPx: px != null && c.prevClose > 0 ? px - c.prevClose : null, intrinsic: Math.max(0, c.cp * (day.spot - c.strike)) };
+      if (day.live && (c.bid > 0 || c.ask > 0)) Object.assign(leg, bidAskIv(c, F, T, o.riskFree));
       if (c.cp > 0) row.ce = leg; else row.pe = leg;
       byK.set(c.strike, row);
     }
     const rows = [...byK.values()].sort((a, b) => a.strike - b.strike);
     return { expiry, T, dte: Math.round(T * 365), F, fSource: source, rows };
   });
-  return { date: day.date, underlying: day.underlying, kind: day.kind, spot: day.spot, lot: day.lot, futures: day.futures || [], expiries,
-    assumptions: { model: "Black-76 on the same-expiry forward", riskFree: o.riskFree, time: "calendar days / 365 to the 15:30 IST expiry", premium: "last traded price if the contract traded, else the exchange settlement price", data: "exchange end-of-day bhavcopy" } };
+  return { date: day.date, underlying: day.underlying, kind: day.kind, spot: day.spot, lot: day.lot, futures: day.futures || [], expiries, live: !!day.live, asOf: day.asOf || null, exch: day.exch || "NFO", spotEstimated: !!day.spotEstimated,
+    assumptions: day.live
+      ? { model: "Black-76 on the same-expiry forward", riskFree: o.riskFree, time: "exact time to the contract's expiry minute / 365 days", premium: "last traded price if the contract traded today, else the mid of the live bid / ask, else the previous close", data: "live exchange quotes through Zerodha Kite" }
+      : { model: "Black-76 on the same-expiry forward", riskFree: o.riskFree, time: "calendar days / 365 to the 15:30 IST expiry", premium: "last traded price if the contract traded, else the exchange settlement price", data: "exchange end-of-day bhavcopy" } };
 }
 
 /**
@@ -80,9 +85,10 @@ export function enrichChain(day, opts = {}) {
  *   iv_fail          the IV solver found no volatility for the price
  * IV and Greeks are suppressed for dead and below_intrinsic contracts.
  */
-export const QUOTE_FLAGS = { no_trade: "No trade today (settlement price)", dead: "No OI and no volume", stale: "Unchanged, untraded price", min_tick: "Premium at the minimum tick", below_intrinsic: "Below intrinsic value (IV suppressed)", locked: "Single price all day (band lock or one print)", iv_fail: "No IV fits the price" };
+export const QUOTE_FLAGS = { crossed: "Crossed market: bid above ask", no_trade: "No trade today (settlement price)", dead: "No OI and no volume", stale: "Unchanged, untraded price", min_tick: "Premium at the minimum tick", below_intrinsic: "Below intrinsic value (IV suppressed)", locked: "Single price all day (band lock or one print)", iv_fail: "No IV fits the price" };
 export function quoteFlags(c, px, F, T, o = DERIV_DEFAULTS) {
   const q = [];
+  if (c.bid > 0 && c.ask > 0 && c.bid > c.ask) q.push("crossed");
   if (!(c.vol > 0)) q.push("no_trade");
   if (!(c.vol > 0) && !(c.oi > 0)) q.push("dead");
   if (!(c.vol > 0) && c.prevClose > 0 && px === c.prevClose) q.push("stale");

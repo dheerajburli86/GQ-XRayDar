@@ -7,6 +7,7 @@ import { fmtPct, signClass } from "../../lib/format.js";
 import { NSE_INDEX_UNDERLYINGS } from "../../../engine/deriv/nse.js";
 import { confluence } from "../../../engine/deriv/screen.js";
 import { Empty, Loading, ErrorBox } from "../../components/ui.jsx";
+import { liveApi, usePoll, useLiveStatus, liveReady, EXCH_NAME } from "../../lib/derivLive.js";
 
 /** Fractions (0.052) shown as percent. */
 export const fp = (v, d = 1) => (v == null || !Number.isFinite(v) ? "—" : fmtPct(v * 100, d));
@@ -61,12 +62,20 @@ export function DerivGate({ status, loading, error, children }) {
   return children;
 }
 
-export function UndSelect({ rows, value, onChange }) {
+/** Underlying picker: NSE F&O from the stored sessions, plus BSE F&O, MCX and currency from the live Kite feed. */
+export function UndSelect({ rows, value, onChange, nseOnly = false }) {
+  const st = useLiveStatus();
+  const ready = liveReady(st) && !nseOnly;
+  const live = usePoll(() => (ready ? liveApi.underlyings() : Promise.resolve([])), [ready], null);
   const opts = useMemo(() => (rows || []).slice().sort((a, b) => (a.kind === b.kind ? (a.und < b.und ? -1 : 1) : a.kind === "index" ? -1 : 1)), [rows]);
+  const nse = new Set(opts.map((r) => r.und));
+  const extra = (live.data || []).filter((u) => !nse.has(u.und)).sort((a, b) => (a.und < b.und ? -1 : 1));
+  const groups = [...new Set(extra.map((u) => u.exch))];
   return (
     <select value={value || ""} onChange={(e) => onChange(e.target.value)}>
-      <optgroup label="Indices">{opts.filter((r) => r.kind === "index").map((r) => <option key={r.und} value={r.und}>{r.und}</option>)}</optgroup>
-      <optgroup label="Stocks">{opts.filter((r) => r.kind !== "index").map((r) => <option key={r.und} value={r.und}>{r.und}</option>)}</optgroup>
+      <optgroup label="NSE indices">{opts.filter((r) => r.kind === "index").map((r) => <option key={r.und} value={r.und}>{r.und}</option>)}</optgroup>
+      <optgroup label="NSE stocks">{opts.filter((r) => r.kind !== "index").map((r) => <option key={r.und} value={r.und}>{r.und}</option>)}</optgroup>
+      {groups.map((x) => <optgroup key={x} label={`${EXCH_NAME[x] || x} (live)`}>{extra.filter((u) => u.exch === x).map((u) => <option key={u.und} value={u.und}>{u.und.replace(/^[A-Z]+:/, "")}{x === "NFO" ? " (live)" : ""}</option>)}</optgroup>)}
     </select>
   );
 }

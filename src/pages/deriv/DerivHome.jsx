@@ -8,24 +8,31 @@ import { href } from "../../lib/router.js";
 import { useDerivRows, DerivGate, DataNote, FP, fp, fn, fiv, BUILD_BADGE, pc } from "./common.jsx";
 import { BUILDUP } from "../../../engine/deriv/positioning.js";
 import { DERIV_SOURCES } from "../../../engine/deriv/sources.js";
+import { LiveIndexStrip, LiveUnderlyingsTable, LiveFeedLine, LiveFeedStatus } from "./live.jsx";
+import { useLiveStatus, liveReady } from "../../lib/derivLive.js";
 
 const undLink = (r, page = "dchain") => <a href={href(page, { und: r.und })}>{r.und}</a>;
 
 export default function DerivHome() {
   const { status, rows, market, loading, error } = useDerivRows();
-  const [tab, setTab] = useState("rank");
+  const liveOk = liveReady(useLiveStatus());
+  const [tabSel, setTab] = useState(null);
+  const tab = tabSel || (liveOk ? "live" : "rank");
   return (
     <div className="stack deriv-page">
       <PageHead title="Derivatives dashboard" sub="Index and stock futures & options: positioning, open interest, volatility and the exchange's market-wide data." />
       <DerivGate status={status} loading={loading} error={error}>
         <DataNote status={status} />
+        <LiveFeedLine />
+        {liveOk && <LiveIndexStrip />}
         <IndexCards rows={rows} />
-        <Tabs value={tab} onChange={setTab} tabs={[{ value: "rank", label: "Build-up rankings" }, { value: "sector", label: "Sector OI" }, { value: "ban", label: "Ban list & MWPL" }, { value: "part", label: "Participant OI" }, { value: "src", label: "Data sources" }]} />
+        <Tabs value={tab} onChange={setTab} tabs={(liveOk ? [{ value: "live", label: "Live: every underlying" }] : []).concat([{ value: "rank", label: "Build-up rankings" }, { value: "sector", label: "Sector OI" }, { value: "ban", label: "Ban list & MWPL" }, { value: "part", label: "Participant OI" }, { value: "src", label: "Data sources" }])} />
+        {tab === "live" && <LiveUnderlyingsTable />}
         {tab === "rank" && <Rankings rows={rows} />}
         {tab === "sector" && <SectorOi rows={rows} />}
         {tab === "ban" && <BanMwpl market={market} />}
         {tab === "part" && <Participants market={market} />}
-        {tab === "src" && <Sources status={status} />}
+        {tab === "src" && <><LiveFeedStatus /><Sources status={status} /></>}
       </DerivGate>
     </div>
   );

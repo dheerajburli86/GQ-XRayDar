@@ -27,6 +27,7 @@ import { createAgentProxy } from "./lib/agent.mjs";
 import { createFo, foConfig } from "./lib/fo.mjs";
 import { createLive } from "./lib/live.mjs";
 import { createLiveIndices } from "./lib/liveIndices.mjs";
+import { createKiteDeriv, kiteDerivConfig } from "./lib/kiteDeriv.mjs";
 import { createChatBot } from "./lib/chatBot.mjs";
 import { createFinxrayWebhook } from "./lib/finxrayWebhook.mjs";
 import { createNews } from "./lib/news.mjs";
@@ -84,6 +85,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const fo = deps.fo || createFo({ pool, log, fetchImpl, cfg: foConfig(cfg.env || process.env) });
   // live quotes + intraday bars read from the heatmap's Kite (india-live) and Massive (us-live) feeds
   const live = deps.live || createLive({ pool, data, log, pollMs: Number(process.env.LIVE_POLL_MS) || 3000 });
+  // live derivatives (every future and option Kite lists) through the dedicated Kite Connect app
+  const kd = deps.kiteDeriv || createKiteDeriv({ pool, log, fetchImpl, cfg: kiteDerivConfig(cfg.env || process.env) });
   const liveIdx = live.ingest ? createLiveIndices({ pool, live, apiKey: (cfg.env || process.env).FMP_API_KEY, fetchImpl, log }) : null;
   const limiter = new RateLimiter(cfg.rateLimitPerMin);
   const r = createRouter();
@@ -577,6 +580,22 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
 
   // ------------------------------------------------------------- derivatives (F&O end-of-day collector)
+  // ------------------------------------------------------------- live derivatives (Kite): every exchange Kite carries
+  const qn = (url, k, d) => { const v = Number(q(url, k, d)); return Number.isFinite(v) ? v : d; };
+  r.get("/api/deriv/live/status", async (req) => { await auth.any(req); return kd.status(); });
+  r.get("/api/deriv/live/underlyings", async (req) => { await auth.any(req); return kd.underlyings(); });
+  r.get("/api/deriv/live/chain", async (req, _, url) => { await auth.any(req); return kd.chain(q(url, "und", "NIFTY")); });
+  r.get("/api/deriv/live/contract", async (req, _, url) => { await auth.any(req); return kd.contract(q(url, "token", "")); });
+  r.get("/api/deriv/live/tape", async (req, _, url) => { await auth.any(req); return kd.tape({ und: q(url, "und", "") || null, limit: Math.min(2000, qn(url, "limit", 300)), blocksOnly: q(url, "blocks", "") === "1", cp: q(url, "cp", "") ? qn(url, "cp", 0) : null }); });
+  r.get("/api/deriv/live/futures", async (req) => { await auth.any(req); return kd.futures(); });
+  r.get("/api/deriv/live/unusual", async (req, _, url) => { await auth.any(req); return kd.unusual({ exch: q(url, "exch", "") || null, limit: Math.min(2000, qn(url, "limit", 400)) }); });
+  r.get("/api/deriv/live/series", async (req, _, url) => { await auth.any(req); return kd.series(q(url, "und", "NIFTY"), q(url, "date", "") || null); });
+  r.get("/api/deriv/live/candles", async (req, _, url) => { await auth.any(req); return kd.candles(q(url, "token", ""), { interval: q(url, "interval", "minute"), days: qn(url, "days", 1), oi: q(url, "oi", "1") !== "0" }); });
+  r.get("/api/deriv/snapshots", async (req) => { await auth.any(req); return kd.snapshotUnderlyings(); });
+  r.get("/api/deriv/snapshot/dates", async (req, _, url) => { await auth.any(req); return kd.snapshotDates(q(url, "und", "")); });
+  r.get("/api/deriv/snapshot", async (req, _, url) => { await auth.any(req); return kd.snapshot(q(url, "und", ""), q(url, "date", "")); });
+  r.post("/api/deriv/live/reconnect", async (req) => { need(await auth.web(req), "admin"); return kd.reconnect(); });
+
   r.get("/api/fo/status", async (req) => { await auth.any(req); return fo.status(); });
   r.post("/api/fo/run", async (req) => {
     const a = await auth.any(req);
@@ -808,12 +827,13 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       setTimeout(guard("fo", foTick), 45_000);
       log(`[jobs] F&O collector every ${foCfg.pollMinutes} min (backfill ${foCfg.backfill} sessions, chains kept ${foCfg.keepChains})`);
     }
+    if (kd.start()) log("[jobs] live derivatives feed (Kite) started");
     if (process.env.LIVE_ENABLED !== "false") { live.start().catch((e) => log(`[live] start failed: ${e.message}`)); liveIdx?.start(); }
     log(`[jobs] alerts every ${cfg.alertPollMinutes} min; tasks + digests every minute (morning ${cfg.morningSummaryTime} IST weekdays, weekly ${cfg.weeklySummaryTime} IST)`);
   }
-  async function close() { timers.forEach(clearInterval); shareBot.stop(); liveIdx?.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
+  async function close() { timers.forEach(clearInterval); shareBot.stop(); kd.stop(); liveIdx?.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
 
-  return { server, pool, startJobs, close, alerts, tasks, digests, data, analysis, fo, audit, tokens, live };
+  return { server, pool, startJobs, close, alerts, tasks, digests, data, analysis, fo, audit, tokens, live, kiteDeriv: kd };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

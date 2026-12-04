@@ -9,12 +9,16 @@ import { TvChart, lineData } from "../../components/TvChart.jsx";
 import { useAsync } from "../../lib/useAsync.js";
 import { navigate, href } from "../../lib/router.js";
 import { useDerivRows, DerivGate, UndSelect, DataNote, FP, fn, pc } from "./common.jsx";
+import { LiveFuturesBoard, LiveFeedLine } from "./live.jsx";
+import { useLiveStatus, liveReady } from "../../lib/derivLive.js";
 import { futuresTable, rollover, rolloverHistory, continuousFutures, ROLL_METHODS, cashFuturesArb, settlementInfo, INDIA_COSTS } from "../../../engine/deriv/futures.js";
 
 export default function Futures({ route }) {
   const { api, status, rows, loading, error } = useDerivRows();
   const und = route.query.und || rows?.find((r) => r.und === "NIFTY")?.und || rows?.[0]?.und;
-  const [tab, setTab] = useState("contracts");
+  const liveOk = liveReady(useLiveStatus());
+  const [tabSel, setTab] = useState(null);
+  const tab = tabSel || (liveOk ? "live" : "contracts");
   const [r, setR] = useState(0.065);
   const [q, setQ] = useState(0);
   const day = useAsync(() => (und ? api.chain(und) : Promise.resolve(null)), [und]);
@@ -32,8 +36,10 @@ export default function Futures({ route }) {
           <label className="small muted">Dividend yield for fair value <input type="number" step="0.1" value={(q * 100).toFixed(2)} onChange={(e) => setQ((+e.target.value || 0) / 100)} style={{ width: 70 }} />%</label>
         </div>
         <DataNote status={status} />
-        <Tabs value={tab} onChange={setTab} tabs={[{ value: "contracts", label: "Contracts & basis" }, { value: "roll", label: "Rollover & spreads" }, { value: "cont", label: "Continuous futures" }, { value: "arb", label: "Cash-futures arbitrage screen" }]} />
-        {day.loading && <Loading />}
+        <LiveFeedLine />
+        <Tabs value={tab} onChange={setTab} tabs={(liveOk ? [{ value: "live", label: "Live board (all exchanges)" }] : []).concat([{ value: "contracts", label: "Contracts & basis" }, { value: "roll", label: "Rollover & spreads" }, { value: "cont", label: "Continuous futures" }, { value: "arb", label: "Cash-futures arbitrage screen" }])} />
+        {tab === "live" && <LiveFuturesBoard />}
+        {tab !== "live" && day.loading && <Loading />}
         {tab === "contracts" && day.data && <Contracts day={day.data} tbl={tbl} hist={hist.data || []} r={r} />}
         {tab === "roll" && day.data && <Roll tbl={tbl} ro={ro} rh={rh} hist={hist.data || []} />}
         {tab === "cont" && <Continuous api={api} und={und} />}

@@ -158,7 +158,8 @@ test("exchange capability matrix and freeze-quantity slicing", () => {
   for (const ex of Object.keys(EXCHANGES)) for (const c of CAPABILITIES) assert.ok(capability(ex, c.key));
   assert.equal(capability("NSE", "eodChain"), "yes");
   assert.equal(capabilityNote("NSE", "eodChain"), null);
-  assert.match(capabilityNote("NSE", "depth"), /live/);
+  assert.equal(capabilityNote("NSE", "depth"), null); // live Kite feed
+  assert.match(capabilityNote("NSE", "span"), /vendor/);
   const s = freezeSlices("NSE", "NIFTY", 4000, 75);
   assert.equal(s.slices.reduce((a, x) => a + x, 0), 4000);
   assert.ok(s.slices.every((x) => x <= 1800));

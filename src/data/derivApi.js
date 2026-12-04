@@ -3,6 +3,10 @@
 import { createClient } from "@supabase/supabase-js";
 import { DATA_SOURCE } from "./api.js";
 import { decodeDay } from "../../engine/deriv/codec.js";
+import { liveApi } from "../lib/derivLive.js";
+
+/** BSE F&O, MCX and currency underlyings (BFO:SENSEX, MCX:CRUDEOIL ...) are stored by the live feed, not the NSE files. */
+const isKiteOnly = (und) => String(und || "").includes(":");
 
 const env = import.meta.env;
 let inst = null;
@@ -30,9 +34,9 @@ function supabaseDeriv(sb) {
       return (await all(() => sb.from("tas_fo_stats").select("und,kind,s").eq("date", st.latest).order("und"))).map((r) => ({ und: r.und, kind: r.kind, s: r.s }));
     }),
     statsOn: (date) => cache(`son:${date}`, async () => (await all(() => sb.from("tas_fo_stats").select("und,kind,s").eq("date", date).order("und"))).map((r) => ({ und: r.und, kind: r.kind, s: r.s }))),
-    history: (und) => cache(`h:${und}`, async () => (await all(() => sb.from("tas_fo_stats").select("date,s").eq("und", und).order("date"))).map((r) => r.s)),
-    chainDates: (und) => cache(`cd:${und}`, async () => (await one(sb.from("tas_fo_chain").select("date").eq("und", und).order("date"))).map((r) => r.date)),
-    chain: (und, date) => cache(`c:${und}:${date}`, async () => {
+    history: (und) => (isKiteOnly(und) ? Promise.resolve([]) : cache(`h:${und}`, async () => (await all(() => sb.from("tas_fo_stats").select("date,s").eq("und", und).order("date"))).map((r) => r.s))),
+    chainDates: (und) => (isKiteOnly(und) ? liveApi.snapshotDates(und).catch(() => []) : null) || cache(`cd:${und}`, async () => (await one(sb.from("tas_fo_chain").select("date").eq("und", und).order("date"))).map((r) => r.date)),
+    chain: (und, date) => (date === "LIVE" ? liveApi.chain(und) : null) || (isKiteOnly(und) ? (async () => { const ds = date ? [date] : await liveApi.snapshotDates(und); const d = date || ds.at(-1); return d ? liveApi.snapshot(und, d) : liveApi.chain(und).catch(() => null); })() : null) || cache(`c:${und}:${date}`, async () => {
       let q = sb.from("tas_fo_chain").select("date,und,kind,spot,lot,data").eq("und", und);
       q = date ? q.eq("date", date) : q.order("date", { ascending: false }).limit(1);
       const rows = await one(q);

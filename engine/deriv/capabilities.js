@@ -23,14 +23,14 @@ export const CAPABILITIES = [
 ];
 
 export const EXCHANGES = {
-  NSE: { name: "NSE (equity derivatives)", connected: true, source: "NSE archive, end-of-day files via the nse-fo-fetch proxy",
-    caps: { eodChain: "yes", eodFutures: "yes", intradayChain: "feed", bidAsk: "feed", depth: "feed", tape: "feed", participantOi: "yes", mwpl: "yes", span: "vendor", european: "yes", american: "no", physical: "yes" } },
-  BSE: { name: "BSE (SENSEX / BANKEX derivatives)", connected: false, source: "BSE end-of-day files (adapter defined, not collected yet)",
-    caps: { eodChain: "feed", eodFutures: "feed", intradayChain: "feed", bidAsk: "feed", depth: "feed", tape: "feed", participantOi: "no", mwpl: "no", span: "vendor", european: "yes", american: "no", physical: "yes" } },
-  NSE_CDS: { name: "NSE currency derivatives", connected: false, source: "NSE CDS bhavcopy (adapter defined, not collected yet)",
-    caps: { eodChain: "feed", eodFutures: "feed", intradayChain: "feed", bidAsk: "feed", depth: "feed", tape: "feed", participantOi: "no", mwpl: "na", span: "vendor", european: "yes", american: "no", physical: "na" } },
-  MCX: { name: "MCX commodities", connected: false, source: "MCX bhavcopy or licensed feed",
-    caps: { eodChain: "vendor", eodFutures: "vendor", intradayChain: "vendor", bidAsk: "vendor", depth: "vendor", tape: "vendor", participantOi: "no", mwpl: "na", span: "vendor", european: "yes", american: "no", physical: "yes" } },
+  NSE: { name: "NSE (equity derivatives)", connected: true, source: "NSE archive end-of-day files (nse-fo-fetch proxy) + live Zerodha Kite feed",
+    caps: { eodChain: "yes", eodFutures: "yes", intradayChain: "yes", bidAsk: "yes", depth: "yes", tape: "yes", participantOi: "yes", mwpl: "yes", span: "vendor", european: "yes", american: "no", physical: "yes" } },
+  BSE: { name: "BSE (SENSEX / BANKEX / SENSEX50 derivatives)", connected: true, source: "live Zerodha Kite feed; sessions stored by the feed (tas_deriv_snapshot)",
+    caps: { eodChain: "yes", eodFutures: "yes", intradayChain: "yes", bidAsk: "yes", depth: "yes", tape: "yes", participantOi: "no", mwpl: "no", span: "vendor", european: "yes", american: "no", physical: "yes" } },
+  NSE_CDS: { name: "NSE / BSE currency derivatives", connected: true, source: "live Zerodha Kite feed; sessions stored by the feed",
+    caps: { eodChain: "yes", eodFutures: "yes", intradayChain: "yes", bidAsk: "yes", depth: "yes", tape: "yes", participantOi: "no", mwpl: "na", span: "vendor", european: "yes", american: "no", physical: "na" } },
+  MCX: { name: "MCX commodities", connected: true, source: "live Zerodha Kite feed; sessions stored by the feed",
+    caps: { eodChain: "yes", eodFutures: "yes", intradayChain: "yes", bidAsk: "yes", depth: "yes", tape: "yes", participantOi: "no", mwpl: "na", span: "vendor", european: "yes", american: "no", physical: "yes" } },
   CME: { name: "CME Group", connected: false, source: "licensed vendor feed",
     caps: { eodChain: "vendor", eodFutures: "vendor", intradayChain: "vendor", bidAsk: "vendor", depth: "vendor", tape: "vendor", participantOi: "no", mwpl: "na", span: "vendor", european: "yes", american: "yes", physical: "yes" } },
   CBOE: { name: "Cboe", connected: false, source: "licensed vendor feed",
@@ -66,7 +66,7 @@ export const EXCHANGE_RULES = {
     version: "freeze limits: BSE single-order limits (SENSEX 1000, BANKEX 900, SENSEX50 1800; no 2026 revision found, not re-verified against a 2026 notice)", mwplNearBan: 0.8, mwplBan: 0.95, mwplExit: 0.8, physicalWarnDays: 5, freezeQty: { SENSEX: 1000, BANKEX: 900, SENSEX50: 1800 },
     expiry: { index: "SENSEX weekly on Thursday", stock: "last Thursday" }, settlement: { index: "cash", stock: "physical" }, style: "European", tradingHours: "09:15-15:30 IST", tick: 0.05,
   },
-  MCX: { version: "not connected", expiry: { commodity: "contract-specific (product calendar)" }, settlement: { commodity: "cash or delivery per product; tender / delivery period before expiry" }, style: "European (options on futures)", tradingHours: "09:00-23:30 IST (varies by product)" },
+  MCX: { version: "live through Kite; contract rules from MCX product calendars", expiry: { commodity: "contract-specific (product calendar)" }, settlement: { commodity: "cash or delivery per product; tender / delivery period before expiry" }, style: "European (options on futures)", tradingHours: "09:00-23:30 IST (varies by product)" },
 };
 
 /** Split an order quantity (units) into slices no larger than the freeze quantity. */
