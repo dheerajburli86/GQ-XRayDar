@@ -77,7 +77,7 @@ export default function Breadth({ route }) {
       mma: [{ type: "line", data: lineData(b.dates, b.pctBullMma), options: { color: "#a78bfa", lineWidth: 2, title: "% bullish weekly MMA" } }],
       ewcw: ratio ? [{ type: "line", data: lineData(ratio.dates, ratio.ratio), options: { color: "#f472b6", lineWidth: 2, title: "EW/CW" }, priceLines: [{ price: 100, color: "#6b7280" }] }] : [],
     };
-  }, [data, raw.b]);
+  }, [data, raw]);
   const div = data?.b && data?.cw ? breadthDivergence(data.cw, data.b) : null;
   const n = data?.b ? data.b.dates.length - 1 : -1;
   return (
