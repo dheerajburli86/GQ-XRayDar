@@ -1011,7 +1011,7 @@ export const STUDIES = [
   { key: "wyckoff", label: "Wyckoff range (simplified)", pane: "price", params: { range: 40, maxAtr: 6, trend: 60, trendPct: 15 } },
   { key: "hurst", label: "Hurst exponent and fractal dimension", pane: "own", params: { n: 100 } },
   { key: "rsRatio", label: "Relative strength ratio and RS ROC (needs Compare)", pane: "own", params: { roc: 63 } },
-  { key: "rsiRs", label: "RSI of RS and RSI of RSI of RS (needs Compare)", pane: "own", params: { n: 14, hi: 70, lo: 30 } },
+  { key: "rsiRs", label: "RSI of RS (needs Compare)", pane: "own", params: { n: 14, hi: 70, lo: 30 } },
   { key: "mansfield", label: "Mansfield relative strength (needs Compare)", pane: "own", params: { n: 200 } },
   { key: "rrg", label: "RRG RS-Ratio / RS-Momentum (needs Compare)", pane: "own", params: { ratio: 26, mom: 4 } },
   { key: "beta", label: "Beta and correlation (needs Compare)", pane: "own", params: { n: 252 } },

@@ -6,7 +6,7 @@ import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate } from "../lib/router.js";
 import { PageHead, Select, Seg, Loading, Empty, Pct, StockLink } from "../components/ui.jsx";
-import { fieldColumn } from "../components/pickers.jsx";
+import { fieldColumn, watchColumn } from "../components/pickers.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { glocomBand, groupMoves, groupTimeline, smallGroups, GLOCOM_RULES, NEUTRAL } from "../../engine/glocom.js";
 import { METHODOLOGY } from "../../engine/methodology.js";
@@ -154,6 +154,7 @@ function GroupDetail({ hist, name, market, level, rows, onClose }) {
       <div className="card"><h3>Stocks ({stocks.length})</h3>
         <DataTable exportName={`glocom_${name}`} rows={stocks} pageSize={15} compact maxHeight={360} onRowClick={(r) => navigate(`stock/${r.id}`)} initialSort={{ key: "g", dir: "asc" }}
           columns={[
+            watchColumn,
             { key: "s", label: "Stock", value: (r) => r.sec.symbol, render: (r) => <StockLink sec={r.sec} /> },
             fieldColumn("capUsd"),
             { key: "g", label: "GLOCOM", value: (r) => r.flat.glocomCode, render: (r) => <GBadge small code={r.flat.glocomCode} label={r.flat.glocom} /> },

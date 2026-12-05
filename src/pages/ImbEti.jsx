@@ -2,6 +2,7 @@
 // characteristic (yes / no / unknown), the notes behind each answer, recent
 // changes, and alerts on a change. No score, no rank, no view.
 import { sizeColumn } from "../components/pickers.jsx";
+import { AddToWatchlist } from "../components/AddToWatchlist.jsx";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -59,6 +60,7 @@ export default function ImbEti() {
           <div className="grid" style={{ gridTemplateColumns: "minmax(0,1fr) 380px" }}>
             <DataTable exportName="imb_eti_characteristics" rows={rows} initialSort={{ key: "sym", dir: "asc" }} onRowClick={(c) => setSel(c.id)} selectedId={sel}
               columns={[
+                { key: "wl", label: "", sortable: false, export: false, value: () => 0, render: (c) => (c.row?.sec ? <AddToWatchlist sec={c.row.sec} row={c.row} /> : null) },
                 { key: "sym", label: "Company", value: (c) => c.symbol, render: (c) => <span title={c.name}><b>{c.symbol}</b> <span className="small muted">{c.name}</span></span> },
                 sizeColumn((c) => c.row?.sec),
                 { key: "ind", label: "Industry", value: (c) => c.industry, render: (c) => <span className="small">{c.industry || "—"}</span> },
