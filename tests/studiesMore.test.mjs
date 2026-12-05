@@ -55,3 +55,19 @@ test("studiesExtra: a pivot is confirmed only by the bars after it, and an insid
   assert.deepEqual(X.priceActionBars([5, 4], [1, 2], 7), [{ i: 1, kind: "IB" }]);
   assert.deepEqual(X.liquiditySweeps([1, 1, 1, 3], [0, 0, 0, 0], [1, 1, 1, 0.9], 3), [{ i: 3, dir: -1 }]);
 });
+
+import * as A from "../engine/studiesAuto.js";
+test("studiesAuto: aligned finite output and structure logic", async () => {
+  const n = 600, c = [], h = [], l = [], o = [], v = [], t = [];
+  let p = 100; for (let i = 0; i < n; i++) { const r = Math.sin(i / 9) * 2 + Math.sin(i / 31) * 3 + ((i * 7919) % 13 - 6) / 10; o.push(p); p = Math.max(5, p + r); c.push(p); h.push(Math.max(o[i], p) + 0.7); l.push(Math.min(o[i], p) - 0.7); v.push(1000 + ((i * 31) % 17) * 50); t.push(new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10)); }
+  const m = A.mesaCycle(c); for (const k of ["period", "mama", "fama", "sine", "lead"]) assert.equal(m[k].length, n);
+  assert.ok(m.mama.filter((x) => x != null).every(Number.isFinite));
+  assert.equal(A.demandIndex(c, v).length, n);
+  const r = A.priceVolumeRank(c, v); assert.ok(r.rank.filter((x) => x != null).every((x) => x >= 1 && x <= 4));
+  const pr = A.periodRanges(t, h, l, c); assert.equal(pr.awr.length, n); assert.ok(pr.awr.at(-1) > 0);
+  assert.ok(A.swings(h, l, 5).length > 4);
+  assert.ok(A.volatilityCones(c).length > 3);
+  assert.ok(A.dominantCycle(c, 500, 8, 120));
+  for (const z of A.orderBlocks(o, h, l, c)) assert.ok(z.top >= z.bot);
+  const lb = (await import("../engine/chartTools.js")).lineBreak({ time: t, close: c }); assert.ok(lb.length > 5);
+});

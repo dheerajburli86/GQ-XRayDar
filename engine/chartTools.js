@@ -192,3 +192,18 @@ function weekKey(t) {
   const d = new Date(`${t}T00:00:00Z`); const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day);
   return d.toISOString().slice(0, 10);
 }
+
+/** Line Break chart (three-line break by default): a new line forms when the close goes past the high / low of the last n lines; a reversal must clear all n. */
+export function lineBreak(b, n = 3) {
+  const lines = []; n = Math.max(1, Math.round(n));
+  for (let i = 0; i < b.close.length; i++) {
+    const c = b.close[i];
+    if (!lines.length) { if (i) lines.push({ time: b.time[i], open: b.close[0], close: c, up: c >= b.close[0] }); continue; }
+    const last = lines.at(-1), recent = lines.slice(-n), top = Math.max(...recent.map((x) => Math.max(x.open, x.close))), bot = Math.min(...recent.map((x) => Math.min(x.open, x.close)));
+    if (last.up && c > last.close) lines.push({ time: b.time[i], open: last.close, close: c, up: true });
+    else if (!last.up && c < last.close) lines.push({ time: b.time[i], open: last.close, close: c, up: false });
+    else if (last.up && c < bot) lines.push({ time: b.time[i], open: last.open, close: c, up: false });
+    else if (!last.up && c > top) lines.push({ time: b.time[i], open: last.open, close: c, up: true });
+  }
+  return lines;
+}

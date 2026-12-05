@@ -22,11 +22,11 @@ const sig = (o) => JSON.stringify([o.price.map((s) => [s.data, s.priceLines]), o
 const LISTED = STUDIES.filter((s) => s.key !== "avwap");
 const HIST_ONLY = new Set(["accel", "cmf", "elder", "force", "chaikinOsc", "coppock", "volosc", "ao", "bop", "mansfield"]);
 // drawn as markers / one level only, so there is no line width to set (colours are checked)
-const MARKER_ONLY = ["barsPA", "pivotHL", "equalHL", "sweeps", "candlesMore"];
+const MARKER_ONLY = ["barsPA", "pivotHL", "equalHL", "sweeps", "candlesMore", "orderBlocks","supplyDemand","autoTrend","elliott","harmonic","gannFan","timeCycles","volCones"];
 const NO_WIDTH = new Set(["structure", "fvg", "fractals", "vcp", "wyckoff", ...MARKER_ONLY]);
 // pattern detectors: on the random-walk fixture there is no VCP / Wyckoff range, so their settings
 // cannot show; tests/indicatorList.test.mjs builds series that contain them and checks the settings there
-const DETECTORS = new Set(["vcp", "wyckoff"]);
+const DETECTORS = new Set(["vcp", "wyckoff", "orderBlocks", "supplyDemand", "elliott", "harmonic", "gannFan", "timeCycles", "mesa", "volCones"]);
 
 // settings that only matter in a situation the fixture does not create
 const NO_VISIBLE_CHANGE = new Set([

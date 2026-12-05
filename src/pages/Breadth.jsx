@@ -8,6 +8,7 @@ import { PageHead, Select, Badge, Kpi, Loading, Pct } from "../components/ui.jsx
 import { TvChart, ChartSync, lineData } from "../components/TvChart.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { breadthDivergence } from "../../engine/breadth.js";
+import { breadthIndicators } from "../../engine/breadthIndicators.js";
 import { ewcw } from "../../engine/analytics.js";
 
 export default function Breadth({ route }) {
@@ -48,7 +49,27 @@ export default function Breadth({ route }) {
     if (!data?.b) return null;
     const b = data.b;
     const ratio = data.cw && data.ew ? ewcw(data.ew, data.cw) : null;
+    // the extra indicators are computed on the full stored history (their averages need warm-up), then cut to the chosen period
+    const full = breadthIndicators(raw.b), pos = new Map(raw.b.dates.map((x, i) => [x, i]));
+    const pick = (a) => (a ? b.dates.map((x) => a[pos.get(x)]) : null);
+    const ln = (a, color, title, w = 2, pl) => (a ? [{ type: "line", data: lineData(b.dates, pick(a)), options: { color, lineWidth: w, title }, ...(pl ? { priceLines: pl } : {}) }] : []);
+    const zero = [{ price: 0, color: "#6b7280" }];
+    const extra = full ? [
+      ["McClellan Oscillator (19 / 39-day)", ln(full.mcclellan, "#38bdf8", "McClellan", 2, zero)],
+      ["McClellan Summation Index", ln(full.summation, "#a78bfa", "Summation", 2, zero)],
+      ["Advance / decline ratio", ln(full.adRatio, "#2563eb", "Adv / Dec", 1, [{ price: 1, color: "#6b7280" }])],
+      ["Zweig Breadth Thrust (10-day EMA of advancers share; thrust = below 0.40 to above 0.615 within 10 days)", [...ln(full.zweig, "#f59e0b", "Zweig", 2, [{ price: 0.615, color: "#16a34a" }, { price: 0.4, color: "#dc2626" }]), { type: "histogram", data: lineData(b.dates, pick(full.zweigThrust.map((x) => (x ? 0.7 : null)))), options: { color: "#16a34a", title: "Thrust" } }]],
+      ["High-Low Index (10-day average of highs / (highs + lows), %)", ln(full.highLow, "#34d399", "High-Low", 2, [{ price: 70, color: "#16a34a" }, { price: 30, color: "#dc2626" }])],
+      ["New highs minus new lows", [{ type: "histogram", data: lineData(b.dates, pick(full.nhnl)), options: { color: "#14a44d", title: "NH - NL" } }]],
+      ["Bullish Percent Index (simplified point-and-figure: 2% boxes, 3-box reversal)", ln(full.bpi, "#fb7185", "BPI %", 2, [{ price: 70, color: "#dc2626" }, { price: 30, color: "#16a34a" }])],
+      ...(full.hasVol ? [
+        ["TRIN / Arms Index (below 1 = volume favours advancers)", ln(full.trin, "#f472b6", "TRIN", 1, [{ price: 1, color: "#6b7280" }])],
+        ["Up volume / down volume", ln(full.udRatio, "#22d3ee", "Up / Down vol", 1, [{ price: 1, color: "#6b7280" }])],
+        ["Cumulative Volume Index", ln(full.cvi, "#a78bfa", "CVI")],
+      ] : []),
+    ].filter(([, sp]) => sp.length) : [];
     return {
+      extra, hasVol: !!full?.hasVol,
       idx: [{ type: "line", data: lineData(data.cw.dates, data.cw.level), options: { color: "#14a44d", lineWidth: 2, title: "CW index" } }],
       ad: [{ type: "line", data: lineData(b.dates, b.adLine), options: { color: "#2563eb", lineWidth: 2, title: "A/D line" } }],
       pct: [{ type: "line", data: lineData(b.dates, b.pct20), options: { color: "#22d3ee", lineWidth: 1, title: "% > 20d" } }, { type: "line", data: lineData(b.dates, b.pct50), options: { color: "#14a44d", lineWidth: 2, title: "% > 50d" }, priceLines: [{ price: 50, color: "#6b7280" }] }, { type: "line", data: lineData(b.dates, b.pct200), options: { color: "#d97706", lineWidth: 1, title: "% > 200d" } }],
@@ -56,7 +77,7 @@ export default function Breadth({ route }) {
       mma: [{ type: "line", data: lineData(b.dates, b.pctBullMma), options: { color: "#a78bfa", lineWidth: 2, title: "% bullish weekly MMA" } }],
       ewcw: ratio ? [{ type: "line", data: lineData(ratio.dates, ratio.ratio), options: { color: "#f472b6", lineWidth: 2, title: "EW/CW" }, priceLines: [{ price: 100, color: "#6b7280" }] }] : [],
     };
-  }, [data]);
+  }, [data, raw.b]);
   const div = data?.b && data?.cw ? breadthDivergence(data.cw, data.b) : null;
   const n = data?.b ? data.b.dates.length - 1 : -1;
   return (
@@ -78,6 +99,11 @@ export default function Breadth({ route }) {
             {[["CW index", charts.idx], ["Advance / decline line", charts.ad], ["% above 20 / 50 / 200-day EMA", charts.pct], ["New 52-week highs (up) and lows (down)", charts.hl], ["% of stocks with a bullish weekly MMA", charts.mma], ["EW / CW ratio (participation)", charts.ewcw]].map(([t, s]) => (
               <div key={t} className="card tight"><div className="small muted" style={{ padding: "0 4px 4px" }}>{t}</div><TvChart height={190} series={s} sync={sync} /></div>))}
           </div>
+          {charts.extra.length > 0 && <>
+            <h3 style={{ margin: "6px 0 0" }}>More breadth indicators</h3>
+            {!charts.hasVol && <p className="small muted">TRIN, up / down volume, the Cumulative Volume Index and Bullish Percent appear after the next engine run (up / down volume is stored from that run on). Bullish Percent is a simplified point-and-figure reading, not the vendor definition.</p>}
+            <div className="grid g2">{charts.extra.map(([t, sp]) => <div key={t} className="card tight"><div className="small muted" style={{ padding: "0 4px 4px" }}>{t}</div><TvChart height={190} series={sp} sync={sync} /></div>)}</div>
+          </>}
           {data.sectors.length > 0 && <div className="card"><h3>Sector participation (% above 50-day EMA)</h3>
             <DataTable exportName="sector_participation" rowKey={(r) => r.name} pageSize={20} initialSort={{ key: "now", dir: "desc" }}
               rows={data.sectors.map((s) => { const p = s.rec.pct50, k = p.length - 1; return { name: s.name, now: p[k], c1: k >= 21 ? p[k] - p[k - 21] : null, c3: k >= 63 ? p[k] - p[k - 63] : null }; })}

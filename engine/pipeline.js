@@ -333,7 +333,7 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
         while (k + 1 < W.n && W.b.time[k + 1] < dates[t]) k++;
         if (k >= 0 && W.states[k]) wb[t] = W.states[k].bull ? 1 : 0;
       }
-      if (isStock(sec)) breadth.add({ firstT: s.first, lastT: s.last, barAt: s.barAt, traded: s.traded, close: b.close, e20: an.dayEma.e20, e50: an.dayEma.e50, e200: an.dayEma.e200, hi52: an.dayEma.hi52, lo52: an.dayEma.lo52, weeklyBullAt: wb },
+      if (isStock(sec)) breadth.add({ firstT: s.first, lastT: s.last, barAt: s.barAt, traded: s.traded, close: b.close, volume: b.volume, e20: an.dayEma.e20, e50: an.dayEma.e50, e200: an.dayEma.e200, hi52: an.dayEma.hi52, lo52: an.dayEma.lo52, weeklyBullAt: wb },
         ["G", `R:${sec.region}`, `M:${sec.classification}`, `C:${country}`],
         [`G|S:${sec.gicsSector || sec.sector}`, `R:${sec.region}|S:${sec.gicsSector || sec.sector}`, `C:${country}|S:${sec.sector}`]);
     }

@@ -22,7 +22,7 @@ import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
 import { rowRankCmp } from "../../engine/turnover.js";
 import { loadInstrument } from "../lib/series.js";
 import { aggregate, emaStrict, rsi, macd } from "../../engine/indicators.js";
-import { heikinAshi, supportResistance, renko, kagi, pointFigure, volumeProfile, fibonacci, valueArea } from "../../engine/chartTools.js";
+import { heikinAshi, supportResistance, renko, kagi, pointFigure, lineBreak, volumeProfile, fibonacci, valueArea } from "../../engine/chartTools.js";
 import { chartPatterns } from "../../engine/patterns.js";
 import { countryFamily } from "../../engine/geography.js";
 import { getDerivApi } from "../data/derivApi.js";
@@ -51,7 +51,7 @@ import { IndicatorSettingsButton } from "../components/IndicatorSettings.jsx";
 import { movingAverage } from "../../engine/studies.js";
 
 const UP = "#16a34a", DOWN = "#dc2626";
-const STYLES = [["candles", "Candles"], ["ha", "Heikin-Ashi"], ["line", "Line"], ["bar", "Bars"], ["renko", "Renko"], ["kagi", "Kagi"], ["pnf", "Point & Figure"], ["tpo", "Market profile"]];
+const STYLES = [["candles", "Candles"], ["ha", "Heikin-Ashi"], ["line", "Line"], ["bar", "Bars"], ["renko", "Renko"], ["kagi", "Kagi"], ["pnf", "Point & Figure"], ["linebreak", "Line Break (3)"], ["tpo", "Market profile"]];
 const TIME_STYLES = new Set(["candles", "ha", "line", "bar"]);
 const DEFAULT_VIEW = { tf: "D", style: "candles", ema: true, mma: false, sr: true, vp: false, vol: true, rsi: true, macd: false, cmp: null, fib: false, pat: true, fo: true, studies: {} };
 
@@ -467,6 +467,9 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
       if (v.style === "renko") {
         const r = ind.renkoBox ? renko(bars, ind.renkoBox) : renko(bars);
         main = add(CandlestickSeries, r.bricks.map((b, i) => ({ time: seq(i), open: b.open, high: b.high, low: b.low, close: b.close })), { upColor: UP, downColor: DOWN, borderVisible: false, wickVisible: false, lastValueVisible: true, title: `Renko box ${r.box}` });
+      } else if (v.style === "linebreak") {
+        const r = lineBreak(bars, 3);
+        main = add(CandlestickSeries, r.map((b, i) => ({ time: seq(i), open: b.open, high: Math.max(b.open, b.close), low: Math.min(b.open, b.close), close: b.close })), { upColor: UP, downColor: DOWN, borderVisible: false, wickVisible: false, lastValueVisible: true, title: "Three-line break" });
       } else if (v.style === "kagi") {
         const k = kagi(bars, ind.kagiPct);
         main = add(LineSeries, k.map((p, i) => ({ time: seq(i), value: p.price, color: p.yang === false ? DOWN : UP })), { lineWidth: 2, lineType: 1, lastValueVisible: true, title: `Kagi ${ind.kagiPct}%` });

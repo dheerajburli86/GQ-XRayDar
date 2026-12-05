@@ -6,6 +6,7 @@
 export const STYLE_WORDS = [
   [/\bheikin[\s-]?ashi\b|\bha\b/, "ha"],
   [/\bcandle(stick)?s?\b/, "candles"],
+  [/\b(three|3)[ -]?line[ -]?break\b|\bline break\b/, "linebreak"],
   [/\bline( chart| graph)?\b/, "line"],
   [/\b(ohlc )?bars?( chart)?\b/, "bar"],
   [/\brenko\b/, "renko"],
