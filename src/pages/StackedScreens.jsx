@@ -192,10 +192,11 @@ export default function StackedScreens({ route }) {
   const [top, setTop] = useState(170);
   const hasCols = !!columns;
   useLayoutEffect(() => { const el = anlRef.current; if (el) setTop(Math.max(60, el.getBoundingClientRect().top + window.scrollY)); }, [hasCols, vh, mode, v.avgOnly, rg.from, rg.to, picking, tray.open, tray.tab]);
-  const paneH = Math.max(70, Math.floor((vh - top - 22 - 34) / (nRows + 0.35)));
+  // at least 100 px a pane: below that an RSI pane is unreadable, so a short window scrolls a little instead
+  const paneH = Math.max(100, Math.floor((vh - top - 22 - 34) / (nRows + 0.5)));
 
   const renderCol = (col, ci, full) => {
-    const rowsH = col.rows.map((_, ri) => (ri === 0 ? Math.round(paneH * 1.35) : paneH));
+    const rowsH = col.rows.map((_, ri) => (ri === 0 ? Math.round(paneH * 1.5) : paneH));
     const exH = (extras[ci]?.panes || []).map(() => Math.round(paneH * 0.8));
     const total = rowsH.reduce((x, y) => x + y, 0) + exH.reduce((x, y) => x + y, 0);
     const k = full ? Math.max(0.6, (vh - fsBarH - 18 - 13 * (rowsH.length + exH.length)) / Math.max(1, total)) : 1;

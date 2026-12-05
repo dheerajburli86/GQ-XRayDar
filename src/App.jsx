@@ -100,7 +100,7 @@ const pages = {
 
 
 /** Big, thick Back button on every page and every drill-down (owner's request). All drills are URL-based, so the browser history is the stack. */
-function BackBar() {
+function BackBar({ compact = false }) {
   const goBack = () => {
     const before = window.location.hash;
     if (window.history.length > 1) window.history.back();
@@ -108,7 +108,7 @@ function BackBar() {
     setTimeout(() => { if (window.location.hash === before) navigate("home"); }, 350);
   };
   return (
-    <div className="backbar">
+    <div className={`backbar${compact ? " compact" : ""}`}>
       <button className="backbtn" onClick={goBack} title="Go back one step (Alt+←)"><span className="backarrow">←</span> Back</button>
       <a className="backhome" href={href("home")} title="Start page">⌂ Start</a>
     </div>
@@ -330,7 +330,7 @@ function Shell() {
         <ErrorBoundary silent><NewsTicker /></ErrorBoundary>
         <DataWindow />
         <div className="content">
-          {route.page !== "home" && <BackBar />}
+          {route.page !== "home" && <BackBar compact={["screens", "tiles", "workspace", "chart"].includes(route.page)} />}
           {loadErr && (
             <div className="note warn row between" role="alert" style={{ marginBottom: 8 }}>
               <span>Some data on this page could not be loaded ({String(loadErr).slice(0, 160)}). Check the connection and try again.</span>

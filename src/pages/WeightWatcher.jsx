@@ -132,7 +132,7 @@ export default function WeightWatcher({ route }) {
                 <Check checked={log} onChange={setLog}>Log scale</Check>
               </div>
             </div>
-            <TvChart height={Math.max(560, Math.round((typeof window !== "undefined" ? window.innerHeight : 900) * 0.68))} series={series} hoverNames logScale={log} />
+            <TvChart height={Math.max(560, Math.round((typeof window !== "undefined" ? window.innerHeight : 900) * 0.68))} series={series} hoverNames logScale={log} scaleMargins={{ top: 0.06, bottom: 0.04 }} />
             {grp.gaps?.length > 0 && <div className="note small" style={{ margin: "4px 6px" }}>
               {grp.gaps.length} quarter{grp.gaps.length > 1 ? "s" : ""} left empty ({grp.gaps[0].date}{grp.gaps.length > 1 ? ` to ${grp.gaps.at(-1).date}` : ""}): {[...new Set(grp.gaps.flatMap((g) => g.countries))].slice(0, 6).join(", ")} had too few stocks with prices then, so any weight would be wrong.</div>}
             <div className="legend" style={{ padding: 6 }}>

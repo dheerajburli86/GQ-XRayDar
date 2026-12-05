@@ -71,8 +71,8 @@ function Contracts({ day, tbl, hist, r }) {
         <p className="legend-note">Carry = ln(F/S) ÷ T (continuous, annualised). Implied dividend yield = risk-free {(r * 100).toFixed(2)}% − carry. Fair value = S·e^((r − q)T).</p>
       </div>
       <div className="grid g2">
-        <div className="card"><div className="h3">Futures curve</div><XYChart height={200} series={[{ name: "Futures", type: "line", color: "#2563eb", points: [{ x: 0, y: day.spot }, ...tbl.map((t) => ({ x: t.dte, y: t.price }))] }, { name: "Fair value", type: "line", color: "var(--muted)", dash: "4 3", points: [{ x: 0, y: day.spot }, ...tbl.map((t) => ({ x: t.dte, y: t.fair }))] }]} xLabel="days to expiry" /></div>
-        <div className="card"><div className="h3">Historical near-month basis %</div><TvChart height={200} series={[{ id: "b", type: "line", data: lineData(d, hist.map((h) => (h.fut?.basisPct != null ? h.fut.basisPct * 100 : null))).filter((p) => p.value != null), options: { color: "#0891b2" } }]} /></div>
+        <div className="card"><div className="h3">Futures curve</div><XYChart height={240} series={[{ name: "Futures", type: "line", color: "#2563eb", points: [{ x: 0, y: day.spot }, ...tbl.map((t) => ({ x: t.dte, y: t.price }))] }, { name: "Fair value", type: "line", color: "var(--muted)", dash: "4 3", points: [{ x: 0, y: day.spot }, ...tbl.map((t) => ({ x: t.dte, y: t.fair }))] }]} xLabel="days to expiry" /></div>
+        <div className="card"><div className="h3">Historical near-month basis %</div><TvChart height={240} series={[{ id: "b", type: "line", data: lineData(d, hist.map((h) => (h.fut?.basisPct != null ? h.fut.basisPct * 100 : null))).filter((p) => p.value != null), options: { color: "#0891b2" } }]} /></div>
       </div>
       <div className="card">
         <div className="h3">Settlement and last trading day ({near?.expiry})</div>

@@ -97,12 +97,12 @@ export default function Breadth({ route }) {
           </div>
           <div className="grid g2">
             {[["CW index", charts.idx], ["Advance / decline line", charts.ad], ["% above 20 / 50 / 200-day EMA", charts.pct], ["New 52-week highs (up) and lows (down)", charts.hl], ["% of stocks with a bullish weekly MMA", charts.mma], ["EW / CW ratio (participation)", charts.ewcw]].map(([t, s]) => (
-              <div key={t} className="card tight"><div className="small muted" style={{ padding: "0 4px 4px" }}>{t}</div><TvChart height={190} series={s} sync={sync} /></div>))}
+              <div key={t} className="card tight"><div className="small muted" style={{ padding: "0 4px 4px" }}>{t}</div><TvChart height={240} series={s} sync={sync} /></div>))}
           </div>
           {charts.extra.length > 0 && <>
             <h3 style={{ margin: "6px 0 0" }}>More breadth indicators</h3>
             {!charts.hasVol && <p className="small muted">TRIN, up / down volume, the Cumulative Volume Index and Bullish Percent appear after the next engine run (up / down volume is stored from that run on). Bullish Percent is a simplified point-and-figure reading, not the vendor definition.</p>}
-            <div className="grid g2">{charts.extra.map(([t, sp]) => <div key={t} className="card tight"><div className="small muted" style={{ padding: "0 4px 4px" }}>{t}</div><TvChart height={190} series={sp} sync={sync} /></div>)}</div>
+            <div className="grid g2">{charts.extra.map(([t, sp]) => <div key={t} className="card tight"><div className="small muted" style={{ padding: "0 4px 4px" }}>{t}</div><TvChart height={240} series={sp} sync={sync} /></div>)}</div>
           </>}
           {data.sectors.length > 0 && <div className="card"><h3>Sector participation (% above 50-day EMA)</h3>
             <DataTable exportName="sector_participation" rowKey={(r) => r.name} pageSize={20} initialSort={{ key: "now", dir: "desc" }}

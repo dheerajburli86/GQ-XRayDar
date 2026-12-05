@@ -152,8 +152,8 @@ export default function BreadthAnalyser() {
           </div>
           <div className="row" style={{ gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
             <b>Periods</b>
-            {LOOKBACKS.map((p) => <button key={p} className={picked.includes(p) ? "on" : ""} onClick={() => toggle(p)}>{p}</button>)}
-            <button onClick={() => exportRows(periods, true)} disabled={!periods.length}>Export CSV</button>
+            <div className="seg">{LOOKBACKS.map((p) => <button key={p} className={picked.includes(p) ? "on" : ""} onClick={() => toggle(p)}>{p}</button>)}</div>
+            <button className="btn sm" onClick={() => exportRows(periods, true)} disabled={!periods.length}>Export CSV</button>
           </div>
           {periods.length ? renderTable(periods, true) : <div className="empty">Pick at least one period.</div>}
           <h3 style={{ margin: "18px 0 6px" }}>Reverse CCR for ranges</h3>
@@ -162,8 +162,8 @@ export default function BreadthAnalyser() {
             <label className="lbl-ctl" title="Earliest start date to analyse. Leave empty to use the number of rows instead">Analyse from<input type="date" value={revFrom} max={end} onChange={(e) => setRevFrom(e.target.value)} /></label>
             <Select label="Step" value={revStep} options={[{ value: 1, label: "Daily" }, { value: 5, label: "Weekly" }, { value: 21, label: "Monthly" }]} onChange={(v) => setRevStep(+v || 1)} />
             {!(revFrom && revFrom < end) && <label className="lbl-ctl">Rows<input type="number" min={2} max={250} value={days} onChange={(e) => setDays(Math.max(2, Math.min(250, +e.target.value || 25)))} style={{ width: 70 }} /></label>}
-            {revFrom && <button onClick={() => setRevFrom("")}>Clear From</button>}
-            <button onClick={() => exportRows(rev, false)} disabled={!rev.length}>Export CSV</button>
+            {revFrom && <button className="btn sm" onClick={() => setRevFrom("")}>Clear From</button>}
+            <button className="btn sm" onClick={() => exportRows(rev, false)} disabled={!rev.length}>Export CSV</button>
           </div>
           {rev.length ? renderTable(rev, false) : <div className="empty">Not enough history before the end date.</div>}
         </>

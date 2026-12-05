@@ -27,7 +27,7 @@ export default function Rotation({ route }) {
           <div className="card"><RRG items={items.filter((s) => !hide.has(s.key))} tail={tail} /></div>
           <div className="stack">
             <DataTable exportName="rotation" rows={items} pageSize={20} initialSort={{ key: "ratio", dir: "desc" }}
-              columns={[{ key: "name", label: "Sector", value: (s) => s.name, render: (s) => <span className="row" style={{ gap: 5 }}><input type="checkbox" checked={!hide.has(s.key)} onChange={(e) => { const n = new Set(hide); if (e.target.checked) n.delete(s.key); else n.add(s.key); setHide(n); }} /><span className="swatch" style={{ background: s.color }} />{s.name}</span> },
+              columns={[{ key: "name", label: "Sector", value: (s) => s.name, render: (s) => <span className="row" style={{ gap: 5, flexWrap: "nowrap" }}><input type="checkbox" checked={!hide.has(s.key)} onChange={(e) => { const n = new Set(hide); if (e.target.checked) n.delete(s.key); else n.add(s.key); setHide(n); }} /><span className="swatch" style={{ background: s.color }} />{s.name}</span> },
                 { key: "q", label: "Quadrant", value: (s) => s.quadrant, render: (s) => <Badge><span style={{ color: QUAD_COLOR[s.quadrant] }}>{s.quadrant}</span></Badge> },
                 { key: "ratio", label: "RS-Ratio", num: true, value: (s) => s.ratio }, { key: "mom", label: "RS-Mom", num: true, value: (s) => s.mom },
                 { key: "tr", label: "Last change", value: (s) => s.transitions.at(-1)?.date, render: (s) => { const t = s.transitions.at(-1); return t ? <span className="small">{t.from} → {t.to} <span className="muted">{t.date}</span></span> : "—"; } }]} />

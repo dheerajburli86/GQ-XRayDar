@@ -62,14 +62,14 @@ function Smile({ chain }) {
     <div className="stack">
       <div className="card">
         <Select value={ex.expiry} onChange={setExp} options={exps.map((e) => ({ value: e.expiry, label: `${e.expiry} (${e.dte}d)` }))} label="Expiry" />
-        <XYChart height={280} series={[{ name: "Market IV (OTM side)", type: "line", color: "#2563eb", points: sm.map((p) => ({ x: p.strike, y: p.iv * 100 })) }].concat(svi ? [{ name: "SVI fit", type: "line", color: "#d97706", dash: "5 3", points: svi.fitted.filter((p) => p.iv).map((p) => ({ x: p.strike, y: p.iv * 100 })) }] : [])}
+        <XYChart height={280} series={[{ name: "Market IV (OTM side)", type: "line", color: "#2563eb", points: sm.map((p) => ({ x: p.strike, y: p.iv * 100 })) }].concat(svi && svi.butterflyArbFree ? [{ name: "SVI fit", type: "line", color: "#d97706", dash: "5 3", points: svi.fitted.filter((p) => p.iv).map((p) => ({ x: p.strike, y: p.iv * 100 })) }] : [])}
           markers={[{ x: chain.spot, label: "spot" }, { x: ex.F, label: "forward", color: "#64748b" }]} xLabel="strike" yLabel="IV %" />
         <div className="kpis" style={{ border: 0 }}>
           <Kpi label="ATM IV" value={fiv(sk.atm)} /><Kpi label="25Δ put IV" value={fiv(sk.p25)} /><Kpi label="25Δ call IV" value={fiv(sk.c25)} />
           <Kpi label="25Δ skew (put − call)" value={sk.skew25 != null ? `${(sk.skew25 * 100).toFixed(2)} pts` : "—"} /><Kpi label="25Δ butterfly" value={sk.fly25 != null ? `${(sk.fly25 * 100).toFixed(2)} pts` : "—"} />
           <Kpi label="10Δ wing (put − call)" value={sk.wing10 != null ? `${(sk.wing10 * 100).toFixed(2)} pts` : "—"} />
         </div>
-        {svi && <p className="small">SVI raw parameters a {svi.params.a.toFixed(5)}, b {svi.params.b.toFixed(4)}, ρ {svi.params.rho.toFixed(3)}, m {svi.params.m.toFixed(4)}, σ {svi.params.sigma.toFixed(4)} · fit RMSE {svi.rmse.toExponential(2)} (total variance) · {svi.butterflyArbFree ? <Badge kind="g">no butterfly arbitrage</Badge> : <Badge kind="r">butterfly arbitrage in the fit</Badge>}</p>}
+        {svi && <p className="small">SVI raw parameters a {svi.params.a.toFixed(5)}, b {svi.params.b.toFixed(4)}, ρ {svi.params.rho.toFixed(3)}, m {svi.params.m.toFixed(4)}, σ {svi.params.sigma.toFixed(4)} · fit RMSE {svi.rmse.toExponential(2)} (total variance) · {svi.butterflyArbFree ? <Badge kind="g">no butterfly arbitrage</Badge> : <Badge kind="r">butterfly arbitrage in the fit</Badge>}{svi.butterflyArbFree ? "" : " · the fitted curve is not drawn because it is not a valid smile"}</p>}
         <p className="legend-note">The smile uses out-of-the-money contracts (puts below the forward, calls above), which are the traded side. SVI (stochastic-volatility-inspired) smooths the smile for interpolation; the arbitrage check uses Durrleman's condition on the fitted curve.</p>
       </div>
     </div>

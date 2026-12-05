@@ -30,7 +30,7 @@ export default function Scores({ route }) {
           <label key={k} className="lbl-ctl">{k} <input type="range" min="0" max="0.5" step="0.05" value={w[k] ?? 0} onChange={(e) => setW(k, +e.target.value)} /> <span className="mono">{(w[k] ?? 0).toFixed(2)}</span></label>))}
       </div>
       <ScopeFilter scope={scope} onChange={setScope} />
-      <div className="grid" style={{ gridTemplateColumns: "minmax(0,1fr) 380px" }}>
+      <div className="grid" style={{ gridTemplateColumns: "minmax(0,1fr) 320px" }}>
         <DataTable key={rankBy} exportName="scores" rows={rows} initialSort={{ key: rankBy, dir: "desc" }} onRowClick={(r) => setSel(r.id)} selectedId={sel}
           columns={[...idColumns(["country", "sector"]),
             { key: "scoreCombined", label: "Combined", num: true, value: (r) => r.flat.scoreCombined, render: (r) => <span title={r.flat.scoreBasis || ""}><ScoreBar v={r.flat.scoreCombined} />{r.flat.scoreBasis === "technical only" ? <span className="small muted"> tech only</span> : null}</span> },

@@ -28,7 +28,10 @@ async function loadSeries() {
   return data.map((r) => ({ key: r.key, label: r.label, cls: r.asset_class, source: r.source, updated: r.updated_at, dates: r.dates, close: r.close })).sort((a, b) => (order.get(a.key) ?? 99) - (order.get(b.key) ?? 99));
 }
 
-const heat = (v) => (v == null ? "transparent" : `hsla(${v >= 0 ? 140 : 0}, 70%, 42%, ${Math.min(0.85, Math.abs(v) * 6 + 0.08)})`);
+const heatAlpha = (v) => Math.min(0.85, Math.abs(v) * 6 + 0.08);
+const heat = (v) => (v == null ? "transparent" : `hsla(${v >= 0 ? 140 : 0}, 70%, 42%, ${heatAlpha(v)})`);
+// on a strongly coloured tile the green / red figure would vanish into the tile: write it in white there
+const strongTile = (v) => v != null && heatAlpha(v) > 0.35;
 
 export default function CrossAsset() {
   const { data, loading, error } = useAsync(loadSeries, []);
@@ -52,7 +55,7 @@ export default function CrossAsset() {
       <div className="card">
         <div className="row between"><div className="h3">Returns</div><Seg value={h} onChange={setH} options={["1W", "1M", "3M", "6M", "12M", "YTD"]} /></div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 6 }}>
-          {rows.map((r) => <div key={r.key} className="card tight" style={{ background: heat(r.ret[h]) }} title={`${r.label} · ${r.source} · last ${r.last}`}><div className="small">{r.label}</div><div style={{ fontWeight: 700 }}><Pct v={r.ret[h] == null ? null : r.ret[h] * 100} /></div><div className="small muted">{r.cls}</div></div>)}
+          {rows.map((r) => <div key={r.key} className="card tight" style={{ background: heat(r.ret[h]) }} title={`${r.label} · ${r.source} · last ${r.last}`}><div className="small">{r.label}</div><div style={{ fontWeight: 700 }}>{strongTile(r.ret[h]) ? <span style={{ color: "#fff" }}>{r.ret[h] > 0 ? "+" : ""}{(r.ret[h] * 100).toFixed(1)}%</span> : <Pct v={r.ret[h] == null ? null : r.ret[h] * 100} />}</div><div className="small muted">{r.cls}</div></div>)}
         </div>
       </div>
       <div className="card">

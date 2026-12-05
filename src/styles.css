@@ -109,7 +109,7 @@ h1 { font-size: 18px; margin: 0; } h2 { font-size: 15px; margin: 0 0 8px; } h3 {
 /* tables */
 .tbl-wrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 table.tbl { border-collapse: collapse; width: 100%; font-size: 12.5px; }
-.tbl th { position: sticky; top: 0; background: var(--panel-2); text-align: left; font-weight: 600; color: var(--muted); padding: 4px 5px; border-bottom: 1px solid var(--line); white-space: normal; word-break: break-word; line-height: 1.2; vertical-align: bottom; max-width: 96px; cursor: pointer; user-select: none; z-index: 1; }
+.tbl th { position: sticky; top: 0; background: var(--panel-2); text-align: left; font-weight: 600; color: var(--muted); padding: 4px 5px; border-bottom: 1px solid var(--line); white-space: normal; word-break: normal; overflow-wrap: normal; hyphens: none; min-width: 40px; line-height: 1.2; vertical-align: bottom; max-width: 96px; cursor: pointer; user-select: none; z-index: 1; }
 .tbl th.num, .tbl td.num { text-align: right; }
 .tbl td { padding: 4px 5px; border-bottom: 1px solid var(--line); white-space: nowrap; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
 .tbl td.num { max-width: none; }
@@ -688,3 +688,15 @@ a.shortcut:hover { border-color: var(--gq); text-decoration: none; transform: tr
 .wl-add { padding: 0 6px; min-width: 22px; }
 .wl-pop { background: var(--card, #fff); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.22); display: flex; flex-direction: column; gap: 6px; width: 230px; }
 .wl-pop-list { display: flex; flex-direction: column; max-height: 150px; overflow: auto; }
+
+/* Review 2026-12-05: in the stacked RSI / RSC screens the column header and the price legend already name the instrument,
+   so the per-pane name chip only covered each pane's own label ("RSC vs ...", "RSI 14 of ..."). The price legend sits
+   under the pane label instead of on it, and stays on one line in the small multi-tile charts. */
+.anl-pane .chart-title { display: none; }
+.anl-pane .ohlcv-legend { top: 15px; }
+.anl-col.tile .ohlcv-legend { flex-wrap: nowrap; overflow: hidden; max-width: calc(100% - 58px); font-size: 10px; gap: 5px; white-space: nowrap; }
+/* chart screens: the same green Back button, shorter, so the panes keep the height */
+.backbar.compact { padding: 2px 0 6px; }
+.backbar.compact .backbtn { font-size: 16px; min-height: 38px; padding: 6px 18px; }
+.backbar.compact .backarrow { font-size: 20px; }
+.backbar.compact .backhome { padding: 6px 12px; font-size: 14px; }

@@ -99,7 +99,7 @@ export default function EarlyStage() {
               </div>))}
           </div>
           {stage != null && <div className="note small"><b>{STAGES[stage].label}</b>: {STAGE_HELP[stage]}</div>}
-          <div className="grid" style={{ gridTemplateColumns: "minmax(0,1fr) 340px" }}>
+          <div className="grid" style={{ gridTemplateColumns: "minmax(0,1fr) 300px" }}>
             <DataTable key={rankBy} exportName="early_stage" rows={rows} initialSort={{ key: rankBy, dir: "desc" }} onRowClick={(r) => setSel(r.id)} selectedId={sel}
               columns={[...idColumns(["country", "sector", "cap"]), { key: "stageId", label: "Stage", num: true, value: (r) => r.flat.stageId, render: (r) => <Badge kind={STAGE_BADGE[r.flat.stageId]}>{r.flat.stage}</Badge> },
                 { key: "scoreCombined", label: "Combined", num: true, value: (r) => r.flat.scoreCombined, render: (r) => <ScoreBar v={r.flat.scoreCombined} /> },
