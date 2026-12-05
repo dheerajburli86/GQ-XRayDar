@@ -661,3 +661,7 @@ Every chart screen has its own "💬 Send to chat" (`SendChartButton`): Chart la
 ## Live derivatives switched on (2026-12-05)
 
 The derivatives Kite app was given its first consent by india-live itself on 2026-12-05 (Kite web's consent form: POST `connect/finish` with `authorize` = the session's `public_token` cookie, not a flag). From then on the app authorises with the morning login and no browser step exists. Outside an exchange's session the live board is the LAST session's (`refNow` / `lastSess` in `kiteDeriv.mjs`: evaluated at that session's close, OI change against the session before), and that session is stored once in `tas_deriv_snapshot`.
+
+## Indicator lists of 5 Dec 2026 (added 2026-12-05)
+
+`engine/studiesExtra.js` adds 17 studies (FRAMA, SMI Ergodic, net volume / CVD, intraday intensity, VW-MACD, Relative Volatility Index, GAPO, ATR / volatility / Chande Kroll / percentage trailing stops, inside-outside bars + NR4/NR7, pivot highs-lows, equal highs-lows, liquidity sweeps, premium / discount, marubozu / harami / tweezer / gaps). CVD is an ESTIMATE from candle position (no tick data). Still NOT built from the lists: Elliott wave, harmonic patterns, Gann angles, order blocks, supply / demand zones, auto trendlines / support-resistance / Fibonacci, Hilbert / sine wave / MESA / time cycles, volatility cones, demand index, price volume rank, AWR / AMR, Line Break chart, and the McClellan / TRIN / Zweig / BPI breadth family (no agreed rule definitions or market-wide inputs yet).

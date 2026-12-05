@@ -34,3 +34,24 @@ test("market structure labels swings and breaks", () => {
   assert.ok(s.events.some((e) => e.kind === "BOS" || e.kind === "CHOCH"));
   const g = M.fairValueGaps([10, 11, 13], [9, 10, 12.5], [9.5, 10.5, 13], 0); assert.equal(g[0].dir, 1);
 });
+
+// ---- studiesExtra (owner's lists, 2026-12-05)
+import * as X from "../engine/studiesExtra.js";
+test("studiesExtra: every function returns aligned, finite output on a random walk", async () => {
+  const fs = await import("node:fs");
+  const fx = JSON.parse(fs.readFileSync(new URL("./fixtures/indicatorReference.json", import.meta.url), "utf8")).bars;
+  const { o, h, l, c, v } = fx, n = c.length;
+  const finite = (a, name) => { assert.equal(a.length, n, name); assert.ok(a.filter((x) => x != null).length > n / 2, `${name} has values`); assert.ok(a.every((x) => x == null || Number.isFinite(x)), `${name} finite`); };
+  finite(X.frama(h, l, c), "frama"); finite(X.smiErgodic(c).smi, "smi"); finite(X.cumulativeVolumeDelta(h, l, c, v).cvd, "cvd");
+  finite(X.intradayIntensity(h, l, c, v), "iii"); finite(X.vwmacd(c, v).macd, "vwmacd"); finite(X.relativeVolatilityIndex(c), "rvi"); finite(X.gapo(h, l), "gapo");
+  finite(X.atrTrailingStop(h, l, c).stop, "atrStop"); finite(X.volatilityStop(h, l, c).stop, "volStop"); finite(X.percentTrailingStop(c).stop, "pctStop"); finite(X.chandeKroll(h, l, c).stopLong, "ck");
+  const rvi = X.relativeVolatilityIndex(c).filter((x) => x != null); assert.ok(rvi.every((x) => x >= 0 && x <= 100));
+  const t = X.atrTrailingStop(h, l, c); for (let i = 0; i < n; i++) if (t.dir[i] > 0) assert.ok(t.stop[i] < c[i] + 1e-9, "long stop sits below the close"); else if (t.dir[i] < 0) assert.ok(t.stop[i] > c[i] - 1e-9);
+  assert.ok(X.priceActionBars(h, l, 7).length > 0); assert.ok(X.pivotPoints(h, l).length > 0); assert.ok(X.morePatterns(o, h, l, c).length > 0);
+});
+test("studiesExtra: a pivot is confirmed only by the bars after it, and an inside bar is inside", () => {
+  const h = [1, 2, 5, 3, 2, 2, 2], l = [0, 1, 4, 2, 1, 1, 1];
+  assert.deepEqual(X.pivotPoints(h, l, 2, 2).filter((p) => p.type === "high").map((p) => p.i), [2]);
+  assert.deepEqual(X.priceActionBars([5, 4], [1, 2], 7), [{ i: 1, kind: "IB" }]);
+  assert.deepEqual(X.liquiditySweeps([1, 1, 1, 3], [0, 0, 0, 0], [1, 1, 1, 0.9], 3), [{ i: 3, dir: -1 }]);
+});

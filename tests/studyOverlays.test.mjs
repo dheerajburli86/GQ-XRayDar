@@ -22,7 +22,8 @@ const sig = (o) => JSON.stringify([o.price.map((s) => [s.data, s.priceLines]), o
 const LISTED = STUDIES.filter((s) => s.key !== "avwap");
 const HIST_ONLY = new Set(["accel", "cmf", "elder", "force", "chaikinOsc", "coppock", "volosc", "ao", "bop", "mansfield"]);
 // drawn as markers / one level only, so there is no line width to set (colours are checked)
-const NO_WIDTH = new Set(["structure", "fvg", "fractals", "vcp", "wyckoff"]);
+const MARKER_ONLY = ["barsPA", "pivotHL", "equalHL", "sweeps", "candlesMore"];
+const NO_WIDTH = new Set(["structure", "fvg", "fractals", "vcp", "wyckoff", ...MARKER_ONLY]);
 // pattern detectors: on the random-walk fixture there is no VCP / Wyckoff range, so their settings
 // cannot show; tests/indicatorList.test.mjs builds series that contain them and checks the settings there
 const DETECTORS = new Set(["vcp", "wyckoff"]);
@@ -87,11 +88,11 @@ test("colour, width and up / down colours reach what is drawn", () => {
   const miss = [];
   for (const s of LISTED) {
     if (DETECTORS.has(s.key)) continue;
-    const updown = ["psar", "supertrend", "pivots", "ppo", "fractals", "structure", "fvg"].includes(s.key) || HIST_ONLY.has(s.key) || "hi" in (s.params || {});
+    const updown = ["psar", "supertrend", "pivots", "ppo", "fractals", "structure", "fvg", ...MARKER_ONLY].includes(s.key) || HIST_ONLY.has(s.key) || "hi" in (s.params || {});
     const o = draw(s.key, { color: "#123456", width: 4, upColor: "#00aa01", downColor: "#aa0002" });
     const specs = [...o.price, ...o.panes.flatMap((p) => p.specs)];
     const all = JSON.stringify([specs, o.levels, o.markers || []]);
-    if (!HIST_ONLY.has(s.key) && !["psar", "supertrend", "fractals", "structure", "fvg"].includes(s.key) && !all.includes("#123456")) miss.push(`${s.key} colour`);
+    if (!HIST_ONLY.has(s.key) && !["psar", "supertrend", "fractals", "structure", "fvg", ...MARKER_ONLY].includes(s.key) && !all.includes("#123456")) miss.push(`${s.key} colour`);
     if (!HIST_ONLY.has(s.key) && !NO_WIDTH.has(s.key) && s.key !== "pivots" && !specs.some((sp) => sp.options?.lineWidth === 4)) miss.push(`${s.key} width`);
     if (updown && !(all.includes("#00aa01") && all.includes("#aa0002"))) miss.push(`${s.key} up/down`);
   }
