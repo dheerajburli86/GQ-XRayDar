@@ -39,7 +39,7 @@ export default function IndexSets() {
         <Tabs tabs={[{ value: "exchange", label: "GQ Index" }, { value: "etf", label: "US ETF Index" }]} value={sheet} onChange={(v) => { setSheet(v); setSel(null); }} />
       </PageHead>
       {!list.length ? <Empty>The sets are built by the server once a day with the chart series (about 20 hours after deploy). Nothing is stored yet.</Empty> : (
-        <div className="grid" style={{ gridTemplateColumns: "minmax(260px, 340px) 1fr", gap: 12, alignItems: "start" }}>
+        <div className="grid" style={{ gridTemplateColumns: "minmax(320px, 420px) minmax(0, 1fr)", gap: 12, alignItems: "start" }}>
           <div className="card" style={{ padding: 0 }}>
             <div className="tbl-wrap"><table className="tbl">
               <thead><tr><th>Set</th><th className="num">Starts</th><th className="num">Members held</th></tr></thead>

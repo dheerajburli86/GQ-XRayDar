@@ -113,3 +113,29 @@ test("live day feeds the chain analytics, including today's expiry", () => {
   const un = unusualLive(day, { minVolOi: 0.2, minTurnover: 1e12 });
   assert.equal(un.length, 1); assert.match(un[0].why[0], /OI/);
 });
+
+test("Kite F&O OI in units is turned into contracts; prevClose after the close comes from the stored session", async () => {
+  const { liveDay, liveSummary, oiUnitFactor } = await import("../engine/deriv/kiteLive.js");
+  const lot = 65;
+  const opts = [];
+  for (let i = 0; i < 10; i++) opts.push({ token: 100 + i, expiry: "2026-12-09", strike: 25000 + i * 50, cp: i % 2 ? -1 : 1 });
+  const u = { und: "NIFTY", exch: "NFO", lot, futures: [{ token: 1, expiry: "2026-12-30" }], options: opts, spot: null };
+  const quotes = new Map();
+  quotes.set(1, { ltp: 25800, close: 25800, oi: 65 * 1000, vol: 65 * 10, ltt: Date.parse("2026-12-04T15:29:00+05:30") });
+  for (const o of opts) quotes.set(o.token, { ltp: 100, close: 100, oi: 65 * 200, vol: 65 * 5, ltt: Date.parse("2026-12-04T15:29:00+05:30") });
+  // previous session from NSE's chain, already in contracts
+  const prev = new Map([[1, 900], ...opts.map((o) => [o.token, 150])]);
+  assert.equal(oiUnitFactor([...u.futures, ...u.options], (c) => quotes.get(c.token).oi, lot), lot);
+  assert.equal(oiUnitFactor([...u.futures, ...u.options], (c) => prev.get(c.token), lot), 1);
+  const at = Date.parse("2026-12-04T15:30:00+05:30");
+  const day = liveDay(u, quotes, prev, at, { closed: true, prevPx: new Map([[1, 25700]]) });
+  assert.equal(day.futures[0].oi, 1000);
+  assert.equal(day.futures[0].chgOi, 100);
+  assert.equal(day.futures[0].vol, 10);
+  assert.equal(day.futures[0].prevClose, 25700);
+  const s = liveSummary(day);
+  assert.equal(s.ceChgOi, 5 * 50);
+  assert.ok(Math.abs(s.futChg - (25800 / 25700 - 1)) < 1e-12);
+  // no previous OI at all: the change is unknown, not 0
+  assert.equal(liveSummary(liveDay(u, quotes, new Map(), at)).ceChgOi, null);
+});

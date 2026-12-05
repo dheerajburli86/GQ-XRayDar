@@ -50,6 +50,7 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
   let inst = null;                          // { contracts, byToken, unds, spots, date, at }
   const quotes = new Map();                 // token -> merged quote / tick
   const prevOi = new Map();                 // token -> OI at the previous close
+  const prevPx = new Map();                 // token -> the previous session's close (prevClose once a session is over)
   const trades = new Map();                 // token -> recent trades (streamed contracts)
   const footprint = new Map();              // token -> Map(price -> [buyQty, sellQty])
   const cvd = new Map();                    // token -> signed volume
@@ -109,7 +110,7 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
   async function startDay(today) {
     day = today;
     trades.clear(); footprint.clear(); cvd.clear(); series.clear(); prints = []; optPrints = [];
-    prevOi.clear();
+    prevOi.clear(); prevPx.clear();
     await loadPrevOi(today).catch((e) => log(`[kite-deriv] previous OI: ${e.message}`));
     await loadSeries(today).catch(() => {});
   }
@@ -120,8 +121,9 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
     const byKey = new Map();
     for (const c of inst.contracts) byKey.set(key(c.und, c.expiry, c.strike, c.cp), c.token);
     const take = (und, d) => {
-      for (const f of d.futures || []) { const t = byKey.get(key(und, f.expiry, null, 0)); if (t && f.oi != null && !prevOi.has(t)) prevOi.set(t, f.oi); }
-      for (const o of d.options || []) { const t = byKey.get(key(und, o.expiry, o.strike, o.cp)); if (t && o.oi != null && !prevOi.has(t)) prevOi.set(t, o.oi); }
+      const px = (x) => (x.close > 0 ? x.close : x.settle > 0 ? x.settle : null);
+      for (const f of d.futures || []) { const t = byKey.get(key(und, f.expiry, null, 0)); if (!t) continue; if (f.oi != null && !prevOi.has(t)) prevOi.set(t, f.oi); if (px(f) && !prevPx.has(t)) prevPx.set(t, px(f)); }
+      for (const o of d.options || []) { const t = byKey.get(key(und, o.expiry, o.strike, o.cp)); if (!t) continue; if (o.oi != null && !prevOi.has(t)) prevOi.set(t, o.oi); if (px(o) && !prevPx.has(t)) prevPx.set(t, px(o)); }
     };
     const { rows } = await pool.query(`select distinct on (und) und, date::text date, kind, spot, lot, data from tas_deriv_snapshot where date < $1 order by und, date desc`, [today]);
     for (const r of rows) take(r.und, decodeDay(r));
@@ -285,7 +287,8 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
     if (!u) return null;
     const pm = new Map();
     for (const c of [...u.futures, ...u.options]) { const v = prevOi.get(c.token); if (v != null) pm.set(c.token, v); }
-    return liveDay(u, quotes, pm, refNow(u.exch));
+    const closed = !sessionState(now())[u.exch]?.near && !!lastSess[u.exch];
+    return liveDay(u, quotes, pm, refNow(u.exch), { closed, prevPx });
   }
   function refreshSummaries(force = false) {
     if (!inst || (!force && now() - summariesAt < 4000)) return;
@@ -355,7 +358,7 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
       if (!anyNear && sweepRounds > 0 && offSavedRound !== sweepRounds) {
         offSavedRound = sweepRounds; findLastSessions();
         const dates = Object.values(lastSess).map((x) => x.date).sort();
-        if (dates.length && dates[0] < today) { prevOi.clear(); await loadPrevOi(dates[0]).catch((e) => log(`[kite-deriv] previous OI: ${e.message}`)); }
+        if (dates.length && dates[0] < today) { prevOi.clear(); prevPx.clear(); await loadPrevOi(dates[0]).catch((e) => log(`[kite-deriv] previous OI: ${e.message}`)); }
         const todo = Object.keys(lastSess).filter((x) => offSaved[x] !== lastSess[x].date);
         if (todo.length) { await saveSnapshots(todo).catch((e) => log(`[kite-deriv] last-session snapshot: ${e.message}`)); todo.forEach((x) => { offSaved[x] = lastSess[x].date; }); }
         summariesAt = 0; refreshSummaries(true);
@@ -430,12 +433,12 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
     need();
     const out = [];
     for (const u of inst.unds.values()) {
-      const sq = u.spot ? quotes.get(u.spot.token) : null;
-      for (const f of u.futures) {
-        const q = quotes.get(f.token) || {}, po = prevOi.get(f.token);
-        const today = istDate(now()), traded = q.vol > 0 && (!q.ltt || istDate(q.ltt) === today);
+      if (!u.futures.length) continue;
+      const day = liveDayOf(u.und), sq = u.spot ? quotes.get(u.spot.token) : null;
+      for (const f of day.futures) {
+        const c = inst.byToken.get(f.token) || {}, q = quotes.get(f.token) || {};
         const best = { bid: q.depth?.b?.[0]?.[1] > 0 ? q.depth.b[0][0] : null, ask: q.depth?.s?.[0]?.[1] > 0 ? q.depth.s[0][0] : null };
-        out.push({ und: u.und, exch: u.exch, name: u.name, kind: u.kind, token: f.token, sym: f.sym, expiry: f.expiry, lot: f.lot, ltp: q.ltp ?? null, prevClose: q.close ?? null, chg: q.ltp > 0 && q.close > 0 ? q.ltp / q.close - 1 : null, open: q.open ?? null, high: q.high ?? null, low: q.low ?? null, vol: traded ? q.vol : 0, atp: q.atp ?? null, oi: q.oi ?? null, chgOi: q.oi != null && po != null ? q.oi - po : null, oiH: q.oiH ?? null, oiL: q.oiL ?? null, ...best, totBuy: q.bq ?? null, totSell: q.sq ?? null, ltt: q.ltt ?? null, uc: q.uc ?? null, lc: q.lc ?? null, spot: sq?.ltp ?? null, basis: sq?.ltp > 0 && q.ltp > 0 ? q.ltp / sq.ltp - 1 : null, streamed: streamSet.has(f.token), at: q.at ?? null });
+        out.push({ und: u.und, exch: u.exch, name: u.name, kind: u.kind, token: f.token, sym: f.sym, expiry: f.expiry, lot: c.lot, ltp: f.close, prevClose: f.prevClose, chg: f.close > 0 && f.prevClose > 0 ? f.close / f.prevClose - 1 : null, open: f.open, high: f.high, low: f.low, vol: f.vol, atp: f.atp, oi: f.oi, chgOi: f.chgOi, oiH: f.oiH, oiL: f.oiL, units: day.units, ...best, totBuy: f.totBuy, totSell: f.totSell, ltt: f.ltt, uc: f.uc, lc: f.lc, spot: sq?.ltp ?? null, basis: sq?.ltp > 0 && f.close > 0 ? f.close / sq.ltp - 1 : null, streamed: streamSet.has(f.token), at: f.at });
       }
     }
     return out;

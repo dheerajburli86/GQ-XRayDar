@@ -673,3 +673,15 @@ The derivatives Kite app was given its first consent by india-live itself on 202
 ## Page-by-page review (2026-12-05)
 
 Every left-menu page was opened headless on the demo build at 1440x900 (`/tmp/pw/review.mjs` style: chart sizes, error boundary, console errors). Fixed: Market breadth crash (hook dependency on `raw.b` while `raw` was null), Breadth analyser period buttons drawn as blank white boxes (now `.seg`), GLOCOM rule-sheet text for LTW 40 (W ≥ 0.4 · 6M < 0.4, as `engine/glocom.js`), cross-asset figures invisible on strong tiles (white text), the per-pane name chip covering each Analyst pane's own label, stacked-screen panes (min 100 px, price row 1.5x; compact Back bar on chart screens), table headers broken mid-word (`.tbl th` now wraps at spaces), SVI fit with butterfly arbitrage no longer drawn, Weight Watcher log-scale margins, and taller breadth / explorer / futures charts.
+
+## Live review fixes (2026-12-05, live site in the owner's browser)
+
+- **Kite F&O OI / volume are in UNITS (shares)**; NSE's end-of-day chain and every engine/deriv function use CONTRACTS. `oiUnitFactor` (engine/deriv/kiteLive.js) divides by the lot when >= 90% of an underlying's non-zero values divide by it (same rule as the bhavcopy parser), separately for today's quotes and for the previous-session OI, so a units snapshot (12-04) and a contracts NSE chain both compare correctly. Before this NIFTY showed "Call OI chg 29.94 Cr" (shares minus contracts) and GEX multiplied units by the lot again. `day.units` says which.
+- **After a session closes Kite's ohlc.close is TODAY's close**, so every futures / option change read 0.00%. Once an exchange is closed, `liveDay(..., { closed, prevPx })` takes prevClose from the stored previous session (`prevPx`, loaded with the previous OI); none stored = no change shown, never 0.
+- OI change with no previous OI on file (BSE F&O / MCX / currency before their second stored session) is null, not 0. The futures board is built from `liveDay`, so it uses the session's date for "traded today" (volume was 0 on weekends) and the same units.
+- CDS products that are not a six-letter currency pair are kind "interest rate", not "currency".
+- Portfolio XIRR is not shown before a year of history (an 8-day +2.4% annualised to +471%), as the time-weighted return already did.
+- Order-block / supply-demand zones label only the two newest on the price axis (nine stacked labels hid the axis); detector lines far outside the candle range are dropped.
+- Volatility indices get no currency tag ("India VIX (INR)"). Command centre sector table shows 6M and 1Y, the band's inputs.
+- The agent panel's input takes focus on open: typing on a chart page otherwise changed the chart's period (H = half-yearly) and opened the ticker popup.
+- Index tree filter works in tree mode (`IndexTree filter`); ETF performance Type column reads `industryGroup`.

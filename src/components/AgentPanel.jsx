@@ -244,7 +244,7 @@ export function AgentPanel() {
       {acct.serverOn && !acct.me ? <div className="note">Checking your access…</div> : !allowed ? (
         <div className="note">The GQ Agent is not switched on for your account yet. An XRayDar admin can enable it and choose what it may read for you.</div>
       ) : <div className="row">
-        <input style={{ flex: 1 }} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask(q)} disabled={busy} placeholder={busy ? "Working on your question…" : "Ask…"} />
+        <input autoFocus style={{ flex: 1 }} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask(q)} disabled={busy} placeholder={busy ? "Working on your question…" : "Ask…"} />
         <button className="btn primary" onClick={() => ask(q)} disabled={busy}>{busy ? "…" : "Ask"}</button>
       </div>}
     </aside>

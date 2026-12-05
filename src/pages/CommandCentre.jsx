@@ -157,18 +157,18 @@ export default function CommandCentre({ route }) {
                 <b>Dark red</b> (UW 30 30, LTW 30): 1-week in the bottom 30%.
               </div>
               "US" / "UW" rows need the 1-week move to agree with the longer trend; "LTS" / "LTW" rows are the longer-term reading when this week disagrees.
-              Rows are checked in that order and the first that fits wins. The Change column shows a sector that moved band in the last week.
+              Rows are checked in that order and the first that fits wins. The band is set by the 1W, 6M and 1Y returns (percentile among the market's sectors); the Change column shows a sector that moved band in the last week.
             </div>
           </details>
-          <table className="tbl"><thead><tr><th>Sector</th><th className="num">1W</th><th className="num">1M</th><th className="num">3M</th><th>{sheet}</th><th>Change (1W)</th></tr></thead><tbody>
+          <table className="tbl"><thead><tr><th>Sector</th><th className="num">1W</th><th className="num">1M</th><th className="num">3M</th><th className="num" title="Band input">6M</th><th className="num" title="Band input">1Y</th><th>{sheet}</th><th>Change (1W)</th></tr></thead><tbody>
             {secSeries.map((s) => ({ ...s, v: changeOver(s.series, 21) })).sort((a, b) => (b.v ?? -9) - (a.v ?? -9)).map((s) => {
               const g = bandOf.get(s.name);
               return <tr key={s.name}><td><a href={href("explorer", { ...(country ? { country } : {}), sector: s.name })}>{s.name}</a></td>
-                <td className="num"><Pct v={changeOver(s.series, 5)} /></td><td className="num"><Pct v={s.v} /></td><td className="num"><Pct v={changeOver(s.series, 63)} /></td>
+                <td className="num"><Pct v={changeOver(s.series, 5)} /></td><td className="num"><Pct v={s.v} /></td><td className="num"><Pct v={changeOver(s.series, 63)} /></td><td className="num"><Pct v={changeOver(s.series, 126)} /></td><td className="num"><Pct v={changeOver(s.series, 252)} /></td>
                 <td>{g ? <GBadge small code={g.code} label={g.label} /> : <span className="muted">—</span>}</td>
                 <td>{g?.bandMove ? <BandChange small prevCode={g.prevCode} prevLabel={g.prevLabel} code={g.code} label={g.label} /> : <span className="muted small">{g ? "same" : ""}</span>}</td></tr>;
             })}
-            {!secSeries.length && <tr><td colSpan={6} className="muted small">No sector indices for this market.</td></tr>}
+            {!secSeries.length && <tr><td colSpan={8} className="muted small">No sector indices for this market.</td></tr>}
           </tbody></table>
           {subSeries.length > 0 && <>
             <h3 style={{ marginTop: 12 }}>{m === "G" ? "Regions" : "Countries"} (CW, USD)</h3>

@@ -227,7 +227,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
           <Kpi label="Realised P&L" value={<M v={t.realised} c={base} sign />} />
           <Kpi label="Dividends" value={money(t.dividends, base)} />
           <Kpi label="Total P&L" value={<M v={t.totalPnl} c={base} sign />} sub={t.fees ? `after ${money(t.fees, base)} fees` : ""} cls={signClass(t.totalPnl)} />
-          <Kpi label="XIRR (money-weighted)" value={<P v={perf?.xirr} />} sub="per year" />
+          <Kpi label="XIRR (money-weighted)" value={perf && Date.parse(perf.end) - Date.parse(perf.start) < 365 * 86400_000 ? "—" : <P v={perf?.xirr} />} sub={perf && Date.parse(perf.end) - Date.parse(perf.start) < 365 * 86400_000 ? "shown after a year: a rate per year from a few days or months exaggerates" : "per year"} />
           <Kpi label="Time-weighted return" value={<P v={perf?.twr} />} sub={perf?.twrAnn != null ? `${pc(perf.twrAnn)} a year` : perf ? `since ${perf.start}` : ""} />
         </div>
       )}

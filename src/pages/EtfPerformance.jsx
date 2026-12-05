@@ -17,8 +17,8 @@ export default function EtfPerformance() {
   const [minYears, setMinYears] = useState(0);
   const [q, setQ] = useState("");
   const rows = useMemo(() => (data || []).filter((p) => p.market === mkt).map((p) => ({ ...p, sec: d.secById.get(p.id) || null }))
-    .filter((r) => (!type || r.sec?.etfType === type) && (!minYears || (r.years || 0) >= minYears) && (!q || `${r.symbol} ${r.sec?.name || ""}`.toLowerCase().includes(q.toLowerCase()))), [data, mkt, type, minYears, q, d.secById]);
-  const types = useMemo(() => [...new Set((data || []).filter((p) => p.market === mkt).map((p) => d.secById.get(p.id)?.etfType).filter(Boolean))].sort(), [data, mkt, d.secById]);
+    .filter((r) => (!type || r.sec?.industryGroup === type) && (!minYears || (r.years || 0) >= minYears) && (!q || `${r.symbol} ${r.sec?.name || ""}`.toLowerCase().includes(q.toLowerCase()))), [data, mkt, type, minYears, q, d.secById]);
+  const types = useMemo(() => [...new Set((data || []).filter((p) => p.market === mkt).map((p) => d.secById.get(p.id)?.industryGroup).filter(Boolean))].sort(), [data, mkt, d.secById]);
   const asOf = rows.reduce((m, r) => (r.asOf > m ? r.asOf : m), "");
   const P = (k, l, dd = 2) => ({ key: k, label: l, num: true, value: (r) => r[k], render: (r) => <Pct v={r[k]} d={dd} /> });
   return (
@@ -36,7 +36,7 @@ export default function EtfPerformance() {
           { key: "w", label: "", value: () => null, export: false, render: (r) => (r.sec ? <AddToWatchlist sec={r.sec} /> : null) },
           { key: "sym", label: "Fund", value: (r) => r.symbol, render: (r) => (r.sec ? <StockLink sec={r.sec} /> : r.symbol) },
           { key: "name", label: "Name", value: (r) => r.sec?.name || "", render: (r) => <span className="small">{r.sec?.name || "—"}</span> },
-          { key: "type", label: "Type", value: (r) => r.sec?.etfType || "" },
+          { key: "type", label: "Type", value: (r) => r.sec?.industryGroup || "" },
           sizeColumn((r) => r.sec, { label: "AUM" }),
           ...PERF_PERIODS.map(([k, l]) => P(k, l)),
           { key: "ex1", label: "vs benchmark 1Y (pp)", num: true, value: (r) => r.excess_1y, render: (r) => <Pct v={r.excess_1y} d={2} /> },

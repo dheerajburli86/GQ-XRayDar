@@ -125,7 +125,7 @@ export default function Explorer({ route }) {
       {loading ? <Loading /> : (
         <>
           {data?.parent && <div className="card tight">
-            <div className="small muted" style={{ padding: "0 4px 4px" }}>{d.indexByKey.get(parentKey)?.name} — {H.map((h) => `${h} ${pRet(h) != null ? pRet(h).toFixed(1) : "—"}%`).join(" · ")}</div>
+            <div className="small muted" style={{ padding: "0 4px 4px" }}>{d.indexByKey.get(parentKey)?.name} — {H.map((h) => `${h} ${pRet(h) != null ? (Math.abs(pRet(h)) < 0.05 ? "0.0" : pRet(h).toFixed(1)) : "—"}%`).join(" · ")}</div>
             <TvChart height={260} series={[{ id: "p", type: "area", data: lineData(data.parent.dates, data.parent.level), options: { lineColor: "#14a44d", topColor: "rgba(20,164,77,.25)", bottomColor: "rgba(20,164,77,0)", lineWidth: 2 } }]} />
           </div>}
           {children.length > 0 && <DataTable columns={cols} rows={childRows} pageSize={60} exportName={`explorer_${level}`} onRowClick={(r) => r.go && navigate("explorer", { ...q, ...r.go, group: undefined })} />}

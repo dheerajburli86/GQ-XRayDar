@@ -81,7 +81,7 @@ export function groupUnderlyings(contracts, spots) {
     u.expiries = [...u.expiries].sort();
     const idx = KITE_INDEX_SPOT[`${u.exch}:${u.name}`];
     const sp = idx ? spots.get(idx) : KITE_DERIV_EXCHANGES[u.exch].spot ? spots.get(`${KITE_DERIV_EXCHANGES[u.exch].spot}:${u.name}`) : null;
-    u.kind = idx ? "index" : u.exch === "MCX" ? "commodity" : u.exch === "CDS" || u.exch === "BCD" ? "currency" : "stock";
+    u.kind = idx ? "index" : u.exch === "MCX" ? "commodity" : u.exch === "CDS" || u.exch === "BCD" ? (/^[A-Z]{6}$/.test(String(u.name || u.und).replace(/^.*:/, "")) ? "currency" : "interest rate") : "stock";
     u.spot = sp ? { token: sp.token, sym: sp.sym, index: sp.index } : null; // MCX / currency: the nearest future stands in
     u.lot = (u.futures[0] || u.options[0])?.lot || u.lot;
   }
@@ -233,20 +233,40 @@ export function liveYearFrac(exch, expiry, nowMs = Date.now()) {
  * close = last traded price; prevClose = the previous session's close; settle = mid of bid / ask when the
  * contract has not traded today (so the chain prices untraded strikes off the live market), else the last price.
  */
-export function liveDay(u, quotes, prevOi, nowMs = Date.now()) {
+/**
+ * Kite quotes F&O open interest and volume in UNITS (shares) on NSE / BSE F&O, while NSE's end-of-day chain and
+ * the rest of engine/deriv work in CONTRACTS. Same rule as the bhavcopy parser: when >= 90% of an underlying's
+ * non-zero values divide by the lot, they are units and are divided by the lot. Returns the divisor (lot or 1).
+ */
+export function oiUnitFactor(contracts, valueOf, lot) {
+  if (!(lot > 1)) return 1;
+  let n = 0, div = 0;
+  for (const c of contracts) { const v = valueOf(c); if (v > 0) { n++; if (v % lot === 0) div++; } }
+  return n >= 5 && div / n >= 0.9 ? lot : 1;
+}
+
+/**
+ * opts.prevPx: token -> the previous session's close, used as prevClose once the session is over (after the
+ * close Kite's ohlc.close becomes TODAY's close, so every change would read 0.00%). opts.closed: the session is over.
+ */
+export function liveDay(u, quotes, prevOi, nowMs = Date.now(), opts = {}) {
   const date = istDate(nowMs);
+  const all = [...u.futures, ...u.options];
+  const f = oiUnitFactor(all, (c) => quotes.get(c.token)?.oi, u.lot);
+  const fp = prevOi ? oiUnitFactor(all, (c) => prevOi.get(c.token), u.lot) : 1;
   const leg = (c) => {
     const q = quotes.get(c.token) || {};
     const { bid, ask, bidQty, askQty } = bidAsk(q);
     const tradedToday = q.vol > 0 && (!q.ltt || istDate(q.ltt) === date);
     const mid = bid > 0 && ask > 0 && ask >= bid ? (bid + ask) / 2 : null;
-    const oi = q.oi ?? null, po = prevOi?.get(c.token);
+    const oi = q.oi != null ? q.oi / f : null, po0 = prevOi?.get(c.token), po = po0 != null ? po0 / fp : null;
+    const pp = opts.closed ? opts.prevPx?.get(c.token) : null;
     return {
       expiry: c.expiry, strike: c.strike, cp: c.cp, token: c.token, sym: c.sym,
-      close: q.ltp ?? null, settle: tradedToday ? q.ltp ?? null : mid ?? q.close ?? null, prevClose: q.close ?? null,
-      open: q.open ?? null, high: q.high ?? null, low: q.low ?? null, vol: tradedToday ? q.vol : 0, oi, chgOi: oi != null && po != null ? oi - po : null,
+      close: q.ltp ?? null, settle: tradedToday ? q.ltp ?? null : mid ?? q.close ?? null, prevClose: opts.closed ? (pp > 0 ? pp : null) : q.close ?? null,
+      open: q.open ?? null, high: q.high ?? null, low: q.low ?? null, vol: tradedToday ? q.vol / f : 0, oi, chgOi: oi != null && po != null ? oi - po : null,
       turnover: tradedToday && q.atp ? q.vol * q.atp : 0, atp: q.atp ?? null,
-      bid, ask, bidQty, askQty, totBuy: q.bq ?? null, totSell: q.sq ?? null, oiH: q.oiH ?? null, oiL: q.oiL ?? null,
+      bid, ask, bidQty, askQty, totBuy: q.bq ?? null, totSell: q.sq ?? null, oiH: q.oiH != null ? q.oiH / f : null, oiL: q.oiL != null ? q.oiL / f : null,
       ltt: q.ltt ?? null, at: q.at ?? null, src: q.src ?? null, uc: q.uc ?? null, lc: q.lc ?? null,
     };
   };
@@ -257,6 +277,7 @@ export function liveDay(u, quotes, prevOi, nowMs = Date.now()) {
   const spot = sq?.ltp > 0 ? sq.ltp : f0 ? f0.close || f0.settle : null;
   return {
     date, underlying: u.und, exch: u.exch, name: u.name, kind: u.kind, lot: u.lot, live: true, asOf: nowMs,
+    units: f > 1 ? "contracts (Kite units / lot)" : "contracts",
     spot, spotSource: sq?.ltp > 0 ? (u.spot.index ? "index" : "cash market") : "nearest future (no cash market on this exchange)",
     spotPrevClose: sq?.close ?? null, spotEstimated: !(sq?.ltp > 0),
     futures, options,
@@ -265,8 +286,8 @@ export function liveDay(u, quotes, prevOi, nowMs = Date.now()) {
 
 /** Headline numbers of a live day (cheap: no full chain): futures price, OI totals, PCRs, ATM IV of the nearest expiry. */
 export function liveSummary(day, r = 0.065) {
-  const ce = { oi: 0, vol: 0, chg: 0 }, pe = { oi: 0, vol: 0, chg: 0 };
-  for (const o of day.options) { const s = o.cp > 0 ? ce : pe; s.oi += o.oi || 0; s.vol += o.vol || 0; s.chg += o.chgOi || 0; }
+  const ce = { oi: 0, vol: 0, chg: 0, n: 0 }, pe = { oi: 0, vol: 0, chg: 0, n: 0 };
+  for (const o of day.options) { const s = o.cp > 0 ? ce : pe; s.oi += o.oi || 0; s.vol += o.vol || 0; if (o.chgOi != null) { s.chg += o.chgOi; s.n++; } }
   const fut = day.futures.find((f) => f.close > 0 || f.settle > 0) || null;
   const futPx = fut ? (fut.vol > 0 ? fut.close : fut.settle || fut.close) : null;
   const exps = [...new Set(day.options.map((o) => o.expiry))].filter((e) => e >= day.date).sort();
@@ -286,7 +307,7 @@ export function liveSummary(day, r = 0.065) {
     fut: futPx, futExpiry: fut?.expiry || null, futPrevClose: fut?.prevClose ?? null, futChg: futPx > 0 && fut?.prevClose > 0 ? futPx / fut.prevClose - 1 : null,
     futOi: fut?.oi ?? null, futChgOi: fut?.chgOi ?? null, futVol: fut?.vol ?? null,
     basis: futPx > 0 && day.spot > 0 && !day.spotEstimated ? futPx / day.spot - 1 : null,
-    ceOi: ce.oi, peOi: pe.oi, ceVol: ce.vol, peVol: pe.vol, ceChgOi: ce.chg, peChgOi: pe.chg,
+    ceOi: ce.oi, peOi: pe.oi, ceVol: ce.vol, peVol: pe.vol, ceChgOi: ce.n ? ce.chg : null, peChgOi: pe.n ? pe.chg : null,
     pcrOi: ce.oi > 0 ? pe.oi / ce.oi : null, pcrVol: ce.vol > 0 ? pe.vol / ce.vol : null,
     nearExpiry: nearExp, atmStrike, atmIv, contracts: day.options.length + day.futures.length, asOf: day.asOf,
   };

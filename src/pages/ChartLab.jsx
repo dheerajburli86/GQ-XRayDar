@@ -346,6 +346,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
 
   useEffect(() => {
     const chart = createChart(el.current, { ...themeOpts(), autoSize: true, height });
+    if (typeof window !== "undefined" && window.__GQ_TEST_CHARTS) window.__GQ_TEST_CHARTS.push(chart); // headless tests only
     chartRef.current = chart;
     onChart?.(chart);
     if (!timeStyle) chart.applyOptions({ timeScale: { visible: false }, localization: { timeFormatter: () => "" } });

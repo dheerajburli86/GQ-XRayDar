@@ -4,7 +4,9 @@ import { COUNTRY_CURRENCY } from "../../engine/reference/extraInstruments.js";
 
 const HAS_CCY = /\((?:[A-Z]{3}|LCL)\)\s*$/;
 export const hasCurrencyTag = (name) => HAS_CCY.test(String(name || ""));
-export const withCurrency = (name, ccy) => (!name || !ccy || hasCurrencyTag(name) ? name : `${name} (${ccy})`);
+// Volatility indices (India VIX, VIX, VSTOXX ...) are percentages, not money: no currency tag.
+const NOT_MONEY = /\bVIX\b|VSTOXX|volatility/i;
+export const withCurrency = (name, ccy) => (!name || !ccy || hasCurrencyTag(name) || NOT_MONEY.test(name) ? name : `${name} (${ccy})`);
 
 /** Exchange-provided index securities (India, global, US): the currency is the country's, since the stored one says USD for every global index. */
 export function labelIndexSecurity(sec) {

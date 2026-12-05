@@ -38,8 +38,8 @@ export default function Indices({ route }) {
       const prev = best.get(p0.scopeKey);
       if (!prev || (x.ccy === want && prev.ccy !== want)) best.set(p0.scopeKey, { ...x, scopeKey: p0.scopeKey, name: scopeName(p0.scopeKey) || x.name });
     }
-    return [...best.values()].filter((x) => !qText || x.name.toLowerCase().includes(qText.toLowerCase()) || !parseIndexKey(x.key).sector);
-  }, [d.indices, fam, ccy, qText]);
+    return [...best.values()];
+  }, [d.indices, fam, ccy]);
 
   const meta = d.indexByKey.get(selected);
   const p = parseIndexKey(selected);
@@ -89,7 +89,7 @@ export default function Indices({ route }) {
       <div className="grid" style={{ gridTemplateColumns: "minmax(320px, 420px) minmax(0, 1fr)" }}>
         <div className="card tight">
           {lvl === "tree" ? (
-            <IndexTree items={treeItems} countryRegion={geo.region} countryClass={geo.cls} selectedScope={p.scopeKey}
+            <IndexTree items={treeItems} filter={qText} countryRegion={geo.region} countryClass={geo.cls} selectedScope={p.scopeKey}
               onSelect={(it) => navigate("indices", { key: it.key })} extra={(it) => <span className="muted mono">{it.nLast ?? ""}</span>} />
           ) : (
             <DataTable compact pageSize={30} maxHeight={700} exportName="indices" rowKey={(r) => r.key} selectedId={selected} onRowClick={(r) => navigate("indices", { key: r.key })}

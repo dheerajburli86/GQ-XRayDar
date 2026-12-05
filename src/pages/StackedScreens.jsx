@@ -242,6 +242,8 @@ export default function StackedScreens({ route }) {
         <Check checked={rg.anchor} onChange={(x) => setRg({ anchor: x })}>Candles start from From date</Check>
         {(rg.from || rg.to) && <button className="btn sm" onClick={() => setRg({ from: "", to: "" })}>Clear dates</button>}
         {badRange && <Badge kind="r">From is after To: dates ignored</Badge>}
+        {/* the dates are remembered between visits: say so loudly when they leave a short window, or the panes look broken */}
+        {!badRange && rg.from && rg.to && (new Date(`${rg.to}T00:00:00Z`) - new Date(`${rg.from}T00:00:00Z`)) / 86400000 < 400 && <Badge kind="a" title="From and To are kept between visits">Only {rg.from} to {rg.to} is shown: few candles on long periods</Badge>}
         <button className="btn sm" onClick={() => setRangeKey((k) => k + 1)} title="Back to the default window">⇥ Latest</button>
         <button className={`btn sm ${tray.open ? "primary" : ""}`} onClick={() => setTray({ ...tray, open: !tray.open })} title="Indicators, your own formulas and projections on the price row">
           Indicators{nStudies + customs.filter((c) => c.on).length + projs.filter((p) => !p.hidden).length ? ` (${nStudies + customs.filter((c) => c.on).length + projs.filter((p) => !p.hidden).length})` : ""}</button>
