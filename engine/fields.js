@@ -324,12 +324,12 @@ export const FIELD = Object.fromEntries(F.map((f) => [f.key, f]));
 export const fieldValue = (key, row) => { const f = FIELD[key]; return f ? f.get(row) : g(row, key); };
 
 export const OPS = {
-  num: [">", ">=", "<", "<=", "between", "is set"],
-  pct: [">", ">=", "<", "<=", "between", "is set"],
-  money: [">", ">=", "<", "<=", "between", "is set"],
+  num: [">", ">=", "<", "<=", "between", "is set", "is not set"],
+  pct: [">", ">=", "<", "<=", "between", "is set", "is not set"],
+  money: [">", ">=", "<", "<=", "between", "is set", "is not set"],
   bool: ["is true", "is false"],
-  cat: ["is", "is not", "in", "is set"],
-  text: ["contains", "is set"],
+  cat: ["is", "is not", "in", "is set", "is not set"],
+  text: ["contains", "is set", "is not set"],
 };
 
 /** Evaluate one condition {field, op, value, value2}. Missing data never passes. */
@@ -363,6 +363,7 @@ export function testCondition(row, c, ctx = {}) {
   const v = f.get(row);
   switch (c.op) {
     case "is set": return v != null && v !== false && v !== "";
+    case "is not set": return v == null || v === ""; // the one op where missing data passes (e.g. stocks with no market cap)
     case "is true": return v === true;
     case "is false": return v === false;
     case ">": return v != null && v > +c.value;

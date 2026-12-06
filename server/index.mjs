@@ -32,6 +32,7 @@ import { createChatBot } from "./lib/chatBot.mjs";
 import { createFinxrayWebhook } from "./lib/finxrayWebhook.mjs";
 import { createNews } from "./lib/news.mjs";
 import { createNewsTv } from "./lib/newsTv.mjs";
+import { capGapReason } from "../engine/capGaps.js";
 import { createExtBots } from "./lib/extBots.mjs";
 import { runXasset } from "../cli/xassetJob.mjs";
 import { runExtra } from "../cli/extraJob.mjs";
@@ -477,6 +478,21 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     if (!ids && b.symbols) { ids = []; for (const s of b.symbols) { const c = await data.resolve(s); if (c[0]) ids.push(c[0].id); } }
     if (!ids?.length) throw new HttpError(400, "give a watchlist, symbols or ids");
     return analysis.review(ids, b.question);
+  });
+  // Which stocks have NO market cap, and why (India: the heatmap's india_market_cap outcome). ?country=India (default) &q= &limit=
+  r.get("/api/cap-gaps", async (req, _, url) => {
+    await auth.any(req);
+    const country = q(url, "country", "India"), lim = Math.min(2000, Math.max(1, +q(url, "limit", "1000") || 1000)), find = q(url, "q", "").toLowerCase();
+    const { rows } = await pool.query(`select s.id, s.symbol, s.name, s.country, s.dormant, ${country === "India" ? "m.outcome" : "null::text as outcome"},
+        (select count(*) from tas_security x where x.active and x.asset_class = 'Stock' and x.country = $1) as stocks
+      from tas_security s ${country === "India" ? "left join india_market_cap m on m.instrument_id::text = s.id" : ""}
+      where s.active and s.asset_class = 'Stock' and s.country = $1 and coalesce(s.cap_usd_now, s.cap_usd) is null order by s.symbol`, [country]);
+    const all = rows.filter((x) => !find || `${x.symbol} ${x.name}`.toLowerCase().includes(find));
+    const byReason = {};
+    for (const x of rows) byReason[x.outcome || "none"] = (byReason[x.outcome || "none"] || 0) + 1;
+    return { asOf: (await data.get()).info.asOf, country, activeStocks: +(rows[0]?.stocks || 0), withoutCap: rows.length, byReason: Object.entries(byReason).map(([k, n]) => ({ reason: k, stocks: n, means: capGapReason(k === "none" ? null : k, country) })),
+      items: all.slice(0, lim).map((x) => ({ symbol: x.symbol, name: x.name, dormant: !!x.dormant, reason: x.outcome || "none", why: capGapReason(x.outcome, country), link: cfg.appUrl ? `${cfg.appUrl}/#/stock/${encodeURIComponent(x.id)}` : null })),
+      note: "Active stocks with no market cap in XRayDar. They are left out of cap-weighted indices, size segments, Weight Watcher and every 'largest by market cap' list; dormant = no recent trades." };
   });
   r.get("/api/signal-stats", async (req) => { await auth.any(req); return data.api.backtestSummary(); });
   r.get("/api/brief", async (req, _, url) => { await auth.any(req); const p = q(url, "period", "daily"); return digests.briefText(["daily", "weekly"].includes(p) ? p : "daily"); });
