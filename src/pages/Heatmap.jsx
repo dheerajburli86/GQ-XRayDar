@@ -12,7 +12,7 @@ import { changeOver, HBARS } from "../lib/indexMath.js";
 import { fmtPct, fmtMoney, fmtNum, fmtCapOf } from "../lib/format.js";
 import { CAPS } from "../../engine/indexEngine.js";
 import { glocomBand } from "../../engine/glocom.js";
-import { rowRankCmp } from "../../engine/turnover.js";
+import { rowRankCmp, capOf } from "../../engine/turnover.js";
 
 const COLOR_BY = [
   { value: "ret", label: "Absolute return" }, { value: "rsc", label: "RSC vs country" }, { value: "rsi", label: "RSI (weekly)" },
@@ -65,8 +65,8 @@ export default function Heatmap({ route }) {
   const items = useMemo(() => {
     if (level === "stocks") {
       // no cap anywhere in the view (India): tile size = traded value, and the tooltip says so
-      const byTurn = stockRows.length > 0 && stockRows.every((r) => !(r.sec.capUsdNow > 0));
-      const sizeOf = (r) => (byTurn ? r.sec.turnoverUsd || 0 : r.sec.capUsdNow || 0);
+      const byTurn = stockRows.length > 0 && stockRows.every((r) => !(capOf(r.sec) > 0));
+      const sizeOf = (r) => (byTurn ? r.sec.turnoverUsd || 0 : capOf(r.sec));
       const tot = stockRows.reduce((a, r) => a + sizeOf(r), 0);
       const parentRet = data?.parent ? changeOver(data.parent, HBARS[h]) : null;
       return stockRows.map((r) => {
@@ -111,7 +111,7 @@ export default function Heatmap({ route }) {
         const key = { rsc: `rscChg_country_${h === "1W" ? "1M" : h}`, rsi: "rsiW", score: "score", fund: "revenueGrowthYoY", ww: "wwChange4", glocom: "glocomCode" }[colorBy];
         if (colorBy === "mma") { const b = rs.filter((r) => r.flat.mmaW === "bull").length; const pct = rs.length ? (b / rs.length) * 100 : null; color = divergingColor(pct != null ? pct - 30 : null, 30); sub = `${pct?.toFixed(0) ?? "—"}% bullish MMA`; }
         else if (colorBy === "glocom" && g.scope.startsWith("C:") && g.scope.includes("|S:")) { const v = rs.find((r) => r.flat.sectorGlocomCode != null)?.flat; color = GLOCOM_COL(v?.sectorGlocomCode); sub = v?.sectorGlocom || "—"; }
-        else { let a = 0, w = 0; for (const r of rs) { const v = r.flat[key]; const c = r.sec.capUsdNow || 0; if (v != null && c) { a += v * c; w += c; } } const v = w ? a / w : null; color = colorBy === "glocom" ? GLOCOM_COL(v != null ? Math.round(v) : null) : divergingColor(colorBy === "rsi" || colorBy === "score" ? (v != null ? v - 50 : null) : v, colorBy === "rsi" ? 20 : 15); sub = v != null ? `${fmtNum(v, 1)}` : "—"; }
+        else { let a = 0, w = 0; for (const r of rs) { const v = r.flat[key]; const c = capOf(r.sec); if (v != null && c) { a += v * c; w += c; } } const v = w ? a / w : null; color = colorBy === "glocom" ? GLOCOM_COL(v != null ? Math.round(v) : null) : divergingColor(colorBy === "rsi" || colorBy === "score" ? (v != null ? v - 50 : null) : v, colorBy === "rsi" ? 20 : 15); sub = v != null ? `${fmtNum(v, 1)}` : "—"; }
       }
       return {
         key: g.scope, label: g.name, size: sizeBy === "equal" ? 1 : Math.max(capNow, 1), color, sub, fg: colorBy === "glocom" ? GLOCOM_FG(color) : undefined,

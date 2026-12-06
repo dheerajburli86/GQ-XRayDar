@@ -1,5 +1,6 @@
 // Top-down / bottom-up navigation: Global -> Region -> Country -> Cap segment
 // -> Sector -> Industry group -> Stock, with every level shown against its parent.
+import { capOf } from "../../engine/turnover.js";
 import { useMemo } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -66,7 +67,7 @@ export default function Explorer({ route }) {
     for (const r of rowsAtLevel) {
       const k = r.sec.subIndustry; if (!k) continue;
       if (!m.has(k)) m.set(k, { name: k, n: 0, cap: 0, w: {} });
-      const g = m.get(k); g.n++; const c = r.sec.capUsdNow || 0; g.cap += c;
+      const g = m.get(k); g.n++; const c = capOf(r.sec); g.cap += c;
       for (const h of H) { const v = r.flat[`retUsd${h}`]; if (v != null && c) { g.w[h] = (g.w[h] || 0) + v * c; g[`c${h}`] = (g[`c${h}`] || 0) + c; } }
     }
     return [...m.values()].map((g) => ({ ...g, ret: Object.fromEntries(H.map((h) => [h, g[`c${h}`] ? g.w[h] / g[`c${h}`] : null])) }));
@@ -76,7 +77,7 @@ export default function Explorer({ route }) {
     const m = new Map();
     for (const r of rowsAtLevel) {
       const k = r.sec.industryGroup; if (!m.has(k)) m.set(k, { name: k, n: 0, cap: 0, w: {} });
-      const g = m.get(k); g.n++; const c = r.sec.capUsdNow || 0; g.cap += c;
+      const g = m.get(k); g.n++; const c = capOf(r.sec); g.cap += c;
       for (const h of H) { const v = r.flat[`retUsd${h}`]; if (v != null && c) { g.w[h] = (g.w[h] || 0) + v * c; g[`c${h}`] = (g[`c${h}`] || 0) + c; } }
     }
     return [...m.values()].map((g) => ({ ...g, ret: Object.fromEntries(H.map((h) => [h, g[`c${h}`] ? g.w[h] / g[`c${h}`] : null])) }));

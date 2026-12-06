@@ -39,3 +39,11 @@ test("indices split into published, GQ house and derived (owner 2026-12-03)", as
   assert.ok(lab("GQ indices").includes("GQAPEC") && lab("GQ indices").includes("Europe CW (USD)") && lab("GQ indices").some((l) => l.includes("Global CW")));
   assert.deepEqual(lab("Derived indices"), ["Bovespa (USD)"]);
 });
+
+import { capOf } from "../engine/turnover.js";
+test("capOf falls back to the stored cap when the current estimate is missing", () => {
+  assert.equal(capOf({ capUsdNow: 5, capUsd: 9 }), 5);
+  assert.equal(capOf({ capUsdNow: null, capUsd: 9 }), 9);
+  assert.equal(capOf({}), 0);
+  assert.equal(capOf(null), 0);
+});

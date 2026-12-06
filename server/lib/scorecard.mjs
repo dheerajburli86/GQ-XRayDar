@@ -1,4 +1,5 @@
 // Alert report card over stored price history (engine/scorecard.js does the maths).
+import { capOf } from "../../engine/turnover.js";
 import { ruleScorecard } from "../../engine/scorecard.js";
 import { RULES } from "../../engine/rules.js";
 
@@ -8,7 +9,7 @@ export function createScorecard({ data }) {
     if (!RULES[rule]) throw Object.assign(new Error(`unknown rule ${rule}`), { status: 400 });
     if (!["D", "W", "M"].includes(tf)) throw Object.assign(new Error("tf must be D, W or M"), { status: 400 });
     const st = await data.get();
-    const pick = (ids?.length ? ids : st.rows.filter((r) => r.sec.assetClass === "Stock").sort((a, b) => (b.sec.capUsdNow || 0) - (a.sec.capUsdNow || 0)).slice(0, sample).map((r) => r.id)).slice(0, 500);
+    const pick = (ids?.length ? ids : st.rows.filter((r) => r.sec.assetClass === "Stock").sort((a, b) => capOf(b.sec) - capOf(a.sec)).slice(0, sample).map((r) => r.id)).slice(0, 500);
     const key = JSON.stringify([st.run.run_id, rule, params, tf, pick]);
     if (cache.has(key)) return cache.get(key);
     const bars = await data.api.barsMany(pick, "2005-01-01");

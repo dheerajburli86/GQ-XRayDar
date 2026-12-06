@@ -2,21 +2,34 @@
 // Accounts are created by the TA server already confirmed (no confirmation email), then the browser signs in.
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { CHAT_ONLY } from "../lib/chatOnly.js";
+import { readRecoveryLink, resetErrorText } from "../lib/authLink.js";
 import { auth, LOGIN_REQUIRED, SERVER_ON, api, startSync } from "../lib/server.js";
 
 const Ctx = createContext({ session: null, me: null, serverOn: false });
+
+// How this page was opened, read ONCE at import, before supabase-js (detectSessionInUrl) cleans the address:
+//   #access_token=...&type=recovery      the implicit link from the default email template
+//   ?token_hash=...&type=recovery        a link from a custom template (the scanner-proof one, see docs/AUTH.md)
+// A refresh in the middle of choosing a password must not skip that step, so the state is kept for the tab.
+const RECOVERY_KEY = "gqta-recovery";
+const LINK_AT_LOAD = readRecoveryLink();
+const flagRecovery = (on) => { try { on ? sessionStorage.setItem(RECOVERY_KEY, "1") : sessionStorage.removeItem(RECOVERY_KEY); } catch { /* private mode */ } };
+const flaggedRecovery = () => { try { return sessionStorage.getItem(RECOVERY_KEY) === "1"; } catch { return false; } };
+if (LINK_AT_LOAD.implicit) flagRecovery(true);
+
 export const useAccount = () => useContext(Ctx);
 
 export function AccountProvider({ children }) {
   const [session, setSession] = useState(undefined); // undefined = still checking
   const [me, setMe] = useState(null);
   const [meError, setMeError] = useState(null);
-  const [recovering, setRecovering] = useState(() => typeof window !== "undefined" && /type=recovery/.test(window.location.hash));
+  const [recovering, setRecovering] = useState(() => LINK_AT_LOAD.implicit || flaggedRecovery());
+  const [tokenHash, setTokenHash] = useState(LINK_AT_LOAD.tokenHash);
 
   useEffect(() => {
     if (!auth) { setSession(null); return; }
     auth.getSession().then(({ data }) => setSession(data.session || null));
-    const { data } = auth.onAuthStateChange((e, s) => { if (e === "PASSWORD_RECOVERY") setRecovering(true); setSession(s || null); });
+    const { data } = auth.onAuthStateChange((e, s) => { if (e === "PASSWORD_RECOVERY") { flagRecovery(true); setRecovering(true); } setSession(s || null); });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -37,8 +50,11 @@ export function AccountProvider({ children }) {
 
   if (LOGIN_REQUIRED) {
     if (session === undefined) return <div className="loading-screen"><div className="box card">Checking sign-in…</div></div>;
+    const finishRecovery = () => { flagRecovery(false); setRecovering(false); setTokenHash(null); history.replaceState(null, "", window.location.pathname); };
+    // a custom-template link: nothing is used up until the person presses the button (mail scanners only fetch, they never click)
+    if (tokenHash && !(session && recovering)) return <ConfirmLink tokenHash={tokenHash} onVerified={() => { flagRecovery(true); setRecovering(true); }} onCancel={finishRecovery} />;
     if (!session) return <SignIn />;
-    if (recovering) return <NewPassword onDone={() => { setRecovering(false); history.replaceState(null, "", window.location.pathname); }} />;
+    if (recovering) return <NewPassword onDone={finishRecovery} />;
     if (SERVER_ON && meError && /disabled/i.test(meError)) return <Blocked text={meError} onSignOut={signOut} />;
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -51,6 +67,27 @@ function Blocked({ text, onSignOut }) {
   return <div className="loading-screen"><div className="box card stack" style={{ maxWidth: 420 }}><Brand sub="Account" /><div className="note warn">{text}</div><button className="btn" onClick={onSignOut}>Sign out</button></div></div>;
 }
 
+/** A reset link from the custom template: one press turns the token in the address into a session. */
+function ConfirmLink({ tokenHash, onVerified, onCancel }) {
+  const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true); setErr(null);
+    const { error } = await auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+    setBusy(false);
+    if (error) setErr(/expired|invalid|used/i.test(error.message) ? "This reset link has expired or was already used. Go back and ask for a new one." : error.message);
+    else onVerified();
+  };
+  return (
+    <div className="loading-screen"><div className="box card stack signin" style={{ maxWidth: 400, width: "100%" }}>
+      <Brand sub="Reset your password" />
+      <div className="small">Press the button to choose a new password for your account.</div>
+      <button className="btn primary" onClick={go} disabled={busy}>{busy ? "Please wait…" : "Choose a new password"}</button>
+      {err && <div className="note warn" role="alert">{err}</div>}
+      <a className="small" href="#" onClick={(e) => { e.preventDefault(); onCancel(); }}>Back to sign in</a>
+    </div></div>
+  );
+}
+
 /** Shown after the reset link in the email is opened: choose a new password. */
 function NewPassword({ onDone }) {
   const [pw, setPw] = useState(""); const [pw2, setPw2] = useState(""); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
@@ -61,7 +98,7 @@ function NewPassword({ onDone }) {
     setBusy(true);
     const { error } = await auth.updateUser({ password: pw });
     setBusy(false);
-    if (error) setErr(error.message); else onDone();
+    if (error) setErr(/same.*different|different from the old/i.test(error.message) ? "Choose a password different from your old one." : /session|jwt|expired|missing/i.test(error.message) ? "This reset session has run out. Go back to sign in and ask for a new link." : error.message); else onDone();
   };
   return (
     <div className="loading-screen"><form className="box card stack signin" style={{ maxWidth: 400, width: "100%" }} onSubmit={submit}>
@@ -70,6 +107,7 @@ function NewPassword({ onDone }) {
       <label className="stack" style={{ gap: 4 }}><span className="small muted">New password again</span><input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></label>
       <button className="btn primary" type="submit" disabled={busy}>{busy ? "Please wait…" : "Save new password"}</button>
       {err && <div className="note warn" role="alert">{err}</div>}
+      <a className="small" href="#" onClick={async (e) => { e.preventDefault(); await auth.signOut(); onDone(); }}>Cancel and sign out</a>
     </form></div>
   );
 }
@@ -84,13 +122,26 @@ export function SignIn() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [note, setNote] = useState(null);
+  const [sentTo, setSentTo] = useState(null); // the address a reset email was just sent to: shows the code box
+  const [code, setCode] = useState("");
+  const [wait, setWait] = useState(0);
+  useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
   useEffect(() => { // a reset link that failed lands here with the reason in the address
     if (/error_code=otp_expired|error=access_denied/.test(window.location.hash)) {
       setMode("forgot"); setErr("That reset link has expired or was already used (email apps often open links once to scan them). Enter your email to get a fresh one, and open it straight away.");
       history.replaceState(null, "", window.location.pathname);
     }
   }, []);
-  const go = (m) => { setMode(m); setErr(null); setNote(null); };
+  const go = (m) => { setMode(m); setErr(null); setNote(null); setSentTo(null); setCode(""); };
+  const useCode = async () => { // the 6-digit code in the email (when the template carries it): works even when the link was used up by a scanner
+    const c = code.replace(/\s/g, "");
+    if (!/^\d{6,8}$/.test(c)) { setErr("Enter the code from the email (digits only)."); return; }
+    setBusy(true); setErr(null);
+    const { error } = await auth.verifyOtp({ email: sentTo, token: c, type: "recovery" });
+    setBusy(false);
+    if (error) setErr(/expired|invalid/i.test(error.message) ? "That code is wrong or has expired. Ask for a new email." : error.message);
+    else flagRecovery(true); // PASSWORD_RECOVERY follows and shows the new-password step
+  };
 
   const signIn = async (e, p) => {
     const { error } = await auth.signInWithPassword({ email: e.trim(), password: p });
@@ -112,9 +163,11 @@ export function SignIn() {
         await api("POST", "/api/auth/signup", { email: e, password, name: name.trim() });
         await signIn(e, password);
       } else {
+        if (wait > 0) return;
         const { error } = await auth.resetPasswordForEmail(e, { redirectTo: window.location.origin + window.location.pathname });
-        if (error) throw new Error(error.message);
-        setNote(`If ${e} has an account, a reset link is on its way. If nothing arrives in a few minutes, ask an XRayDar admin to set a temporary password for you.`);
+        if (error) { if (error.status === 429) setWait(60); throw new Error(resetErrorText(error)); }
+        setWait(60); setSentTo(e);
+        setNote(`If ${e} has an account, a reset email is on its way. Open the link in it straight away, on this device if you can. If it says the link was already used, type the code from the same email below. Nothing after a few minutes (check spam)? Ask an XRayDar admin to set a temporary password.`);
       }
     } catch (x) { setErr(x.message); }
     finally { setBusy(false); }
@@ -133,9 +186,13 @@ export function SignIn() {
       <label className="stack" style={{ gap: 4 }}><span className="small muted">Email</span><input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       {mode !== "forgot" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password{mode === "up" ? " (at least 8 characters)" : ""}</span><input type="password" autoComplete={mode === "up" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
       {mode === "up" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password again</span><input type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} /></label>}
-      <button className="btn primary" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "in" ? "Sign in" : mode === "up" ? "Create account" : "Send reset link"}</button>
+      <button className="btn primary" type="submit" disabled={busy || (mode === "forgot" && wait > 0)}>{busy ? "Please wait…" : mode === "in" ? "Sign in" : mode === "up" ? "Create account" : wait > 0 ? `Send again in ${wait}s` : sentTo ? "Send again" : "Send reset link"}</button>
       {err && <div className="note warn" role="alert">{err}</div>}
       {note && <div className="note">{note}</div>}
+      {mode === "forgot" && sentTo && (
+        <label className="stack" style={{ gap: 4 }}><span className="small muted">Code from the email (if it has one)</span>
+          <div className="row"><input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} style={{ flex: 1 }} /><button type="button" className="btn sm" onClick={useCode} disabled={busy}>Use code</button></div></label>
+      )}
       <div className="row between small">
         {mode === "forgot" ? <a href="#" onClick={(e) => { e.preventDefault(); go("in"); }}>Back to sign in</a> : <a href="#" onClick={(e) => { e.preventDefault(); go("forgot"); }}>Forgot password?</a>}
       </div>

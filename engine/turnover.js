@@ -22,6 +22,9 @@ export function turnoverUsd(close, volume, fxPerBar, window = TURNOVER_WINDOW, m
   return Math.round(vals.length % 2 ? vals[m] : (vals[m - 1] + vals[m]) / 2);
 }
 
+/** A security's market cap in USD: the engine's current estimate, else the stored one (the two differ only for a few tiny stocks). */
+export const capOf = (s) => s?.capUsdNow || s?.capUsd || 0;
+
 /** Order two security records, biggest first: stocks with a market cap by cap, then the rest by turnover. */
 export function secRankCmp(a, b) {
   const ca = a.capUsdNow || a.capUsd || 0, cb = b.capUsdNow || b.capUsd || 0;

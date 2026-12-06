@@ -685,3 +685,8 @@ Every left-menu page was opened headless on the demo build at 1440x900 (`/tmp/pw
 - Volatility indices get no currency tag ("India VIX (INR)"). Command centre sector table shows 6M and 1Y, the band's inputs.
 - The agent panel's input takes focus on open: typing on a chart page otherwise changed the chart's period (H = half-yearly) and opened the ticker popup.
 - Index tree filter works in tree mode (`IndexTree filter`); ETF performance Type column reads `industryGroup`.
+
+## Password reset hardening and market-cap access audit (added 2026-12-06)
+
+- Reset flow: see `docs/AUTH.md`. App side is done (`Account.jsx`, `src/lib/authLink.js`, tests `tests/authLink.test.mjs`): cooldown, rate-limit text, code box, `token_hash` link with a confirm button, recovery state kept across a refresh. The Supabase dashboard settings (custom SMTP, Redirect URLs, the Reset Password template) are the owner's: until SMTP is on, outsiders get no email and admins set temporary passwords.
+- Market cap: `capOf(sec)` (`engine/turnover.js`) = `capUsdNow || capUsd || 0`; use it everywhere a cap is ranked or summed (Heatmap, Explorer, Funnel, server search, scorecard). `server/lib/data.mjs` now also loads `cap_usd / cap_local / cap_currency`, so India shows in rupees on the server side too. Coverage on 2026-12-06: US 3,279/3,281, Global 13,314/13,650, India 5,414/5,734 with `cap_usd_now` (22 more India rows have only the stored cap; the rest have none).

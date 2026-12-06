@@ -4,6 +4,7 @@
 import { canonicalIndustryGroup } from "../../engine/reference/industryAliases.js";
 import { decodeFlat, SCREEN_KEYS } from "../../engine/screenRow.js";
 import { decodeEvents } from "../../engine/eventCodec.js";
+import { capOf } from "../../engine/turnover.js";
 import { applyCorporateActions, applyPriceRepairs, removeBadPrints, cutAtTickerReuse } from "../../engine/quality.js";
 import { rerateHistory } from "../../engine/glocom.js";
 import { METHODOLOGY } from "../../engine/methodology.js";
@@ -37,14 +38,14 @@ export function createData(pool, log = console.log) {
         after = rows[rows.length - 1].id;
       }
     };
-    const secs = await paged(`select id, symbol, name, universe, exchange, country, region, classification, currency, currency_major, currency_divisor, country_currency, sector, industry_group, industry, sub_industry, gics_sector, gics_industry_group, wb_sector, wb_industry, wb_also, wb_source, class_source, cap_segment, cap_usd_now, turnover_usd, active, dormant, asset_class from tas_security`, 5000);
+    const secs = await paged(`select id, symbol, name, universe, exchange, country, region, classification, currency, currency_major, currency_divisor, country_currency, sector, industry_group, industry, sub_industry, gics_sector, gics_industry_group, wb_sector, wb_industry, wb_also, wb_source, class_source, cap_segment, cap_usd, cap_usd_now, cap_local, cap_currency, turnover_usd, active, dormant, asset_class from tas_security`, 5000);
     const snaps = await paged(`select id, flat, rs_rank from tas_snapshot`, 2000);
     const regimes = await pool.query(`select index_key, data from tas_regime`);
     const keys = run.stats?.screenKeys || SCREEN_KEYS;
     const sec = secs.rows.filter((r) => r.asset_class !== "Crypto").map((r) => ({
       id: r.id, symbol: r.symbol, name: r.name, universe: r.universe, exchange: r.exchange, country: r.country, region: r.region, classification: r.classification,
       currency: r.currency, currencyMajor: r.currency_major, currencyDivisor: r.currency_divisor, countryCurrency: r.country_currency, sector: r.sector,
-      industryGroup: /finxray/.test(r.class_source || "") ? r.industry_group : canonicalIndustryGroup(r.industry_group), industry: r.industry, subIndustry: r.sub_industry ?? null, gicsSector: r.gics_sector ?? null, gicsIndustryGroup: r.gics_industry_group ?? null, wbSector: r.wb_sector ?? null, wbIndustry: r.wb_industry ?? null, wbAlso: r.wb_also ?? null, wbSource: r.wb_source ?? null, capSegment: r.cap_segment, capUsdNow: r.cap_usd_now, turnoverUsd: r.turnover_usd ?? null, active: r.active, dormant: !!r.dormant,
+      industryGroup: /finxray/.test(r.class_source || "") ? r.industry_group : canonicalIndustryGroup(r.industry_group), industry: r.industry, subIndustry: r.sub_industry ?? null, gicsSector: r.gics_sector ?? null, gicsIndustryGroup: r.gics_industry_group ?? null, wbSector: r.wb_sector ?? null, wbIndustry: r.wb_industry ?? null, wbAlso: r.wb_also ?? null, wbSource: r.wb_source ?? null, capSegment: r.cap_segment, capUsd: r.cap_usd, capUsdNow: r.cap_usd_now, capLocal: r.cap_local, capCurrency: r.cap_currency, turnoverUsd: r.turnover_usd ?? null, active: r.active, dormant: !!r.dormant,
       assetClass: r.asset_class || "Stock",
     }));
     const secById = new Map(sec.map((x) => [x.id, x]));
@@ -155,9 +156,9 @@ export function createData(pool, log = console.log) {
     const up = t.toUpperCase();
     const bare = up.replace(/^(NSE|BSE|NYSE|NASDAQ|TSE|LSE)[:\s]+/, "").replace(/\.(NS|BO)$/, "");
     const exact = s.secs.filter((x) => x.symbol.toUpperCase() === bare || x.symbol.toUpperCase().replace(/\.(NS|BO)$/, "") === bare);
-    if (exact.length) return exact.sort((a, b) => (b.capUsdNow || 0) - (a.capUsdNow || 0)).slice(0, limit);
+    if (exact.length) return exact.sort((a, b) => capOf(b) - capOf(a)).slice(0, limit);
     const low = t.toLowerCase();
-    return s.secs.filter((x) => (x.name || "").toLowerCase().includes(low)).sort((a, b) => (b.capUsdNow || 0) - (a.capUsdNow || 0)).slice(0, limit);
+    return s.secs.filter((x) => (x.name || "").toLowerCase().includes(low)).sort((a, b) => capOf(b) - capOf(a)).slice(0, limit);
   }
 
   return { get, facade, resolve, api, peek: () => state };
