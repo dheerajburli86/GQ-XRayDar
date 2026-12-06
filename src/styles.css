@@ -700,3 +700,5 @@ a.shortcut:hover { border-color: var(--gq); text-decoration: none; transform: tr
 .backbar.compact .backbtn { font-size: 16px; min-height: 38px; padding: 6px 18px; }
 .backbar.compact .backarrow { font-size: 20px; }
 .backbar.compact .backhome { padding: 6px 12px; font-size: 14px; }
+
+@media (max-width: 760px) { .newstv-main { grid-template-columns: 1fr !important; } }

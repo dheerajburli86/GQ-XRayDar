@@ -31,6 +31,7 @@ import { createKiteDeriv, kiteDerivConfig } from "./lib/kiteDeriv.mjs";
 import { createChatBot } from "./lib/chatBot.mjs";
 import { createFinxrayWebhook } from "./lib/finxrayWebhook.mjs";
 import { createNews } from "./lib/news.mjs";
+import { createNewsTv } from "./lib/newsTv.mjs";
 import { createExtBots } from "./lib/extBots.mjs";
 import { runXasset } from "../cli/xassetJob.mjs";
 import { runExtra } from "../cli/extraJob.mjs";
@@ -405,6 +406,12 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // ------------------------------------------------------------- economic news (public RSS headlines, links to the publisher)
   const news = createNews();
   r.get("/api/news", async (req, _, url) => { await auth.any(req); return news.get({ topic: q(url, "topic", "") || null }); });
+  // ------------------------------------------------------------- News TV (broadcasters' official YouTube channels, played in YouTube's player)
+  const newsTv = createNewsTv();
+  // warm the channel list once after start and log what YouTube answered (which handles did not resolve)
+  setTimeout(() => { newsTv.list(); setTimeout(() => { const l = newsTv.list(); console.log(`[newstv] ${l.resolved}/${l.channels.length} channels resolved, ${l.live} live, ${l.pending} pending; not found: ${l.channels.filter((c) => c.unresolved).map((c) => `${c.handle} (${c.unresolved})`).join(", ") || "none"}`); }, 90_000).unref?.(); }, 20_000).unref?.();
+  r.get("/api/newstv", async (req) => { await auth.any(req); return newsTv.list(); });
+  r.get("/api/newstv/channel", async (req, _, url) => { await auth.any(req); const c = await newsTv.channel(q(url, "key", "")); if (!c) throw new HttpError(404, "unknown channel"); return c; });
 
   // ------------------------------------------------------------- live quotes and intraday bars (web + agent)
   r.get("/api/live/status", async (req) => { await auth.any(req); return { ...live.status(), indices: liveIdx?.status() || null }; });
