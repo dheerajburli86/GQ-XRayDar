@@ -7,7 +7,7 @@ import { NEWS_CHANNELS, SEGMENTS, REGION_GROUPS, parseChannelId, parseLiveVideo,
 const probe = (h) => { const t = String(h).replace(/\\"/g, '"'); return `len=${t.length} canon=${(t.match(/rel="canonical" href="([^"]+)"/) || [])[1] || "-"} isLiveNow=${(t.match(/"isLiveNow":(true|false)/) || [])[1] || "-"} isLive=${(t.match(/"isLive":(true|false)/) || [])[1] || "-"} consent=${/consent\.youtube|before you continue/i.test(t)} bot=${/not a bot/i.test(t)}`; };
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
-export function createNewsTv({ appUrl = "", fetchFn = fetch, now = () => Date.now(), concurrency = 4, liveTtl = 3 * 60e3, feedTtl = 15 * 60e3, idTtl = 24 * 3600e3, missTtl = 6 * 3600e3 } = {}) {
+export function createNewsTv({ appUrl = "", fetchFn = fetch, now = () => Date.now(), concurrency = 2, liveTtl = 3 * 60e3, feedTtl = 15 * 60e3, idTtl = 24 * 3600e3, missTtl = 6 * 3600e3 } = {}) {
   const st = new Map(NEWS_CHANNELS.map((c) => [c.key, { ...c, channelId: null, idAt: 0, idError: null, live: null, liveAt: 0, feed: null, feedAt: 0, feedError: null }]));
   const queue = new Set(); let running = 0;
 
@@ -32,7 +32,14 @@ export function createNewsTv({ appUrl = "", fetchFn = fetch, now = () => Date.no
     s.idAt = now();
   }
   async function checkLive(s) {
-    try { const html = await get(`https://www.youtube.com/channel/${s.channelId}/live`); s.live = parseLiveVideo(html); s.liveProbe = probe(html); } catch (e) { s.liveProbe = e.message; }
+    try {
+      const html = await get(`https://www.youtube.com/channel/${s.channelId}/live`);
+      const live = parseLiveVideo(html); s.liveProbe = probe(html);
+      // YouTube sometimes answers a server with its "confirm you're not a bot" page: then we do not know, so keep the last
+      // answer, mark it unknown and look again in a minute (never report "not live" from that page)
+      if (!live && /not a bot/i.test(html) && !/"videoDetails"/.test(html)) { s.liveBlocked = true; s.liveAt = now() - liveTtl + 60e3; return; }
+      s.live = live; s.liveBlocked = false;
+    } catch (e) { s.liveProbe = e.message; s.liveBlocked = true; }
     s.liveAt = now();
   }
   async function loadFeed(s) {
@@ -51,7 +58,7 @@ export function createNewsTv({ appUrl = "", fetchFn = fetch, now = () => Date.no
       work(st.get(k)).finally(() => { running--; pump(); });
     }
   }
-  const view = (s) => ({ key: s.key, handle: s.handle, name: s.name, region: s.region, segment: s.segment, lang: s.lang, channelId: s.channelId, live: s.live, checkedAt: s.liveAt ? new Date(s.liveAt).toISOString() : null, unresolved: s.idAt > 0 && !s.channelId ? s.idError || "not found" : null });
+  const view = (s) => ({ key: s.key, handle: s.handle, name: s.name, region: s.region, segment: s.segment, lang: s.lang, channelId: s.channelId, live: s.live, liveStatus: s.live ? "live" : s.liveBlocked ? "unknown" : s.liveAt ? "not live" : "unknown", checkedAt: s.liveAt ? new Date(s.liveAt).toISOString() : null, unresolved: s.idAt > 0 && !s.channelId ? s.idError || "not found" : null });
 
   const appLink = (key, videoId) => (appUrl ? `${appUrl}/#/newstv?${new URLSearchParams({ ch: key, ...(videoId ? { v: videoId } : {}) })}` : null);
   const inScope = (s, { region, segment, lang } = {}) => (!region || s.region.toLowerCase() === String(region).toLowerCase() || REGION_GROUPS[Object.keys(REGION_GROUPS).find((g) => g.toLowerCase() === String(region).toLowerCase())]?.includes(s.region))
@@ -62,9 +69,9 @@ export function createNewsTv({ appUrl = "", fetchFn = fetch, now = () => Date.no
       if (!s.channelId && now() - s.idAt > (s.idAt ? missTtl : 0)) await resolve(s);
       if (s.channelId && now() - s.liveAt > liveTtl) await checkLive(s);
       if (needFeed && s.channelId && now() - s.feedAt > feedTtl) await loadFeed(s); } };
-    await Promise.all(Array.from({ length: Math.min(6, list.length) }, next));
+    await Promise.all(Array.from({ length: Math.min(3, list.length) }, next));
   }
-  const brief = (s) => ({ key: s.key, name: s.name, region: s.region, segment: s.segment, lang: s.lang, live: s.live ? { title: s.live.title, watch: watchUrl(s.live.videoId), link: appLink(s.key, s.live.videoId) } : null, link: appLink(s.key), channel: s.channelId ? `https://www.youtube.com/channel/${s.channelId}` : null });
+  const brief = (s) => ({ key: s.key, name: s.name, region: s.region, segment: s.segment, lang: s.lang, liveStatus: s.live ? "live" : s.liveBlocked || !s.liveAt ? "unknown" : "not live", live: s.live ? { title: s.live.title, watch: watchUrl(s.live.videoId), link: appLink(s.key, s.live.videoId) } : null, link: appLink(s.key), channel: s.channelId ? `https://www.youtube.com/channel/${s.channelId}` : null });
 
   return {
     /** For the GQ agent and API bots: what is live now, filtered; compact, with links. */
@@ -72,9 +79,9 @@ export function createNewsTv({ appUrl = "", fetchFn = fetch, now = () => Date.no
       const list = [...st.values()].filter((s) => inScope(s, { region, segment, lang }));
       await freshen(list, false);
       const rows = list.filter((s) => s.channelId && (!liveOnly || s.live)).map(brief);
-      return { asOf: new Date(now()).toISOString(), channels: rows.length, liveNow: rows.filter((r) => r.live).length, items: rows,
+      return { asOf: new Date(now()).toISOString(), channels: rows.length, liveNow: rows.filter((r) => r.live).length, liveUnknown: rows.filter((r) => r.liveStatus === "unknown").length, items: rows,
         segments: SEGMENTS.map(([k, l]) => ({ key: k, label: l })), regions: Object.keys(REGION_GROUPS),
-        note: "Official YouTube channels of TV broadcasters. Titles and descriptions only: the video itself (what was said on air) is not transcribed." };
+        note: "Official YouTube channels of TV broadcasters. liveStatus 'unknown' = YouTube did not let the server check just now (the channel may well be live; the dashboard player still finds its live stream). Titles and descriptions only: what was said on air is not transcribed." };
     },
     /** Search live titles and recent clips (title + description) across channels. */
     async search({ q, region, segment, lang, hours = 72, limit = 25 } = {}) {

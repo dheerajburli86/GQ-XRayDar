@@ -120,7 +120,7 @@ export default function NewsTv() {
                 {!detail && <div className="small muted">Loading…</div>}
                 {main}
                 {video && <div className="small"><b>{video.title}</b> · {ago(video.published)} <a href="#" onClick={(e) => { e.preventDefault(); setVideo(null); }}>back</a></div>}
-                {!video && tab === "live" && cur.channelId && <div className="small muted">{cur.live ? cur.live.title : "Not broadcasting live on YouTube right now; the player shows the channel's live slot. Try Recent clips."}</div>}
+                {!video && tab === "live" && cur.channelId && <div className="small muted">{cur.live ? cur.live.title : cur.liveStatus === "unknown" ? "Live status could not be checked just now; the player shows the channel's live stream if there is one." : "Not broadcasting live on YouTube right now; the player shows the channel's live slot. Try Recent clips."}</div>}
                 {!video && tab === "archive" && <div className="small muted">Every upload of the channel, newest first: use the playlist button in the player to browse.</div>}
                 {(tab === "clips" || video) && detail?.videos && (
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 8 }}>

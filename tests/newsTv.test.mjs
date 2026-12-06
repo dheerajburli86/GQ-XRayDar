@@ -73,3 +73,22 @@ test("server: search and overview carry links", async () => {
   assert.equal(r.items[0].watch, "https://www.youtube.com/watch?v=BBBBBBBBBBB");
   assert.match(r.items[0].link, /^https:\/\/x\.app\/#\/newstv\?ch=.+&v=BBBBBBBBBBB$/);
 });
+test("server: a YouTube bot-check page is 'unknown', never 'not live', and keeps the last answer", async () => {
+  const ID = "UCmRbHAgG2k2vDUvb3xsEunQ";
+  let bot = false;
+  const fetchFn = async (url) => {
+    const ok = (t) => ({ ok: true, text: async () => t });
+    if (/\/(@|c\/|user\/)/.test(url)) return ok(`<link rel="canonical" href="https://www.youtube.com/channel/${ID}">`);
+    if (url.endsWith("/live")) return ok(bot ? "Sign in to confirm you're not a bot" : '{"videoDetails":{"videoId":"LLLLLLLLLLL","title":"Live","isLive":true}}');
+    return ok("<feed></feed>");
+  };
+  let t = 1e12;
+  const tv = createNewsTv({ fetchFn, now: () => t });
+  assert.equal((await tv.channel("cnbctv18")).live.videoId, "LLLLLLLLLLL");
+  bot = true; t += 10 * 60e3;
+  const c = await tv.channel("cnbctv18");
+  assert.equal(c.live.videoId, "LLLLLLLLLLL");
+  const t2 = createNewsTv({ fetchFn, now: () => 1e12 });
+  const d = await t2.channel("cnbctv18");
+  assert.equal(d.live, null); assert.equal(d.liveStatus, "unknown");
+});
