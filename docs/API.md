@@ -12,7 +12,7 @@ append-only audit log. Revoke a token from the same page.
 
 | scope | gives |
 |---|---|
-| `market` | `/v1/stock/:ref`, `POST /v1/market/screen` |
+| `market` | `/v1/stock/:ref`, `POST /v1/market/screen`, `/v1/newstv*` |
 | `deriv` | every `/v1/deriv/*` endpoint and the stream |
 | `indices` | `/v1/indices/:key` |
 
@@ -33,6 +33,9 @@ Authorization: Token xr_...
 | GET | `/v1/deriv/market?from=` | deriv | participant-wise OI, ban list, MWPL |
 | GET | `/v1/indices/:key?from=` | indices | house index level and daily return (`CW\|USD\|G`, `EW\|LCL\|C:India`, …) |
 | GET | `/v1/stock/:ref` | market | one instrument's analysis |
+| GET | `/v1/newstv?region=&segment=&lang=&live=1` | market | News TV: what ~85 broadcasters' official YouTube channels have live now, with watch and app links |
+| GET | `/v1/newstv/search?q=&region=&segment=&lang=&hours=72&limit=25` | market | News TV: search live titles and recent clips (titles + YouTube descriptions; nothing said on air) |
+| GET | `/v1/newstv/channel/:key` | market | News TV: one channel's live video and newest 15 clips |
 | POST | `/v1/market/screen` | market | `{conditions:[{field,op,value}], scope, limit}` |
 | WS | `/v1/stream?token=xr_...` | deriv | `fo.session` when a new F&O session lands, `alert` for your own alerts, `ping` every 30 s |
 

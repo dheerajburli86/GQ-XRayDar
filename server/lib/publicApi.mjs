@@ -33,11 +33,14 @@ export const API_ENDPOINTS = [
   ["GET", "/v1/deriv/market?from=", "deriv", "Exchange participant-wise OI, ban list and MWPL by session"],
   ["GET", "/v1/indices/:key?from=", "indices", "House CW / EW index series (level and daily return)"],
   ["GET", "/v1/stock/:ref", "market", "Analysis of one instrument (symbol or id)"],
+  ["GET", "/v1/newstv?region=&segment=&lang=&live=1", "market", "News TV: ~85 broadcasters' official YouTube channels, what is live now, with links"],
+  ["GET", "/v1/newstv/search?q=&region=&segment=&hours=72", "market", "News TV: search live titles and recent clips (titles + descriptions) across channels"],
+  ["GET", "/v1/newstv/channel/:key", "market", "News TV: one channel's live video and newest 15 clips"],
   ["POST", "/v1/market/screen", "market", "Stock screen: {conditions:[{field,op,value}], scope, limit}"],
   ["WS", "/v1/stream?token=", "deriv", "Push events: fo.session when a new F&O session lands; alert for your own alerts"],
 ];
 
-export function registerPublicApi({ r, pool, tokens, audit, analysis }) {
+export function registerPublicApi({ r, pool, tokens, audit, analysis, newsTv }) {
   const call = (scope, fn) => async (req, params, url) => {
     const t0 = Date.now();
     const who = await tokens.verify(req, scope);
@@ -105,6 +108,12 @@ export function registerPublicApi({ r, pool, tokens, audit, analysis }) {
     if (!rows.length) throw new HttpError(404, `no index ${params.key} (keys look like CW|USD|G or EW|LCL|C:India)`);
     return { key: params.key, rows: rows.map((x) => ({ ...x, date: iso(x.date) })) };
   }));
+  if (newsTv) {
+    const p = (url, k, d = "") => url.searchParams.get(k) ?? d;
+    r.get("/v1/newstv", call("market", async ({ url }) => newsTv.overview({ region: p(url, "region"), segment: p(url, "segment"), lang: p(url, "lang"), liveOnly: p(url, "live") === "1" })));
+    r.get("/v1/newstv/search", call("market", async ({ url }) => newsTv.search({ q: p(url, "q"), region: p(url, "region"), segment: p(url, "segment"), lang: p(url, "lang"), hours: +p(url, "hours", "72"), limit: +p(url, "limit", "25") })));
+    r.get("/v1/newstv/channel/:key", call("market", async ({ params }) => { const c = await newsTv.channel(params.key); if (!c) throw new HttpError(404, "unknown channel"); return c; }));
+  }
   r.get("/v1/stock/:ref", call("market", async ({ params }) => analysis.stock(params.ref)));
   r.post("/v1/market/screen", call("market", async ({ req }) => { const { readJson } = await import("./http.mjs"); return analysis.screen(await readJson(req)); }));
 }

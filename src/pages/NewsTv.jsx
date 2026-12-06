@@ -5,6 +5,7 @@ import { api, SERVER_ON } from "../lib/server.js";
 import { PageHead, Seg, Select, Empty } from "../components/ui.jsx";
 import { SEGMENTS, REGION_GROUPS, embedUrl, playlistEmbedUrl, liveFallbackUrl } from "../../engine/newsTv.js";
 import { load, save } from "../lib/storage.js";
+import { useRoute } from "../lib/router.js";
 
 const ago = (iso) => {
   if (!iso) return "";
@@ -23,13 +24,14 @@ function Player({ src, title, small }) {
 }
 
 export default function NewsTv() {
+  const route = useRoute();
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [region, setRegion] = useState(() => load("newstv.region", ""));
   const [segment, setSegment] = useState(() => load("newstv.segment", ""));
   const [liveOnly, setLiveOnly] = useState(false);
   const [q, setQ] = useState("");
-  const [sel, setSel] = useState(() => load("newstv.sel", "cnbctv18"));
+  const [sel, setSel] = useState(() => route.query.ch || load("newstv.sel", "cnbctv18"));
   const [detail, setDetail] = useState(null);
   const [tab, setTab] = useState("live");
   const [video, setVideo] = useState(null); // a clip picked from the list
@@ -53,9 +55,16 @@ export default function NewsTv() {
   useEffect(() => {
     if (!SERVER_ON || !sel) return;
     let stop = false; setDetail(null); setVideo(null);
-    api("GET", `/api/newstv/channel?key=${encodeURIComponent(sel)}`).then((d) => { if (!stop) { setDetail(d); setTab(d.live ? "live" : "clips"); } }).catch((e) => !stop && setDetail({ error: e.message }));
+    const want = route.query.ch === sel ? route.query.v : null; // a link to one clip: #/newstv?ch=<key>&v=<video id>
+    api("GET", `/api/newstv/channel?key=${encodeURIComponent(sel)}`).then((d) => {
+      if (stop) return;
+      setDetail(d);
+      if (want && want !== d.live?.videoId) { setVideo(d.videos?.find((v) => v.videoId === want) || { videoId: want, title: "", published: null }); setTab("clips"); }
+      else setTab(d.live ? "live" : "clips");
+    }).catch((e) => !stop && setDetail({ error: e.message }));
     return () => { stop = true; };
-  }, [sel]);
+  }, [sel, route.query.ch, route.query.v]);
+  useEffect(() => { if (route.query.ch && route.query.ch !== sel) setSel(route.query.ch); }, [route.query.ch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const channels = useMemo(() => data?.channels || [], [data]);
   const byKey = useMemo(() => new Map(channels.map((c) => [c.key, c])), [channels]);

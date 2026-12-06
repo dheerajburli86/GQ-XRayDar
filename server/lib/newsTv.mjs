@@ -1,13 +1,13 @@
 // News TV: for each broadcaster in engine/newsTv.js, works out its channel id (from the @handle page, once a day), the
 // video that is live now (every 3 minutes, only when someone has the page open) and its recent uploads (public feed).
 // Nothing is downloaded or re-streamed: the browser plays the video in YouTube's own embedded player.
-import { NEWS_CHANNELS, parseChannelId, parseLiveVideo, parseVideoFeed } from "../../engine/newsTv.js";
+import { NEWS_CHANNELS, SEGMENTS, REGION_GROUPS, parseChannelId, parseLiveVideo, parseVideoFeed, matchVideos, watchUrl } from "../../engine/newsTv.js";
 
 // what a /live page carried, for the start-up log (to see why a 24/7 channel would read as not live)
 const probe = (h) => { const t = String(h).replace(/\\"/g, '"'); return `len=${t.length} canon=${(t.match(/rel="canonical" href="([^"]+)"/) || [])[1] || "-"} isLiveNow=${(t.match(/"isLiveNow":(true|false)/) || [])[1] || "-"} isLive=${(t.match(/"isLive":(true|false)/) || [])[1] || "-"} consent=${/consent\.youtube|before you continue/i.test(t)} bot=${/not a bot/i.test(t)}`; };
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
-export function createNewsTv({ fetchFn = fetch, now = () => Date.now(), concurrency = 4, liveTtl = 3 * 60e3, feedTtl = 15 * 60e3, idTtl = 24 * 3600e3, missTtl = 6 * 3600e3 } = {}) {
+export function createNewsTv({ appUrl = "", fetchFn = fetch, now = () => Date.now(), concurrency = 4, liveTtl = 3 * 60e3, feedTtl = 15 * 60e3, idTtl = 24 * 3600e3, missTtl = 6 * 3600e3 } = {}) {
   const st = new Map(NEWS_CHANNELS.map((c) => [c.key, { ...c, channelId: null, idAt: 0, idError: null, live: null, liveAt: 0, feed: null, feedAt: 0, feedError: null }]));
   const queue = new Set(); let running = 0;
 
@@ -53,7 +53,43 @@ export function createNewsTv({ fetchFn = fetch, now = () => Date.now(), concurre
   }
   const view = (s) => ({ key: s.key, handle: s.handle, name: s.name, region: s.region, segment: s.segment, lang: s.lang, channelId: s.channelId, live: s.live, checkedAt: s.liveAt ? new Date(s.liveAt).toISOString() : null, unresolved: s.idAt > 0 && !s.channelId ? s.idError || "not found" : null });
 
+  const appLink = (key, videoId) => (appUrl ? `${appUrl}/#/newstv?${new URLSearchParams({ ch: key, ...(videoId ? { v: videoId } : {}) })}` : null);
+  const inScope = (s, { region, segment, lang } = {}) => (!region || s.region.toLowerCase() === String(region).toLowerCase() || REGION_GROUPS[Object.keys(REGION_GROUPS).find((g) => g.toLowerCase() === String(region).toLowerCase())]?.includes(s.region))
+    && (!segment || s.segment === String(segment).toLowerCase()) && (!lang || s.lang.toLowerCase() === String(lang).toLowerCase());
+  async function freshen(list, needFeed) { // resolve / live / feed for a set of channels, 6 at a time, at most ~25 s
+    const t0 = now(); let i = 0;
+    const next = async () => { while (i < list.length && now() - t0 < 25_000) { const s = list[i++];
+      if (!s.channelId && now() - s.idAt > (s.idAt ? missTtl : 0)) await resolve(s);
+      if (s.channelId && now() - s.liveAt > liveTtl) await checkLive(s);
+      if (needFeed && s.channelId && now() - s.feedAt > feedTtl) await loadFeed(s); } };
+    await Promise.all(Array.from({ length: Math.min(6, list.length) }, next));
+  }
+  const brief = (s) => ({ key: s.key, name: s.name, region: s.region, segment: s.segment, lang: s.lang, live: s.live ? { title: s.live.title, watch: watchUrl(s.live.videoId), link: appLink(s.key, s.live.videoId) } : null, link: appLink(s.key), channel: s.channelId ? `https://www.youtube.com/channel/${s.channelId}` : null });
+
   return {
+    /** For the GQ agent and API bots: what is live now, filtered; compact, with links. */
+    async overview({ region, segment, lang, liveOnly } = {}) {
+      const list = [...st.values()].filter((s) => inScope(s, { region, segment, lang }));
+      await freshen(list, false);
+      const rows = list.filter((s) => s.channelId && (!liveOnly || s.live)).map(brief);
+      return { asOf: new Date(now()).toISOString(), channels: rows.length, liveNow: rows.filter((r) => r.live).length, items: rows,
+        segments: SEGMENTS.map(([k, l]) => ({ key: k, label: l })), regions: Object.keys(REGION_GROUPS),
+        note: "Official YouTube channels of TV broadcasters. Titles and descriptions only: the video itself (what was said on air) is not transcribed." };
+    },
+    /** Search live titles and recent clips (title + description) across channels. */
+    async search({ q, region, segment, lang, hours = 72, limit = 25 } = {}) {
+      const list = [...st.values()].filter((s) => inScope(s, { region, segment, lang }));
+      await freshen(list, true);
+      const since = now() - Math.max(1, +hours || 72) * 3600e3;
+      const items = [];
+      for (const s of list) {
+        if (s.live) items.push({ kind: "live", channel: s.name, channelKey: s.key, region: s.region, title: s.live.title || `${s.name} live`, description: null, published: null, videoId: s.live.videoId });
+        for (const v of s.feed || []) if (!v.published || Date.parse(v.published) >= since) items.push({ kind: "clip", channel: s.name, channelKey: s.key, region: s.region, ...v });
+      }
+      const hits = matchVideos(items, q, { limit: Math.min(100, Math.max(1, +limit || 25)) }).map((v) => ({ ...v, watch: watchUrl(v.videoId), link: appLink(v.channelKey, v.videoId) }));
+      return { asOf: new Date(now()).toISOString(), query: q || "", searched: { channels: list.length, videos: items.length, hours: +hours || 72 }, items: hits,
+        note: "Matched on video titles and YouTube descriptions; nothing said on air is searched." };
+    },
     /** Every channel with what is known now; stale ones are refreshed in the background (the page polls). */
     probes(keys) { return keys.map((k) => `${k}: ${st.get(k)?.liveProbe || "-"}`).join(" | "); },
     list() {
@@ -69,7 +105,7 @@ export function createNewsTv({ fetchFn = fetch, now = () => Date.now(), concurre
       if (!s.channelId && now() - s.idAt > (s.idAt ? missTtl : 0)) await resolve(s);
       if (s.channelId && now() - s.liveAt > liveTtl) await checkLive(s);
       if (s.channelId && now() - s.feedAt > feedTtl) await loadFeed(s);
-      return { ...view(s), videos: s.feed || [], feedError: s.feedError };
+      return { ...view(s), link: appLink(s.key), videos: (s.feed || []).map((v) => ({ ...v, watch: watchUrl(v.videoId), link: appLink(s.key, v.videoId) })), feedError: s.feedError };
     },
   };
 }

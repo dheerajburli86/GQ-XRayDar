@@ -135,7 +135,8 @@ export function parseVideoFeed(xml) {
     const title = decode(b.match(/<title>([\s\S]*?)<\/title>/)?.[1] || "").trim();
     const published = b.match(/<published>([^<]+)<\/published>/)?.[1] || null;
     const views = +(b.match(/<media:statistics views="(\d+)"/)?.[1] || NaN);
-    out.push({ videoId: id, title, published, views: Number.isFinite(views) ? views : null });
+    const description = decode(b.match(/<media:description>([\s\S]*?)<\/media:description>/)?.[1] || "").replace(/\s+/g, " ").trim().slice(0, 500) || null;
+    out.push({ videoId: id, title, published, views: Number.isFinite(views) ? views : null, description });
   }
   return out;
 }
@@ -144,3 +145,14 @@ export const uploadsPlaylist = (channelId) => (channelId && ID.test(channelId) ?
 export const embedUrl = (videoId, { autoplay = true, mute = false } = {}) => `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=${autoplay ? 1 : 0}&mute=${mute ? 1 : 0}&rel=0&modestbranding=1&playsinline=1`;
 export const playlistEmbedUrl = (channelId) => `https://www.youtube-nocookie.com/embed/videoseries?list=${uploadsPlaylist(channelId)}&rel=0&modestbranding=1&playsinline=1`;
 export const liveFallbackUrl = (channelId) => `https://www.youtube-nocookie.com/embed/live_stream?channel=${channelId}&autoplay=1&rel=0`;
+
+/** Rank videos against a question: every word must appear in the title or description (else any word), newest first among equals. */
+export function matchVideos(items, q, { limit = 25 } = {}) {
+  const words = String(q || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
+  if (!words.length) return items.slice().sort((a, b) => String(b.published || "").localeCompare(String(a.published || ""))).slice(0, limit);
+  const scored = items.map((it) => { const t = `${it.title || ""} ${it.description || ""} ${it.channel || ""}`.toLowerCase(); const hits = words.filter((w) => t.includes(w)).length; const inTitle = words.filter((w) => String(it.title || "").toLowerCase().includes(w)).length; return { it, hits, inTitle }; }).filter((x) => x.hits > 0);
+  const all = scored.filter((x) => x.hits === words.length);
+  const pool = all.length ? all : scored;
+  return pool.sort((a, b) => b.hits - a.hits || b.inTitle - a.inTitle || String(b.it.published || "").localeCompare(String(a.it.published || ""))).slice(0, limit).map((x) => x.it);
+}
+export const watchUrl = (videoId) => `https://www.youtube.com/watch?v=${videoId}`;

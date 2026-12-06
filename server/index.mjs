@@ -407,10 +407,13 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const news = createNews();
   r.get("/api/news", async (req, _, url) => { await auth.any(req); return news.get({ topic: q(url, "topic", "") || null }); });
   // ------------------------------------------------------------- News TV (broadcasters' official YouTube channels, played in YouTube's player)
-  const newsTv = createNewsTv();
+  const newsTv = createNewsTv({ appUrl: cfg.appUrl });
   // warm the channel list once after start and log what YouTube answered (which handles did not resolve)
   setTimeout(() => { newsTv.list(); setTimeout(() => { const l = newsTv.list(); console.log(`[newstv] ${l.resolved}/${l.channels.length} channels resolved, ${l.live} live, ${l.pending} pending; not found: ${l.channels.filter((c) => c.unresolved).map((c) => `${c.handle} (${c.unresolved})`).join(", ") || "none"}`); console.log(`[newstv] probes ${newsTv.probes(["aljazeeraenglish", "skynews", "aajtak", "dwnews"])}`); }, 90_000).unref?.(); }, 20_000).unref?.();
   r.get("/api/newstv", async (req) => { await auth.any(req); return newsTv.list(); });
+  // compact answers for the GQ agent (x-ta-secret) and the panel: ?region=&segment=&lang=&live=1 / ?q=&hours=
+  r.get("/api/newstv/overview", async (req, _, url) => { await auth.any(req); return newsTv.overview({ region: q(url, "region", ""), segment: q(url, "segment", ""), lang: q(url, "lang", ""), liveOnly: q(url, "live", "") === "1" }); });
+  r.get("/api/newstv/search", async (req, _, url) => { await auth.any(req); return newsTv.search({ q: q(url, "q", ""), region: q(url, "region", ""), segment: q(url, "segment", ""), lang: q(url, "lang", ""), hours: +q(url, "hours", "72"), limit: +q(url, "limit", "25") }); });
   r.get("/api/newstv/channel", async (req, _, url) => { await auth.any(req); const c = await newsTv.channel(q(url, "key", "")); if (!c) throw new HttpError(404, "unknown channel"); return c; });
 
   // ------------------------------------------------------------- live quotes and intraday bars (web + agent)
@@ -739,7 +742,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       "content-disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}` } } };
   });
 
-  registerPublicApi({ r, pool, tokens, audit, analysis });
+  registerPublicApi({ r, pool, tokens, audit, analysis, newsTv });
 
   // ------------------------------------------------------------- HTTP plumbing
   const HANDLER_TIMEOUT_MS = 150_000; // above the slowest legitimate call (the agent proxy waits up to 170 s on its own route)
