@@ -117,11 +117,12 @@ export function parseChannelId(html) {
 /** The video live NOW on a channel's /live page, or null (an upcoming or ended stream is not live). */
 export function parseLiveVideo(html) {
   const s = String(html || "").replace(/\\"/g, '"');
-  const m = s.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})"/) || s.match(/<meta property="og:url" content="https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})"/);
+  const vd = s.match(/"videoDetails"\s*:\s*\{\s*"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"/);
+  const m = vd || s.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})"/) || s.match(/<meta property="og:url" content="https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})"/);
   if (!m) return null;
-  const live = /"isLive(?:Now|Content)?"\s*:\s*true/.test(s) || /_live\.jpg/.test(s) || /"liveStreamability"/.test(s);
+  const live = /"isLive(?:Now)?"\s*:\s*true/.test(s);
   if (!live || /"isUpcoming"\s*:\s*true/.test(s) || /"isLiveNow"\s*:\s*false/.test(s)) return null;
-  const t = s.match(/<meta name="title" content="([^"]*)"/);
+  const t = s.match(/<meta name="title" content="([^"]*)"/) || s.match(/<meta property="og:title" content="([^"]*)"/) || s.match(/"videoDetails"\s*:\s*\{[^{}]*?"title"\s*:\s*"((?:[^"\\]|\\.)*)"/);
   return { videoId: m[1], title: t ? decode(t[1]) : null };
 }
 const decode = (t) => t.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");

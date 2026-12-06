@@ -20,6 +20,8 @@ test("parsers", () => {
   assert.deepEqual(parseLiveVideo(livePage), { videoId: "abcdefghijk", title: "Markets & more LIVE" });
   assert.equal(parseLiveVideo(livePage.replace('"isLiveNow":true', '"isLiveNow":false')), null);
   assert.equal(parseLiveVideo(livePage + '"isUpcoming":true'), null);
+  assert.deepEqual(parseLiveVideo('{"videoDetails":{"videoId":"ZZZZZZZZZZZ","title":"Al Jazeera English | Live","isLive":true}}'), { videoId: "ZZZZZZZZZZZ", title: "Al Jazeera English | Live" });
+  assert.equal(parseLiveVideo('{"videoDetails":{"videoId":"ZZZZZZZZZZZ","isLiveContent":true}}'), null);
   assert.deepEqual(parseVideoFeed(feed), [{ videoId: "AAAAAAAAAAA", title: "Sensex at record", published: "2026-12-05T10:00:00+00:00", views: 1234 }]);
   assert.equal(uploadsPlaylist(ID), "UUmRbHAgG2k2vDUvb3xsEunQ");
 });
