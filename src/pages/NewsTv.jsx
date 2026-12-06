@@ -6,6 +6,7 @@ import { PageHead, Seg, Select, Empty } from "../components/ui.jsx";
 import { SEGMENTS, REGION_GROUPS, embedUrl, playlistEmbedUrl, liveFallbackUrl } from "../../engine/newsTv.js";
 import { load, save } from "../lib/storage.js";
 import { useRoute } from "../lib/router.js";
+import { openAgent } from "../components/AgentPanel.jsx";
 
 const ago = (iso) => {
   if (!iso) return "";
@@ -19,6 +20,27 @@ function Player({ src, title, small }) {
     <div style={{ position: "relative", width: "100%", paddingTop: "56.25%", background: "#000", borderRadius: 8, overflow: "hidden" }}>
       <iframe title={title} src={src} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" loading={small ? "lazy" : "eager"} />
+    </div>
+  );
+}
+
+
+// Discuss what is on screen with the GQ Agent. It cannot hear the broadcast (nothing is transcribed): it reads the
+// channel, the title and YouTube's description, then checks the facts on the web and in XRayDar. The box says so.
+const STARTERS = ["Summarise what this broadcast is about", "Explain the story behind it in simple words", "Which stocks or sectors could this affect?", "What do other news outlets say about it?", "Fact-check the main claim"];
+function Discuss({ cur, video }) {
+  const [text, setText] = useState("");
+  const news = { channel: cur.name, channelKey: cur.key, live: !video && !!cur.live, title: video ? video.title : cur.live?.title || "", videoId: video ? video.videoId : cur.live?.videoId || null, published: video?.published || null };
+  const go = (q) => { const t = (q ?? text).trim(); if (!t) return; openAgent(t, { page: "newstv", news }); setText(""); };
+  return (
+    <div className="card stack" style={{ gap: 6, padding: 10 }} data-nohelp="">
+      <div className="row between wrap"><b>Discuss this with the GQ Agent</b><span className="small muted">Watching: {cur.name}{news.title ? ` · ${news.title.slice(0, 70)}` : ""}</span></div>
+      <div className="row wrap" style={{ gap: 6 }}>{STARTERS.map((s) => <button key={s} className="btn sm ghost" onClick={() => go(s)}>{s}</button>)}</div>
+      <div className="row" style={{ gap: 6 }}>
+        <input style={{ flex: 1 }} placeholder="Ask anything about what you are watching…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") go(); }} />
+        <button className="btn" onClick={() => go()}>Ask</button>
+      </div>
+      <div className="small muted">The agent cannot hear the broadcast. It knows the channel, the title and the description, and checks the facts on the web and in XRayDar, so it will say when it is going by those and not by what was said on air.</div>
     </div>
   );
 }
@@ -119,6 +141,7 @@ export default function NewsTv() {
                 {cur.unresolved && <div className="note warn">This channel could not be found on YouTube ({cur.unresolved}).</div>}
                 {!detail && <div className="small muted">Loading…</div>}
                 {main}
+                {cur.channelId && <Discuss cur={cur} video={video} />}
                 {video && <div className="small"><b>{video.title}</b> · {ago(video.published)} <a href="#" onClick={(e) => { e.preventDefault(); setVideo(null); }}>back</a></div>}
                 {!video && tab === "live" && cur.channelId && <div className="small muted">{cur.live ? cur.live.title : cur.liveStatus === "unknown" ? "Live status could not be checked just now; the player shows the channel's live stream if there is one." : "Not broadcasting live on YouTube right now; the player shows the channel's live slot. Try Recent clips."}</div>}
                 {!video && tab === "archive" && <div className="small muted">Every upload of the channel, newest first: use the playlist button in the player to browse.</div>}

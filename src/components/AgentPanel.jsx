@@ -213,13 +213,13 @@ export function AgentPanel() {
   const ask = async (text, ctx = null, fresh = false) => {
     if (!text.trim() || busy || !allowed) return;
     setBusy(true); setQ("");
-    const entry = { q: text, at: new Date().toISOString(), ctx: ctx?.symbol || null };
+    const entry = { q: text, at: new Date().toISOString(), ctx: ctx?.symbol || (ctx?.news ? ctx.news.channel : null) || null };
     // the question shows at once, with a "working on it" line, so nobody thinks the panel swallowed it
     const pendingId = `${Date.now()}-${Math.random()}`;
     entry.id = pendingId;
     setHist((h) => [...(fresh ? [] : h).slice(-40), { ...entry, pending: true }]);
     try {
-      const local = await chartAction(text, ctx || pageContext, d).catch((e) => [{ kind: "text", text: `Could not do that: ${e.message}` }]);
+      const local = ctx?.news ? null : await chartAction(text, ctx || pageContext, d).catch((e) => [{ kind: "text", text: `Could not do that: ${e.message}` }]);
       // screens ("US stocks with market cap above $10B and technical score above 60") and "explain <ticker>" are
       // answered exactly from the stored data, here, instead of being paraphrased by the chat agent
       // Without the GQ agent, screens and "explain <ticker>" are answered from the stored data here. With the

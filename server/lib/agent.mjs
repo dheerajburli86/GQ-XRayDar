@@ -33,6 +33,12 @@ export function createAgentProxy({ cfg, data, fetchImpl = fetch, log = console.l
     if (context.instrumentId) {
       try { const s = (await data.facade()).secById.get(context.instrumentId); if (s) Object.assign(c, { symbol: s.symbol, name: s.name, country: s.country }); } catch { /* the bare context is still useful */ }
     }
+    // News TV: which broadcast the person is watching (text only, trimmed; the agent turns it into a note)
+    const n = context.news;
+    if (n && typeof n === "object" && n.channel) {
+      const t = (v, m) => (v == null ? null : String(v).replace(/\s+/g, " ").slice(0, m));
+      c.news = { channel: t(n.channel, 80), channelKey: t(n.channelKey, 40), live: !!n.live, title: t(n.title, 200), videoId: /^[\w-]{6,20}$/.test(String(n.videoId || "")) ? String(n.videoId) : null, published: t(n.published, 40) };
+    }
     return c;
   }
 
