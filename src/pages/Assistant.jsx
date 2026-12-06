@@ -1,4 +1,4 @@
-import { HIDE_VOICE } from "../lib/features.js";
+import { listen, sttSupported } from "../lib/voice.js";
 import { useEffect, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { PageHead, Badge } from "../components/ui.jsx";
@@ -33,12 +33,9 @@ export default function Assistant({ route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.query.q]);
   const voice = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return alert("Voice input needs Chrome or Edge.");
-    const r = new SR(); r.lang = "en-IN";
-    r.onresult = (e) => { const t = e.results[0][0].transcript; setQ(t); ask(t); };
-    r.onend = () => setListening(false);
-    setListening(true); r.start();
+    if (listening) return;
+    setListening(true);
+    listen({ lang: "en-IN", onInterim: setQ, onFinal: (t) => { setQ(t); ask(t); }, onEnd: () => setListening(false) });
   };
   return (
     <div className="stack">
@@ -60,7 +57,7 @@ export default function Assistant({ route }) {
       </div>
       <div className="row">
         <input style={{ flex: 1 }} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask(q)} placeholder="Ask about a stock, a screen, rotation, breadth or regime…" disabled={busy} />
-        {!HIDE_VOICE && <button className={`btn ${listening ? "primary" : ""}`} onClick={voice}>🎙</button>}
+        {sttSupported() && <button className={`btn ${listening ? "primary pulse" : ""}`} onClick={voice} title="Speak your question">🎙</button>}
         <button className="btn primary" onClick={() => ask(q)} disabled={busy}>{busy ? "…" : "Ask"}</button>
       </div>
     </div>

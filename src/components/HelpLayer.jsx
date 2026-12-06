@@ -1,0 +1,131 @@
+// The ⓘ explainers everywhere (owner, 2026-12-06: "make our complicated dashboard extremely simple to understand").
+// Mounted once in App. It never edits React's DOM tree: it only sets a data-help attribute on headings, table columns,
+// figure labels, chosen tabs / buttons and picker labels whose text matches the glossary (src/lib/help/terms.js) or,
+// for the page title, the page's entry (src/lib/help/pages.js). CSS draws the ⓘ after the element; a click on that
+// ⓘ (found from where the element's own text ends) opens a plain-English card instead of the element's own action.
+import { useEffect, useState } from "react";
+import { TERMS } from "../lib/help/terms.js";
+import { PAGE_HELP } from "../lib/help/pages.js";
+import { load, save } from "../lib/storage.js";
+import { parseHash } from "../lib/router.js";
+import { openAgent } from "./AgentPanel.jsx";
+
+const TERM = new Map(TERMS.map((t) => [t.key, t]));
+const SEL = ".page-head h1, .main h2, .main h3, .main h4, .main th, .main .kpi .l, .main .tabs button.on, .main .seg button.on, .main label.lbl-ctl, .main label.chk, .main legend";
+const SKIP = ".topbar, .nav, .agent-panel, .help-pop, .navitem, [data-nohelp]";
+const SKIP_TAGS = new Set(["SELECT", "OPTION", "INPUT", "TEXTAREA", "SCRIPT", "STYLE", "svg", "SVG", "BUTTON"]);
+
+/** The element's own words (not the options of a select inside a label, not a nested button). */
+function ownText(el) {
+  let s = "";
+  const walk = (n) => { for (const c of n.childNodes) { if (c.nodeType === 3) s += c.nodeValue; else if (c.nodeType === 1 && !SKIP_TAGS.has(c.tagName)) walk(c); } };
+  walk(el);
+  return s;
+}
+export function normalise(t) {
+  return String(t || "").replace(/[▲▼↑↓⇅]/g, "").replace(/\s+/g, " ").replace(/\s+·.*$/, "").replace(/\s*\(\d[\d,.]*\)\s*$/, "").replace(/[:：]\s*$/, "").trim().toLowerCase();
+}
+/** The glossary term for a piece of text, or null. Long sentences are not labels: they get no icon. */
+export function termFor(text) {
+  const t = normalise(text);
+  if (!t || t.length > 60) return null;
+  for (const term of TERMS) if (term.m.some((r) => r.test(t))) return term;
+  return null;
+}
+const pageKey = () => { const r = parseHash(); return r.page === "screens" && r.args[0] ? `screens/${r.args[0]}` : r.page; };
+
+function tag(root = document) {
+  for (const el of root.querySelectorAll(SEL)) {
+    if (el.closest(SKIP)) continue;
+    let help = null, text;
+    if (el.tagName === "H1" && el.closest(".page-head")) { const k = pageKey(); if (PAGE_HELP[k]) help = `page:${k}`; text = k; }
+    else {
+      text = ownText(el);
+      let term = termFor(text);
+      if (!term && el.matches("label.lbl-ctl")) { const s = el.querySelector("select"); const o = s?.selectedOptions?.[0]; if (o) term = termFor(o.textContent); }
+      if (term) help = `term:${term.key}`;
+    }
+    if (help) { if (el.dataset.help !== help) el.dataset.help = help; }
+    else if (el.dataset.help) delete el.dataset.help;
+  }
+}
+
+/** Was the click on the ⓘ drawn after the element's text? (the ⓘ is a ::after, so measure where the text ends) */
+function onIcon(el, x, y) {
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  const rects = [...r.getClientRects()].filter((q) => q.width > 0 || q.height > 0);
+  const last = rects[rects.length - 1] || el.getBoundingClientRect();
+  return x >= last.right - 2 && x <= last.right + 24 && y >= last.top - 6 && y <= last.bottom + 6;
+}
+
+export function helpEntry(id) {
+  if (!id) return null;
+  const [kind, key] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
+  return kind === "page" ? PAGE_HELP[key] || null : TERM.get(key) || null;
+}
+
+export default function HelpLayer() {
+  const [pop, setPop] = useState(null); // {id, x, y}
+  const [on, setOn] = useState(() => load("help.icons", true) !== false);
+
+  useEffect(() => { document.body.classList.toggle("help-off", !on); save("help.icons", on); }, [on]);
+  useEffect(() => {
+    const t = () => setOn((v) => !v);
+    window.addEventListener("gqta-help-toggle", t);
+    return () => window.removeEventListener("gqta-help-toggle", t);
+  }, []);
+
+  useEffect(() => {
+    let timer = null;
+    const soon = () => { clearTimeout(timer); timer = setTimeout(() => tag(), 250); };
+    soon();
+    const root = document.getElementById("root") || document.body;
+    const mo = new MutationObserver(soon);
+    mo.observe(root, { childList: true, subtree: true, characterData: true });
+    window.addEventListener("hashchange", soon);
+    document.addEventListener("change", soon, true);
+    const click = (e) => {
+      if (document.body.classList.contains("help-off")) return;
+      const el = e.target.closest?.("[data-help]");
+      if (!el || !onIcon(el, e.clientX, e.clientY)) return;
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      setPop({ id: el.dataset.help, x: e.clientX, y: e.clientY });
+    };
+    window.addEventListener("click", click, true);
+    return () => { clearTimeout(timer); mo.disconnect(); window.removeEventListener("hashchange", soon); document.removeEventListener("change", soon, true); window.removeEventListener("click", click, true); };
+  }, []);
+
+  useEffect(() => {
+    if (!pop) return;
+    const esc = (e) => { if (e.key === "Escape") setPop(null); };
+    const away = (e) => { if (!e.target.closest?.(".help-pop")) setPop(null); };
+    window.addEventListener("keydown", esc);
+    const t = setTimeout(() => window.addEventListener("pointerdown", away), 0);
+    return () => { window.removeEventListener("keydown", esc); window.removeEventListener("pointerdown", away); clearTimeout(t); };
+  }, [pop]);
+
+  const e = pop && helpEntry(pop.id);
+  if (!e) return null;
+  const phone = window.innerWidth <= 760;
+  const w = 380, left = Math.max(8, Math.min(pop.x - 20, window.innerWidth - w - 8));
+  const below = pop.y < window.innerHeight * 0.55;
+  const style = phone ? { left: 8, right: 8, bottom: 8, maxHeight: "70vh" }
+    : { left, width: w, maxHeight: "70vh", ...(below ? { top: pop.y + 14 } : { bottom: window.innerHeight - pop.y + 14 }) };
+  return (
+    <div className="help-pop card" role="dialog" aria-label={e.title} style={style}>
+      <div className="row between" style={{ alignItems: "flex-start", gap: 8 }}>
+        <b style={{ fontSize: 15 }}>{e.title}</b>
+        <button className="btn sm ghost" onClick={() => setPop(null)} aria-label="Close">✕</button>
+      </div>
+      {e.full && <p className="help-full">{e.full}</p>}
+      <h5>What it means</h5><p>{e.what}</p>
+      <h5>Why people use it</h5><p>{e.why}</p>
+      <h5>How to use it here</h5><p>{e.how}</p>
+      <div className="row between small" style={{ marginTop: 6 }}>
+        <a href="#" onClick={(ev) => { ev.preventDefault(); openAgent(`Explain "${e.title}" to me very simply, with an everyday example, and how I use it on this dashboard.`); setPop(null); }}>Ask the GQ Agent for more ›</a>
+        <a href="#" className="muted" onClick={(ev) => { ev.preventDefault(); setOn(false); setPop(null); }}>Hide all ⓘ</a>
+      </div>
+    </div>
+  );
+}

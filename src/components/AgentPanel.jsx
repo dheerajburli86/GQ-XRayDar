@@ -16,6 +16,7 @@ import { formulaFromText } from "../../engine/formula.js";
 import { aggregate } from "../../engine/indicators.js";
 import { secRankCmp } from "../../engine/turnover.js";
 import { loadInstrument } from "../lib/series.js";
+import { listen, speak, stopSpeaking, sttSupported, ttsSupported, VOICE_LANGS } from "../lib/voice.js";
 
 /**
  * Chart actions the agent does here in the app (owner's feature list): create a projection on
@@ -165,6 +166,41 @@ export function AgentPanel() {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
+  // voice (owner, 2026-12-06): speak the question, hear the answer, or both in a row ("conversation")
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [micErr, setMicErr] = useState(null);
+  const [speakOn, setSpeakOn] = useState(() => load("agent.speak", false) === true);
+  const [talk, setTalk] = useState(() => load("agent.talk", false) === true);
+  const [vlang, setVlang] = useState(() => load("agent.voiceLang", "en-IN"));
+  const voiceRef = useRef({});
+  const listenerRef = useRef(null);
+  useEffect(() => { save("agent.speak", speakOn); save("agent.talk", talk); save("agent.voiceLang", vlang); }, [speakOn, talk, vlang]);
+  const textOf = (m) => m.text || (m.blocks || []).map((b) => b.text || (b.items || []).join(". ") || "").filter(Boolean).join(". ");
+  const stopVoice = () => { listenerRef.current?.stop(); listenerRef.current = null; setListening(false); stopSpeaking(); setSpeaking(false); };
+  const startListening = () => {
+    if (!sttSupported()) { setMicErr("Speaking to the agent needs Chrome, Edge or Safari."); return; }
+    stopSpeaking(); setSpeaking(false); setMicErr(null); setListening(true);
+    listenerRef.current = listen({
+      lang: voiceRef.current.vlang,
+      onInterim: (t) => setQ(t),
+      onFinal: (t) => { setQ(""); askRef.current?.(t); },
+      onEnd: () => { setListening(false); listenerRef.current = null; },
+      onError: (code) => setMicErr(code === "not-allowed" || code === "service-not-allowed" ? "The microphone is blocked. Click the lock / camera icon in the address bar and allow the microphone, then try again."
+        : code === "no-speech" ? "I did not hear anything. Press 🎙 and speak." : code === "audio-capture" ? "No microphone found." : code === "network" ? "Speech recognition needs an internet connection." : `Voice input stopped (${code}).`),
+    });
+  };
+  const sayAnswer = (m, { thenListen } = {}) => {
+    const t = textOf(m);
+    if (!t || !ttsSupported()) { if (thenListen) startListening(); return; }
+    setSpeaking(true);
+    speak(t, { lang: voiceRef.current.vlang, onEnd: () => { setSpeaking(false); if (thenListen && voiceRef.current.talk && voiceRef.current.open) startListening(); } });
+  };
+  const afterAnswer = (entry) => {
+    const v = voiceRef.current;
+    if (v.speakOn || v.talk) sayAnswer(entry, { thenListen: v.talk });
+  };
+  const askRef = useRef(null);
   // Per person (Shankar Sir, 2026-11-24): the agent works only for accounts an admin switched it on for, and reads
   // only the sources chosen for them. With the server on, every question goes to it; the server decides.
   const access = acct.me?.agentAccess;
@@ -206,7 +242,11 @@ export function AgentPanel() {
     } catch (e) { entry.blocks = [{ kind: "text", text: `Could not answer: ${e.message}` }]; }
     setHist((h) => h.map((m) => (m.id === pendingId ? entry : m)));
     setBusy(false);
+    afterAnswer(entry);
   };
+  useEffect(() => { voiceRef.current = { speakOn, talk, vlang, open }; askRef.current = (t) => ask(t); });
+  useEffect(() => { if (!open) stopVoice(); }, [open]);
+  useEffect(() => () => stopVoice(), []);
 
   useEffect(() => {
     const h = (e) => { const fresh = !open; if (fresh) setHist([]); setOpen(true); if (e.detail?.question) ask(e.detail.question, e.detail.context || null, fresh); };
@@ -236,16 +276,26 @@ export function AgentPanel() {
         {hist.map((m, i) => (
           <div key={i} className="stack" style={{ gap: 4 }}>
             <div className="msg user">{m.q}{m.ctx ? <span className="small muted"> · {m.ctx}</span> : null}</div>
-            {m.pending ? <Working since={m.at} agent={viaAgent} /> : <div className="msg bot">{m.notice && <div className="small muted">{m.notice}</div>}{m.text ? <Rich text={m.text} /> : <Blocks blocks={m.blocks || []} />}</div>}
+            {m.pending ? <Working since={m.at} agent={viaAgent} /> : <div className="msg bot">{m.notice && <div className="small muted">{m.notice}</div>}{m.text ? <Rich text={m.text} /> : <Blocks blocks={m.blocks || []} />}{ttsSupported() && <button className="btn sm ghost agent-listen" title="Read this answer aloud" onClick={() => sayAnswer(m)}>🔊 Listen</button>}</div>}
           </div>
         ))}
         <div ref={endRef} />
       </div>
       {acct.serverOn && !acct.me ? <div className="note">Checking your access…</div> : !allowed ? (
         <div className="note">The GQ Agent is not switched on for your account yet. An XRayDar admin can enable it and choose what it may read for you.</div>
-      ) : <div className="row">
-        <input autoFocus style={{ flex: 1 }} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask(q)} disabled={busy} placeholder={busy ? "Working on your question…" : "Ask…"} />
-        <button className="btn primary" onClick={() => ask(q)} disabled={busy}>{busy ? "…" : "Ask"}</button>
+      ) : <div className="stack" style={{ gap: 6 }}>
+        <div className="row wrap small agent-voice" style={{ gap: 10 }}>
+          {ttsSupported() && <label className="row" style={{ gap: 4 }} title="Read every answer aloud"><input type="checkbox" checked={speakOn || talk} disabled={talk} onChange={(e) => setSpeakOn(e.target.checked)} />🔊 Speak answers</label>}
+          {sttSupported() && ttsSupported() && <label className="row" style={{ gap: 4 }} title="Hands-free: after each spoken answer the microphone opens again for your next question"><input type="checkbox" checked={talk} onChange={(e) => { setTalk(e.target.checked); if (e.target.checked) { setSpeakOn(true); if (!busy && !listening) startListening(); } else stopVoice(); }} />🗣 Conversation</label>}
+          {(sttSupported() || ttsSupported()) && <select value={vlang} onChange={(e) => setVlang(e.target.value)} title="Language you speak and hear" style={{ fontSize: 12, padding: "1px 4px" }}>{VOICE_LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}
+          {(speaking || listening) && <button className="btn sm" onClick={stopVoice} title="Stop listening / speaking">■ Stop</button>}
+        </div>
+        {micErr && <div className="small warn">{micErr}</div>}
+        <div className="row">
+          {sttSupported() && <button className={`btn ${listening ? "primary pulse" : ""}`} onClick={() => (listening ? stopVoice() : startListening())} disabled={busy} title={listening ? "Listening… click to stop" : "Speak your question"} aria-label="Speak your question">{listening ? "● " : "🎙"}</button>}
+          <input autoFocus style={{ flex: 1 }} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask(q)} disabled={busy} placeholder={busy ? "Working on your question…" : listening ? "Listening… speak now" : "Ask, or press 🎙 and speak…"} />
+          <button className="btn primary" onClick={() => ask(q)} disabled={busy}>{busy ? "…" : "Ask"}</button>
+        </div>
       </div>}
     </aside>
   );
