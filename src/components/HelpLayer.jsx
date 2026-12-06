@@ -5,14 +5,19 @@
 // ⓘ (found from where the element's own text ends) opens a plain-English card instead of the element's own action.
 import { useEffect, useState } from "react";
 import { TERMS } from "../lib/help/terms.js";
+import { UI_TERMS } from "../lib/help/uiTerms.js";
 import { PAGE_HELP } from "../lib/help/pages.js";
 import { load, save } from "../lib/storage.js";
 import { parseHash } from "../lib/router.js";
 import { openAgent } from "./AgentPanel.jsx";
 
-const TERM = new Map(TERMS.map((t) => [t.key, t]));
-const SEL = ".page-head h1, .main h2, .main h3, .main h4, .main th, .main .kpi .l, .main .tabs button.on, .main .seg button.on, .main label.lbl-ctl, .main label.chk, .main legend";
-const SKIP = ".topbar, .nav, .agent-panel, .help-pop, .navitem, [data-nohelp]";
+const ALL_TERMS = [...TERMS, ...UI_TERMS]; // finance meanings first, everyday labels after
+const TERM = new Map(ALL_TERMS.map((t) => [t.key, t]));
+// Every heading, column, figure label, tab, option button and labelled control (owner: "literally each and every thing").
+const SEL = ".page-head h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main label, .main legend, .main .btn";
+// these always get an ⓘ, with a card built from the page's own explanation when the label is not in the glossary
+const ALWAYS = ".page-head h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main label, .main legend";
+const SKIP = ".topbar, .nav, .agent-panel, .help-pop, .navitem, [data-nohelp], tbody, .backbar";
 const SKIP_TAGS = new Set(["SELECT", "OPTION", "INPUT", "TEXTAREA", "SCRIPT", "STYLE", "svg", "SVG", "BUTTON"]);
 
 /** The element's own words (not the options of a select inside a label, not a nested button). */
@@ -29,7 +34,7 @@ export function normalise(t) {
 export function termFor(text) {
   const t = normalise(text);
   if (!t || t.length > 60) return null;
-  for (const term of TERMS) if (term.m.some((r) => r.test(t))) return term;
+  for (const term of ALL_TERMS) if (term.m.some((r) => r.test(t))) return term;
   return null;
 }
 const pageKey = () => { const r = parseHash(); return r.page === "screens" && r.args[0] ? `screens/${r.args[0]}` : r.page; };
@@ -44,6 +49,8 @@ function tag(root = document) {
       let term = termFor(text);
       if (!term && el.matches("label.lbl-ctl")) { const s = el.querySelector("select"); const o = s?.selectedOptions?.[0]; if (o) term = termFor(o.textContent); }
       if (term) help = `term:${term.key}`;
+      else if (el.matches(ALWAYS) && /\p{L}/u.test(text) && normalise(text).length <= 100) help = `fb:${pageKey()}`;
+      if (help?.startsWith("fb:")) { const l = normalise(text) ? text.replace(/[▲▼▴▾↑↓⇅]/g, "").replace(/\s+/g, " ").trim().slice(0, 100) : ""; if (el.dataset.helpLabel !== l) el.dataset.helpLabel = l; }
     }
     if (help) { if (el.dataset.help !== help) el.dataset.help = help; }
     else if (el.dataset.help) delete el.dataset.help;
@@ -59,10 +66,18 @@ function onIcon(el, x, y) {
   return x >= last.right - 2 && x <= last.right + 24 && y >= last.top - 6 && y <= last.bottom + 6;
 }
 
-export function helpEntry(id) {
+export function helpEntry(id, label = "") {
   if (!id) return null;
   const [kind, key] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
-  return kind === "page" ? PAGE_HELP[key] || null : TERM.get(key) || null;
+  if (kind === "page") return PAGE_HELP[key] || null;
+  if (kind === "fb") { // a label that is not in the glossary: say where it sits and what that page is for
+    const p = PAGE_HELP[key];
+    return { title: label || "This item", fallback: true,
+      what: `"${label}" is part of the ${p ? p.title : "current"} page.${p ? " " + p.what : ""}`,
+      why: p ? p.why : "It is one of the controls or figures of this page.",
+      how: `${p ? p.how + " " : ""}For a simple explanation of exactly this item, tap "Ask the GQ Agent for more" below.` };
+  }
+  return TERM.get(key) || null;
 }
 
 export default function HelpLayer() {
@@ -90,7 +105,7 @@ export default function HelpLayer() {
       const el = e.target.closest?.("[data-help]");
       if (!el || !onIcon(el, e.clientX, e.clientY)) return;
       e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-      setPop({ id: el.dataset.help, x: e.clientX, y: e.clientY });
+      setPop({ id: el.dataset.help, label: el.dataset.helpLabel || "", x: e.clientX, y: e.clientY });
     };
     window.addEventListener("click", click, true);
     return () => { clearTimeout(timer); mo.disconnect(); window.removeEventListener("hashchange", soon); document.removeEventListener("change", soon, true); window.removeEventListener("click", click, true); };
@@ -105,7 +120,7 @@ export default function HelpLayer() {
     return () => { window.removeEventListener("keydown", esc); window.removeEventListener("pointerdown", away); clearTimeout(t); };
   }, [pop]);
 
-  const e = pop && helpEntry(pop.id);
+  const e = pop && helpEntry(pop.id, pop.label);
   if (!e) return null;
   const phone = window.innerWidth <= 760;
   const w = 380, left = Math.max(8, Math.min(pop.x - 20, window.innerWidth - w - 8));
@@ -123,7 +138,7 @@ export default function HelpLayer() {
       <h5>Why people use it</h5><p>{e.why}</p>
       <h5>How to use it here</h5><p>{e.how}</p>
       <div className="row between small" style={{ marginTop: 6 }}>
-        <a href="#" onClick={(ev) => { ev.preventDefault(); openAgent(`Explain "${e.title}" to me very simply, with an everyday example, and how I use it on this dashboard.`); setPop(null); }}>Ask the GQ Agent for more ›</a>
+        <a href="#" onClick={(ev) => { ev.preventDefault(); openAgent(e.fallback ? `On the XRayDar ${pageKey()} page, what does "${e.title}" mean? Explain very simply, with an everyday example, and how I use it.` : `Explain "${e.title}" to me very simply, with an everyday example, and how I use it on this dashboard.`); setPop(null); }}>Ask the GQ Agent for more ›</a>
         <a href="#" className="muted" onClick={(ev) => { ev.preventDefault(); setOn(false); setPop(null); }}>Hide all ⓘ</a>
       </div>
     </div>

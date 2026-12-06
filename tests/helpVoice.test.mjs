@@ -28,7 +28,7 @@ test("labels find the right explanation (and plain words find none)", () => {
     "Max drawdown": "drawdown", "EW/CW ratio": "ewcw", "CCR": "ccr", "TRMK": "trmk", "Long build-up": "buildup", "Theta / day": "greeks", "MACD above signal": "macd", "Sharpe ratio": "sharpe",
     "VaR 95%": "var", "Weight now %": "ww", "Sub-industry": "sub-industry", "Industry group": "industry-group" };
   for (const [label, key] of Object.entries(cases)) assert.equal(find(label), key, label);
-  for (const plain of ["Name", "Date", "Symbol", "Base price", "Best point", "Other channels", "Inside?", "Outside"]) assert.equal(find(plain), null, plain);
+  for (const plain of ["Base price", "Inside?", "Outside"]) assert.equal(find(plain), null, plain);
 });
 test("RSI explanation says what the letters stand for, what it means, why and how", () => {
   const r = TERMS.find((t) => t.key === "rsi");
@@ -41,4 +41,15 @@ test("answers are read aloud without markdown, links or tables", () => {
   assert.match(s, /2\.5 percent/); assert.match(s, /rupees/); assert.match(s, /table is shown on screen/);
   const c = chunks("A ".repeat(400) + ". Short one.", 220);
   assert.ok(c.every((x) => x.length <= 220) && c.length > 1);
+});
+
+import { UI_TERMS } from "../src/lib/help/uiTerms.js";
+test("everyday labels (option chain tabs, columns, plain words) have explanations too", () => {
+  const ALL = [...TERMS, ...UI_TERMS];
+  const f = (x) => { const t = x.toLowerCase().trim(); return ALL.find((e) => e.m.some((r) => r.test(t)))?.key || null; };
+  const cases = { "Chain": "ui-chain", "Chg OI": "oi", "OI profile": "ui-oi-profile", "Writing / buying": "ui-writing", "±12": "ui-strikes-shown", "ATM by spot": "ui-atm-by",
+    "Name": "ui-symbol", "Date": "ui-date-time", "Vol": "volume", "Synthetic futures & parity": "ui-synthetic", "Multi-expiry": "ui-multi-expiry", "History": "ui-history", "Heat": "ui-heat" };
+  for (const [label, key] of Object.entries(cases)) assert.equal(f(label), key, label);
+  const keys = new Set(TERMS.map((t) => t.key));
+  for (const t of UI_TERMS) { assert.ok(!keys.has(t.key), `duplicate ${t.key}`); keys.add(t.key); for (const k of ["what", "why", "how"]) assert.ok(t[k]?.length > 5, `${t.key}.${k}`); }
 });
