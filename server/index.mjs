@@ -409,7 +409,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // ------------------------------------------------------------- News TV (broadcasters' official YouTube channels, played in YouTube's player)
   const newsTv = createNewsTv();
   // warm the channel list once after start and log what YouTube answered (which handles did not resolve)
-  setTimeout(() => { newsTv.list(); setTimeout(() => { const l = newsTv.list(); console.log(`[newstv] ${l.resolved}/${l.channels.length} channels resolved, ${l.live} live, ${l.pending} pending; not found: ${l.channels.filter((c) => c.unresolved).map((c) => `${c.handle} (${c.unresolved})`).join(", ") || "none"}`); }, 90_000).unref?.(); }, 20_000).unref?.();
+  setTimeout(() => { newsTv.list(); setTimeout(() => { const l = newsTv.list(); console.log(`[newstv] ${l.resolved}/${l.channels.length} channels resolved, ${l.live} live, ${l.pending} pending; not found: ${l.channels.filter((c) => c.unresolved).map((c) => `${c.handle} (${c.unresolved})`).join(", ") || "none"}`); console.log(`[newstv] probes ${newsTv.probes(["aljazeeraenglish", "skynews", "aajtak", "dwnews"])}`); }, 90_000).unref?.(); }, 20_000).unref?.();
   r.get("/api/newstv", async (req) => { await auth.any(req); return newsTv.list(); });
   r.get("/api/newstv/channel", async (req, _, url) => { await auth.any(req); const c = await newsTv.channel(q(url, "key", "")); if (!c) throw new HttpError(404, "unknown channel"); return c; });
 

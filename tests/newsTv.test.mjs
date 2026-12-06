@@ -27,7 +27,7 @@ test("server: resolves, checks live, lists clips; a missing handle is reported, 
   const fetchFn = async (url) => {
     const ok = (t) => ({ ok: true, text: async () => t });
     if (url.includes("/@cnbctv18")) return ok(chPage);
-    if (url.includes("/@")) return { ok: false, status: 404, text: async () => "" };
+    if (/\/(@|c\/|user\/)/.test(url)) return { ok: false, status: 404, text: async () => "" };
     if (url.endsWith("/live")) return ok(livePage);
     if (url.includes("feeds/videos.xml")) return ok(feed);
     throw new Error("unexpected " + url);

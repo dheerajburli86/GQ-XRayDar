@@ -3,6 +3,8 @@
 // Nothing is downloaded or re-streamed: the browser plays the video in YouTube's own embedded player.
 import { NEWS_CHANNELS, parseChannelId, parseLiveVideo, parseVideoFeed } from "../../engine/newsTv.js";
 
+// what a /live page carried, for the start-up log (to see why a 24/7 channel would read as not live)
+const probe = (h) => { const t = String(h).replace(/\\"/g, '"'); return `len=${t.length} canon=${(t.match(/rel="canonical" href="([^"]+)"/) || [])[1] || "-"} isLiveNow=${(t.match(/"isLiveNow":(true|false)/) || [])[1] || "-"} isLive=${(t.match(/"isLive":(true|false)/) || [])[1] || "-"} consent=${/consent\.youtube|before you continue/i.test(t)} bot=${/not a bot/i.test(t)}`; };
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
 export function createNewsTv({ fetchFn = fetch, now = () => Date.now(), concurrency = 4, liveTtl = 3 * 60e3, feedTtl = 15 * 60e3, idTtl = 24 * 3600e3, missTtl = 6 * 3600e3 } = {}) {
@@ -19,12 +21,18 @@ export function createNewsTv({ fetchFn = fetch, now = () => Date.now(), concurre
     finally { clearTimeout(t); }
   }
   async function resolve(s) {
-    try { s.channelId = parseChannelId(await get(`https://www.youtube.com/@${encodeURIComponent(s.handle)}`)); s.idError = s.channelId ? null : "no channel id on the page"; }
-    catch (e) { s.idError = e.message; }
+    s.channelId = null; s.idError = null;
+    for (const h of s.handles || [s.handle]) {
+      for (const path of [`@${encodeURIComponent(h)}`, `c/${encodeURIComponent(h)}`, `user/${encodeURIComponent(h)}`]) {
+        try { const id = parseChannelId(await get(`https://www.youtube.com/${path}`)); if (id) { s.channelId = id; s.handle = h; s.idError = null; break; } s.idError = "no channel id on the page"; }
+        catch (e) { s.idError = e.message; }
+      }
+      if (s.channelId) break;
+    }
     s.idAt = now();
   }
   async function checkLive(s) {
-    try { s.live = parseLiveVideo(await get(`https://www.youtube.com/channel/${s.channelId}/live`)); } catch { /* keep the last answer */ }
+    try { const html = await get(`https://www.youtube.com/channel/${s.channelId}/live`); s.live = parseLiveVideo(html); s.liveProbe = probe(html); } catch (e) { s.liveProbe = e.message; }
     s.liveAt = now();
   }
   async function loadFeed(s) {
@@ -47,6 +55,7 @@ export function createNewsTv({ fetchFn = fetch, now = () => Date.now(), concurre
 
   return {
     /** Every channel with what is known now; stale ones are refreshed in the background (the page polls). */
+    probes(keys) { return keys.map((k) => `${k}: ${st.get(k)?.liveProbe || "-"}`).join(" | "); },
     list() {
       for (const s of st.values()) if (stale(s)) queue.add(s.key);
       pump();
