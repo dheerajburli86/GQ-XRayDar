@@ -17,6 +17,7 @@ import { aggregate } from "../../engine/indicators.js";
 import { secRankCmp } from "../../engine/turnover.js";
 import { loadInstrument } from "../lib/series.js";
 import { listen, speak, stopSpeaking, sttSupported, ttsSupported, VOICE_LANGS } from "../lib/voice.js";
+import { VoicePicker, fetchCloudAudio, parseVoice } from "./VoicePicker.jsx";
 
 /**
  * Chart actions the agent does here in the app (owner's feature list): create a projection on
@@ -173,6 +174,8 @@ export function AgentPanel() {
   const [speakOn, setSpeakOn] = useState(() => load("agent.speak", false) === true);
   const [talk, setTalk] = useState(() => load("agent.talk", false) === true);
   const [vlang, setVlang] = useState(() => load("agent.voiceLang", "en-IN"));
+  const [voice, setVoice] = useState(() => load("agent.voice", ""));
+  useEffect(() => { save("agent.voice", voice); }, [voice]);
   const voiceRef = useRef({});
   const listenerRef = useRef(null);
   useEffect(() => { save("agent.speak", speakOn); save("agent.talk", talk); save("agent.voiceLang", vlang); }, [speakOn, talk, vlang]);
@@ -194,7 +197,7 @@ export function AgentPanel() {
     const t = textOf(m);
     if (!t || !ttsSupported()) { if (thenListen) startListening(); return; }
     setSpeaking(true);
-    speak(t, { lang: voiceRef.current.vlang, onEnd: () => { setSpeaking(false); if (thenListen && voiceRef.current.talk && voiceRef.current.open) startListening(); } });
+    speak(t, { lang: voiceRef.current.vlang, voice: parseVoice(voiceRef.current.voice), fetchAudio: fetchCloudAudio, onError: (m) => setMicErr(`Cloud voice unavailable (${m}); using the browser's voice.`), onEnd: () => { setSpeaking(false); if (thenListen && voiceRef.current.talk && voiceRef.current.open) startListening(); } });
   };
   const afterAnswer = (entry) => {
     const v = voiceRef.current;
@@ -244,7 +247,7 @@ export function AgentPanel() {
     setBusy(false);
     afterAnswer(entry);
   };
-  useEffect(() => { voiceRef.current = { speakOn, talk, vlang, open }; askRef.current = (t) => ask(t); });
+  useEffect(() => { voiceRef.current = { speakOn, talk, vlang, open, voice }; askRef.current = (t) => ask(t); });
   useEffect(() => { if (!open) stopVoice(); }, [open]);
   useEffect(() => () => stopVoice(), []);
 
@@ -287,7 +290,8 @@ export function AgentPanel() {
         <div className="row wrap small agent-voice" style={{ gap: 10 }}>
           {ttsSupported() && <label className="row" style={{ gap: 4 }} title="Read every answer aloud"><input type="checkbox" checked={speakOn || talk} disabled={talk} onChange={(e) => setSpeakOn(e.target.checked)} />🔊 Speak answers</label>}
           {sttSupported() && ttsSupported() && <label className="row" style={{ gap: 4 }} title="Hands-free: after each spoken answer the microphone opens again for your next question"><input type="checkbox" checked={talk} onChange={(e) => { setTalk(e.target.checked); if (e.target.checked) { setSpeakOn(true); if (!busy && !listening) startListening(); } else stopVoice(); }} />🗣 Conversation</label>}
-          {(sttSupported() || ttsSupported()) && <select value={vlang} onChange={(e) => setVlang(e.target.value)} title="Language you speak and hear" style={{ fontSize: 12, padding: "1px 4px" }}>{VOICE_LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}
+          {sttSupported() && <select value={vlang} onChange={(e) => setVlang(e.target.value)} title="The language you speak in (for the microphone)" style={{ fontSize: 12, padding: "1px 4px" }}>{VOICE_LANGS.map(([v, l]) => <option key={v} value={v}>I speak {l}</option>)}</select>}
+          {ttsSupported() && <VoicePicker value={voice} onChange={setVoice} lang={vlang} />}
           {(speaking || listening) && <button className="btn sm" onClick={stopVoice} title="Stop listening / speaking">■ Stop</button>}
         </div>
         {micErr && <div className="small warn">{micErr}</div>}

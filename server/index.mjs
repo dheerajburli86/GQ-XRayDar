@@ -32,6 +32,7 @@ import { createChatBot } from "./lib/chatBot.mjs";
 import { createFinxrayWebhook } from "./lib/finxrayWebhook.mjs";
 import { createNews } from "./lib/news.mjs";
 import { createNewsTv } from "./lib/newsTv.mjs";
+import { createTts } from "./lib/tts.mjs";
 import { capGapReason } from "../engine/capGaps.js";
 import { createExtBots } from "./lib/extBots.mjs";
 import { runXasset } from "../cli/xassetJob.mjs";
@@ -407,6 +408,17 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // ------------------------------------------------------------- economic news (public RSS headlines, links to the publisher)
   const news = createNews();
   r.get("/api/news", async (req, _, url) => { await auth.any(req); return news.get({ topic: q(url, "topic", "") || null }); });
+  // ------------------------------------------------------------- read-aloud voices (Azure neural voices when the key is set)
+  const tts = createTts();
+  const ttsLimiter = new RateLimiter(40, 60_000);
+  r.get("/api/tts/status", async (req) => { await auth.any(req); return tts.status(); });
+  r.post("/api/tts", async (req) => {
+    const a = await auth.any(req);
+    ttsLimiter.check(a.user?.id || req.socket?.remoteAddress || "x");
+    const b = await readJson(req);
+    const body = await tts.speak(b.text, b.voice);
+    return { __raw: { status: 200, body, headers: { "content-type": "audio/mpeg", "content-length": body.length, "cache-control": "no-store" } } };
+  });
   // ------------------------------------------------------------- News TV (broadcasters' official YouTube channels, played in YouTube's player)
   const newsTv = createNewsTv({ appUrl: cfg.appUrl });
   // warm the channel list once after start and log what YouTube answered (which handles did not resolve)
