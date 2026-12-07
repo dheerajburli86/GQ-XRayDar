@@ -41,6 +41,13 @@ export function StockOverview({ sec, inst, snap }) {
   const fs = snap?.f || {};
   const pe = fs.pe ?? val?.pe;
   const delivery = ex?.delivery || [];
+  // India: the exchanges' own traded quantity (NSE, as broker pages quote it) when the delivery file has the session;
+  // the stored bar can be the BSE line for a stock held on its BSE token (HFCL), which understates volume
+  const dlLast = india ? delivery.find((r) => r.date === k?.date) : null;
+  const nseVol = ok(dlLast?.traded_qty) ? +dlLast.traded_qty : null;
+  const nse20 = india ? delivery.map((r) => r.traded_qty).filter(ok).map(Number) : [];
+  const vol = nseVol ?? k?.vol;
+  const avgVol = nse20.length >= 10 ? nse20.reduce((a, x) => a + x, 0) / nse20.length : k?.avgVol20;
   const delAvg = delivery.length ? (() => { const r = delivery.filter((x) => ok(x.traded_qty) && x.traded_qty > 0 && ok(x.delivery_qty)); const tq = r.reduce((a, x) => a + +x.traded_qty, 0); return tq ? (100 * r.reduce((a, x) => a + +x.delivery_qty, 0)) / tq : null; })() : null;
 
   const cap = india ? (sec.capLocal != null ? `₹${n2(sec.capLocal / 1e7)} Cr` : "—") : fmtMoney(sec.capUsdNow ?? sec.capUsd);
@@ -48,9 +55,9 @@ export function StockOverview({ sec, inst, snap }) {
   const sameCcy = !val || val.comparable;
 
   const cols = [
-    [["Open", n2(k?.open)], ["Previous close", n2(k?.prev)], ["Volume", n0(k?.vol)], [india ? "Value (₹ lakh)" : `Value (${sec.currency || ""})`, india ? n2(k?.value / 1e5) : n0(k?.value)], ["Beta", ok(p.beta) ? n2(p.beta) : "—"], [india ? "Mkt cap (₹ Cr)" : "Market cap", india ? (sec.capLocal != null ? n2(sec.capLocal / 1e7) : "—") : cap]],
+    [["Open", n2(k?.open)], ["Previous close", n2(k?.prev)], ["Volume", n0(vol), nseVol != null ? `NSE${ok(dlLast?.bse_traded_qty) ? ` · BSE ${n0(dlLast.bse_traded_qty)}` : ""}` : null], [india ? "Value (₹ lakh)" : `Value (${sec.currency || ""})`, india ? n2(ok(vol) && ok(k?.close) ? (vol * k.close) / 1e5 : null) : n0(k?.value)], ["Beta", ok(p.beta) ? n2(p.beta) : "—"], [india ? "Mkt cap (₹ Cr)" : "Market cap", india ? (sec.capLocal != null ? n2(sec.capLocal / 1e7) : "—") : cap]],
     [["High", n2(k?.high)], ["Low", n2(k?.low)], ["52 week high", n2(snap?.day?.high52)], ["52 week low", n2(snap?.day?.low52)], ...(india ? [["Face value", ex?.faceValue != null ? n2(ex.faceValue, 0) : "—"]] : []), ["Change", ok(k?.close) && ok(k?.prev) ? `${n2(k.close - k.prev)}${pctVs(k.close, k.prev)}` : "—"]],
-    [["All time high", n2(k?.ath), k?.athD], ["All time low", n2(k?.atl), k?.atlD], ["20D avg volume", n0(k?.avgVol20)], ...(india ? [["20D avg delivery (%)", ok(delAvg) ? n2(delAvg) : "—", delivery.length ? `${delivery.length} sessions, NSE` : null]] : []), ["Book value per share", sameCcy && ok(val?.bookPerShare) ? n2(val.bookPerShare) : "—"], ["Dividend yield (%)", ok(val?.dividendYield) ? n2(val.dividendYield) : "—"]],
+    [["All time high", n2(k?.ath), k?.athD], ["All time low", n2(k?.atl), k?.atlD], ["20D avg volume", n0(avgVol), nse20.length >= 10 ? `NSE, ${nse20.length} sessions` : null], ...(india ? [["20D avg delivery (%)", ok(delAvg) ? n2(delAvg) : "—", ok(delAvg) ? `NSE, ${delivery.length} sessions` : null]] : []), ["Book value per share", sameCcy && ok(val?.bookPerShare) ? n2(val.bookPerShare) : "—"], ["Dividend yield (%)", ok(val?.dividendYield) ? n2(val.dividendYield) : "—"]],
     [["TTM EPS", sameCcy && ok(val?.eps) ? n2(val.eps) : "—", ok(fs.epsGrowthYoY) ? `${fs.epsGrowthYoY > 0 ? "+" : ""}${fs.epsGrowthYoY}% YoY` : null], ["TTM PE", ok(pe) ? n2(pe) : "—", ok(pe) && ok(sectorPe) ? (pe < sectorPe ? "below sector" : "above sector") : null], ["P/B", ok(val?.pb) ? n2(val.pb) : "—"], ["Sector PE", ok(sectorPe) ? n2(sectorPe) : "—", ok(sectorPe) ? `median, ${sec.sector}` : null], ["ROE (%)", ok(fs.roe ?? val?.roe) ? n2(fs.roe ?? val?.roe) : "—"], ["Debt / equity", ok(fs.debtToEquity) ? n2(fs.debtToEquity) : "—"]],
   ];
 
