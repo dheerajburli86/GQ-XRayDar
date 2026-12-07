@@ -195,6 +195,15 @@ export function createSupabaseApi(url, key) {
       perfCache = { at: Date.now(), p };
       return p;
     },
+    // Stock page "key figures": NSE / BSE delivery (last 20 sessions) and the face value per share (India only; heatmap tables, read-only).
+    async stockExtras(sec) {
+      if (!sec || sec.country !== "India") return null;
+      const [dl, fv] = await Promise.all([
+        one(sb.from("india_delivery_daily").select("date,traded_qty,delivery_qty,delivery_pct,bse_traded_qty,bse_delivery_qty").eq("instrument_id", sec.id).order("date", { ascending: false }).limit(20)).catch(() => []),
+        sec.isin ? one(sb.from("tas_face_value").select("face_value,series").eq("isin", sec.isin).limit(3)).catch(() => []) : Promise.resolve([]),
+      ]);
+      return { delivery: dl || [], faceValue: (fv || []).find((r) => r.face_value != null)?.face_value ?? null };
+    },
     async etfInfo(symbol) { try { return await one(sb.from("tas_etf_info").select("symbol,asset_class,info,holdings,sectors,countries,source,status,updated_at").eq("symbol", symbol).maybeSingle()); } catch { return null; } },
     async etiFor(instrumentId) { return one(sb.from("tas_eti_characteristic").select("company_id,characteristic,company_name,nse_symbol,isin,instrument_id,as_of,meets,value,note,method_version").eq("instrument_id", instrumentId)); },
     async etiChanges(limit = 300) { return one(sb.from("tas_eti_change").select("id,company_id,instrument_id,characteristic,from_meets,to_meets,as_of,at").order("at", { ascending: false }).limit(limit)); },

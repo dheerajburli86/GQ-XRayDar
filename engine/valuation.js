@@ -3,7 +3,7 @@
 // else the latest annual year). No vendor ratio is taken as given. A ratio whose inputs are missing, or whose
 // denominator is not positive, is null: never zero, never a guess.
 
-export const VALUATION_VERSION = 1;
+export const VALUATION_VERSION = 2;
 const num = (v) => (v == null || v === "" ? null : Number.isFinite(+v) ? +v : null);
 const desc = (a) => [...(a || [])].filter((p) => p && p.date).sort((x, y) => (x.date < y.date ? 1 : -1));
 const r2 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
@@ -55,6 +55,8 @@ export function valuationRatios(f, q = {}) {
   out.netDebtEbitda = nd != null && ebitda > 0 ? r2(nd / ebitda) : null;
   out.interestCover = opInc != null && intExp != null && Math.abs(intExp) > 0 ? r2(opInc / Math.abs(intExp)) : null;
   out.roe = equity > 0 && ni != null ? r2((ni / equity) * 100) : null;
+  out.eps = eps != null ? r2(eps) : null; // per share, in the statements' currency
+  out.bookPerShare = equity != null && shares ? r2(equity / shares) : null;
   if (!shares) out.notes.push("No share count in the statements, so price-based ratios are not shown.");
   return out;
 }

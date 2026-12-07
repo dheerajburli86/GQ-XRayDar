@@ -6,7 +6,8 @@ import { ichimoku, parabolicSar, supertrend, pivots, vwap, stochastic, adx, atrW
 import { frama, smiErgodic, cumulativeVolumeDelta, intradayIntensity, vwmacd, relativeVolatilityIndex, gapo, atrTrailingStop, volatilityStop, chandeKroll, percentTrailingStop, priceActionBars, pivotPoints, equalLevels, liquiditySweeps, premiumDiscount, morePatterns } from "../../engine/studiesExtra.js";
 import { orderBlocks, supplyDemand, autoTrendlines, elliottImpulses, harmonicPatterns, gannFan, mesaCycle, dominantCycle, volatilityCones, demandIndex, priceVolumeRank, periodRanges } from "../../engine/studiesAuto.js";
 import { zlema, smma, mcginley, alma, vwma, t3, accelerator, qstick, connorsRsi, volumeIndex, chaikinVolatility, zScore, starc, stdErrorBands, averageRangePct, volatilityRatio, upDownVolume, volumeZoneOscillator, schaffTrendCycle, stochasticMomentum, marketStructure, fairValueGaps } from "../../engine/studiesMore.js";
-import { rsi as rsiCalc } from "../../engine/indicators.js";
+import { rsi as rsiCalc, macd as macdCalc } from "../../engine/indicators.js";
+import { movingAverage } from "../../engine/studies.js";
 import { geometry } from "../../engine/drawings.js";
 import { evalFormula, isCondition } from "../../engine/formula.js";
 import { computeProjection } from "../../engine/projection.js";
@@ -96,6 +97,8 @@ export function studyOverlays(b, studies = {}, tf = "D") {
   if (on("bb")) { const p0 = out.price.length, q0 = out.panes.length; { const x = bollinger(S("bb"), N("bb", "n", 20), N("bb", "k", 2)); out.price.push(line(L(t, x.upper), col("bb", "#a78bfa"), { title: "BB upper" }), line(L(t, x.mid), col("bb", "#a78bfa"), { title: "BB mid", lineStyle: 2 }), line(L(t, x.lower), col("bb", "#a78bfa"), { title: "BB lower" })); } style("bb", p0, q0); }
   if (on("keltner")) { const p0 = out.price.length, q0 = out.panes.length; { const x = keltner(h, l, c, N("keltner", "n", 20), N("keltner", "atr", 10), N("keltner", "mult", 2)); out.price.push(line(L(t, x.upper), col("keltner", "#f472b6"), { title: "KC upper" }), line(L(t, x.mid), col("keltner", "#f472b6"), { title: "KC mid", lineStyle: 2 }), line(L(t, x.lower), col("keltner", "#f472b6"), { title: "KC lower" })); } style("keltner", p0, q0); }
   if (on("donchian")) { const p0 = out.price.length, q0 = out.panes.length; { const x = donchian(h, l, N("donchian", "n", 20)); out.price.push(line(L(t, x.upper), col("donchian", "#2dd4bf"), { title: "DC upper" }), line(L(t, x.mid), col("donchian", "#2dd4bf"), { title: "DC mid", lineStyle: 2 }), line(L(t, x.lower), col("donchian", "#2dd4bf"), { title: "DC lower" })); } style("donchian", p0, q0); }
+  // plain moving averages (up to three), RSI and MACD: the basics, so a chart needs no other settings page
+  for (const [k, dc] of [["ma", "#38bdf8"], ["ma2", "#f59e0b"], ["ma3", "#a78bfa"]]) if (on(k)) { const p0 = out.price.length, q0 = out.panes.length; { const kind = P(k).kind || "EMA", n = N(k, "n", 20); out.price.push(line(L(t, movingAverage(kind, S(k), n)), col(k, dc), { title: `${kind} ${n}`, lineWidth: 2 })); } style(k, p0, q0); }
   // a colour picked for the study recolours its main line
   const pane = (key, title, specs, sk = key) => {
     const c0 = studies[sk]?.color, s0 = c0 && specs.find((x) => x.type === "line");
@@ -107,6 +110,8 @@ export function studyOverlays(b, studies = {}, tf = "D") {
   const zero = [{ price: 0, color: "#6b7280" }];
   const hist = (vals, title, k = histKey) => ({ type: "histogram", data: L(t, vals).map((x) => ({ ...x, color: x.value >= 0 ? UPC(k) : DNC(k) })), options: { title } });
   const main = (vals, color, title, priceLines) => ({ ...line(L(t, vals), color, { title, lineWidth: 2 }), ...(priceLines ? { priceLines } : {}) });
+  if (on("rsi")) { const p0 = out.price.length, q0 = out.panes.length; { const n = N("rsi", "n", 14); pane("rsi", `RSI (${n})`, [main(rsiCalc(S("rsi"), n), "#a78bfa", "RSI", lv("rsi", 70, 30))]); } style("rsi", p0, q0); }
+  if (on("macd")) { const p0 = out.price.length, q0 = out.panes.length; { const m = macdCalc(S("macd"), N("macd", "fast", 12), N("macd", "slow", 26), N("macd", "signal", 9)); pane("macd", `MACD (${N("macd", "fast", 12)}, ${N("macd", "slow", 26)}, ${N("macd", "signal", 9)})`, [hist(m.hist, "Histogram", "macd"), main(m.line, "#38bdf8", "MACD", zero), line(L(t, m.signal), "#f59e0b", { title: "Signal" })]); } style("macd", p0, q0); }
   if (on("bbpct")) { const p0 = out.price.length, q0 = out.panes.length; { const x = bollinger(S("bbpct"), N("bbpct", "n", 20), N("bbpct", "k", 2)); pane("bbpct", "Bollinger %B", [main(x.pctB, "#a78bfa", "%B", [{ price: 1, color: "#dc2626" }, { price: 0, color: "#16a34a" }])]); pane("bbw", "Bollinger bandwidth %", [main(x.width, "#a78bfa", "Width %")]); } style("bbpct", p0, q0); }
   if (on("cci")) { const p0 = out.price.length, q0 = out.panes.length; pane("cci", "CCI", [main(cci(h, l, c, N("cci", "n", 20), N("cci", "constant", 0.015)), "#38bdf8", "CCI", lv("cci", 100, -100))]); style("cci", p0, q0); }
   if (on("willr")) { const p0 = out.price.length, q0 = out.panes.length; pane("willr", "Williams %R", [main(williamsR(h, l, c, N("willr", "n", 14)), "#38bdf8", "%R", lv("willr", -20, -80))]); style("willr", p0, q0); }

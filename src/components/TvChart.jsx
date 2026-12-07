@@ -13,7 +13,7 @@ function themeOptions() {
   const cs = getComputedStyle(document.documentElement);
   const v = (n) => cs.getPropertyValue(n).trim() || undefined;
   return {
-    layout: { background: { color: "transparent" }, textColor: v("--chart-text"), fontFamily: v("--font"), fontSize: 11, attributionLogo: false },
+    layout: { background: { color: "transparent" }, textColor: v("--chart-text"), fontFamily: v("--font"), fontSize: Math.round(11 * (parseFloat(v("--fs")) || 1)), attributionLogo: false },
     grid: { vertLines: { color: v("--chart-grid") }, horzLines: { color: v("--chart-grid") } },
     rightPriceScale: { borderColor: v("--line") },
     // rightBarStaysOnScroll: zooming with the wheel keeps the latest bar where it is; only a
@@ -177,7 +177,7 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
     }
     const node = el.current;
     const mo = new MutationObserver(() => { try { chart.applyOptions(withTheme(themeOptions(), theme)); } catch { /* removed */ } });
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] });
     return () => { mo.disconnect(); unsub?.(); try { CHART_BY_EL.delete(node); } catch { /* gone */ } try { chart.remove(); } catch { /* already removed */ } chartRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sync]);

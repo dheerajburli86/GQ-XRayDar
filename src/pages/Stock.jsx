@@ -9,13 +9,16 @@ import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { href } from "../lib/router.js";
 import { PageHead, Badge, Pct, Loading, Seg, Select, STAGE_BADGE, TREND_BADGE, Kpi } from "../components/ui.jsx";
-import { TvChart, ChartSync, lineData } from "../components/TvChart.jsx";
+import { TvChart, ChartSync } from "../components/TvChart.jsx";
 import { LiveQuote, IntradayChart } from "../components/Live.jsx";
 import { loadInstrument } from "../lib/series.js";
 import { aggregate } from "../../engine/indicators.js";
-import { movingAverage } from "../../engine/studies.js";
-import { useIndSettings, linesLabel } from "../lib/indSettings.js";
-import { IndicatorSettingsButton } from "../components/IndicatorSettings.jsx";
+import { useIndSettings } from "../lib/indSettings.js";
+import { studyOverlays } from "../lib/chartOverlays.js";
+import { StudiesPanel } from "../components/ChartLabPanels.jsx";
+import { StudyPane } from "../components/AnalystPane.jsx";
+import { StudySets } from "../components/StudySets.jsx";
+import { StockOverview } from "../components/StockOverview.jsx";
 import { EVENT_LABEL } from "../../engine/signals.js";
 import { WW_TREND_LABEL } from "../../engine/weightWatcher.js";
 import { Explain } from "./Scores.jsx";
@@ -35,6 +38,10 @@ export default function Stock({ route }) {
   const [ind] = useIndSettings();
   const [wls, setWls] = usePersistent("watchlists", {});
   const [sync] = useState(() => new ChartSync());
+  // the price chart starts bare; indicators are added from the dropdown and saved for this person (synced to the account)
+  const [studies, setStudies] = usePersistent("stock.studies", {});
+  const [showInd, setShowInd] = useState(false);
+  const [mode, setMode] = useState("price");
   const { data, loading } = useAsync(async () => {
     const [snap, inst, events] = await Promise.all([d.api.snapshot(id), loadInstrument(d.api, { kind: "sec", id }, d), d.api.events(id)]);
     const ww = snap?.ww?.parentKey ? await d.api.ww(snap.ww.parentKey, "stock") : null;
@@ -50,16 +57,19 @@ export default function Stock({ route }) {
       const t = b.time.find((x) => x >= r.filed);
       if (t) markers.push({ time: t, position: "belowBar", shape: "circle", color: "#a78bfa", text: `R ${r.revenueYoY != null ? `${r.revenueYoY > 0 ? "+" : ""}${r.revenueYoY}%` : ""}` });
     }
+    const so = studyOverlays(b, studies, tf);
+    markers.push(...(so.markers || []));
     markers.sort((x, y) => (x.time < y.time ? -1 : 1));
     return {
       bars: b,
       price: [
-        { type: "candles", data: b.time.map((t, i) => ({ time: t, open: b.open[i], high: b.high[i], low: b.low[i], close: b.close[i] })), options: { upColor: ind.colors.up, downColor: ind.colors.down, borderVisible: false, wickUpColor: ind.colors.up, wickDownColor: ind.colors.down }, markers },
-        ...ind.lines.filter((l) => !l.off).map((l) => ({ type: "line", data: lineData(b.time, movingAverage(l.kind, b.close, l.n)), options: { color: l.color, lineWidth: 1, lastValueVisible: false, title: `${l.kind}${l.n}` } })),
+        { type: "candles", data: b.time.map((t, i) => ({ time: t, open: b.open[i], high: b.high[i], low: b.low[i], close: b.close[i] })), options: { upColor: ind.colors.up, downColor: ind.colors.down, borderVisible: false, wickUpColor: ind.colors.up, wickDownColor: ind.colors.down }, markers, ...(so.levels.length ? { priceLines: so.levels.map((l) => ({ price: l.price, color: l.color, title: l.title || "" })) } : {}) },
+        ...so.price,
       ],
+      panes: so.panes, notes: so.notes,
       vol: [{ type: "histogram", data: b.time.map((t, i) => ({ time: t, value: b.volume[i], color: (i && b.close[i] >= b.close[i - 1] ? ind.colors.up : ind.colors.down) + "99" })), options: { priceFormat: { type: "volume" } } }],
     };
-  }, [data, tf, ind]);
+  }, [data, tf, ind, studies]);
   const wwChild = data?.ww?.children.find((c) => c.key === id);
 
   if (!sec) return <div className="empty">Unknown security</div>;
@@ -89,12 +99,20 @@ export default function Stock({ route }) {
           </div>
           {sec.assetClass === "ETF" && <EtfDetails sec={sec} />}
           {sec.assetClass === "ETF" && <FundPerformancePanel sec={sec} />}
-          <IntradayChart sec={sec} />
+          {!charts ? <div className="note">No price history is stored for this security.</div> : mode === "intraday" ? <><div className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} /></div><IntradayChart sec={sec} /></> : (
           <div className="card tight">
-            <div className="row between" style={{ padding: "0 4px 4px" }}><span className="small muted">{linesLabel(ind.lines.filter((l) => !l.off))} · purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}</span><span className="row" style={{ gap: 6 }}><IndicatorSettingsButton only={["lines", "colors"]} /><Seg value={tf} options={CHART_TFS} onChange={setTf} /></span></div>
-            <TvChart height={330} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend />
+            <div className="row between wrap" style={{ padding: "0 4px 6px", gap: 6 }}>
+              <span className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} />
+                <button className={`btn sm ${showInd ? "primary" : ""}`} onClick={() => setShowInd((v) => !v)}>📈 Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""}</button></span>
+              <Seg value={tf} options={CHART_TFS} onChange={setTf} />
+            </div>
+            {showInd && <div className="stack" style={{ gap: 6, padding: "0 4px 8px" }}><div className="row"><StudySets kind="studies" value={studies} onLoad={setStudies} /></div><StudiesPanel studies={studies} onChange={setStudies} /></div>}
+            <TvChart height={380} title={sec.symbol} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend />
             <TvChart height={90} series={charts.vol} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} />
-          </div>
+            {charts.panes.map((pn) => <StudyPane key={pn.key} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
+            <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
+          </div>)}
+          {sec.assetClass === "Stock" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
           {data?.inst && <TechnicalRatingPanel daily={data.inst} />}
           <div className="grid g2">
             <div className="card"><h3>Timeframe states</h3>

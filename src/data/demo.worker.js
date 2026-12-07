@@ -63,6 +63,7 @@ const api = {
   async etiChanges() { return []; },
   async etiFor() { return []; },
   async etfInfo() { return null; },
+  async stockExtras() { return null; },
   async etfAum() { return []; },
   async etfPerformance() { return []; },
   async fundamentals() { return null; },

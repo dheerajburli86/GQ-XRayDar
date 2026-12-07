@@ -17,45 +17,68 @@ import { usePersistent, uid } from "../lib/storage.js";
 // studies drawn only as green / red bars: their colours are the up / down pair, not a line colour
 const HIST_ONLY = new Set(["cmf", "elder", "force", "chaikinOsc", "coppock", "volosc", "ao", "bop"]);
 // which studies have up / down colours (dots, bars, upper / lower level lines, pivot R / S lines)
-const UPDOWN = (s) => ["psar", "supertrend", "pivots", "ppo"].includes(s.key) || HIST_ONLY.has(s.key) || ("hi" in (s.params || {}));
+const UPDOWN = (s) => ["psar", "supertrend", "pivots", "ppo", "macd"].includes(s.key) || HIST_ONLY.has(s.key) || ("hi" in (s.params || {}));
 const UP_TITLE = (s) => (["psar", "supertrend"].includes(s.key) ? "Colour when the trend is up / down" : s.key === "pivots" ? "Support (S) / resistance (R) lines" : HIST_ONLY.has(s.key) || s.key === "ppo" ? "Bars above / below zero" : "Lower / upper level lines");
 import { indexAt } from "../lib/chartOverlays.js";
 import { ShareButton } from "./Share.jsx";
 
 const pct = (v, d = 2) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(d)}%`);
 
-/** Indicator library: show / hide, parameters, colour. */
+/** One indicator's settings: its periods / levels, price source, line width and colours. */
+function StudySettings({ s, st, set }) {
+  const params = { ...s.params, ...(st.params || {}) };
+  const keys = Object.keys(params);
+  return (
+    <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+      {!keys.length && <span className="small muted">This indicator has no settings to change.</span>}
+      {keys.map((k) => {
+        const val = params[k];
+        if (k === "kind") return <label key={k} className="small muted stack" style={{ gap: 2 }}>{s.key === "pivots" ? "type" : "average type"}<select className="input sm" value={val} onChange={(e) => set(s.key, { params: { ...params, kind: e.target.value } })}>{(s.key === "pivots" ? ["standard", "fibonacci", "camarilla", "woodie", "demark"] : MA_KINDS).map((x) => <option key={x}>{x}</option>)}</select></label>;
+        if (k === "session") return <label key={k} className="small muted stack" style={{ gap: 2 }}>session<select className="input sm" value={val} onChange={(e) => set(s.key, { params: { ...params, session: e.target.value } })}>{[["Auto", "auto"], ["D", "day"], ["W", "week"], ["M", "month"], ["Q", "quarter"], ["Y", "year"]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>;
+        if (k === "centered") return <Check key={k} checked={!!+val} onChange={(on) => set(s.key, { params: { ...params, centered: on ? 1 : 0 } })}>centred</Check>;
+        if (k === "source") return null;
+        return <label key={k} className="small muted stack" style={{ gap: 2 }}>{PARAM_LABEL[k] || k}<input className="input sm" style={{ width: 70 }} value={val ?? ""} onChange={(e) => set(s.key, { params: { ...params, [k]: e.target.value } })} /></label>;
+      })}
+      {SOURCE_STUDIES.has(s.key) && <label className="small muted stack" style={{ gap: 2 }}>price used<select className="input sm" value={params.source || "close"} onChange={(e) => set(s.key, { params: { ...params, source: e.target.value } })}>{SOURCES.map((x) => <option key={x}>{x}</option>)}</select></label>}
+      {!HIST_ONLY.has(s.key) && s.key !== "pivots" && <label className="small muted stack" style={{ gap: 2 }} title="Line width">line width<select className="input sm" value={st.width || ""} onChange={(e) => set(s.key, { width: e.target.value })}><option value="">auto</option>{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>}
+      {!["psar", "supertrend"].includes(s.key) && !HIST_ONLY.has(s.key) && <label className="small muted stack" style={{ gap: 2 }}>colour<input type="color" value={st.color || (s.key === "pivots" ? "#e5e7eb" : "#38bdf8")} onChange={(e) => set(s.key, { color: e.target.value })} title={s.key === "pivots" ? "Colour of the pivot (P) line" : "Colour of the main line"} /></label>}
+      {UPDOWN(s) && <>
+        <label className="small muted stack" style={{ gap: 2 }} title={UP_TITLE(s)}>up colour<input type="color" value={st.upColor || "#16a34a"} onChange={(e) => set(s.key, { upColor: e.target.value })} /></label>
+        <label className="small muted stack" style={{ gap: 2 }} title={UP_TITLE(s)}>down colour<input type="color" value={st.downColor || "#dc2626"} onChange={(e) => set(s.key, { downColor: e.target.value })} /></label></>}
+      {(st.color || st.width || st.params || st.upColor || st.downColor) && <button className="btn sm" title="Back to the starting values" onClick={() => set(s.key, { color: undefined, width: undefined, params: undefined, upColor: undefined, downColor: undefined })}>↺ Reset</button>}
+    </div>
+  );
+}
+const PARAM_LABEL = { n: "period", hi: "upper level", lo: "lower level", fast: "fast period", slow: "slow period", signal: "signal period", k: "%K / width", d: "%D", m: "multiplier", mult: "multiplier", step: "step", max: "max", level: "level", smooth: "smoothing" };
+
+/** Indicators: pick one from a dropdown, set it up, add it. The ones on the chart are listed as chips (click to edit, ✕ to remove). */
 export function StudiesPanel({ studies = {}, onChange }) {
   const set = (k, patch) => onChange({ ...studies, [k]: { ...(studies[k] || {}), ...patch } });
+  const list = STUDIES.filter((s) => s.key !== "avwap");
+  const active = list.filter((s) => studies[s.key]?.on);
+  const [sel, setSel] = useState(() => active[0]?.key || "ma");
+  const s = list.find((x) => x.key === sel) || list[0];
+  const st = studies[s.key] || {};
+  const groups = [["On the price chart", list.filter((x) => x.pane === "price")], ["In its own panel below", list.filter((x) => x.pane !== "price")]];
   return (
-    <div className="stack" style={{ gap: 6 }}>
-      <div className="small muted">Calculated on the candles of the chart's timeframe (a weekly ADX uses weekly candles). Price-pane studies sit on the chart; the others get their own pane.</div>
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 6 }}>
-        {STUDIES.filter((s) => s.key !== "avwap").map((s) => {
-          const st = studies[s.key] || {};
-          const params = { ...s.params, ...(st.params || {}) };
-          return (
-            <div key={s.key} className="row" style={{ gap: 6, flexWrap: "wrap", border: "1px solid var(--line)", borderRadius: 6, padding: "4px 6px" }}>
-              <Check checked={!!st.on} onChange={(on) => set(s.key, { on })}>{s.label}</Check>
-              {Object.entries(params).map(([k, val]) => k === "kind"
-                ? <select key={k} className="input sm" value={val} onChange={(e) => set(s.key, { params: { ...params, kind: e.target.value } })}>{(s.key === "pivots" ? ["standard", "fibonacci", "camarilla", "woodie", "demark"] : MA_KINDS).map((x) => <option key={x}>{x}</option>)}</select>
-                : k === "session"
-                  ? <label key={k} className="small muted">session <select className="input sm" value={val} onChange={(e) => set(s.key, { params: { ...params, session: e.target.value } })}>{[["Auto", "auto"], ["D", "day"], ["W", "week"], ["M", "month"], ["Q", "quarter"], ["Y", "year"]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-                  : k === "centered"
-                    ? <Check key={k} checked={!!+val} onChange={(on) => set(s.key, { params: { ...params, centered: on ? 1 : 0 } })}>centred</Check>
-                    : <label key={k} className="small muted">{k} <input className="input sm" style={{ width: 52 }} value={val ?? ""} onChange={(e) => set(s.key, { params: { ...params, [k]: e.target.value } })} /></label>)}
-              {SOURCE_STUDIES.has(s.key) && <label className="small muted">source <select className="input sm" value={params.source || "close"} onChange={(e) => set(s.key, { params: { ...params, source: e.target.value } })}>{SOURCES.map((x) => <option key={x}>{x}</option>)}</select></label>}
-              {!HIST_ONLY.has(s.key) && s.key !== "pivots" && <label className="small muted" title="Line width">width <select className="input sm" value={st.width || ""} onChange={(e) => set(s.key, { width: e.target.value })}><option value="">auto</option>{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>}
-              {!["psar", "supertrend"].includes(s.key) && !HIST_ONLY.has(s.key) && <input type="color" value={st.color || (s.key === "pivots" ? "#e5e7eb" : "#38bdf8")} onChange={(e) => set(s.key, { color: e.target.value })} title={s.key === "pivots" ? "Colour of the pivot (P) line" : "Colour of the main line"} />}
-              {UPDOWN(s) && <>
-                <label className="small muted" title={UP_TITLE(s)}>up <input type="color" value={st.upColor || "#16a34a"} onChange={(e) => set(s.key, { upColor: e.target.value })} /></label>
-                <label className="small muted" title={UP_TITLE(s)}>down <input type="color" value={st.downColor || "#dc2626"} onChange={(e) => set(s.key, { downColor: e.target.value })} /></label></>}
-              {(st.color || st.width || st.params || st.upColor || st.downColor) && <button className="btn sm" title="Back to the starting values" onClick={() => set(s.key, { color: undefined, width: undefined, params: undefined, upColor: undefined, downColor: undefined })}>↺</button>}
-            </div>
-          );
-        })}
+    <div className="stack" style={{ gap: 8 }} data-nohelp="">
+      <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <label className="small muted stack" style={{ gap: 2 }}>Select indicator
+          <select className="input" style={{ minWidth: 280 }} value={s.key} onChange={(e) => setSel(e.target.value)}>
+            {groups.map(([g, xs]) => <optgroup key={g} label={g}>{xs.map((x) => <option key={x.key} value={x.key}>{studies[x.key]?.on ? "✓ " : ""}{x.label}</option>)}</optgroup>)}
+          </select></label>
+        {st.on ? <button className="btn" onClick={() => set(s.key, { on: false })}>Remove from chart</button> : <button className="btn primary" onClick={() => set(s.key, { on: true })}>＋ Add to chart</button>}
       </div>
-      <div className="small muted">Anchored VWAP and anchored volume profile are drawing tools: pick them under Draw and click the candle to anchor on.</div>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
+        <div className="small" style={{ marginBottom: 6 }}><b>Indicator settings · {s.label}</b> <span className="muted">{s.pane === "price" ? "(drawn on the price chart)" : "(drawn in its own panel)"}</span></div>
+        <StudySettings s={s} st={st} set={set} />
+      </div>
+      {active.length > 0 && <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+        <span className="small muted">On the chart:</span>
+        {active.map((x) => <span key={x.key} className={`badge${x.key === s.key ? " g" : ""}`} style={{ cursor: "pointer", display: "inline-flex", gap: 6, alignItems: "center" }} onClick={() => setSel(x.key)} title="Click to change its settings">{x.label}<a href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); set(x.key, { on: false }); }} title="Remove">✕</a></span>)}
+        <button className="btn sm ghost" onClick={() => onChange(Object.fromEntries(Object.entries(studies).map(([k, v]) => [k, { ...v, on: false }])))}>Remove all</button>
+      </div>}
+      <div className="small muted">Calculated on the candles of the chart's timeframe (a weekly ADX uses weekly candles). Anchored VWAP and anchored volume profile are drawing tools in the Chart lab.</div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import HelpLayer from "./components/HelpLayer.jsx";
+import { FontSizer } from "./components/FontSizer.jsx";
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { isHidden, HIDE_VOICE } from "./lib/features.js";
 import { DataWindow } from "./components/DataWindow.jsx";
@@ -326,6 +327,7 @@ function Shell() {
           <div className="seg theme-seg" title="Appearance">
             {[["light", "☀", "Light"], ["dark", "☾", "Dark"], ["system", "Auto", "Same as device"]].map(([k, ic, l]) => <button key={k} className={d.settings.theme === k ? "on" : ""} onClick={() => d.setSetting("theme", k)} title={l}>{ic}</button>)}
           </div>
+          <span className="m-hide"><FontSizer /></span>
           <button className="btn sm help-toggle" onClick={() => window.dispatchEvent(new Event("gqta-help-toggle"))} title="Show or hide the ⓘ explainers (tap any ⓘ to learn what a section means)">ⓘ</button>
           <SendToChatButton title={pageTitle(route)} />
           <AccountMenu />

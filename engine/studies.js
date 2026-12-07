@@ -916,11 +916,16 @@ export function relativeStrength(c, bench, { rocN = 63, mansfieldN = 200, ratioN
   return { rs, rsRoc, mansfield, rrgRatio, rrgMom, beta, corr };
 }
 
-export const SOURCE_STUDIES = new Set(["bb", "bbpct", "trix", "cmo", "ppo", "dpo", "coppock", "stochRsi", "momentum", "tsi", "hv", "stddev", "linreg", "lrslope", "envelope", "ulcer", "roc", "kst", "kama", "zlema", "alma", "mcginley", "smma", "t3", "zscore"]);
+export const SOURCE_STUDIES = new Set(["ma", "ma2", "ma3", "rsi", "macd", "bb", "bbpct", "trix", "cmo", "ppo", "dpo", "coppock", "stochRsi", "momentum", "tsi", "hv", "stddev", "linreg", "lrslope", "envelope", "ulcer", "roc", "kst", "kama", "zlema", "alma", "mcginley", "smma", "t3", "zscore"]);
 export const SOURCES = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"];
 
 /** Catalogue for the UI: key, label, where it is drawn, default parameters. */
 export const STUDIES = [
+  { key: "ma", label: "Moving average (1)", pane: "price", params: { kind: "EMA", n: 20 } },
+  { key: "ma2", label: "Moving average (2)", pane: "price", params: { kind: "EMA", n: 50 } },
+  { key: "ma3", label: "Moving average (3)", pane: "price", params: { kind: "SMA", n: 200 } },
+  { key: "rsi", label: "RSI (Relative Strength Index)", pane: "own", params: { n: 14, hi: 70, lo: 30 } },
+  { key: "macd", label: "MACD", pane: "own", params: { fast: 12, slow: 26, signal: 9 } },
   { key: "ichimoku", label: "Ichimoku cloud", pane: "price", params: { tenkan: 9, kijun: 26, spanB: 52, shift: 26 } },
   { key: "psar", label: "Parabolic SAR", pane: "price", params: { step: 0.02, max: 0.2 } },
   { key: "supertrend", label: "Supertrend", pane: "price", params: { n: 10, m: 3 } },

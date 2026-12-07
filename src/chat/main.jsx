@@ -30,5 +30,6 @@ function ChatShell() {
   );
 }
 
+import("../lib/fontSize.js").then((m) => m.applyFontSize());
 document.documentElement.dataset.theme = resolveTheme((() => { try { return JSON.parse(localStorage.getItem("gqta.v1.chat.theme")) || "dark"; } catch { return "dark"; } })());
 createRoot(document.getElementById("root")).render(<StrictMode><ErrorBoundary title="GQ Chat hit a problem"><AccountProvider><ChatShell /></AccountProvider></ErrorBoundary></StrictMode>);
