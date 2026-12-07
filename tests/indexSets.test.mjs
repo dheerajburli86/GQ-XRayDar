@@ -159,3 +159,13 @@ test("a one-member set whose member goes stale across a month end keeps its leve
   assert.ok(r.close.every((v) => v > 0), "no zero level");
   assert.ok(r.close.at(-1) > r.close[2] * 0.9);
 });
+
+test("size weights: 3:1 sizes give 75 / 25 at the rebalance, and a missing size keeps the set equal-weighted", () => {
+  const mk = () => { const dates = [], close = []; for (let i = 0; i < 70; i++) { dates.push(new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10)); close.push(100); } return { dates, close }; };
+  const a = composeEqualWeight([mk(), mk()], { sizes: [300, 100] });
+  assert.equal(a.ww.weighting, "cap");
+  assert.ok(Math.abs(a.ww.w[0][0] - 75) < 0.01 && Math.abs(a.ww.w[1][0] - 25) < 0.01);
+  const b = composeEqualWeight([mk(), mk()], { sizes: [300, null] });
+  assert.equal(b.ww.weighting, "equal");
+  assert.ok(Math.abs(b.ww.w[0][0] - 50) < 0.01);
+});

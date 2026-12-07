@@ -98,6 +98,19 @@ export function classifyMember(def, rawMember, byCode) {
 export const COUNTRY_OF = EXCHANGE_COUNTRY;
 
 /**
+ * Country whose total market cap (tas_security.cap_usd_now, today) sizes a leaf of the exchange sheet, for the size-weighted sets
+ * (Alok Sir 2026-12-07: "market cap weighted", ETFs by today's AUM). A leaf with no entry here (Russia, Egypt, Saudi, the Gulf, Colombia, Peru ...)
+ * has no size, so every set that holds it stays equal-weighted: nothing is invented.
+ */
+export const CAP_COUNTRY = {
+  "AEX$": "Netherlands", "AUSTRALIAN$": "Australia", "BELGIEN$": "Belgium", "BRAZIL$": "Brazil", "CAC$": "France", "CHINA$": "China", "DAXI$": "Germany",
+  "DENAMRK$": "Denmark", "FTSE$": "United Kingdom", "HK$": "Hong Kong", "IBEX$": "Spain", "INDONESIA$": "Indonesia", "ITALY$": "Italy", "MALAYSIA$": "Malaysia",
+  "MEXICO$": "Mexico", "NIKKEI$": "Japan", "OMX30$": "Sweden", "SAFRICA$": "South Africa", "SENSEX$": "India", "SEOUL$": "South Korea", "SET$": "Thailand",
+  "SINGAPORE$": "Singapore", "SMI$": "Switzerland", "TAIWAN$": "Taiwan", "TURKEY$": "Turkey", ISRAEL: "Israel",
+  MSCIARGENTINA: "Argentina", MSCICHILE: "Chile", MSCIFINLAND: "Finland", MSCIGREECE: "Greece", MSCINORWAY: "Norway", MSCIPOLAND: "Poland",
+};
+
+/**
  * Longer history for exchange indices the heatmap holds only from 2015 and whose USD copy only from 2010 (tas_fx starts then):
  * the index in its own currency from FMP (full history) times a long FMP currency series. Keyed by the LEAF candidate symbol.
  * local = FMP symbol of the index; ccy = the currency it is quoted in. An index quoted in USD needs no entry.

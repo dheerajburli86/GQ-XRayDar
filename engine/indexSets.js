@@ -15,9 +15,13 @@ export const START_SHARE = 0;   // 0 = start with the first member that has a re
  * members with a close in the last `carry` days, then drift with the members' own returns until the next month ("daily" resets every session).
  * A member that first appears mid-month joins at the next rebalance; one that goes stale is held flat and drops out at the next.
  */
-export function composeEqualWeight(series, { startShare = START_SHARE, carry = CARRY_DAYS, rebalance = "monthly" } = {}) {
+export function composeEqualWeight(series, { startShare = START_SHARE, carry = CARRY_DAYS, rebalance = "monthly", sizes = null } = {}) {
   const live = series.filter((s) => s && s.dates?.length >= 2);
   if (!live.length) return null;
+  // `sizes` (parallel to `series`: market cap or AUM, one figure per member) turns equal weights into size weights at every rebalance.
+  // It applies only when EVERY member has a size; otherwise the set stays equal-weighted (nothing is invented for a member without one).
+  const liveSize = sizes ? series.map((s, i) => (s && s.dates?.length >= 2 ? sizes[i] : undefined)).filter((x) => x !== undefined) : null;
+  const capWeighted = !!liveSize && liveSize.every((x) => x > 0);
   const all = [...new Set(live.flatMap((s) => s.dates))].sort();
   const maps = live.map((s) => { const m = new Map(); for (let i = 0; i < s.dates.length; i++) if (s.close[i] > 0) m.set(s.dates[i], s.close[i]); return m; });
   const last = live.map(() => null), lastAt = live.map(() => 0), val = live.map(() => 0);
@@ -37,7 +41,9 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
   const reweigh = (t) => {
     const act = []; for (let k = 0; k < live.length; k++) if (last[k] != null && (t - lastAt[k]) / 864e5 <= carry) act.push(k);
     if (!act.length) { idle = true; val.fill(0); return; }   // nobody has a fresh close: hold the level, re-weigh when a member returns
-    idle = false; val.fill(0); for (const k of act) val[k] = level / act.length;
+    idle = false; val.fill(0);
+    if (capWeighted) { const tot = act.reduce((a, k) => a + liveSize[k], 0); for (const k of act) val[k] = level * liveSize[k] / tot; }
+    else for (const k of act) val[k] = level / act.length;
   };
   for (let di = 0; di < all.length; di++) {
     const d = all[di];
@@ -61,14 +67,14 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
   }
   // `live` drops series with under 2 bars, so map each kept series back to its place in the input
   const keptIdx = []; series.forEach((s, i) => { if (s && s.dates?.length >= 2) keptIdx.push(i); });
-  return dates.length >= 2 ? { dates, close, count, ww: { dates: ww.dates, w: ww.w, idx: keptIdx } } : null;
+  return dates.length >= 2 ? { dates, close, count, ww: { dates: ww.dates, w: ww.w, idx: keptIdx, weighting: capWeighted ? "cap" : "equal" } } : null;
 }
 
 /**
  * Builds every set. `load(candidate)` returns {dates, close, symbol} or null. Returns [{def, series, members: [{raw, code, kind, status, symbol, bars, first, last}]}].
  * status: ok | proxy (a stand-in series) | missing | duplicate (resolves to a series another member of the set already uses).
  */
-export async function buildIndexSets(load) {
+export async function buildIndexSets(load, sizeOf = null) {
   const defs = indexSetDefs();
   const byCode = new Map();
   for (const d of defs) { if (!byCode.has(d.sheet)) byCode.set(d.sheet, new Map()); byCode.get(d.sheet).set(d.code, d); }
@@ -89,26 +95,28 @@ export async function buildIndexSets(load) {
       let s = null;
       if (c.kind === "set") {
         const sub = await build(byCode.get(def.sheet).get(c.code));
-        if (sub.series) { s = { ...sub.series, symbol: sub.def.symbol }; info.status = "ok"; }
+        if (sub.series) { s = { ...sub.series, symbol: sub.def.symbol, size: sub.size }; info.status = "ok"; }
       } else {
         for (const cand of c.candidates) {
           const got = await loadCached(cand);
-          if (got && got.dates?.length >= MIN_BARS) { s = { ...got, symbol: got.symbol || cand.sym }; info.status = cand.proxy ? "proxy" : "ok"; info.via = cand.via; break; }
+          if (got && got.dates?.length >= MIN_BARS) { s = { ...got, symbol: got.symbol || cand.sym, size: sizeOf ? await sizeOf(def, c, raw) : null }; info.status = cand.proxy ? "proxy" : "ok"; info.via = cand.via; break; }
         }
       }
       if (s) {
         if (used.has(s.symbol)) { info.status = "duplicate"; info.duplicateOf = used.get(s.symbol); }
         else { used.set(s.symbol, raw); parts.push(s); }
         if (s.extended) info.extendedFrom = s.extended;
+        info.size = s.size > 0 ? s.size : null;
         info.symbol = s.symbol; info.bars = s.dates.length; info.first = s.dates[0]; info.last = s.dates.at(-1);
       }
       members.push(info);
     }
-    const series = composeEqualWeight(parts);
+    const series = composeEqualWeight(parts, { sizes: sizeOf ? parts.map((p) => p.size) : null });
+    const setSize = parts.length && parts.every((p) => p.size > 0) ? parts.reduce((a, p) => a + p.size, 0) : null;
     // quarterly weights of each member inside the set, keyed by the series it resolved to (for Weight Watcher)
-    const wwOut = series?.ww ? { dates: series.ww.dates, children: series.ww.idx.map((pi, j) => ({ key: parts[pi].symbol, weights: series.ww.w[j] })).filter((c) => c.weights.some((x) => x != null)) } : null;
+    const wwOut = series?.ww ? { weighting: series.ww.weighting, dates: series.ww.dates, children: series.ww.idx.map((pi, j) => ({ key: parts[pi].symbol, weights: series.ww.w[j] })).filter((c) => c.weights.some((x) => x != null)) } : null;
     busy.delete(key);
-    const res = { def, series, members, ww: wwOut };
+    const res = { def, series, members, ww: wwOut, size: setSize };
     done.set(key, res);
     return res;
   }

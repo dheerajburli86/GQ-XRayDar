@@ -33,7 +33,7 @@ const DRILL = { "G#region": (k) => ({ v: "R#country", p: `R:${k}` }), "G#classif
 function setGroup(isSet) {
   if (!isSet?.ww?.dates?.length) return null;
   const nameOf = (k) => isSet.members?.find((m) => m.symbol === k)?.raw || k;
-  return { dates: isSet.ww.dates, latestFlags: isSet.ww.dates.map(() => false), gaps: [], children: isSet.ww.children.map((c) => ({ key: c.key, weights: c.weights, caps: c.weights.map(() => null), label: nameOf(c.key) })) };
+  return { weighting: isSet.ww.weighting, dates: isSet.ww.dates, latestFlags: isSet.ww.dates.map(() => false), gaps: [], children: isSet.ww.children.map((c) => ({ key: c.key, weights: c.weights, caps: c.weights.map(() => null), label: nameOf(c.key) })) };
 }
 
 export default function WeightWatcher({ route }) {
@@ -117,25 +117,7 @@ export default function WeightWatcher({ route }) {
         </>}
         {grp && <button className="btn sm" onClick={doExport}>Export Excel</button>}
       </PageHead>
-      {loading ? <Loading /> : !grp ? <Empty>No weight history for this parent.</Empty> : ptype === "IS" ? (
-        <>
-          <div className="card tight">
-            <div className="row between" style={{ padding: "2px 6px 6px" }}>
-              <b>{isSet?.code || parent.slice(3)} — members in the set over time</b>
-              <span className="small muted">Equal weight: each member holds 100 / members % at every rebalance</span>
-            </div>
-            <TvChart height={360} hoverNames logScale={false} series={[{ id: "n", name: "Members", type: "line", options: { color: PALETTE[0], lineWidth: 2, lastValueVisible: true, pointMarkersVisible: true },
-              data: grp.dates.map((dt, i) => ({ time: dt, value: children.filter((c) => c.weights[i] != null).length })) }]} />
-          </div>
-          <DataTable exportName="ww_set_members" rows={children} initialSort={{ key: "j", dir: "asc" }} pageSize={50}
-            columns={[
-              { key: "name", label: "Member", value: (c) => c.name },
-              { key: "j", label: "Joined the set", value: (c) => c.weights.findIndex((x) => x != null) >= 0 ? grp.dates[c.weights.findIndex((x) => x != null)] : null, render: (c) => { const i = c.weights.findIndex((x) => x != null); return i >= 0 ? grp.dates[i] : "—"; } },
-              { key: "w", label: "Weight at last rebalance %", num: true, value: (c) => c.tr.last, render: (c) => c.tr.last?.toFixed(2) ?? "—" },
-            ]} />
-          <div className="small muted">Every member of an equal-weight set has the same weight, so a weight chart would be one flat line: only the member count changes it. {grp.dates.length} quarterly rebalances ({grp.dates[0]} → {grp.dates.at(-1)}). Contribution of each member to the set's return is not shown yet.</div>
-        </>
-      ) : (
+      {loading ? <Loading /> : !grp ? <Empty>No weight history for this parent.</Empty> : (
         <>
           <div className="card tight">
             <div className="row between" style={{ padding: "2px 6px 6px" }}>
@@ -150,6 +132,9 @@ export default function WeightWatcher({ route }) {
                 <Check checked={log} onChange={setLog}>Log scale</Check>
               </div>
             </div>
+            {ptype === "IS" && <div className="note small" style={{ margin: "4px 6px" }}>{grp.weighting === "cap"
+              ? "Market-cap weights using today's sizes on every date (ETFs: each fund's AUM; exchange indices: the country's total market cap), because no size history is held. Weights are shown right after each quarterly rebalance."
+              : "This set is equal-weighted: one of its members has no market cap / AUM, so every member holds the same share and the lines overlap."}</div>}
             <TvChart height={Math.max(560, Math.round((typeof window !== "undefined" ? window.innerHeight : 900) * 0.68))} series={series} hoverNames logScale={log} scaleMargins={{ top: 0.06, bottom: 0.04 }} />
             {grp.gaps?.length > 0 && <div className="note small" style={{ margin: "4px 6px" }}>
               {grp.gaps.length} quarter{grp.gaps.length > 1 ? "s" : ""} left empty ({grp.gaps[0].date}{grp.gaps.length > 1 ? ` to ${grp.gaps.at(-1).date}` : ""}): {[...new Set(grp.gaps.flatMap((g) => g.countries))].slice(0, 6).join(", ")} had too few stocks with prices then, so any weight would be wrong.</div>}
