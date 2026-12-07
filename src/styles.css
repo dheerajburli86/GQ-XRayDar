@@ -734,3 +734,9 @@ body.help-off .help-toggle { opacity: .5; }
 /* text-size picker in the top bar */
 .fs-pick { display: inline-flex; align-items: center; gap: 4px; }
 .fs-pick select { padding: 2px 4px; }
+
+/* stock page Returns card: every period shown and labelled, larger (no single unlabelled headline number) */
+.retgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin-top: 6px; }
+.retcell { display: flex; flex-direction: column; gap: 1px; }
+.retlab { font-size: calc(11px * var(--fs, 1)); color: var(--muted); letter-spacing: .05em; }
+.retval { font-size: calc(19px * var(--fs, 1)); font-variant-numeric: tabular-nums; }

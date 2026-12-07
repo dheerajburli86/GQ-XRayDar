@@ -93,7 +93,8 @@ export default function Stock({ route }) {
         <>
           <div className="grid g4">
             <div className="card"><Kpi label={`Close (${sec.currency}) · ${sn.asOf}`} value={fmtNum(sn.close)} sub={<>USD {fmtNum(sn.closeUsd)}<br /><CapLine sec={sec} /></>} /></div>
-            <div className="card"><Kpi label="Returns (local)" value={<Pct v={sn.ret["3M"]} />} sub={<>1M <Pct v={sn.ret["1M"]} /> · 12M <Pct v={sn.ret["12M"]} /> · YTD <Pct v={sn.ret.YTD} /></>} /></div>
+            <div className="card"><div className="kpi"><span className="l">Returns (local)</span>
+              <div className="retgrid">{[["1W", "1W"], ["1M", "1M"], ["3M", "3M"], ["6M", "6M"], ["1Y", "12M"], ["YTD", "YTD"]].map(([lab, k]) => <div key={lab} className="retcell"><span className="retlab">{lab}</span><b className="retval"><Pct v={sn.ret[k]} /></b></div>)}</div></div></div>
             <div className="card"><Kpi label="Stage" value={<Badge kind={STAGE_BADGE[sn.stage.id]}>{sn.stage.label}</Badge>} sub={sn.stage.evidence.join("; ")} /></div>
             <div className="card"><Kpi label="Weight Watcher" value={data.snap.ww ? <Badge kind={TREND_BADGE[data.snap.ww.trend]}>{WW_TREND_LABEL[data.snap.ww.trend]}</Badge> : "—"} sub={data.snap.ww?.last != null ? `${data.snap.ww.last.toFixed(3)}% of ${sec.country} ${sec.sector}` : ""} /></div>
           </div>
