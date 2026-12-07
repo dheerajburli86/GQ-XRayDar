@@ -23,13 +23,12 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
   const last = live.map(() => null), lastAt = live.map(() => 0), val = live.map(() => 0);
   const need = Math.max(1, Math.ceil(startShare * live.length));
   const dates = [], close = [], count = [];
-  // Weight Watcher for the sets: each member's share of the set at every quarter end and on the last day (value / level, so drift between monthly rebalances is included)
+  // Weight Watcher for the sets: each member's share of the set right after the first rebalance of each quarter
   const ww = { dates: [], w: live.map(() => []) };
-  // Marked right after the first rebalance of each quarter (the weights the set was actually set to), and on the last day.
+  // Marked right after the first rebalance of each quarter (the weights the set was actually set to). No drifted last-day point: it made every line dip together at the edge.
   // Quarter-END weights were drifted by up to a month of returns, which made every member zigzag around 1/n.
   const markWeights = (d, i, atRebalance) => {
-    const isLast = i === all.length - 1;
-    if (!isLast && !atRebalance) return;
+    if (!atRebalance) return;
     if (ww.dates.length && ww.dates[ww.dates.length - 1] === d) return;
     ww.dates.push(d);
     for (let k = 0; k < live.length; k++) ww.w[k].push(level > 0 && val[k] > 0 ? Math.round((val[k] / level) * 1e6) / 1e4 : null);
@@ -59,7 +58,6 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
     if (idle) { if (n > 0) reweigh(t); }     // a member is back: start from the held level (its own return that day is skipped)
     else level = val.reduce((a, b) => a + b, 0);
     dates.push(d); close.push(level); count.push(n);
-    markWeights(d, di, false);
   }
   // `live` drops series with under 2 bars, so map each kept series back to its place in the input
   const keptIdx = []; series.forEach((s, i) => { if (s && s.dates?.length >= 2) keptIdx.push(i); });
