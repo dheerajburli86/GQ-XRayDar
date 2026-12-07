@@ -19,6 +19,7 @@ import { StudiesPanel } from "../components/ChartLabPanels.jsx";
 import { StudyPane } from "../components/AnalystPane.jsx";
 import { StudySets } from "../components/StudySets.jsx";
 import { StockOverview } from "../components/StockOverview.jsx";
+import { CompanyFinancials } from "../components/CompanyFinancials.jsx";
 import { EVENT_LABEL } from "../../engine/signals.js";
 import { WW_TREND_LABEL } from "../../engine/weightWatcher.js";
 import { Explain } from "./Scores.jsx";
@@ -113,6 +114,7 @@ export default function Stock({ route }) {
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>)}
           {sec.assetClass === "Stock" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
+          {sec.assetClass === "Stock" && <CompanyFinancials sec={sec} />}
           {data?.inst && <TechnicalRatingPanel daily={data.inst} />}
           <div className="grid g2">
             <div className="card"><h3>Timeframe states</h3>

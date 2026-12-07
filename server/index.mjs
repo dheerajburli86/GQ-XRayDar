@@ -34,6 +34,7 @@ import { createNews } from "./lib/news.mjs";
 import { createNewsTv } from "./lib/newsTv.mjs";
 import { createTts } from "./lib/tts.mjs";
 import { capGapReason } from "../engine/capGaps.js";
+import { buildFinancials } from "../engine/prowessFinancials.js";
 import { createExtBots } from "./lib/extBots.mjs";
 import { runXasset } from "../cli/xassetJob.mjs";
 import { runExtra } from "../cli/extraJob.mjs";
@@ -505,6 +506,22 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     return { asOf: (await data.get()).info.asOf, country, activeStocks: +(rows[0]?.stocks || 0), withoutCap: rows.length, byReason: Object.entries(byReason).map(([k, n]) => ({ reason: k, stocks: n, means: capGapReason(k === "none" ? null : k, country) })),
       items: all.slice(0, lim).map((x) => ({ symbol: x.symbol, name: x.name, dormant: !!x.dormant, reason: x.outcome || "none", why: capGapReason(x.outcome, country), link: cfg.appUrl ? `${cfg.appUrl}/#/stock/${encodeURIComponent(x.id)}` : null })),
       note: "Active stocks with no market cap in XRayDar. They are left out of cap-weighted indices, size segments, Weight Watcher and every 'largest by market cap' list; dormant = no recent trades." };
+  });
+  // Heatmap-style company financials for one India stock: CMIE Prowess standalone (the heatmap's stock_financials() RPC,
+  // read through our pool because it is not anon-callable), built into Screener-style tables by engine/prowessFinancials.js.
+  const finCache = new Map();
+  r.get("/api/financials/:id", async (req, { id }) => {
+    await auth.any(req);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "not a company id");
+    const hit = finCache.get(id);
+    if (hit && Date.now() - hit.t < 6 * 3600e3) return hit.v;
+    let raw;
+    try { raw = (await pool.query("select public.stock_financials($1::uuid) as j", [id])).rows[0]?.j; }
+    catch (e) { throw new HttpError(502, `financials unavailable: ${String(e.message).slice(0, 120)}`); }
+    const v = buildFinancials(raw) || { tables: {}, prowess: null, notes: [], empty: true };
+    if (finCache.size > 300) finCache.delete(finCache.keys().next().value);
+    finCache.set(id, { t: Date.now(), v });
+    return v;
   });
   r.get("/api/signal-stats", async (req) => { await auth.any(req); return data.api.backtestSummary(); });
   r.get("/api/brief", async (req, _, url) => { await auth.any(req); const p = q(url, "period", "daily"); return digests.briefText(["daily", "weekly"].includes(p) ? p : "daily"); });
