@@ -208,7 +208,7 @@ export const EXCHANGE_SETS = [
   ]
  },
  {
-  "code": "ETOTAL$",
+  "code": "GQETOTAL$",
   "members": [
    "AEX$",
    "BELGIEN$",
@@ -229,7 +229,7 @@ export const EXCHANGE_SETS = [
  {
   "code": "GQALLEQUITY$",
   "members": [
-   "ETOTAL$",
+   "GQETOTAL$",
    "GQEMERGE$",
    "NIKKEI$",
    "USTOTAL"
@@ -278,7 +278,7 @@ export const EXCHANGE_COUNTRY = {
 };
 export const ETF_SETS = [
  {
-  "code": "ETFEQ",
+  "code": "GQETFEQ",
   "members": [
    "ARGT",
    "COLO",
@@ -327,7 +327,7 @@ export const ETF_SETS = [
   ]
  },
  {
-  "code": "ETFEM",
+  "code": "GQETFEM",
   "members": [
    "ARGT",
    "COLO",
@@ -356,7 +356,7 @@ export const ETF_SETS = [
   ]
  },
  {
-  "code": "ETFEUROPE",
+  "code": "GQETFEUROPE",
   "members": [
    "EDEN",
    "EFNL",
@@ -378,7 +378,7 @@ export const ETF_SETS = [
   ]
  },
  {
-  "code": "ETFLATAM",
+  "code": "GQETFLATAM",
   "members": [
    "ARGT",
    "COLO",
@@ -389,7 +389,7 @@ export const ETF_SETS = [
   ]
  },
  {
-  "code": "ETFASIA",
+  "code": "GQETFASIA",
   "members": [
    "EIDO",
    "EPHE",
@@ -410,18 +410,18 @@ export const ETF_SETS = [
   ]
  },
  {
-  "code": "ETFCOMB",
+  "code": "GQETFCOMB",
   "members": [
-   "ETFASIA",
-   "ETFEUROPE",
-   "ETFLATAM",
+   "GQETFASIA",
+   "GQETFEUROPE",
+   "GQETFLATAM",
    "EWA",
    "EWJ",
    "VOO"
   ]
  },
  {
-  "code": "ETFCOMM",
+  "code": "GQETFCOMM",
   "members": [
    "DBA",
    "DBB",
@@ -430,7 +430,7 @@ export const ETF_SETS = [
   ]
  },
  {
-  "code": "ETFPR",
+  "code": "GQETFPR",
   "members": [
    "GLD",
    "PALL",
@@ -439,7 +439,7 @@ export const ETF_SETS = [
   ]
  },
  {
-  "code": "ETFASSET",
+  "code": "GQETFASSET",
   "members": [
    "VT",
    "AGG",

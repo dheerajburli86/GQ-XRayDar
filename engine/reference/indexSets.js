@@ -1,6 +1,6 @@
 // The two index sets from the owner's workbook "New_Index_Creation.xlsx" (Alok Sir's item 21):
-//   1. "Exchange Major Indices"  -> the GQ... / ETOTAL$ sets (country equity indices, commodities, nested composites)
-//   2. "US ETF Indices"          -> the ETF... sets (country / region / asset-class ETF baskets)
+//   1. "Exchange Major Indices"  -> the GQ... sets (country equity indices, commodities, nested composites)
+//   2. "US ETF Indices"          -> the GQETF... sets (country / region / asset-class ETF baskets)
 // Membership comes from the workbook (indexSetsData.js, generated). This file says how each workbook ticker is
 // resolved to a series the app holds, what each set is called, and which sheet it belongs to.
 // Everything is built in USD (a "$" ticker is the USD version in the old software; futures and ETFs are USD already).
@@ -16,11 +16,11 @@ export const SET_NAMES = {
   "GQALLEQUITY2$": "All equity, by country (incl. US tech / non-tech)", GQAPEC: "Asia-Pacific equity", GQAGRI: "Agriculture commodities",
   GQMETAL: "Metals", GQCMDTY: "All commodities", GQMEAST: "Middle East equity", GQAFRICA: "Africa equity", GQIMTL: "Industrial metals",
   GQPMTL: "Precious metals", GQCMDTY2: "Commodities (agri, industrial metals, precious metals, oil)", GQENERGY: "Energy",
-  GQCMDTY1: "Commodities (agri, energy, industrial and precious metals)", "GQEMERGE$": "Emerging-market equity", "ETOTAL$": "Europe equity",
+  GQCMDTY1: "Commodities (agri, energy, industrial and precious metals)", "GQEMERGE$": "Emerging-market equity", "GQETOTAL$": "Europe equity",
   "GQALLEQUITY$": "All equity (Europe, emerging, Japan, US)", "GQALLASSET$": "All assets (equity, commodities, REIT, US Treasuries)",
-  ETFEQ: "Country equity ETFs (all)", ETFEM: "Emerging-market country ETFs", ETFEUROPE: "Europe country ETFs", ETFLATAM: "Latin America ETFs",
-  ETFASIA: "Asia, Middle East and emerging ETFs", ETFCOMB: "Combined: Asia, Europe, LatAm, Australia, Japan, US", ETFCOMM: "Commodity ETFs",
-  ETFPR: "Precious-metal ETFs", ETFASSET: "Multi-asset ETFs (world equity, bonds, commodities, REIT)",
+  GQETFEQ: "Country equity ETFs (all)", GQETFEM: "Emerging-market country ETFs", GQETFEUROPE: "Europe country ETFs", GQETFLATAM: "Latin America ETFs",
+  GQETFASIA: "Asia, Middle East and emerging ETFs", GQETFCOMB: "Combined: Asia, Europe, LatAm, Australia, Japan, US", GQETFCOMM: "Commodity ETFs",
+  GQETFPR: "Precious-metal ETFs", GQETFASSET: "Multi-asset ETFs (world equity, bonds, commodities, REIT)",
 };
 
 /** Workbook spellings that mean another ticker (typos / the "$"-less name of the same member). */

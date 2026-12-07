@@ -73,7 +73,7 @@ test("build: missing members are reported, duplicates counted once, nested sets 
   assert.ok(by.GQAFRICA.series, "South Africa alone still builds a set");
   assert.ok(by.GQCMDTY2.series && by.GQCMDTY2.members.find((m) => m.raw === "GQAGRI").status === "ok");
   assert.ok(by["GQALLEQUITY2$"].members.find((m) => m.raw === "AEX$").status === "missing");
-  assert.ok(by.ETFEQ.members.find((m) => m.raw === "VNM").status === "ok");
+  assert.ok(by.GQETFEQ.members.find((m) => m.raw === "VNM").status === "ok");
 });
 
 // ── Task 21: history as far back as any member has data ──

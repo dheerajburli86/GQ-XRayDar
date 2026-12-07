@@ -124,6 +124,13 @@ export async function runIndexSets(pool, { log = console.log, fmpKey = process.e
     [def.symbol, def.label, `GQ index set from the workbook "${def.sheet === "etf" ? "US ETF Indices" : "Exchange Major Indices"}": ${meta}${note} Equal-weighted, USD`, series.dates, series.close]);
     n++;
   }
+  // a set renamed in the workbook (item 21a: GQ prefix on every set) leaves its old symbol behind: remove what this run no longer produces
+  try {
+    const keep = built.map((b) => b.def.symbol);
+    const a = await pool.query(`delete from tas_index_set where symbol like 'GQSET:%' and symbol <> all($1::text[])`, [keep]);
+    const c = await pool.query(`delete from tas_extra_series where symbol like 'GQSET:%' and symbol <> all($1::text[])`, [keep]);
+    if (a.rowCount || c.rowCount) log(`[sets] removed ${a.rowCount} old set rows and ${c.rowCount} old series (renamed sets)`);
+  } catch (e) { log(`[sets] old-set cleanup: ${e.message}`); }
   log(`[sets] wrote ${n} index sets`);
   return n;
 }
