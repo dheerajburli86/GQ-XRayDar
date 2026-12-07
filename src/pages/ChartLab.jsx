@@ -74,8 +74,8 @@ const L = (time, vals) => { const out = []; for (let i = 0; i < time.length; i++
 export default function ChartLab({ route }) {
   const d = useData();
   const [lastInst, setLastInst] = useLastInstrument();
-  const lastSecId = lastInst?.startsWith("s:") ? lastInst.slice(2) : null;
-  const id = route.args[0] || (lastSecId && d.secById.has(lastSecId) ? lastSecId : null) || null;
+  // only the address picks the chart: Back to the plain Chart lab page shows the empty "pick an instrument" state, not the last stock
+  const id = route.args[0] || null;
   const sec = d.secById.get(id);
   useEffect(() => { if (id && lastInst !== `s:${id}`) setLastInst(`s:${id}`); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [picking, setPicking] = useState(null);

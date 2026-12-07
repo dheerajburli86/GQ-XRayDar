@@ -144,7 +144,7 @@ function CommandBar() {
     const pages = searchPages(s, isHidden);
     for (const m of pages.slice(0, 5)) out.push({ label: m.label, sub: `Page · ${m.group}`, exact: m.exact, go: () => navigate(m.page) });
     for (const r of searchInstruments(d, extras, s, "All", { limit: 8 }).slice(0, 8)) {
-      if (r.kind === "sec") out.push({ label: r.label, sub: `${r.sub || ""} · chart`, go: () => navigate(`chart/${r.id}`) });
+      if (r.kind === "sec") out.push({ label: r.label, sub: `${r.sub || ""} · stock page`, go: () => navigate(`stock/${r.id}`) });
       else if (r.kind === "index") out.push({ label: r.label, sub: "GQ index · chart", go: () => navigate(`screens/RSIMMA/i:${r.key}`) });
       else if (r.kind === "x") out.push({ label: r.label, sub: `${r.sub || "Index"} · chart`, go: () => navigate(`screens/RSIMMA/x:${r.key}`) });
     }
@@ -162,7 +162,7 @@ function CommandBar() {
     if (exactPage) return exactPage.go();
     const t = text.trim().toLowerCase();
     const symHit = d.secs?.find((x) => x.symbol.toLowerCase() === t);
-    if (symHit && t.length >= 2) return navigate(`chart/${symHit.id}`);
+    if (symHit && t.length >= 2) return navigate(`stock/${symHit.id}`);
     // "show us the top 8 US semiconductor companies ... daily charts in MMA format" -> chart tiles
     if (isTilesCommand(text)) return navigate("tiles", { q: text });
     const cmd = parseCommand(text, { securities: d.secs, countries: d.countries });
