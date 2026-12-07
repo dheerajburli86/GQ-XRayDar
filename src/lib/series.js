@@ -2,6 +2,7 @@
 // currency alignment for relative-strength comparisons.
 import { majorCurrency } from "../../engine/fx.js";
 import { countryFamily } from "../../engine/geography.js";
+import { fixExtraKey } from "./instruments.js";
 
 const cache = new Map();
 export const clearSeriesCache = () => cache.clear();
@@ -12,7 +13,8 @@ export function loadInstrument(api, ref, d) {
   if (!ref) return Promise.resolve(null);
   if (ref.kind === "x") {
     return memo(`x:${ref.key}`, async () => {
-      const s = await api.extraSeries?.(ref.key);
+      let s = await api.extraSeries?.(ref.key);
+      if (!s?.dates?.length && fixExtraKey(ref.key) !== ref.key) s = await api.extraSeries?.(fixExtraKey(ref.key));
       if (!s?.dates?.length) return null;
       const c = s.close.map(Number);
       return { kind: "x", key: ref.key, label: s.label || ref.key, currency: s.currency && s.currency.length === 3 ? s.currency : "USD", time: s.dates, open: c, high: c, low: c, close: c, volume: null };

@@ -25,9 +25,12 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
   const dates = [], close = [], count = [];
   // Weight Watcher for the sets: each member's share of the set at every quarter end and on the last day (value / level, so drift between monthly rebalances is included)
   const ww = { dates: [], w: live.map(() => []) };
-  const markWeights = (d, i) => {
-    const q = (x) => `${x.slice(0, 4)}-${Math.floor((+x.slice(5, 7) - 1) / 3)}`;
-    if (i < all.length - 1 && q(d) === q(all[i + 1])) return;
+  // Marked right after the first rebalance of each quarter (the weights the set was actually set to), and on the last day.
+  // Quarter-END weights were drifted by up to a month of returns, which made every member zigzag around 1/n.
+  const markWeights = (d, i, atRebalance) => {
+    const isLast = i === all.length - 1;
+    if (!isLast && !atRebalance) return;
+    if (ww.dates.length && ww.dates[ww.dates.length - 1] === d) return;
     ww.dates.push(d);
     for (let k = 0; k < live.length; k++) ww.w[k].push(level > 0 && val[k] > 0 ? Math.round((val[k] / level) * 1e6) / 1e4 : null);
   };
@@ -42,7 +45,7 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
     const t = Date.parse(d);
     const m = d.slice(0, 7);
     const rebal = started && (rebalance === "daily" || m !== month);
-    if (rebal) reweigh(t);
+    if (rebal) { reweigh(t); if ((+m.slice(5, 7) - 1) % 3 === 0) markWeights(d, di, true); }
     let n = 0;
     for (let k = 0; k < live.length; k++) {
       const v = maps[k].get(d);
@@ -51,12 +54,12 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
         last[k] = v; lastAt[k] = t;
       }
     }
-    if (!started) { if (n >= need) { started = true; reweigh(t); dates.push(d); close.push(level); count.push(n); month = m; markWeights(d, di); } continue; }
+    if (!started) { if (n >= need) { started = true; reweigh(t); dates.push(d); close.push(level); count.push(n); month = m; markWeights(d, di, true); } continue; }
     month = m;
     if (idle) { if (n > 0) reweigh(t); }     // a member is back: start from the held level (its own return that day is skipped)
     else level = val.reduce((a, b) => a + b, 0);
     dates.push(d); close.push(level); count.push(n);
-    markWeights(d, di);
+    markWeights(d, di, false);
   }
   // `live` drops series with under 2 bars, so map each kept series back to its place in the input
   const keptIdx = []; series.forEach((s, i) => { if (s && s.dates?.length >= 2) keptIdx.push(i); });

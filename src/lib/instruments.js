@@ -16,11 +16,14 @@ export const CATEGORY_LABEL = { India: "INDIA", US: "US", Europe: "EUROPE", Japa
 
 /** A chart reference as one string for URLs: s:<id> | i:<index key> | x:<extra symbol>. */
 export const encodeRef = (r) => (!r ? "" : r.kind === "index" ? `i:${r.key}` : r.kind === "x" ? `x:${r.key}` : `s:${r.id}`);
+/** The nine ETF sets and ETOTAL$ were renamed with a GQ prefix (2026-12-07): old links, saved charts and cached lists still carry GQSET:ETFEQ etc. */
+const OLD_SET = /^GQSET:(ETF(?:EQ|EM|EUROPE|LATAM|ASIA|COMB|COMM|PR|ASSET)|ETOTAL\$)$/;
+export const fixExtraKey = (k) => (typeof k === "string" ? k.replace(OLD_SET, "GQSET:GQ$1") : k);
 export function decodeRef(str, d) {
   if (!str) return null;
   const k = str.slice(0, 2), v = str.slice(2);
   if (k === "i:") return { kind: "index", key: v, label: d?.indexByKey?.get(v)?.name || v };
-  if (k === "x:") return { kind: "x", key: v, label: v.replace(/^FX:/, "") };
+  if (k === "x:") return { kind: "x", key: fixExtraKey(v), label: v.replace(/^FX:/, "") };
   const id = k === "s:" ? v : str;
   const sec = d?.secById?.get(id);
   return { kind: "sec", id, label: sec ? `${sec.symbol} · ${sec.name}` : id };
@@ -88,7 +91,7 @@ export function searchInstruments(d, extras, q, cat = "All", { allowIndex = true
   for (const x of allowExtra ? extras || [] : []) {
     if (!extraInCategory(x, cat)) continue;
     if (s && !x.symbol.toLowerCase().replace(/^fx:/, "").startsWith(s) && !x.label.toLowerCase().includes(s)) continue;
-    out.push({ kind: "x", key: x.symbol, label: x.label, sub: `${{ gq: "GQ index set", derived: "Derived index (we compute it)", published: "Index" }[extraKind(x)] || x.category}${x.country ? ` · ${x.country}` : ""} · ${x.source || ""}` });
+    out.push({ kind: "x", key: fixExtraKey(x.symbol), label: x.label, sub: `${{ gq: "GQ index set", derived: "Derived index (we compute it)", published: "Index" }[extraKind(x)] || x.category}${x.country ? ` · ${x.country}` : ""} · ${x.source || ""}` });
   }
   if (allowIndex) {
     let n = 0;
