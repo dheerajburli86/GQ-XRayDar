@@ -18,7 +18,7 @@
 //  * Banks and finance companies get Screener's lender layout (Revenue, Interest, Expenses, Financing Profit).
 //  * Periods that are not 12 months (a change of year end) are shown, labelled "(15m)", never compared year on year.
 
-export const PROWESS_FINANCIALS_VERSION = "heatmap-2026-12-07";
+export const PROWESS_FINANCIALS_VERSION = "heatmap-2026-12-07b";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -578,6 +578,11 @@ export function buildProwessExtras(raw) {
   const master = MASTER_FIELDS.map(k => ({ label: LABEL[k] || k, value: m[k] ?? null })).filter(r => r.value != null && r.value !== "");
   if (master.length) out.master = master;
   if (c.description) out.description = c.description;
+
+  // CMIE "Summary" statements downloaded per company (Rs crore, values as printed): income & expenditure, balance sheet,
+  // cash flow, expanded cash flow, peer cash-flow comparison. Passed through untouched; blank cells stay null.
+  const sums = (raw.summaries || []).filter(x => x && Array.isArray(x.columns) && Array.isArray(x.rows) && x.rows.length);
+  if (sums.length) out.summaries = sums.map(x => ({ kind: x.kind, title: x.title, basis: x.basis || null, columns: x.columns, rows: x.rows, self: x.kind === "peer_cashflow" ? (c.name || null) : null }));
 
   const H = (raw.holding || []).slice(0, 12).reverse();
   if (H.length) {

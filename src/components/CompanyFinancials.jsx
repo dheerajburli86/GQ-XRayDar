@@ -8,7 +8,7 @@ import { Seg } from "./ui.jsx";
 
 const TABS = [
   ["pnl", "Profit & loss"], ["quarters", "Quarterly results"], ["bs", "Balance sheet"], ["cf", "Cash flow"],
-  ["ratios", "Ratios"], ["holding", "Shareholding"], ["div", "Dividends"], ["co", "Company details"],
+  ["ratios", "Ratios"], ["sum", "CMIE summaries"], ["holding", "Shareholding"], ["div", "Dividends"], ["co", "Company details"],
 ];
 
 function Grid({ t, first }) {
@@ -19,6 +19,26 @@ function Grid({ t, first }) {
         <thead><tr><th>{first || ""}</th>{t.columns.map((c) => <th key={c} className="num">{c}</th>)}</tr></thead>
         <tbody>{t.rows.map((r) => <tr key={r.label}><td>{r.label}</td>{r.values.map((v, i) => <td key={i} className="num">{v ?? ""}</td>)}</tr>)}</tbody>
       </table>
+    </div>
+  );
+}
+
+
+function Summary({ s }) {
+  const peer = s.kind === "peer_cashflow";
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <h4 style={{ margin: "12px 0 4px" }}>{s.title} <span className="muted small">· {s.basis ? `${s.basis} · ` : ""}₹ crore · CMIE Prowess{peer ? " · Y = condition holds, _ = it does not" : ""}</span></h4>
+      <div style={{ overflowX: "auto" }}>
+        <table className="tbl">
+          <thead><tr><th>{peer ? "Company" : "₹ Cr"}</th>{s.columns.map((c) => <th key={c} className="num">{c}</th>)}</tr></thead>
+          <tbody>{s.rows.map((r, j) => (
+            <tr key={j} style={peer && r.label === s.self ? { background: "rgba(34,197,94,.14)", fontWeight: 600 } : undefined}>
+              <td style={{ paddingLeft: 8 + (r.level || 0) * 14, fontWeight: !peer && !r.level ? 600 : undefined }}>{r.label}</td>
+              {r.values.map((v, i) => <td key={i} className="num">{v ?? ""}</td>)}
+            </tr>))}</tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -39,6 +59,7 @@ export function CompanyFinancials({ sec }) {
     bs: <><Grid t={T.balance_sheet} first="₹ Cr" />{T.balance_sheet_quarterly && <><h4 style={{ margin: "12px 0 4px" }}>Half-yearly / quarterly balance sheet</h4><Grid t={T.balance_sheet_quarterly} first="₹ Cr" /></>}</>,
     cf: <><Grid t={T.cash_flow} first="₹ Cr" />{T.contingent && <><h4 style={{ margin: "12px 0 4px" }}>Contingent liabilities</h4><Grid t={T.contingent} first="₹ Cr" /></>}</>,
     ratios: <Grid t={T.growth} />,
+    sum: P.summaries?.length ? P.summaries.map((x) => <Summary key={x.kind} s={x} />) : <div className="muted small">No CMIE summary statements loaded for this company.</div>,
     holding: <Grid t={P.holding} />,
     div: P.dividends
       ? <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr>{P.dividends.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead><tbody>{P.dividends.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={j >= 4 && j <= 5 ? "num" : ""}>{v ?? ""}</td>)}</tr>)}</tbody></table></div>

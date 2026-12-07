@@ -35,3 +35,16 @@ test("empty input gives null, month arithmetic holds", () => {
   assert.equal(buildFinancials(null), null);
   assert.equal(monthsBack("2025-03-31", 3), "2024-12-31");
 });
+
+test("CMIE summary statements pass through to prowess.summaries, blanks stay null, own peer row marked", () => {
+  const r = { company: { name: "Valiant Communications Ltd." }, annual: [], quarterly: [],
+    summaries: [
+      { kind: "income", title: "Income", basis: "INDAS", columns: ["Mar 2025", "Mar 2026"], rows: [{ label: "Total income", level: 0, values: ["51.6", null] }] },
+      { kind: "peer_cashflow", title: "Peers", columns: ["Year"], rows: [{ label: "Valiant Communications Ltd.", level: 0, values: ["31 Mar 2026"] }] },
+      { kind: "cashflow", title: "empty", columns: ["Mar 2026"], rows: [] },
+    ] };
+  const x = buildFinancials(r).prowess;
+  assert.equal(x.summaries.length, 2);
+  assert.equal(x.summaries[0].rows[0].values[1], null);
+  assert.equal(x.summaries[1].self, "Valiant Communications Ltd.");
+});
