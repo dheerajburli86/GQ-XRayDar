@@ -70,4 +70,4 @@ export const pollMs = (s) => (anyOpen(s) ? 4000 : 60000);
 export const istTime = (ms) => (ms ? new Date(ms).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour12: false }) : "—");
 /** lightweight-charts time (seconds) shown in IST wall clock. */
 export const chartTime = (ms) => Math.floor(ms / 1000) + 19800;
-export const EXCH_NAME = { NFO: "NSE F&O", BFO: "BSE F&O", MCX: "MCX", CDS: "NSE currency", BCD: "BSE currency" };
+export const EXCH_NAME = { NFO: "NSE F&O", BFO: "BSE F&O", MCX: "MCX", CDS: "NSE currency" };

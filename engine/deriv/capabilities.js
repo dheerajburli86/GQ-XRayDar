@@ -27,7 +27,7 @@ export const EXCHANGES = {
     caps: { eodChain: "yes", eodFutures: "yes", intradayChain: "yes", bidAsk: "yes", depth: "yes", tape: "yes", participantOi: "yes", mwpl: "yes", span: "vendor", european: "yes", american: "no", physical: "yes" } },
   BSE: { name: "BSE (SENSEX / BANKEX / SENSEX50 derivatives)", connected: true, source: "live Zerodha Kite feed; sessions stored by the feed (tas_deriv_snapshot)",
     caps: { eodChain: "yes", eodFutures: "yes", intradayChain: "yes", bidAsk: "yes", depth: "yes", tape: "yes", participantOi: "no", mwpl: "no", span: "vendor", european: "yes", american: "no", physical: "yes" } },
-  NSE_CDS: { name: "NSE / BSE currency derivatives", connected: true, source: "live Zerodha Kite feed; sessions stored by the feed",
+  NSE_CDS: { name: "NSE currency derivatives", connected: true, source: "live Zerodha Kite feed; sessions stored by the feed",
     caps: { eodChain: "yes", eodFutures: "yes", intradayChain: "yes", bidAsk: "yes", depth: "yes", tape: "yes", participantOi: "no", mwpl: "na", span: "vendor", european: "yes", american: "no", physical: "na" } },
   MCX: { name: "MCX commodities", connected: true, source: "live Zerodha Kite feed; sessions stored by the feed",
     caps: { eodChain: "yes", eodFutures: "yes", intradayChain: "yes", bidAsk: "yes", depth: "yes", tape: "yes", participantOi: "no", mwpl: "na", span: "vendor", european: "yes", american: "no", physical: "yes" } },

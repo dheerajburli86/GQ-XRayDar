@@ -17,7 +17,6 @@ export const KITE_DERIV_EXCHANGES = {
   BFO: { name: "BSE F&O", open: 555, close: 930, expiryHm: "15:30", spot: "BSE" },
   MCX: { name: "MCX commodities", open: 540, close: 1430, expiryHm: "23:30", spot: null },
   CDS: { name: "NSE currency", open: 540, close: 1020, expiryHm: "12:30", spot: null },
-  BCD: { name: "BSE currency", open: 540, close: 1020, expiryHm: "12:30", spot: null },
 };
 /** Kite's index tradingsymbols for the index underlyings (spot = the index itself). */
 export const KITE_INDEX_SPOT = {
@@ -81,7 +80,7 @@ export function groupUnderlyings(contracts, spots) {
     u.expiries = [...u.expiries].sort();
     const idx = KITE_INDEX_SPOT[`${u.exch}:${u.name}`];
     const sp = idx ? spots.get(idx) : KITE_DERIV_EXCHANGES[u.exch].spot ? spots.get(`${KITE_DERIV_EXCHANGES[u.exch].spot}:${u.name}`) : null;
-    u.kind = idx ? "index" : u.exch === "MCX" ? "commodity" : u.exch === "CDS" || u.exch === "BCD" ? (/^[A-Z]{6}$/.test(String(u.name || u.und).replace(/^.*:/, "")) ? "currency" : "interest rate") : "stock";
+    u.kind = idx ? "index" : u.exch === "MCX" ? "commodity" : u.exch === "CDS" ? (/^[A-Z]{6}$/.test(String(u.name || u.und).replace(/^.*:/, "")) ? "currency" : "interest rate") : "stock";
     u.spot = sp ? { token: sp.token, sym: sp.sym, index: sp.index } : null; // MCX / currency: the nearest future stands in
     u.lot = (u.futures[0] || u.options[0])?.lot || u.lot;
   }

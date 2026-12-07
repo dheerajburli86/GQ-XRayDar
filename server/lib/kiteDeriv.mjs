@@ -1,5 +1,5 @@
 // Live derivatives feed from Zerodha Kite Connect (owner, 2026-12-04): every future and option Kite lists on
-// NSE F&O, BSE F&O, MCX and NSE / BSE currency, in one process on the TA server.
+// NSE F&O, BSE F&O, MCX and NSE currency, in one process on the TA server.
 //
 //   Session  A dedicated Kite Connect app (KITE_DERIV_API_KEY). Its access token is minted by india-live with the
 //            web session india-live already opens every morning (/deriv-session, shared secret DERIV_SESSION_SECRET),
