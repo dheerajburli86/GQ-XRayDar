@@ -106,9 +106,9 @@ export async function runIndexSets(pool, { log = console.log, fmpKey = process.e
   // the house US indices = their own cap. Missing = no size, and the set stays equal-weighted.
   const aum = new Map(), ccap = new Map(), hcap = new Map();
   try {
-    for (const r of (await pool.query(`select symbol, max((info->>'aum')::numeric) a from tas_etf_info where info->>'aum' is not null and universe like 'us%' group by symbol`)).rows) aum.set(r.symbol, +r.a);
+    for (const r of (await pool.query(`select symbol, max((info->>'aum')::numeric) a from tas_etf_info where info->>'aum' is not null and universe in ('us_etfs','global_etfs') group by symbol`)).rows) aum.set(r.symbol, +r.a);
     for (const r of (await pool.query(`select country, sum(cap_usd_now) c from tas_security where active and asset_class = 'Stock' and cap_usd_now > 0 group by country`)).rows) ccap.set(r.country, +r.c);
-    for (const r of (await pool.query(`select index_key, cap from tas_index where cap > 0`)).rows) hcap.set(r.index_key, +r.cap);
+    for (const r of (await pool.query(`select distinct on (index_key) index_key, cap_usd[array_upper(cap_usd, 1)] cap from tas_index_values where cap_usd is not null order by index_key, year desc`)).rows) { if (r.cap > 0) hcap.set(r.index_key, +r.cap); };
   } catch (e) { log(`[sets] sizes not loaded, sets stay equal-weighted: ${e.message}`); }
   const sizeOf = async (def, c) => {
     if (def.sheet === "etf") return aum.get(c.code) || null;
