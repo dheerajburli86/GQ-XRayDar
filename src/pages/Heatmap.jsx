@@ -41,10 +41,15 @@ export default function Heatmap({ route }) {
     if (level === "classes") return d.classifications.map((c) => ({ name: c, scope: `M:${c}`, drill: null }));
     if (level === "caps") return CAPS.map((c) => ({ name: `${c} Cap`, scope: q.country ? `C:${q.country}|K:${c}` : `G|K:${c}`, drill: { cap: c, level: "stocks" } }));
     if (level === "countries") return d.countries.filter((c) => !q.region || d.secs.some((x) => x.country === c && x.region === q.region)).map((c) => ({ name: c, scope: `C:${c}`, drill: { country: c, level: "sectors" } }));
-    // sectors
+    // sectors: a country shows its own published sectors (FinXray names for India / US), a region or the world the
+    // GICS sectors its cross-market indices are built on. Listing every name for every scope put India's sector
+    // names on the US view and blank tiles on the global one.
     const base = q.country ? `C:${q.country}` : q.region ? `R:${q.region}` : "G";
-    return d.sectors.map((x) => ({ name: x, scope: `${base}|S:${x}`, drill: { sector: x, level: "stocks" } }));
-  }, [level, d, q.region, q.country]);
+    const pool = d.secs.filter((x) => (x.assetClass || "Stock") === "Stock" && (!q.country || x.country === q.country) && (!q.region || x.region === q.region));
+    const names = [...new Set(pool.map((x) => (q.country ? x.sector : x.gicsSector || x.sector)).filter((v) => v && v !== "Others"))].sort();
+    const has = (k) => !d.indexByKey || d.indexByKey.has(k);
+    return names.filter((x) => has(`CW|USD|${base}|S:${x}`) || has(`${s.family}|${ccy}|${base}|S:${x}`)).map((x) => ({ name: x, scope: `${base}|S:${x}`, drill: { sector: x, level: "stocks" } }));
+  }, [level, d, q.region, q.country, s.family, ccy]);
   const parentScope = level === "stocks" ? (q.country ? `C:${q.country}` : q.region ? `R:${q.region}` : "G") : level === "countries" && q.region ? `R:${q.region}` : level === "sectors" && q.country ? `C:${q.country}` : level === "sectors" && q.region ? `R:${q.region}` : "G";
 
   const { data, loading } = useAsync(async () => {
@@ -58,7 +63,7 @@ export default function Heatmap({ route }) {
 
   const stockRows = useMemo(() => {
     if (level !== "stocks") return [];
-    let rows = applyScope(d.rows.filter((r) => (r.sec.assetClass || "Stock") === "Stock"), { region: q.region, country: q.country, sector: q.sector, cap: q.cap || (s.capFilter !== "All" ? s.capFilter : null), industryGroup: q.ig });
+    let rows = applyScope(d.rows.filter((r) => (r.sec.assetClass || "Stock") === "Stock" && (!q.sector || (q.country ? r.sec.sector === q.sector : (r.sec.gicsSector || r.sec.sector) === q.sector))), { region: q.region, country: q.country, cap: q.cap || (s.capFilter !== "All" ? s.capFilter : null), industryGroup: q.ig });
     if (!q.country && !q.region && !q.sector) rows = [...rows].sort(rowRankCmp).slice(0, 600);
     return rows;
   }, [level, d.rows, q.region, q.country, q.sector, q.cap, q.ig, s.capFilter]);
@@ -165,13 +170,14 @@ export default function Heatmap({ route }) {
 }
 
 function matchScope(r, scope) {
+  const crossMarket = !/(^|\|)C:/.test(scope); // global / region sector = GICS name
   for (const p of scope.split("|")) {
     const [t, v] = p.split(/:(.*)/s);
     if (t === "G") continue;
     if (t === "R" && r.sec.region !== v) return false;
     if (t === "M" && r.sec.classification !== v) return false;
     if (t === "C" && r.sec.country !== v) return false;
-    if (t === "S" && r.sec.sector !== v) return false;
+    if (t === "S" && (crossMarket ? (r.sec.gicsSector || r.sec.sector) : r.sec.sector) !== v) return false;
     if (t === "K" && r.sec.capSegment !== v) return false;
   }
   return true;
