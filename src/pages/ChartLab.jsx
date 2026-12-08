@@ -18,6 +18,7 @@ import { createChart, CandlestickSeries, BarSeries, LineSeries, HistogramSeries,
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate } from "../lib/router.js";
+import { ChartLayoutToggle } from "../components/ChartLayoutToggle.jsx";
 import { PageHead, Seg, Check, Loading, Badge, Empty } from "../components/ui.jsx";
 import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
 import { rowRankCmp } from "../../engine/turnover.js";
@@ -106,6 +107,7 @@ export default function ChartLab({ route }) {
   const drawings = useMemo(() => allDrawings[id] || [], [allDrawings, id]);
   const setDrawings = (list) => setAllDrawings({ ...allDrawings, [id]: list });
   const [tool, setTool] = useState("none");
+  const [moreInd, setMoreInd] = usePersistent("chartlab.moreInd", false);
   const [explain, setExplain] = useState(null);
   const chartRef = useRef(null);
 
@@ -201,6 +203,7 @@ export default function ChartLab({ route }) {
   };
   if (!sec) return <div className="stack"><PageHead title="Chart lab" sub="Pick an instrument to chart." /><InstrumentPicker secOnly value={null} onChange={(r) => r.kind === "sec" && navigate(`chart/${r.id}`)} placeholder="Search stock…" width={260} /></div>;
   const timeStyle = TIME_STYLES.has(v.style);
+  const extrasOn = !!(v.sr || v.vp || v.fib || v.pat || v.fo || v.macd);
 
   const doExplain = () => {
     if (!data?.snap || !data?.inst) return;
@@ -247,21 +250,28 @@ export default function ChartLab({ route }) {
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           <TfPicker value={v.tf} onChange={(tf) => set({ tf })} />
           <Seg value={v.style} options={STYLES.map(([value, label]) => ({ value, label }))} onChange={(style) => set({ style })} />
-          <span className="sep" />
+        </div>
+        <ChartLayoutToggle value={1} onChange={(n) => n > 1 && navigate("tiles", { inst: `s:${id}`, cols: n, tf: v.tf })} />
+        <div className="row cl-ind" style={{ flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+          <span className="small muted">Indicators</span>
           <Check checked={v.ema} onChange={(x) => set({ ema: x })}>{linesLabel(ind.lines.filter((l) => !l.off))}</Check>
-          <Check checked={v.mma} onChange={(x) => set({ mma: x })}>MMA {listLabel(ind.mmaShort)} | {listLabel(ind.mmaLong)}</Check>
-          <Check checked={v.sr} onChange={(x) => set({ sr: x })}>Key levels</Check>
-          <Check checked={v.vp} onChange={(x) => set({ vp: x })}>Volume profile (visible range)</Check>
-          <Check checked={v.fib} onChange={(x) => set({ fib: x })}>Fibonacci</Check>
-          <Check checked={v.pat} onChange={(x) => set({ pat: x })}>Chart patterns</Check>
-          {und && <Check checked={v.fo} onChange={(x) => set({ fo: x })}>F&O levels</Check>}
-          <span className="sep" />
-          <Check checked={v.vol} onChange={(x) => set({ vol: x })}>Volume</Check>
+          <Check checked={!!v.sma} onChange={(x) => set({ sma: x })}>SMA {ind.lines.filter((l) => !l.off).map((l) => l.n).join(" / ")} (dashed)</Check>
           <Check checked={v.rsi} onChange={(x) => set({ rsi: x })}>RSI</Check>
-          <Check checked={v.rscPane} onChange={(x) => set({ rscPane: x })}>RSC</Check>
-          {v.rscPane && <><span className="small muted">vs</span><InstrumentPicker value={cmpSel || defBench} onChange={(r) => setCmp(r)} width={200} placeholder="RSC base…" /></>}
-          <Check checked={v.macd} onChange={(x) => set({ macd: x })}>MACD</Check>
-          <IndicatorSettingsButton />
+          <Check checked={v.mma} onChange={(x) => set({ mma: x })}>MMA {listLabel(ind.mmaShort)} | {listLabel(ind.mmaLong)}</Check>
+          <Check checked={v.vol} onChange={(x) => set({ vol: x })}>Volume</Check>
+          <button className={`btn sm ${moreInd || extrasOn ? "" : "ghost"}`} onClick={() => setMoreInd(!moreInd)} title="Key levels, volume profile, Fibonacci, patterns, RSC, MACD and the indicator settings">{moreInd ? "Fewer ▴" : `More${extrasOn ? " (on)" : ""} ▾`}</button>
+          {(moreInd || extrasOn) && <>
+            <span className="sep" />
+            <Check checked={v.sr} onChange={(x) => set({ sr: x })}>Key levels</Check>
+            <Check checked={v.vp} onChange={(x) => set({ vp: x })}>Volume profile (visible range)</Check>
+            <Check checked={v.fib} onChange={(x) => set({ fib: x })}>Fibonacci</Check>
+            <Check checked={v.pat} onChange={(x) => set({ pat: x })}>Chart patterns</Check>
+            {und && <Check checked={v.fo} onChange={(x) => set({ fo: x })}>F&O levels</Check>}
+            <Check checked={v.rscPane} onChange={(x) => set({ rscPane: x })}>RSC</Check>
+            {v.rscPane && <><span className="small muted">vs</span><InstrumentPicker value={cmpSel || defBench} onChange={(r) => setCmp(r)} width={200} placeholder="RSC base…" /></>}
+            <Check checked={v.macd} onChange={(x) => set({ macd: x })}>MACD</Check>
+            <IndicatorSettingsButton />
+          </>}
         </div>
         <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 8 }}>
           <span className="small muted">Compare with</span>
@@ -442,6 +452,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
         : v.style === "bar" ? add(BarSeries, t.map((x, i) => ({ time: x, open: src.open[i], high: src.high[i], low: src.low[i], close: src.close[i] })), { upColor: UP, downColor: DOWN, lastValueVisible: true })
         : add(CandlestickSeries, t.map((x, i) => ({ time: x, open: src.open[i], high: src.high[i], low: src.low[i], close: src.close[i] })), { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN, lastValueVisible: true });
       if (v.ema) ind.lines.filter((l) => !l.off).forEach((l) => add(LineSeries, L(t, movingAverage(l.kind, bars.close, l.n)), { color: l.color, lineWidth: 1, title: `${l.kind}${l.n}` }));
+      if (v.sma) ind.lines.filter((l) => !l.off).forEach((l) => add(LineSeries, L(t, movingAverage("SMA", bars.close, l.n)), { color: l.color, lineWidth: 1, lineStyle: 2, title: `SMA${l.n}` }));
       if (v.mma) { ind.mmaShort.forEach((n) => add(LineSeries, L(t, emaStrict(bars.close, n)), { color: C.mmaShort, lineWidth: 1 })); ind.mmaLong.forEach((n) => add(LineSeries, L(t, emaStrict(bars.close, n)), { color: C.mmaLong, lineWidth: 1 })); }
       if (cmp?.close?.length) {
         const cb = aggregate({ time: cmp.time, open: cmp.close, high: cmp.close, low: cmp.close, close: cmp.close, volume: cmp.close.map(() => 0) }, v.tf);
@@ -558,7 +569,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     const fit = () => { if (chartRef.current !== chart) return; try { if (nPts > show) chart.timeScale().setVisibleLogicalRange({ from: nPts - show, to: nPts + 5 }); else chart.timeScale().fitContent(); } catch { /* chart removed */ } };
     fit(); setTimeout(fit, 60);
     } catch (e) { console.warn(`[chart lab] drawing failed: ${e.message}`); }
-  }, [bars, rscLabel, v.ema, v.mma, v.vol, v.rsi, v.rscPane, showRsi, showRsc, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind]);
+  }, [bars, rscLabel, v.ema, v.sma, v.mma, v.vol, v.rsi, v.rscPane, showRsi, showRsc, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind]);
 
   // the compare line starts at the stock's close on the first candle in view, and follows as the view moves
   useEffect(() => {

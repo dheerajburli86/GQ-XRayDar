@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate } from "../lib/router.js";
+import { ChartLayoutToggle } from "../components/ChartLayoutToggle.jsx";
 import { Seg, Check, Badge, Loading, Empty } from "../components/ui.jsx";
 import { ChartSync } from "../components/TvChart.jsx";
 import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
@@ -110,7 +111,8 @@ export default function Tiles({ route }) {
     const sec = r?.kind === "sec" ? d.secById.get(r.id) : null;
     if (!sec) { set({ refs: [route.query.inst] }); return; }
     const peers = selectTiles(d.secs, { country: sec.country, group: { level: "industryGroup", name: sec.industryGroup }, n: 8 }).filter((x) => x.id !== sec.id).slice(0, 7);
-    set({ refs: [`s:${sec.id}`, ...peers.map((x) => `s:${x.id}`)], title: `${sec.symbol} and its ${sec.industryGroup} peers · ${sec.country}`, format: route.query.mode?.includes("ACC") ? "ACC" : "MMA", relative: route.query.mode?.startsWith("RSC") || s.relative });
+    const n = Math.max(2, Math.min(4, +route.query.cols || 0)) || null;
+    set({ ...(route.query.cols ? { cols: n } : {}), ...(route.query.tf ? { tf: route.query.tf, tileTf: {} } : {}), refs: [`s:${sec.id}`, ...peers.map((x) => `s:${x.id}`)], title: `${sec.symbol} and its ${sec.industryGroup} peers · ${sec.country}`, format: route.query.mode?.includes("ACC") ? "ACC" : "MMA", relative: route.query.mode?.startsWith("RSC") || s.relative });
   }, [route.query.inst]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refs = useMemo(() => s.refs.map((k) => decodeRef(k, d)).filter(Boolean), [s.refs, d]);
@@ -205,7 +207,6 @@ export default function Tiles({ route }) {
         <Check checked={s.log} onChange={(x) => set({ log: x })}>Log</Check>
         <Check checked={s.rsi} onChange={(x) => set({ rsi: x })}>RSI pane</Check>
         <Seg value={s.syncMode} options={SYNC_MODES} onChange={setSyncMode} />
-        {!max.length && <Seg value={s.cols} options={[2, 3, 4].map((c) => ({ value: c, label: `${c} col` }))} onChange={(c) => set({ cols: c })} />}
         <button className="btn sm" onClick={() => setPicking({ index: null, initial: "" })} disabled={refs.length >= 48}>+ Tile</button>
         {max.length > 0 && <button className="btn sm primary" onClick={() => setMax([])}>Back to all tiles</button>}
         {max.length === 1 && refs.length > 1 && <select className="input sm" value="" title="Open a second tile beside this one" onChange={(e) => e.target.value !== "" && setMax([max[0], +e.target.value])}>
@@ -215,6 +216,11 @@ export default function Tiles({ route }) {
         {refs.length > 0 && <SendChartButton title={s.title || "Multi-tile screen"} getBlob={sendBlob} link={() => window.location.hash || "#/tiles"} />}
         {refs.length > 0 && <><button className="btn sm" onClick={() => savePicture("png")}>Download PNG</button><button className="btn sm" onClick={() => savePicture("pdf")}>Download PDF</button></>}
       </div>
+      {!max.length && <ChartLayoutToggle value={Math.min(4, s.cols)} onChange={(n) => {
+        if (n > 1) return set({ cols: n });
+        const first = refs[0]; // one chart = the Chart lab on the first tile, same period
+        if (first?.kind === "sec") navigate(`chart/${first.id}`, { tf: s.tf }); else set({ cols: 1 });
+      }} />}
       {trayOpen && <div className="card tight stack" style={{ gap: 6 }}>
         <div className="row between"><b>Indicators on every tile</b><button className="btn sm ghost" onClick={() => setTrayOpen(false)}>Close</button></div>
         <StudySets kind="studies" value={studies} onLoad={setStudies} />
