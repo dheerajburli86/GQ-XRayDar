@@ -740,3 +740,10 @@ body.help-off .help-toggle { opacity: .5; }
 .retcell { display: flex; flex-direction: column; gap: 1px; }
 .retlab { font-size: calc(11px * var(--fs, 1)); color: var(--muted); letter-spacing: .05em; }
 .retval { font-size: calc(19px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
+
+/* table arranging (owner 2026-12-08): drag a header's right edge; Columns panel */
+.tbl th .col-resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 2; }
+.tbl th .col-resize:hover { background: rgba(34,197,94,.45); }
+.col-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 14px; max-height: 260px; overflow: auto; }
+.col-item { gap: 6px; align-items: center; }
+.col-item .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

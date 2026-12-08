@@ -92,18 +92,22 @@ export function StudiesPanel({ studies = {}, onChange }) {
 const MA_COLOURS = ["#38bdf8", "#f59e0b", "#a78bfa", "#22c55e", "#f43f5e", "#e5e7eb", "#14b8a6", "#eab308"];
 /** Custom moving averages on the price chart: add as many as wanted, each Simple / Exponential (or another type), any period and colour. */
 function CustomMas({ mas, setMas }) {
-  const [draft, setDraft] = useState({ kind: "SMA", n: 50, source: "close" });
+  // nothing is pre-filled: the type, the period and the price used are the user's own choice (owner 2026-12-08)
+  const [draft, setDraft] = useState({ kind: "", n: "", source: "" });
   const upd = (id, patch) => setMas(mas.map((m) => (m.id === id ? { ...m, ...patch } : m)));
-  const add = () => { const n = Math.round(+draft.n); if (!(n >= 1 && n <= 2000)) return; setMas([...mas, { id: uid(), on: true, kind: draft.kind, n, source: draft.source, color: MA_COLOURS[mas.length % MA_COLOURS.length], width: 2 }]); };
-  const kindSel = (v, on) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{CUSTOM_MA_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>;
+  const n0 = Math.round(+draft.n);
+  const ready = !!draft.kind && !!draft.source && n0 >= 1 && n0 <= 2000;
+  const add = () => { if (!ready) return; setMas([...mas, { id: uid(), on: true, kind: draft.kind, n: n0, source: draft.source, color: MA_COLOURS[mas.length % MA_COLOURS.length], width: 2 }]); setDraft({ kind: "", n: "", source: "" }); };
+  const kindSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}{CUSTOM_MA_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>;
+  const srcSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</select>;
   return (
     <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
-      <div className="small" style={{ marginBottom: 6 }}><b>Custom moving averages</b> <span className="muted">(on the price chart; add as many as you like)</span></div>
+      <div className="small" style={{ marginBottom: 6 }}><b>Custom moving averages</b> <span className="muted">(on the price chart; add as many as you like. Saved to your account.)</span></div>
       <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <label className="small muted stack" style={{ gap: 2 }}>type{kindSel(draft.kind, (kind) => setDraft({ ...draft, kind }))}</label>
-        <label className="small muted stack" style={{ gap: 2 }}>period<input className="input sm" style={{ width: 70 }} value={draft.n} onChange={(e) => setDraft({ ...draft, n: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
-        <label className="small muted stack" style={{ gap: 2 }}>price used<select className="input sm" value={draft.source} onChange={(e) => setDraft({ ...draft, source: e.target.value })}>{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</select></label>
-        <button className="btn primary sm" onClick={add}>＋ Add moving average</button>
+        <label className="small muted stack" style={{ gap: 2 }}>type{kindSel(draft.kind, (kind) => setDraft({ ...draft, kind }), true)}</label>
+        <label className="small muted stack" style={{ gap: 2 }}>period<input className="input sm" style={{ width: 70 }} placeholder="e.g. 50" value={draft.n} onChange={(e) => setDraft({ ...draft, n: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
+        <label className="small muted stack" style={{ gap: 2 }}>price used{srcSel(draft.source, (source) => setDraft({ ...draft, source }), true)}</label>
+        <button className="btn primary sm" disabled={!ready} title={ready ? "" : "Choose the type, the period and the price used"} onClick={add}>＋ Add moving average</button>
       </div>
       {mas.length > 0 && <div className="stack" style={{ gap: 4, marginTop: 8 }}>
         {mas.map((m) => (
@@ -111,6 +115,7 @@ function CustomMas({ mas, setMas }) {
             <Check checked={m.on !== false} onChange={(on) => upd(m.id, { on })} color={m.color} />
             {kindSel(m.kind, (kind) => upd(m.id, { kind }))}
             <input className="input sm" style={{ width: 64 }} value={m.n} onChange={(e) => upd(m.id, { n: e.target.value })} title="Period" />
+            {srcSel(m.source || "close", (source) => upd(m.id, { source }))}
             <input type="color" value={m.color || "#38bdf8"} onChange={(e) => upd(m.id, { color: e.target.value })} title="Colour" />
             <select className="input sm" value={m.width || 2} onChange={(e) => upd(m.id, { width: +e.target.value })} title="Line width">{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select>
             <button className="btn sm ghost" onClick={() => setMas(mas.filter((x) => x.id !== m.id))} title="Remove">✕</button>

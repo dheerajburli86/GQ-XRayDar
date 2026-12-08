@@ -140,17 +140,21 @@ function CommandBar() {
   const sugg = useMemo(() => {
     const s = q.trim();
     if (!s || !d.secs) return [];
-    const out = [];
-    const pages = searchPages(s, isHidden);
-    for (const m of pages.slice(0, 5)) out.push({ label: m.label, sub: `Page · ${m.group}`, exact: m.exact, go: () => navigate(m.page) });
-    for (const r of searchInstruments(d, extras, s, "All", { limit: 8 }).slice(0, 8)) {
-      if (r.kind === "sec") out.push({ label: r.label, sub: `${r.sub || ""} · stock page`, go: () => navigate(`stock/${r.id}`) });
-      else if (r.kind === "index") out.push({ label: r.label, sub: "GQ index · chart", go: () => navigate(`screens/RSIMMA/i:${r.key}`) });
-      else if (r.kind === "x") out.push({ label: r.label, sub: `${r.sub || "Index"} · chart`, go: () => navigate(`screens/RSIMMA/x:${r.key}`) });
+    // one or two letters list every instrument starting with them, largest first (owner 2026-12-08: "m" shows all M's);
+    // pages and countries follow. Longer text puts a matching page first.
+    const short = s.length <= 2;
+    const pages = searchPages(s, isHidden).filter((m) => !short || m.label.toLowerCase().startsWith(s.toLowerCase())).slice(0, short ? 3 : 5)
+      .map((m) => ({ label: m.label, sub: `Page · ${m.group}`, exact: m.exact, go: () => navigate(m.page) }));
+    const inst = [];
+    for (const r of searchInstruments(d, extras, s, "All", { limit: short ? 60 : 25 }).slice(0, short ? 60 : 25)) {
+      if (r.kind === "sec") inst.push({ label: r.label, sub: `${r.sub || ""} · stock page`, go: () => navigate(`stock/${r.id}`) });
+      else if (r.kind === "index") inst.push({ label: r.label, sub: "GQ index · chart", go: () => navigate(`screens/RSIMMA/i:${r.key}`) });
+      else if (r.kind === "x") inst.push({ label: r.label, sub: `${r.sub || "Index"} · chart`, go: () => navigate(`screens/RSIMMA/x:${r.key}`) });
     }
     const low = s.toLowerCase();
-    for (const c of d.countries || []) if (c.toLowerCase().startsWith(low)) out.push({ label: c, sub: "Country", go: () => navigate("explorer", { country: c }) });
-    return out.slice(0, 14);
+    const ctry = (d.countries || []).filter((c) => c.toLowerCase().startsWith(low)).map((c) => ({ label: c, sub: "Country", go: () => navigate("explorer", { country: c }) }));
+    const exactPage = pages.some((x) => x.exact);
+    return (short && !exactPage ? [...inst, ...pages, ...ctry] : [...pages, ...inst, ...ctry]).slice(0, 80);
   }, [q, d.secs, d.countries, d.indices, extras]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setHi(-1); }, [q]);
 

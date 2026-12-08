@@ -7,6 +7,7 @@
 //   explain        a plain-English read of the chart; ask the GQ Agent about it
 //   export         PNG, PDF; notes saved next to the chart
 // Everything shown is computed by the engine from stored prices.
+import { newHoverRegistry, hoverSeries, hoverLine, hoverPick, fmtHover } from "../lib/chartHover.js";
 import { TechnicalRatingPanel } from "../components/TechnicalRating.jsx";
 import { SendChartButton } from "../components/SendToChat.jsx";
 import { isHidden } from "../lib/features.js";
@@ -52,7 +53,8 @@ import { movingAverage } from "../../engine/studies.js";
 const UP = "#16a34a", DOWN = "#dc2626";
 const STYLES = [["candles", "Candles"], ["ha", "Heikin-Ashi"], ["line", "Line"], ["bar", "Bars"], ["renko", "Renko"], ["kagi", "Kagi"], ["pnf", "Point & Figure"], ["linebreak", "Line Break (3)"], ["tpo", "Market profile"]];
 const TIME_STYLES = new Set(["candles", "ha", "line", "bar"]);
-const DEFAULT_VIEW = { tf: "D", style: "candles", ema: true, mma: false, sr: true, vp: false, vol: true, rsi: true, macd: false, cmp: null, fib: false, pat: true, fo: true, studies: {} };
+// a new account starts with plain candles and volume; every overlay is the user's own choice and is saved to the account (owner 2026-12-08)
+const DEFAULT_VIEW = { tf: "D", style: "candles", ema: false, mma: false, sr: false, vp: false, vol: true, rsi: false, macd: false, cmp: null, fib: false, pat: false, fo: false, studies: {} };
 
 /** F&O underlying for a security (NSE stock symbol, or the index an NSE index contract tracks). */
 function foUnderlying(sec) {
@@ -339,7 +341,8 @@ export default function ChartLab({ route }) {
 /** The chart itself. Re-created when the instrument or style changes; series are rebuilt on option changes. */
 function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [], cmp, drawings, tool, onDraw, onChart, extra = null }) {
   const [ind] = useIndSettings();
-  const el = useRef(null), chartRef = useRef(null), mainRef = useRef(null), seriesRef = useRef([]), pending = useRef([]);
+  const el = useRef(null), chartRef = useRef(null), mainRef = useRef(null), seriesRef = useRef([]), pending = useRef([]), regRef = useRef(newHoverRegistry()), cmpRef = useRef(null);
+  const [hover, setHover] = useState(null);
   const toolRef = useRef(tool), onDrawRef = useRef(onDraw), srcRef = useRef(null);
   const src = useMemo(() => ({ name, tf: v.tf, bars }), [name, v.tf, bars]);
   useEffect(() => { toolRef.current = tool; onDrawRef.current = onDraw; srcRef.current = src; });
@@ -392,6 +395,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     };
     // a quick second click arrives as a double-click, not a click
     chart.subscribeCrosshairMove((p) => { if (srcRef.current) reportHover(srcRef.current, p?.time ?? null); });
+    chart.subscribeCrosshairMove((p) => setHover(hoverPick(chart, p, regRef.current, el.current, 9)));
     chart.subscribeClick(onClick);
     chart.subscribeDblClick(onClick);
     return () => { mo.disconnect(); try { chart.remove(); } catch { /* already removed */ } chartRef.current = null; onChart?.(null); };
@@ -406,15 +410,22 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     const C = ind.colors, UP = C.up, DOWN = C.down;
     for (const s of seriesRef.current) { try { chart.removeSeries(s); } catch { /* gone */ } }
     seriesRef.current = [];
+    const reg = newHoverRegistry();
+    regRef.current = reg;
+    cmpRef.current = null;
     try {
+    // names and levels are not printed on the price axis; they show next to the pointer on hover (owner 2026-12-08)
     const add = (type, raw, opts = {}, pane = 0) => {
       const data = cleanSeriesData(raw);
       if (!data.length) return null;
       let s = null;
-      try { s = chart.addSeries(type, { priceLineVisible: false, lastValueVisible: false, ...opts }, pane); s.setData(data); }
+      const primary = opts.lastValueVisible === true;
+      try { s = chart.addSeries(type, { priceLineVisible: false, lastValueVisible: false, ...opts, title: "" }, pane); s.setData(data); }
       catch (e) { console.warn(`[chart lab] a series was skipped: ${e.message}`); if (s) { try { chart.removeSeries(s); } catch { /* not added */ } } return null; }
+      if (opts.title && (!primary || pane > 0)) hoverSeries(reg, s, opts.title, opts.color, pane);
       seriesRef.current.push(s); return s;
     };
+    const level = (s, o, pane = 0) => { if (!s || !Number.isFinite(o.price)) return; s.createPriceLine({ ...o, axisLabelVisible: false, title: "" }); hoverLine(reg, s, o.price, o.title || `level ${fmtHover(o.price)}`, o.color, pane); };
     const t = bars.time;
     let main = null, pane = 0;
 
@@ -427,27 +438,29 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
       if (v.ema) ind.lines.filter((l) => !l.off).forEach((l) => add(LineSeries, L(t, movingAverage(l.kind, bars.close, l.n)), { color: l.color, lineWidth: 1, title: `${l.kind}${l.n}` }));
       if (v.mma) { ind.mmaShort.forEach((n) => add(LineSeries, L(t, emaStrict(bars.close, n)), { color: C.mmaShort, lineWidth: 1 })); ind.mmaLong.forEach((n) => add(LineSeries, L(t, emaStrict(bars.close, n)), { color: C.mmaLong, lineWidth: 1 })); }
       if (cmp?.close?.length) {
-        const idx = new Map(cmp.time.map((x, i) => [x, i]));
         const cb = aggregate({ time: cmp.time, open: cmp.close, high: cmp.close, low: cmp.close, close: cmp.close, volume: cmp.close.map(() => 0) }, v.tf);
         const cm = new Map(cb.time.map((x, i) => [x, cb.close[i]]));
-        const firstT = t.find((x) => cm.has(x));
-        if (firstT && idx) {
-          const k = bars.close[t.indexOf(firstT)] / cm.get(firstT);
-          add(LineSeries, t.filter((x) => cm.has(x) && x >= firstT).map((x) => ({ time: x, value: cm.get(x) * k })), { color: C.compare, lineWidth: 2, title: (cmp.label || "compare").split(" · ")[0] });
+        const common = t.map((x, i) => (cm.has(x) ? i : -1)).filter((i) => i >= 0);
+        if (common.length) {
+          // rebased to the stock's close at the first bar IN VIEW, and again whenever the view moves (owner 2026-12-08:
+          // rebased to the first bar of 2000, an S&P 500 line next to Apple was a flat line at zero)
+          const label = (cmp.label || "compare").split(" · ")[0];
+          const s = add(LineSeries, common.map((i) => ({ time: t[i], value: cm.get(t[i]) })), { color: C.compare, lineWidth: 2, title: label });
+          if (s) cmpRef.current = { s, common, cm, t, close: bars.close };
         }
       }
-      for (const l of levels) main?.createPriceLine({ price: l.price, color: l.kind === "support" ? UP : DOWN, lineStyle: LineStyle.Dotted, lineWidth: 1, axisLabelVisible: true, title: `${l.kind === "support" ? "S" : "R"} ${l.touches}×` });
-      for (const l of extraLines) main?.createPriceLine({ price: l.price, color: l.color, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: l.title });
+      for (const l of levels) level(main, { price: l.price, color: l.kind === "support" ? UP : DOWN, lineStyle: LineStyle.Dotted, lineWidth: 1, title: `${l.kind === "support" ? "Support" : "Resistance"} ${fmtHover(l.price)} · ${l.touches} touches` });
+      for (const l of extraLines) level(main, { price: l.price, color: l.color, lineStyle: LineStyle.Dashed, lineWidth: 1, title: l.title });
       // chart patterns: their pivots as a thin line, the breakout level as a price line
       for (const p of patterns) {
         const pts = p.points.filter((q, i, a) => i === 0 || q.time > a[i - 1].time).map((q) => ({ time: q.time, value: q.price }));
         if (pts.length >= 2) add(LineSeries, pts, { color: p.dir > 0 ? "#4ade80" : p.dir < 0 ? "#f87171" : "#cbd5e1", lineWidth: 1, lineStyle: LineStyle.Dotted, crosshairMarkerVisible: false, title: p.label });
-        if (p.level) main?.createPriceLine({ price: p.level, color: p.dir > 0 ? UP : p.dir < 0 ? DOWN : "#94a3b8", lineStyle: LineStyle.SparseDotted, lineWidth: 1, axisLabelVisible: false, title: `${p.label} level` });
+        if (p.level) level(main, { price: p.level, color: p.dir > 0 ? UP : p.dir < 0 ? DOWN : "#94a3b8", lineStyle: LineStyle.SparseDotted, lineWidth: 1, title: `${p.label} level` });
       }
       // drawings
       const notes = [];
       for (const dw of drawings) {
-        if (dw.type === "hline") main?.createPriceLine({ price: dw.a.price, color: C.drawing, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: "" });
+        if (dw.type === "hline") level(main, { price: dw.a.price, color: C.drawing, lineWidth: 1, lineStyle: LineStyle.Solid, title: `Line ${fmtHover(dw.a.price)}` });
         else if (dw.type === "note") notes.push({ time: dw.a.time, position: "aboveBar", shape: "square", color: C.drawing, text: dw.text });
         else if (dw.type === "trend" || dw.type === "channel") {
           const [a, b] = [dw.a, dw.b].sort((x, y) => (x.time < y.time ? -1 : 1));
@@ -464,7 +477,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
       // studies, drawing tools, custom formulas, projections and the seasonal path
       if (extra) {
         for (const sp of extra.price || []) add(sp.type === "histogram" ? HistogramSeries : LineSeries, sp.data, sp.options);
-        for (const l of extra.levels || []) if (Number.isFinite(l.price)) main?.createPriceLine({ price: l.price, color: l.color, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: l.title || "" });
+        for (const l of extra.levels || []) level(main, { price: l.price, color: l.color, lineStyle: LineStyle.Dashed, lineWidth: 1, title: l.title || "" });
         notes.push(...(extra.markers || []));
       }
       if (notes.length && main) createSeriesMarkers(main, notes.filter((m) => m.time >= t[0] && m.time <= t[t.length - 1]).sort((x, y) => (x.time < y.time ? -1 : 1)));
@@ -493,7 +506,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
       const series = timeStyle ? (vals) => L(t, vals) : null;
       if (series) {
         const s = add(LineSeries, series(r), { color: C.rsi, lineWidth: 2, title: `RSI ${ind.rsi}`, lastValueVisible: true }, pane);
-        s?.createPriceLine({ price: ind.rsiHigh, color: C.rsiHighLine, lineStyle: LineStyle.Dashed, lineWidth: 1 }); s?.createPriceLine({ price: ind.rsiLow, color: C.rsiLowLine, lineStyle: LineStyle.Dashed, lineWidth: 1 });
+        level(s, { price: ind.rsiHigh, color: C.rsiHighLine, lineStyle: LineStyle.Dashed, lineWidth: 1, title: `RSI ${ind.rsiHigh}` }, pane); level(s, { price: ind.rsiLow, color: C.rsiLowLine, lineStyle: LineStyle.Dashed, lineWidth: 1, title: `RSI ${ind.rsiLow}` }, pane);
       } else pane--;
     }
     if (v.macd && timeStyle) {
@@ -510,7 +523,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
         for (const sp of pn.specs) {
           const s = add(sp.type === "histogram" ? HistogramSeries : LineSeries, sp.data, sp.options, pane);
           if (s && !first) first = s;
-          for (const pl of sp.priceLines || []) s?.createPriceLine({ lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, ...pl });
+          for (const pl of sp.priceLines || []) level(s, { lineStyle: LineStyle.Dashed, lineWidth: 1, ...pl }, pane);
         }
         if (!first) pane--;
       }
@@ -522,6 +535,29 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     fit(); setTimeout(fit, 60);
     } catch (e) { console.warn(`[chart lab] drawing failed: ${e.message}`); }
   }, [bars, v.ema, v.mma, v.vol, v.rsi, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind]);
+
+  // the compare line starts at the stock's close on the first candle in view, and follows as the view moves
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !cmp) return undefined;
+    let raf = 0, lastK = null;
+    const rebase = () => {
+      raf = 0;
+      const c = cmpRef.current;
+      if (!c) return;
+      const r = chart.timeScale().getVisibleLogicalRange();
+      const from = Math.max(0, Math.ceil(r?.from ?? 0));
+      const i0 = c.common.find((i) => i >= from) ?? c.common[0];
+      const k = c.close[i0] / c.cm.get(c.t[i0]);
+      if (!Number.isFinite(k) || k === lastK) return;
+      lastK = k;
+      try { c.s.setData(c.common.map((i) => ({ time: c.t[i], value: c.cm.get(c.t[i]) * k }))); } catch { /* removed */ }
+    };
+    const onRange = () => { if (!raf) raf = requestAnimationFrame(rebase); };
+    const t0 = setTimeout(rebase, 80);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
+    return () => { clearTimeout(t0); if (raf) cancelAnimationFrame(raf); try { chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange); } catch { /* removed */ } };
+  }, [cmp, bars, v.tf, v.style, v.ema, v.mma, v.vol, v.rsi, v.macd, levels, extraLines, patterns, drawings, extra, ind]);
 
   // callouts: text boxes pinned to a candle and a price, kept in place while the chart moves
   useEffect(() => {
@@ -588,6 +624,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     <div style={{ position: "relative" }}>
       <div ref={el} className="chartbox" style={{ height, cursor: tool !== "none" ? "crosshair" : undefined }} />
       {timeStyle && <OhlcvLegend src={src} />}
+      {hover && <div className="chart-hover" style={{ left: hover.x + 12, top: Math.max(0, hover.y - 22), borderColor: hover.color }}><span style={{ color: hover.color }}>●</span> {hover.name} <b>{fmtHover(hover.v)}</b></div>}
       {shapes.length > 0 && (
         <svg style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 4, overflow: "hidden" }}>
           {shapes.map((s) => (

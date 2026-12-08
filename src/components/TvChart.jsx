@@ -4,6 +4,7 @@
 import { SendChartButton } from "./SendToChat.jsx";
 import { OhlcvLegend } from "./DataWindow.jsx";
 import { reportHover } from "../lib/dataWindow.js";
+import { newHoverRegistry, hoverSeries, hoverLine, hoverPick, fmtHover } from "../lib/chartHover.js";
 import { useEffect, useRef, useState } from "react";
 import { createChart, CandlestickSeries, BarSeries, LineSeries, HistogramSeries, AreaSeries, createSeriesMarkers, LineStyle } from "lightweight-charts";
 
@@ -124,11 +125,12 @@ export function cleanSeriesData(data) {
 }
 
 /**
- * hoverNames: line names are not printed on the price axis; the name of the line under the
- * cursor (nearest within 14 px) shows next to the pointer instead (owner: Weight Watcher).
+ * Line names and level labels are not printed on the price axis on any chart (owner 2026-12-08): the first series of
+ * each pane keeps its last-value label, every other line and every price level shows its name and value next to the
+ * pointer when the cursor is on it. axisLabels = true restores the old axis labels for a chart that needs them.
  */
-export function TvChart({ series, height = 300, sync, onReady, logScale = false, scaleMargins, visibleRange, fit = true, rangeKey, theme, hoverNames = false, downloadName, ohlcv = null, legend = false, timeline = null, title = null }) {
-  const el = useRef(null), chartRef = useRef(null), seriesRef = useRef([]), memberRef = useRef(null), namesRef = useRef(new Map());
+export function TvChart({ series, height = 300, sync, onReady, logScale = false, scaleMargins, visibleRange, fit = true, rangeKey, theme, hoverNames = true, axisLabels = false, downloadName, ohlcv = null, legend = false, timeline = null, title = null }) {
+  const el = useRef(null), chartRef = useRef(null), seriesRef = useRef([]), memberRef = useRef(null), regRef = useRef(newHoverRegistry());
   const [hover, setHover] = useState(null);
   // bumped whenever the chart instance is (re)created, e.g. when `sync` changes, so the series
   // are drawn again on the new instance (it starts empty)
@@ -160,20 +162,7 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
     // report the candle under the cursor to the legend and the Data window (Ctrl+D)
     chart.subscribeCrosshairMove((p) => { if (ohlcvRef.current) reportHover(ohlcvRef.current, p?.time ?? null); });
     if (hoverNames) {
-      chart.subscribeCrosshairMove((p) => {
-        if (!p?.point || p.time == null) { setHover(null); return; }
-        let best = null, bd = 14;
-        for (const [s, info] of namesRef.current) {
-          const d = p.seriesData.get(s);
-          const v = d?.value ?? d?.close;
-          if (v == null) continue;
-          const y = s.priceToCoordinate(v);
-          if (y == null) continue;
-          const dist = Math.abs(y - p.point.y);
-          if (dist < bd) { bd = dist; best = { ...info, v, x: p.point.x, y }; }
-        }
-        setHover(best);
-      });
+      chart.subscribeCrosshairMove((p) => setHover(hoverPick(chart, p, regRef.current, el.current, 9)));
     }
     const node = el.current;
     const mo = new MutationObserver(() => { try { chart.applyOptions(withTheme(themeOptions(), theme)); } catch { /* removed */ } });
@@ -192,7 +181,9 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
     if (!chart) return;
     for (const s of seriesRef.current) { try { chart.removeSeries(s); } catch { /* already gone */ } }
     seriesRef.current = [];
-    namesRef.current = new Map();
+    const reg = newHoverRegistry();
+    regRef.current = reg;
+    const panesSeen = new Set();
     let anchor = null, anchorData = null;
     for (const spec of series || []) {
       if (!spec) continue;
@@ -201,9 +192,17 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
       const data = padToTimeline(clean, timeline);
       let s = null;
       try {
-        s = chart.addSeries(TYPES[spec.type || "line"] || LineSeries, { priceLineVisible: false, lastValueVisible: true, ...spec.options }, spec.pane || 0);
+        const pane = spec.pane || 0, firstInPane = !panesSeen.has(pane);
+        panesSeen.add(pane);
+        const name = spec.name || spec.options?.title || "";
+        const quiet = axisLabels ? {} : firstInPane ? { title: "" } : { title: "", lastValueVisible: false };
+        s = chart.addSeries(TYPES[spec.type || "line"] || LineSeries, { priceLineVisible: false, lastValueVisible: true, ...spec.options, ...quiet }, pane);
         s.setData(data);
-        for (const pl of spec.priceLines || []) if (num(pl?.price)) s.createPriceLine({ lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, ...pl });
+        if (!firstInPane || name) hoverSeries(reg, s, name || spec.id, spec.options?.color, pane);
+        for (const pl of spec.priceLines || []) if (num(pl?.price)) {
+          s.createPriceLine({ lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, ...pl, ...(axisLabels ? {} : { axisLabelVisible: false, title: "" }) });
+          hoverLine(reg, s, pl.price, pl.title || `level ${fmtHover(pl.price)}`, pl.color, pane);
+        }
         if (spec.markers?.length) {
           const t0 = clean[0].time, t1 = clean[clean.length - 1].time;
           const mk = spec.markers.filter((m) => m && m.time >= t0 && m.time <= t1).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
@@ -215,7 +214,6 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
         continue;
       }
       seriesRef.current.push(s);
-      if (spec.name) namesRef.current.set(s, { name: spec.name, color: spec.options?.color });
       if (!anchor) { anchor = s; anchorData = clean; }
     }
     try { chart.priceScale("right").applyOptions({ mode: logScale ? 1 : 0, ...(scaleMargins ? { scaleMargins } : {}) }); } catch { /* no price scale yet */ }
@@ -258,7 +256,7 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
       <SendChartButton className="chart-dl chart-send" label="💬" tip="Send this chart to a chat" title={downloadName || ohlcv?.name || "Chart"} getBlob={sendBlob} link={() => window.location.hash || "#/home"} />
       {hover && (
         <div className="chart-hover" style={{ left: hover.x + 12, top: Math.max(0, hover.y - 22), borderColor: hover.color }}>
-          <span style={{ color: hover.color }}>●</span> {hover.name} <b>{Number(hover.v).toFixed(Math.abs(hover.v) < 10 ? 3 : 2)}</b>
+          <span style={{ color: hover.color }}>●</span> {hover.name} <b>{fmtHover(hover.v)}</b>
         </div>
       )}
     </div>

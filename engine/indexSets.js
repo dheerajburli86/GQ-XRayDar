@@ -54,7 +54,10 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
     const t = Date.parse(d);
     const m = d.slice(0, 7);
     const rebal = started && (rebalance === "daily" || m !== month);
-    if (rebal) { reweigh(t); if ((+m.slice(5, 7) - 1) % 3 === 0) markWeights(d, di, true); }
+    // Equal-weighted set: every member is set to 1/n at each rebalance, so post-rebalance weights are identical straight lines.
+    // What differs is how far each member drifted: mark the weights as they stand at the last session of each quarter, before the reset.
+    if (rebal && !capWeighted && month && +month.slice(5, 7) % 3 === 0 && !idle && level > 0) markWeights(dates[dates.length - 1], di, true);
+    if (rebal) { reweigh(t); if (capWeighted && (+m.slice(5, 7) - 1) % 3 === 0) markWeights(d, di, true); }
     let n = 0;
     for (let k = 0; k < live.length; k++) {
       const v = maps[k].get(d);
@@ -63,12 +66,13 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
         last[k] = v; lastAt[k] = t;
       }
     }
-    if (!started) { if (n >= need) { started = true; reweigh(t); dates.push(d); close.push(level); count.push(n); month = m; markWeights(d, di, true); } continue; }
+    if (!started) { if (n >= need) { started = true; reweigh(t); dates.push(d); close.push(level); count.push(n); month = m; if (capWeighted) markWeights(d, di, true); } continue; }
     month = m;
     if (idle) { if (n > 0) reweigh(t); }     // a member is back: start from the held level (its own return that day is skipped)
     else level = val.reduce((a, b) => a + b, 0);
     dates.push(d); close.push(level); count.push(n);
   }
+  if (!capWeighted && dates.length && !idle) markWeights(dates[dates.length - 1], all.length, true);   // today's drifted weights
   // `live` drops series with under 2 bars, so map each kept series back to its place in the input
   const keptIdx = []; series.forEach((s, i) => { if (s && s.dates?.length >= 2) keptIdx.push(i); });
   return dates.length >= 2 ? { dates, close, count, ww: { dates: ww.dates, w: ww.w, idx: keptIdx, weighting: capWeighted ? "cap" : "equal" } } : null;

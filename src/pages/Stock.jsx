@@ -69,11 +69,6 @@ export default function Stock({ route }) {
     let b = b0;
     if (data.bench && data.aligned) { const r = rsc(data.inst.time, data.aligned.a, data.bench.time, data.aligned.b, tf, ind.rscBase); const m = new Map(r.time.map((x, i) => [x, r.value[i]])); b = { ...b0, rsc: b0.time.map((x) => m.get(x) ?? null) }; }
     const markers = [];
-    for (const r of data.snap?.f?.results || []) {
-      if (!r.filed || r.filed < b.time[0]) continue;
-      const t = b.time.find((x) => x >= r.filed);
-      if (t) markers.push({ time: t, position: "belowBar", shape: "circle", color: "#a78bfa", text: `R ${r.revenueYoY != null ? `${r.revenueYoY > 0 ? "+" : ""}${r.revenueYoY}%` : ""}` });
-    }
     const so = studyOverlays(b, studies, tf);
     markers.push(...(so.markers || []));
     markers.sort((x, y) => (x.time < y.time ? -1 : 1));

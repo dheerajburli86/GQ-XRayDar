@@ -134,7 +134,7 @@ export default function WeightWatcher({ route }) {
             </div>
             {ptype === "IS" && <div className="note small" style={{ margin: "4px 6px" }}>{grp.weighting === "cap"
               ? "Market-cap weights with constant shares: a member's size on a past date is today's size (ETFs: the fund's AUM; exchange indices: the country's total market cap) scaled by its price then against its price now, since no size history is held. Weights are shown right after each quarterly rebalance."
-              : "This set is equal-weighted: one of its members has no market cap / AUM, so every member holds the same share and the lines overlap."}</div>}
+              : "This set is equal-weighted (a member has no market cap / AUM): every member is reset to the same share each month, so each point shows a member's share at the end of a quarter, after drifting with its own returns that quarter. Members that joined later start from their first quarter."}</div>}
             <TvChart height={Math.max(560, Math.round((typeof window !== "undefined" ? window.innerHeight : 900) * 0.68))} series={series} hoverNames logScale={log} scaleMargins={{ top: 0.06, bottom: 0.04 }} />
             {grp.gaps?.length > 0 && <div className="note small" style={{ margin: "4px 6px" }}>
               {grp.gaps.length} quarter{grp.gaps.length > 1 ? "s" : ""} left empty ({grp.gaps[0].date}{grp.gaps.length > 1 ? ` to ${grp.gaps.at(-1).date}` : ""}): {[...new Set(grp.gaps.flatMap((g) => g.countries))].slice(0, 6).join(", ")} had too few stocks with prices then, so any weight would be wrong.</div>}

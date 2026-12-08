@@ -169,3 +169,13 @@ test("size weights: 3:1 sizes give 75 / 25 at the rebalance, and a missing size 
   assert.equal(b.ww.weighting, "equal");
   assert.ok(Math.abs(b.ww.w[0][0] - 50) < 0.01);
 });
+
+test("equal-weighted set: Weight Watcher shows each member's drifted share at quarter end, not identical 1/n lines", () => {
+  const dates = [], a = [], b = [];
+  for (let i = 0; i < 200; i++) { dates.push(new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10)); a.push(100 + i * 2); b.push(100); }
+  const r = composeEqualWeight([{ dates, close: a }, { dates, close: b }]);
+  assert.equal(r.ww.weighting, "equal");
+  const wa = r.ww.w[0], wb = r.ww.w[1];
+  assert.ok(wa.length >= 2 && wa.some((x, i) => Math.abs(x - wb[i]) > 1), "members differ");
+  assert.ok(wa.every((x, i) => Math.abs(x + wb[i] - 100) < 0.05), "weights sum to 100");
+});

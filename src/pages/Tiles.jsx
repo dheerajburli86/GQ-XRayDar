@@ -33,7 +33,9 @@ import { useIndSettings } from "../lib/indSettings.js";
 
 const TFS = ["D", "W", "M", "Q", "H", "Y"];
 const EXAMPLE = "Show us the Semiconductor sector in US, top 8 market cap companies relative to the semiconductor sector index, daily charts in MMA format";
-const DEFAULT = { refs: [], tf: "D", format: "MMA", relative: false, bench: null, cols: 4, price: "line", log: true, rsi: false, title: "" };
+const DEFAULT = { refs: [], tf: "D", format: "MMA", relative: false, bench: null, cols: 4, price: "line", log: true, rsi: false, title: "", syncMode: "time", tileStudies: {} };
+// no sync, time (zoom / scroll together), stock (every tile shows the same instrument; each keeps its own period) or both (owner 2026-12-08)
+const SYNC_MODES = [{ value: "none", label: "No sync" }, { value: "time", label: "Time sync" }, { value: "stock", label: "Stock sync" }, { value: "both", label: "Time + stock" }];
 
 export default function Tiles({ route }) {
   const d = useData();
@@ -79,6 +81,15 @@ export default function Tiles({ route }) {
   const [max, setMax] = useState([]); // indexes of maximised tiles (0, 1 or 2)
   const [picking, setPicking] = useState(null); // {index|null, initial}
   const [sync] = useState(() => new ChartSync());
+  const timeSync = s.syncMode === "time" || s.syncMode === "both";
+  const stockSync = s.syncMode === "stock" || s.syncMode === "both";
+  const [tileInd, setTileInd] = useState(null); // index of the tile whose own indicators are being edited
+  const setSyncMode = (m) => {
+    const next = { syncMode: m };
+    // stock sync: every tile takes the first tile's instrument (periods stay as they are)
+    if ((m === "stock" || m === "both") && s.refs.length > 1) next.refs = s.refs.map(() => s.refs[0]);
+    set(next);
+  };
 
   // run a command (typed here, or arriving from the main search box as ?q=)
   const run = (text) => {
@@ -130,8 +141,13 @@ export default function Tiles({ route }) {
     if (marked != null && marked !== i) { setMax([marked, i]); setMarked(null); return; }
     setMax(max.length === 1 ? [max[0], i] : [i]);
   };
-  const replace = (i, r) => { const k = encodeRef(r); set({ refs: i == null ? [...s.refs, k].slice(0, 48) : s.refs.map((x, j) => (j === i ? k : x)) }); };
-  const remove = (i) => { set({ refs: s.refs.filter((_, j) => j !== i) }); setMax(max.filter((x) => x !== i).map((x) => (x > i ? x - 1 : x))); };
+  const replace = (i, r) => {
+    const k = encodeRef(r);
+    if (stockSync && s.refs.length) { set({ refs: i == null ? [...s.refs.map(() => k), k].slice(0, 48) : s.refs.map(() => k) }); return; }
+    set({ refs: i == null ? [...s.refs, k].slice(0, 48) : s.refs.map((x, j) => (j === i ? k : x)) });
+  };
+  const shiftMap = (o, i) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => +k !== i).map(([k, v]) => [+k > i ? +k - 1 : +k, v]));
+  const remove = (i) => { set({ refs: s.refs.filter((_, j) => j !== i), tileTf: shiftMap(s.tileTf, i), tileStudies: shiftMap(s.tileStudies, i) }); setMax(max.filter((x) => x !== i).map((x) => (x > i ? x - 1 : x))); };
 
   const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: s.title || "Multi-tile screen", subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` }).toBlob(res, "image/png"); });
   const savePicture = async (kind) => {
@@ -181,13 +197,14 @@ export default function Tiles({ route }) {
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         <div className="seg" title="Period of every tile (keys D W M Q H Y)">{TFS.map((t) => <button key={t} className={s.tf === t ? "on" : ""} onClick={() => set({ tf: t, tileTf: {} })}>{tfLabel(t)}</button>)}</div>
         <TfPicker value={s.tf} onChange={(tf) => set({ tf, tileTf: {} })} />
-        <button className={`btn sm ${Object.values(studies).some((x) => x?.on) ? "primary" : ""}`} onClick={() => setTrayOpen(!trayOpen)} title="Add any indicator from the library to every tile">Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""} ▾</button>
+        <button className={`btn sm ${Object.values(studies).some((x) => x?.on) ? "primary" : ""}`} onClick={() => setTrayOpen(!trayOpen)} title="Add any indicator from the library to every tile (ƒ on a tile gives that tile its own)">Indicators (all tiles){Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""} ▾</button>
         <Seg value={s.relative ? "rel" : "abs"} options={[{ value: "abs", label: "Absolute price" }, { value: "rel", label: "Relative" }]} onChange={(x) => set({ relative: x === "rel" })} />
         {s.relative && <><span className="small muted">vs</span><InstrumentPicker value={benchRef ? { label: benchRef.label } : null} onChange={(r) => set({ bench: r ? encodeRef(r) : null })} placeholder="Each stock's benchmark (BSE 500 / S&P 500)" width={240} category={false} />{benchRef && <button className="btn sm ghost" title="Back to each stock's own benchmark" onClick={() => set({ bench: null })}>✕</button>}</>}
         <Seg value={s.format} options={[{ value: "MMA", label: "MMA" }, { value: "ACC", label: "ACC" }, { value: "PLAIN", label: "Plain" }]} onChange={(format) => set({ format })} />
         {!s.relative && <select className="input sm" value={s.price} onChange={(e) => set({ price: e.target.value })} title="Price as a line (green up / red down), bars or candles">{PRICE_STYLES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>}
         <Check checked={s.log} onChange={(x) => set({ log: x })}>Log</Check>
         <Check checked={s.rsi} onChange={(x) => set({ rsi: x })}>RSI pane</Check>
+        <Seg value={s.syncMode} options={SYNC_MODES} onChange={setSyncMode} />
         {!max.length && <Seg value={s.cols} options={[2, 3, 4].map((c) => ({ value: c, label: `${c} col` }))} onChange={(c) => set({ cols: c })} />}
         <button className="btn sm" onClick={() => setPicking({ index: null, initial: "" })} disabled={refs.length >= 48}>+ Tile</button>
         {max.length > 0 && <button className="btn sm primary" onClick={() => setMax([])}>Back to all tiles</button>}
@@ -204,12 +221,20 @@ export default function Tiles({ route }) {
         <StudiesPanel studies={studies} onChange={setStudies} />
         <div className="small muted">Pick any indicator, set its periods, and save the set under a name to load it again later. Each tile calculates it on its own candles and period. Choose "Plain" above for tiles with no moving-average format.</div>
       </div>}
+      {tileInd != null && refs[tileInd] && <div className="card tight stack" style={{ gap: 6 }}>
+        <div className="row between"><b>Indicators on tile {tileInd + 1} only ({(refs[tileInd].kind === "sec" ? d.secById.get(refs[tileInd].id)?.symbol : refs[tileInd].label) || ""})</b>
+          <span className="row" style={{ gap: 6 }}>{s.tileStudies?.[tileInd] && <button className="btn sm" onClick={() => { const o = { ...(s.tileStudies || {}) }; delete o[tileInd]; set({ tileStudies: o }); }}>Use the screen's indicators</button>}<button className="btn sm ghost" onClick={() => setTileInd(null)}>Close</button></span></div>
+        <StudySets kind="studies" value={s.tileStudies?.[tileInd] || {}} onLoad={(v) => set({ tileStudies: { ...(s.tileStudies || {}), [tileInd]: v } })} />
+        <StudiesPanel studies={s.tileStudies?.[tileInd] || {}} onChange={(v) => set({ tileStudies: { ...(s.tileStudies || {}), [tileInd]: v } })} />
+        <div className="small muted">These indicators replace the screen-wide ones on this tile. Saved with the screen.</div>
+      </div>}
+      {stockSync && <div className="note small">Stock sync is on: every tile shows the same instrument. Change it on any tile (✎ or C) and all follow; give each tile its own period with its period box.</div>}
       {note && <div className={`note small ${note.kind}`}>{note.text}</div>}
       {!refs.length ? <Empty>Choose a country and a sector above and press “Show tiles”, fill from a watchlist, type a command, or add tiles one by one.</Empty> : (
         <div ref={gridRef} className="anl tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {shown.map((i) => (
-            <Tile key={s.refs[i] + i} r={refs[i]} i={i} relative={s.relative} benchChoice={benchRef} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set({ tileTf: { ...(s.tileTf || {}), [i]: t } })} studies={studies} v={view} rsiPane={s.rsi} full={max.length > 0}
-              height={tileH} sync={max.length ? null : sync} maximised={max.includes(i)} marked={marked === i}
+            <Tile key={s.refs[i] + i} r={refs[i]} i={i} relative={s.relative} benchChoice={benchRef} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set({ tileTf: { ...(s.tileTf || {}), [i]: t } })} studies={s.tileStudies?.[i] || studies} ownStudies={!!s.tileStudies?.[i]} onStudies={() => setTileInd(tileInd === i ? null : i)} v={view} rsiPane={s.rsi} full={max.length > 0}
+              height={tileH} sync={max.length || !timeSync ? null : sync} maximised={max.includes(i)} marked={marked === i}
               onMax={(e) => toggleMax(i, e)} onChange={() => setPicking({ index: i, initial: "" })} onRemove={() => remove(i)} />
           ))}
         </div>
@@ -219,7 +244,7 @@ export default function Tiles({ route }) {
   );
 }
 
-function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
+function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownStudies, onStudies, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
   const [ind] = useIndSettings();
   const d = useData();
   const sec = r.kind === "sec" ? d.secById.get(r.id) : null;
@@ -267,6 +292,7 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, v, rs
         <span className="tile-tools" data-html2canvas-ignore>
           {sec && <a title="Open in the Analyst screens" onClick={() => navigate(`screens/${mode}/${encodeURIComponent(`s:${sec.id}`)}`, bench ? { bench: bench.kind === "index" ? `idx:${bench.key}` : bench.kind === "x" ? `x:${bench.key}` : bench.id } : undefined)}>↗</a>}
           <TfPicker dark value={tf} onChange={onTf} />
+          <a title={ownStudies ? "This tile has its own indicators: edit them" : "Add indicators to this tile only"} onClick={onStudies} style={ownStudies ? { color: "#22c55e", fontWeight: 700 } : undefined}>ƒ</a>
           <a title="Change instrument" onClick={onChange}>✎</a>
           <a title={maximised ? "Back to all tiles" : marked ? "Marked: click ⤢ on another tile to open both" : "Maximise (Shift + click marks it to open with another)"} onClick={onMax}>{maximised ? "⤡" : "⤢"}</a>
           <a title="Remove" onClick={onRemove}>✕</a>

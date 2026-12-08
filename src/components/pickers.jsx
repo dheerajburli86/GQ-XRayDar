@@ -27,7 +27,7 @@ export function fieldColumn(key, opts = {}) {
 }
 /** Market cap (stocks; rupees for India) / AUM (ETFs) for any table whose rows carry a security somewhere. */
 export const sizeColumn = (getSec = (r) => r.sec, opts = {}) => ({ key: "size", label: "Market cap / AUM", num: true, title: "Market cap for stocks (rupees for India), AUM for ETFs", value: (r) => sizeValue(getSec(r)), render: (r) => (getSec(r) ? sizeText(getSec(r)) : "—"), ...opts });
-export const symbolColumn = { key: "symbol", label: "Symbol", value: (r) => r.sec.symbol, render: (r) => <StockLink sec={r.sec} /> };
+export const symbolColumn = { key: "symbol", label: "Symbol", w: 104, value: (r) => r.sec.symbol, render: (r) => <StockLink sec={r.sec} /> };
 export const nameColumn = { key: "name", label: "Name", value: (r) => r.sec.name, render: (r) => <span title={r.sec.name}>{(r.sec.name || "").slice(0, 32)}</span> };
 // the size column (market cap, or AUM for an ETF) is always part of the identity columns (owner, 2026-12-04)
 // "＋" puts the row on a watchlist without opening the security (owner, 2026-12-04)
@@ -88,7 +88,7 @@ export function InstrumentPicker({ value, onChange, placeholder = "Search stock 
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [cat, setCat] = usePersistent("ticker.category", "All");
-  const results = useMemo(() => (q.trim() ? searchInstruments(d, extras, q, cat, { allowIndex: allowIndex && !secOnly, allowExtra: !secOnly, limit: 14 }).filter((r) => !market || !r.country || r.country === market) : []), [q, d, extras, cat, allowIndex, secOnly, market]);
+  const results = useMemo(() => (q.trim() ? searchInstruments(d, extras, q, cat, { allowIndex: allowIndex && !secOnly, allowExtra: !secOnly, limit: q.trim().length <= 2 ? 60 : 25 }).filter((r) => !market || !r.country || r.country === market) : []), [q, d, extras, cat, allowIndex, secOnly, market]);
   return (
     <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
       {category && <select className="input sm" value={cat} title="Country / category first, then the name" onChange={(e) => setCat(e.target.value)} style={{ width: 92 }}>
