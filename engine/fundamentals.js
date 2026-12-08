@@ -59,6 +59,10 @@ export function fundamentalMetrics(f, price = null, fxToReported = 1) {
   out.debtToEquity = eq && eq > 0 && debt != null ? r2(debt / eq) : null;
   const fcf = cq.length >= 4 ? ttm(cq, "freeCashFlow") : num(ca[0]?.freeCashFlow);
   out.fcfMargin = rev && fcf != null ? r2((fcf / rev) * 100) : null;
+  out.epsTTM = eps != null ? r2(eps) : null; out.operatingIncomeTTM = op; out.fcfTTM = fcf ?? null;
+  out.totalDebt = debt; out.equity = eq ?? null; out.cash = num(bs?.cashAndCashEquivalents ?? bs?.cashAndShortTermInvestments);
+  out.currentRatio = num(bs?.totalCurrentLiabilities) ? r2(num(bs?.totalCurrentAssets) / num(bs.totalCurrentLiabilities)) : null;
+  out.roa = num(bs?.totalAssets) ? r2((ni / num(bs.totalAssets)) * 100) : null;
   out.pe = price != null && fxToReported != null && eps && eps > 0 ? r2((price * fxToReported) / eps) : null;
 
   out.improving = !!((out.revenueGrowthAccel != null && out.revenueGrowthAccel > 0 && (out.operatingMarginChange ?? 0) >= 0)

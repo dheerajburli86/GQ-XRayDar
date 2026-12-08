@@ -51,6 +51,7 @@ export default function Stock({ route }) {
   const [sync] = useState(() => new ChartSync());
   // the price chart starts bare; indicators are added from the dropdown and saved for this person (synced to the account)
   const [studies, setStudies] = usePersistent("stock.studies", {});
+  const [tab, setTab] = usePersistent("stock.tab", "fin");
   const [showInd, setShowInd] = useState(false);
   const [mode, setMode] = useState("price");
   const { data, loading } = useAsync(async () => {
@@ -85,6 +86,10 @@ export default function Stock({ route }) {
   const wwChild = data?.ww?.children.find((c) => c.key === id);
 
   if (!sec) return <div className="empty">Unknown security</div>;
+  // sections below Overview, one at a time; a stock has them all, other instruments only the ones that apply
+  const isStock = sec.assetClass === "Stock";
+  const tabs = [...(isStock ? [["fin", "Financials"], ["peers", "Peer comparison"]] : []), ["tech", "Technicals"], ["score", "Score & fundamentals"], ["inflect", "Inflections"], ["notes", "Notes"]];
+  const curTab = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
   const sn = data?.snap?.snap;
   const inList = (k) => wls[k]?.ids.includes(id);
   return (
@@ -125,10 +130,13 @@ export default function Stock({ route }) {
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>)}
           {sec.assetClass === "Stock" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
-          {sec.assetClass === "Stock" && <CompanyFinancials sec={sec} />}
-          {sec.assetClass === "Stock" && sec.country !== "India" && <div className="card"><h3>Peer comparison</h3><PeerComparison sec={sec} /></div>}
-          {data?.inst && <TechnicalRatingPanel daily={data.inst} />}
-          <div className="grid g2">
+          <div className="row wrap" style={{ gap: 6 }} role="tablist">
+            {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={curTab === k} className={`btn ${curTab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{l}</button>)}
+          </div>
+          {curTab === "fin" && (sec.country === "India" ? <CompanyFinancials sec={sec} /> : <div className="card"><h3>Fundamentals</h3>{data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}</div>)}
+          {curTab === "peers" && <div className="card"><h3>Peer comparison</h3><PeerComparison sec={sec} /></div>}
+          {curTab === "tech" && data?.inst && <TechnicalRatingPanel daily={data.inst} />}
+          {curTab === "tech" && <div className="grid g2">
             <div className="card"><h3>Timeframe states</h3>
               <table className="tbl"><thead><tr><th></th><th>Daily</th><th>Weekly</th><th>Monthly</th></tr></thead><tbody>
                 {[["MMA", (t) => t?.mma], ["Bull bars", (t) => t?.bullBars], ["RSI / RSI² / RSI³", (t) => (t ? `${t.rsi} / ${t.rsi2} / ${t.rsi3}` : "—")], ["Short MMA spread %", (t) => t?.shortSpread], ["Compression", (t) => String(t?.compression)], ["MACD", (t) => t?.macd], ["Consolidation", (t) => String(t?.consolidation)], ["Breakout (5 bars)", (t) => String(t?.breakoutRecent)], ["Reversal up/down", (t) => `${t?.reversalUp ? "up" : ""}${t?.reversalDown ? "down" : ""}` || "—"]].map(([l, f]) => (
@@ -150,30 +158,24 @@ export default function Stock({ route }) {
               <div className="small">Volume {sn.day.volRatio}x 50-day · up/down volume {sn.day.udRatio} {sn.day.accumulation && <Badge kind="g">accumulation</Badge>}{sn.day.distribution && <Badge kind="r">distribution</Badge>}{sn.day.pvDivergence && <Badge kind="a">{sn.day.pvDivergence.replace(/_/g, " ")}</Badge>}</div>
               <div className="small">Avg traded value (20d): {fmtMoney(sn.day.tradedValue20Usd)}</div>
             </div>
-          </div>
-          <div className="grid g2">
+          </div>}
+          {curTab === "score" && <div className="grid g2">
             <div className="card">{data.snap.score ? <Explain snap={data.snap} sec={sec} weights={d.settings.scoreWeights} /> : "No score"}</div>
             <div className="stack">
               {wwChild && <div className="card tight"><div className="small muted" style={{ padding: "0 4px 4px" }}>Weight in {sec.country} {sec.sector} CW index (%), quarterly</div>
                 <TvChart height={180} series={[{ type: "line", data: data.ww.dates.map((t, i) => ({ time: t, value: wwChild.weights[i] })).filter((x) => x.value != null), options: { color: "#14a44d", lineWidth: 2, pointMarkersVisible: true } }]} /></div>}
               <div className="card"><h3>Fundamentals</h3>
-                {data.snap.f ? <div className="small">
-                  <div>{data.snap.f.basis} to {data.snap.f.asOf} ({data.snap.f.currency})</div>
-                  <div>Revenue growth <Pct v={data.snap.f.revenueGrowthYoY} /> (accel {data.snap.f.revenueGrowthAccel ?? "—"} pts) · EPS growth <Pct v={data.snap.f.epsGrowthYoY} /></div>
-                  <div>Gross {data.snap.f.grossMargin ?? "—"}% · operating {data.snap.f.operatingMargin ?? "—"}% · net {data.snap.f.netMargin ?? "—"}% · FCF {data.snap.f.fcfMargin ?? "—"}%</div>
-                  <div>ROE {data.snap.f.roe ?? "—"}% · D/E {data.snap.f.debtToEquity ?? "—"} · P/E {data.snap.f.pe ?? "—"}</div>
-                  {data.snap.f.improving && <Badge kind="g">improving</Badge>}{data.snap.f.deteriorating && <Badge kind="r">deteriorating</Badge>}
-                </div> : <div className="small muted">No fundamental data.</div>}
+                {data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}
                 {data.snap.glocom && <GlocomLine g={data.snap.glocom} />}
                 <EtiLine id={id} />
               </div>
-              <div className="card"><h3>Recent inflections</h3>
-                {data.events.slice(-8).reverse().map((e, i) => <div key={i} className="row between small"><span>{e.date} · {EVENT_LABEL[e.type] || e.type}</span><span>{e.fwd?.["1M"] != null ? <>1M after <Pct v={e.fwd["1M"]} /></> : <span className="muted">open</span>}</span></div>)}
-                <a className="small" href={href("backtest", { tab: "log", id })}>Full inflection history →</a>
-              </div>
-              <div className="card"><h3>Research notes</h3><NoteBox target={`sec:${id}`} label={sec.symbol} /></div>
             </div>
-          </div>
+          </div>}
+          {curTab === "inflect" && <div className="card"><h3>Recent inflections</h3>
+            {data.events.slice(-8).reverse().map((e, i) => <div key={i} className="row between small"><span>{e.date} · {EVENT_LABEL[e.type] || e.type}</span><span>{e.fwd?.["1M"] != null ? <>1M after <Pct v={e.fwd["1M"]} /></> : <span className="muted">open</span>}</span></div>)}
+            <a className="small" href={href("backtest", { tab: "log", id })}>Full inflection history →</a>
+          </div>}
+          {curTab === "notes" && <div className="card"><h3>Research notes</h3><NoteBox target={`sec:${id}`} label={sec.symbol} /></div>}
         </>
       )}
     </div>
@@ -222,6 +224,18 @@ function EtfDetails({ sec }) {
         </div>
       )}
       {e?.source && <div className="small muted" style={{ marginTop: 6 }}>Source: {e.source}, updated {String(e.updated_at || "").slice(0, 10)}.</div>}
+    </div>
+  );
+}
+
+function FundamentalsBody({ f }) {
+  return (
+    <div className="small">
+      <div>{f.basis} to {f.asOf} ({f.currency})</div>
+      <div>Revenue growth <Pct v={f.revenueGrowthYoY} /> (accel {f.revenueGrowthAccel ?? "—"} pts) · EPS growth <Pct v={f.epsGrowthYoY} /></div>
+      <div>Gross {f.grossMargin ?? "—"}% · operating {f.operatingMargin ?? "—"}% · net {f.netMargin ?? "—"}% · FCF {f.fcfMargin ?? "—"}%</div>
+      <div>ROE {f.roe ?? "—"}% · D/E {f.debtToEquity ?? "—"} · P/E {f.pe ?? "—"}</div>
+      {f.improving && <Badge kind="g">improving</Badge>}{f.deteriorating && <Badge kind="r">deteriorating</Badge>}
     </div>
   );
 }

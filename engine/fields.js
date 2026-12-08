@@ -287,6 +287,17 @@ add("roe", "ROE %", "Fundamentals", "pct", (r) => r.f?.roe);
 add("debtToEquity", "Debt / equity", "Fundamentals", "num", (r) => r.f?.debtToEquity);
 add("fcfMargin", "FCF margin %", "Fundamentals", "pct", (r) => r.f?.fcfMargin);
 add("pe", "P/E (TTM)", "Fundamentals", "num", (r) => r.f?.pe);
+add("revenueTTM", "Revenue, TTM (reported currency)", "Fundamentals", "money", (r) => r.f?.revenueTTM);
+add("netIncomeTTM", "Net income, TTM (reported currency)", "Fundamentals", "money", (r) => r.f?.netIncomeTTM);
+add("operatingIncomeTTM", "Operating income, TTM (reported currency)", "Fundamentals", "money", (r) => r.f?.operatingIncomeTTM);
+add("fcfTTM", "Free cash flow, TTM (reported currency)", "Fundamentals", "money", (r) => r.f?.fcfTTM);
+add("epsTTM", "EPS, TTM (reported currency)", "Fundamentals", "num", (r) => r.f?.epsTTM);
+add("totalDebt", "Total debt (reported currency)", "Fundamentals", "money", (r) => r.f?.totalDebt);
+add("equityBook", "Shareholders' equity (reported currency)", "Fundamentals", "money", (r) => r.f?.equity);
+add("cashHeld", "Cash and equivalents (reported currency)", "Fundamentals", "money", (r) => r.f?.cash);
+add("currentRatio", "Current ratio", "Fundamentals", "num", (r) => r.f?.currentRatio);
+add("roa", "ROA %", "Fundamentals", "pct", (r) => r.f?.roa);
+add("fundAsOf", "Latest results period", "Fundamentals", "text", (r) => r.f?.asOf);
 add("fundImproving", "Fundamentals improving", "Fundamentals", "bool", (r) => r.f?.improving);
 
 // weight watcher

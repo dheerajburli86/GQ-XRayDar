@@ -67,7 +67,10 @@ export default function Screener({ route }) {
   }, [d.rows, scope, conds, match, sort, limit]);
 
   const condFields = [...new Set([...conds.map((c) => c.field), ...extraCols])].filter((k) => FIELD[k] && !["country", "sector", "cap"].includes(k));
-  const columns = [...idColumns(["country", "sector", "cap"]), ...condFields.map((k) => fieldColumn(k)), ...(sort && !condFields.includes(sort.field) && FIELD[sort.field] ? [fieldColumn(sort.field)] : []), fieldColumn("ret3M"), fieldColumn("score")];
+  // starting columns: identity, the fields in use, a few fundamentals and technicals; every one can be removed, reordered, resized or added from "⚙ Columns"
+  const base = ["pe", "roe", "revenueGrowthYoY", "netMargin", "debtToEquity", "ret3M", "score"];
+  const columns = [...idColumns(["country", "sector", "cap"]), ...condFields.map((k) => fieldColumn(k)), ...(sort && !condFields.includes(sort.field) && FIELD[sort.field] ? [fieldColumn(sort.field)] : []), ...base.filter((k) => !condFields.includes(k) && FIELD[k]).map((k) => fieldColumn(k))];
+  const addable = FIELDS.filter((f) => !["symbol", "name"].includes(f.key)).map((f) => ({ key: f.key, label: f.label, group: f.group }));
   const load = (s) => { setConds(s.conditions || []); setScope(s.scope || {}); setMatch(s.match || "all"); setSort(s.sort || null); setLimit(s.limit || null); setUnderstood(null); };
 
   return (
@@ -102,7 +105,7 @@ export default function Screener({ route }) {
           <button className="btn sm" onClick={() => navigate("alerts", { fromScreen: JSON.stringify({ conditions: conds, scope }) })} disabled={!conds.length}>Make alert</button>
         </div>
       </div>
-      <DataTable exportName="screen" rows={rows} columns={columns} initialSort={sort ? null : { key: "score", dir: "desc" }} />
+      <DataTable exportName="screen" tableId="screener" addable={addable} makeColumn={fieldColumn} rows={rows} columns={columns} initialSort={sort ? null : { key: "score", dir: "desc" }} />
     </div>
   );
 }
