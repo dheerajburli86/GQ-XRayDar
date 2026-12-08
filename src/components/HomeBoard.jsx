@@ -143,19 +143,21 @@ function LevelTile({ refStr, show, edit, onRemove }) {
 function LevelsWidget({ w, set, edit }) {
   const d = useData();
   const extras = useExtras(d.api);
-  const market = w.market || inferMarket(d, w.refs);
-  const shown = (w.refs || []).filter((r) => inMarket(d, r, market, extras));
+  // a widget saved empty (or emptied) shows the default indices of its market instead of a blank box
+  const refs0 = w.refs?.length ? w.refs : presetLayout(d, (w.market || "India") === "Global" ? "global" : "india").widgets[0].refs;
+  const market = w.market || inferMarket(d, refs0);
+  const shown = refs0.filter((r) => inMarket(d, r, market, extras));
   return (
     <>
       {edit && (
         <div className="row wrap" style={{ gap: 8, marginBottom: 8 }}>
           <div className="seg" title="Market for this widget">{MARKETS.map(([k]) => <button key={k} className={market === k ? "on" : ""} onClick={() => set({ market: k })}>{k}</button>)}</div>
-          <InstrumentPicker market={marketCountry(market)} value={null} onChange={(r) => r && set({ refs: [...new Set([...(w.refs || []), encodeRef(r)])] })} placeholder={`Add an ${market === "Global" ? "" : market + " "}index, stock, ETF…`} width={240} />
+          <InstrumentPicker market={marketCountry(market)} value={null} onChange={(r) => r && set({ refs: [...new Set([...refs0, encodeRef(r)])] })} placeholder={`Add an ${market === "Global" ? "" : market + " "}index, stock, ETF…`} width={240} />
           <div className="seg">{[["level", "Level only"], ["change", "+ day change"], ["spark", "+ mini chart"]].map(([k, l]) => <button key={k} className={w.show === k ? "on" : ""} onClick={() => set({ show: k })}>{l}</button>)}</div>
         </div>)}
       {!shown.length ? <div className="small muted">Click Customise, then add the {market === "Global" ? "" : market + " "}instruments you want to see here.</div> : (
         <div className={`lvl-grid ${w.show === "level" ? "big" : ""}`}>
-          {shown.map((r) => <LevelTile key={r} refStr={r} show={w.show || "change"} edit={edit} onRemove={() => set({ refs: w.refs.filter((x) => x !== r) })} />)}
+          {shown.map((r) => <LevelTile key={r} refStr={r} show={w.show || "change"} edit={edit} onRemove={() => set({ refs: refs0.filter((x) => x !== r) })} />)}
         </div>)}
     </>
   );
