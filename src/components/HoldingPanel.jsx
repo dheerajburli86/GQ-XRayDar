@@ -87,9 +87,9 @@ const PEER_COLS = [["capUsd", "Market cap"], ["ret3M", "3M"], ["ret12M", "12M"],
 export function PeerComparison({ sec }) { return <Peers sec={sec} />; }
 function Peers({ sec }) {
   const d = useData();
-  const [by, setBy] = useState("industry");
+  const [by, setBy] = useState(sec.subIndustry ? "sub" : "industry");
   const peers = useMemo(() => {
-    const same = (r) => r.sec.assetClass === "Stock" && r.sec.country === sec.country && (by === "industry" ? r.sec.industryGroup === sec.industryGroup : r.sec.sector === sec.sector);
+    const same = (r) => r.sec.assetClass === "Stock" && r.sec.country === sec.country && (by === "sub" ? r.sec.subIndustry === sec.subIndustry : by === "industry" ? r.sec.industryGroup === sec.industryGroup : r.sec.sector === sec.sector);
     const all = d.rows.filter(same);
     const top = [...all].sort((a, b) => (b.sec.capUsdNow ?? b.sec.capUsd ?? -1) - (a.sec.capUsdNow ?? a.sec.capUsd ?? -1)).slice(0, 15);
     if (!top.some((r) => r.id === sec.id)) { const me = d.rowById.get(sec.id); if (me) top.push(me); }
@@ -101,7 +101,7 @@ function Peers({ sec }) {
   const cell = (r, k) => { const v = r.flat?.[k]; if (v == null) return "—"; return k === "capUsd" ? fmtCapOf(r.sec) : k.startsWith("ret") ? <Pct v={v} /> : fmtNum(v, 1); };
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <div className="row wrap"><Seg value={by} onChange={setBy} options={[{ value: "industry", label: `Industry group: ${sec.industryGroup || "—"}` }, { value: "sector", label: `Sector: ${sec.sector || "—"}` }]} /><span className="small muted">{peers.n} stocks in {sec.country}; the {peers.top.length} largest are shown.</span></div>
+      <div className="row wrap"><Seg value={by} onChange={setBy} options={[...(sec.subIndustry ? [{ value: "sub", label: `Sub-industry: ${sec.subIndustry}` }] : []), { value: "industry", label: `Industry group: ${sec.industryGroup || "—"}` }, { value: "sector", label: `Sector: ${sec.sector || "—"}` }]} /><span className="small muted">{peers.n} stocks in {sec.country}; the {peers.top.length} largest are shown.</span></div>
       <div className="scroll-x"><table className="tbl"><thead><tr><th>Stock</th>{PEER_COLS.map(([k, l]) => <th key={k} className="num" style={{ cursor: "pointer" }} title="Sort by this column" onClick={() => setSortK(sortK === k ? null : k)}>{l}{sortK === k ? " ▼" : ""}</th>)}</tr></thead>
         <tbody>{shownRows.map((r) => <tr key={r.id} style={r.id === sec.id ? { fontWeight: 700, background: "rgba(22,163,74,.10)" } : null}>
           <td><a href={href(`stock/${r.id}`)}>{r.sec.symbol}</a> <span className="small muted">{(r.sec.name || "").slice(0, 24)}</span></td>{PEER_COLS.map(([k]) => <td key={k} className="num">{cell(r, k)}</td>)}</tr>)}

@@ -181,7 +181,7 @@ export default function Tiles({ route }) {
       <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
         <input className="input" style={{ flex: 1, minWidth: 200 }} value={cmd} placeholder={`Type a command, e.g. "${EXAMPLE}"`} onChange={(e) => setCmd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && cmd.trim()) run(cmd.trim()); }} />
         <button className="btn sm primary" disabled={!cmd.trim()} onClick={() => run(cmd.trim())}>Show</button>
-        <select className="input sm" value="" title="Saved shortcuts" onChange={(e) => { const k = e.target.value; if (k && shortcuts[k]) { setSt({ ...DEFAULT, ...shortcuts[k] }); setMax([]); setNote(null); } }}>
+        <select className="input sm" value="" title="Saved shortcuts" onChange={(e) => { const k = e.target.value; if (k && shortcuts[k]) { setSt({ ...DEFAULT, ...shortcuts[k], syncMode: shortcuts[k].syncMode && shortcuts[k].syncMode !== "none" ? shortcuts[k].syncMode : "time" }); setMax([]); setNote(null); } }}>
           <option value="">Shortcuts…</option>
           {Object.keys(shortcuts).map((k) => <option key={k} value={k}>{k}</option>)}
         </select>
