@@ -739,3 +739,14 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
 - **Tiles relative with no comparison** now reads each tile against its own `stockBenchmark` (it loaded nothing before). A group gets `pickBenchmark`.
 - **Peer comparison**: `PeerComparison` (HoldingPanel.jsx), a "Peer comparison" tab in Company financials (India) and a card on the stock page elsewhere.
 - Technical rating panel is max 640px wide.
+
+## Shankar Sir's review, 9 Dec 2026 (everything but the menu reorder, which is pending)
+
+- **News editions**: `tas_news_edition` (one row per India clock hour, `hourStart` in engine/news.js aligns to :30 UTC), frozen by the server's `news` job; the home widget shows the current hour and pages back by hour / day (`NewsEditions`). The first ~29 rows (9 Dec) are UTC-aligned from before the switch; harmless.
+- **Menu**: search box above the groups, hover bubbles from `WHAT` (now in `src/lib/nav.js`), labels Title Case (`src/lib/titleCase.js`, also PageHead and Tabs). `MENU_MINIMISED` (News TV, licensing) and `ADMIN_ONLY` (Data centre, People & access) keep pages out of the menu but reachable.
+- **Market bar** (`MarketBar` in ui.jsx) on Command Centre, Briefs, Heatmap, Explorer; setting `market` is the default.
+- **Stock page**: Techno-Fundamental (side by side) / Fundamental / Technical views, hero header with ISIN and classification, Coming-soon consensus tab. **Quick look** (`openQuickLook`, components/QuickLook.jsx) opens chart / financials / news over any page.
+- **Chart layout**: `ChartLayoutToggle` (1 = Chart lab, 2-4 = Tiles) under the period selector on both pages.
+- **Screener**: `src/lib/screenerCategories.js` (fa green / ta blue). India caps: setting `inrUnit` (cr | mn | full) via `setInrUnit` in engine/format.js; fields `capInrCr`, `capInrMn`; `capUsd` is USD only.
+- **GQ Chat profiles**: `tas_user.username` (unique), `phone` (private, exact match only), `avatar` (data URL, `/api/avatar/:id` without sign-in). `server/lib/profile.mjs` validates.
+- **Portfolio**: `rollingReturns`, `historyNeeded`, attribution card, IRR for the period, Calmar.
