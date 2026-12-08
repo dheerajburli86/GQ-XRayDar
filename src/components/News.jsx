@@ -2,6 +2,7 @@
 // One shared fetch for the whole app, refreshed every 5 minutes while the tab is visible.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
+import { hourStart } from "../../engine/news.js";
 import { usePersistent } from "../lib/storage.js";
 
 let snap = { items: [], feeds: [], fetchedAt: null, error: null, loading: true };
@@ -87,7 +88,7 @@ export function NewsEditions({ topic, limit = 12 }) {
   // follow the clock: re-ask a minute after each hour turns while showing "now"
   useEffect(() => {
     if (at) return;
-    const ms = hourMs - (Date.now() % hourMs) + 60e3;
+    const ms = Date.parse(hourStart(Date.now())) + hourMs - Date.now() + 60e3;
     const t = setTimeout(() => setTick((x) => x + 1), ms);
     return () => clearTimeout(t);
   }, [at, tick]);
@@ -110,7 +111,7 @@ export function NewsEditions({ topic, limit = 12 }) {
   }, [day, ed?.hour]);
   if (!SERVER_ON) return <div className="small muted">News needs the TA server.</div>;
   const cur = ed?.hour;
-  const nowHour = new Date(Math.floor(clock / hourMs) * hourMs).toISOString();
+  const nowHour = hourStart(clock);
   const go = (iso) => { if (!iso || iso >= nowHour) { setAt(null); setDay(localDay(clock)); } else { setAt(iso); setDay(localDay(iso)); } };
   const step = (k) => cur && go(new Date(Date.parse(cur) + k * hourMs).toISOString());
   const items = (ed?.items || []).filter((x) => !topic || x.topic === topic).slice(0, limit);

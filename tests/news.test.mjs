@@ -35,7 +35,8 @@ test("hourly edition: new headlines first and flagged, previous ones after, hour
   const e = buildEdition([{ title: "Old", link: "https://a/1", source: "X" }, { title: "Fresh", link: "https://a/2", source: "Y" }], prev);
   assert.deepEqual(e.items.map((x) => x.title), ["Fresh", "Old"]);
   assert.equal(e.items[0].new, true); assert.equal(e.items[1].new, undefined); assert.equal(e.fresh, 1);
-  assert.equal(hourStart("2026-12-09T02:34:12.5Z"), "2026-12-09T02:00:00.000Z");
+  assert.equal(hourStart("2026-12-09T02:34:12.5Z"), "2026-12-09T02:30:00.000Z");
+  assert.equal(hourStart("2026-12-09T02:14:00Z"), "2026-12-09T01:30:00.000Z");
 });
 test("edition store: one row per hour, earlier hours stay readable", async () => {
   const rows = new Map();
@@ -50,11 +51,11 @@ test("edition store: one row per hour, earlier hours stay readable", async () =>
   const fetchFn = async () => ({ ok: true, text: async () => `<rss><channel><item><title>H${n}</title><link>https://ex.com/${n}</link><pubDate>${new Date(t).toUTCString()}</pubDate></item></channel></rss>` });
   const news = createNews({ fetchFn, now: () => t, pool, ttlMs: 0 });
   const a = await news.ensureEdition();
-  assert.equal(a.hour, "2026-12-01T07:00:00.000Z");
+  assert.equal(a.hour, "2026-12-01T06:30:00.000Z");
   assert.equal((await news.ensureEdition()).items.length, a.items.length); // same hour: no second row
-  n = 1; t = Date.parse("2026-12-01T08:05:00Z");
+  n = 1; t = Date.parse("2026-12-01T07:35:00Z");
   const b = await news.edition();
-  assert.equal(b.hour, "2026-12-01T08:00:00.000Z"); assert.equal(b.items[0].new, true);
-  const old = await news.edition({ at: "2026-12-01T07:30:00Z" });
-  assert.equal(old.hour, "2026-12-01T07:00:00.000Z");
+  assert.equal(b.hour, "2026-12-01T07:30:00.000Z"); assert.equal(b.items[0].new, true);
+  const old = await news.edition({ at: "2026-12-01T07:10:00Z" });
+  assert.equal(old.hour, "2026-12-01T06:30:00.000Z");
 });

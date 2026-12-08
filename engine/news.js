@@ -62,8 +62,12 @@ export function mergeNews(lists, { limit = 80, now = Date.now(), maxAgeH = 72 } 
 }
 
 // ---------------------------------------------------------------- hourly editions (home page news widget)
-/** Start of the clock hour (UTC) containing t, as an ISO string. */
-export const hourStart = (t) => { const d = new Date(t); d.setUTCMinutes(0, 0, 0); return d.toISOString(); };
+/**
+ * Start of the edition hour containing t, as an ISO string. Editions follow India's clock hours (IST is UTC+5:30, so an
+ * edition starts at :30 UTC): the team reads them as 09:00-10:00, not 09:30-10:30.
+ */
+const OFFSET = 30 * 60e3;
+export const hourStart = (t) => { const ms = typeof t === "number" ? t : Date.parse(t); return new Date(Math.floor((ms - OFFSET) / 3600e3) * 3600e3 + OFFSET).toISOString(); };
 const headKey = (it) => it.link || norm(it.title || "");
 /**
  * One hour's edition: headlines first seen this hour come first (flagged new), then the rest newest first, so the
