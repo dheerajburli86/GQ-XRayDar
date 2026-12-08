@@ -237,3 +237,16 @@ test("IB-style file: 'Buy Price' is the price, day-first dates; a file without a
   assert.equal(bad.txs.length, 0);
   assert.match(bad.errors[0], /price column/);
 });
+
+import { rollingReturns, historyNeeded } from "../engine/portfolio.js";
+test("rolling returns: annualised over each n-year span, with summary and benchmark beat rate", () => {
+  const dates = [], idx = [], bench = [];
+  for (let y = 2014; y <= 2026; y++) { dates.push(`${y}-06-30`); idx.push(1.1 ** (y - 2014)); bench.push(1.05 ** (y - 2014)); }
+  const r = rollingReturns(dates, idx, 3, { windowYears: 10, bench });
+  assert.ok(r.points.length > 0);
+  for (const p of r.points) assert.ok(Math.abs(p.value - 0.1) < 1e-9);
+  assert.equal(r.summary.positive, 1);
+  assert.equal(r.summary.beat, 1);
+  assert.equal(r.points[0].date >= "2017-06-30", true);
+  assert.deepEqual(historyNeeded(["a", "b", "c"]), { have: 2, need: 20, more: 18 });
+});

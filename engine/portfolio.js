@@ -529,3 +529,46 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   txs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return { txs, missing: [...missing], skipped, format, errors };
 }
+
+/**
+ * Rolling returns: for every date at least `years` after the start of the window, the annualised return of the
+ * index over the `years` before it (the index on the last date on or before the start date is the base). Shows
+ * how much the result depended on the day you started. windowYears limits the dates considered (10 = last 10 years).
+ * bench (optional) is an index on the same dates; beat = the share of starts where the portfolio did better.
+ */
+export function rollingReturns(dates, idx, years, { windowYears = 10, bench = null } = {}) {
+  const n = dates.length;
+  if (!n) return { points: [], summary: null };
+  const back = (iso, y) => `${+iso.slice(0, 4) - y}${iso.slice(4)}`;
+  const from = back(dates[n - 1], windowYears);
+  const points = [];
+  for (let i = 0; i < n; i++) {
+    if (dates[i] < from) continue;
+    const start = back(dates[i], years);
+    if (start < dates[0]) continue;
+    const j = lastLE(dates, start);
+    if (j < 0 || !(idx[j] > 0) || idx[i] == null) continue;
+    const ann = (idx[i] / idx[j]) ** (1 / years) - 1;
+    let b = null;
+    if (bench && bench[j] > 0 && bench[i] != null && Number.isFinite(bench[i])) b = (bench[i] / bench[j]) ** (1 / years) - 1;
+    points.push({ date: dates[i], value: ann, bench: b });
+  }
+  if (!points.length) return { points, summary: null };
+  const v = points.map((p) => p.value).sort((a, b) => a - b);
+  const q = (p) => v[Math.min(v.length - 1, Math.max(0, Math.round(p * (v.length - 1))))];
+  const withB = points.filter((p) => p.bench != null);
+  return {
+    points,
+    summary: {
+      count: v.length, min: v[0], max: v[v.length - 1], median: q(0.5), p25: q(0.25), p75: q(0.75),
+      mean: v.reduce((a, b) => a + b, 0) / v.length, positive: v.filter((x) => x > 0).length / v.length,
+      beat: withB.length ? withB.filter((p) => p.value > p.bench).length / withB.length : null,
+    },
+  };
+}
+
+/** Trading days still needed before risk ratios mean anything (the page shows figures from `need` daily returns). */
+export function historyNeeded(dates, need = 20) {
+  const have = Math.max(0, (dates?.length || 0) - 1);
+  return { have, need, more: Math.max(0, need - have) };
+}

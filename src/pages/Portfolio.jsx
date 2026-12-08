@@ -24,7 +24,7 @@ import { majorCurrency } from "../../engine/fx.js";
 import { secRankCmp } from "../../engine/turnover.js";
 import {
   TX_TYPES, TX_LABEL, cleanTxs, runLedger, holdings, valueHistory, xirr, flowsFromHistory, periodReturn, annualise, monthlyTable,
-  riskStats, gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseTradesCsv,
+  riskStats, rollingReturns, historyNeeded, gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseTradesCsv,
 } from "../../engine/portfolio.js";
 import { fmtNum, signClass } from "../lib/format.js";
 import { sizeText, sizeValue } from "../lib/etfAum.js";
@@ -187,7 +187,10 @@ function PortfolioBody({ pf, put, tab, setTab }) {
     const flows = flowsFromHistory(hist);
     const end = hist.dates[hist.dates.length - 1], start = hist.dates[0];
     const sinceStart = hist.twr[hist.twr.length - 1] - 1;
-    return { xirr: xirr(flows), twr: sinceStart, twrAnn: annualise(sinceStart, start, end), start, end };
+    const x = xirr(flows), days = (Date.parse(end) - Date.parse(start)) / 86400_000;
+    // IRR over the period itself (not annualised): the money-weighted return a new portfolio can show from day one
+    const irrPeriod = x != null && days > 0 ? (1 + x) ** (days / 365) - 1 : null;
+    return { xirr: x, irrPeriod, twr: sinceStart, twrAnn: annualise(sinceStart, start, end), start, end };
   }, [hist]);
 
   const secOf = (r) => (r.startsWith("s:") ? d.secById.get(r.slice(2)) : null);
@@ -228,7 +231,8 @@ function PortfolioBody({ pf, put, tab, setTab }) {
           <Kpi label="Dividends" value={money(t.dividends, base)} />
           <Kpi label="Total P&L" value={<M v={t.totalPnl} c={base} sign />} sub={t.fees ? `after ${money(t.fees, base)} fees` : ""} cls={signClass(t.totalPnl)} />
           <Kpi label="XIRR (money-weighted)" value={perf && Date.parse(perf.end) - Date.parse(perf.start) < 365 * 86400_000 ? "—" : <P v={perf?.xirr} />} sub={perf && Date.parse(perf.end) - Date.parse(perf.start) < 365 * 86400_000 ? "shown after a year: a rate per year from a few days or months exaggerates" : "per year"} />
-          <Kpi label="Time-weighted return" value={<P v={perf?.twr} />} sub={perf?.twrAnn != null ? `${pc(perf.twrAnn)} a year` : perf ? `since ${perf.start}` : ""} />
+          <Kpi label="IRR (money-weighted, period)" value={<P v={perf?.irrPeriod} />} sub={perf ? `${perf.start} to ${perf.end}, not annualised` : ""} />
+          <Kpi label="TWRR (time-weighted)" value={<P v={perf?.twr} />} sub={perf?.twrAnn != null ? `${pc(perf.twrAnn)} a year` : perf ? `since ${perf.start}` : ""} />
         </div>
       )}
 
@@ -394,6 +398,8 @@ function Performance({ hist, bench, base, rows }) {
         <div className="scroll-x"><table className="tbl monthly"><thead><tr><th>Year</th>{["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Year</th></tr></thead>
           <tbody>{months.map((y) => <tr key={y.year}><td><b>{y.year}</b></td>{y.months.map((v, i) => <td key={i} className="num" style={{ background: v == null ? "" : v >= 0 ? `rgba(22,163,74,${Math.min(0.55, Math.abs(v) * 6)})` : `rgba(220,38,38,${Math.min(0.55, Math.abs(v) * 6)})` }}>{v == null ? "" : (v * 100).toFixed(1)}</td>)}<td className="num"><b><P v={y.total} d={1} /></b></td></tr>)}</tbody></table></div>
       </div>
+      <RollingCard hist={hist} bench={bench} />
+      <AttributionCard rows={rows} base={base} />
       <div className="card">
         <h3>What made the money (total P&L by holding, {base})</h3>
         <div className="stack" style={{ gap: 3 }}>
@@ -405,6 +411,59 @@ function Performance({ hist, bench, base, rows }) {
             </div>))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Rolling 1 / 2 / 3-year returns over the last 10 years: how much the result depended on the day you started. */
+function RollingCard({ hist, bench }) {
+  const [yrs, setYrs] = useState(1);
+  const r = useMemo(() => rollingReturns(hist.dates, hist.twr, yrs, { windowYears: 10, bench: bench ? bench.idx : null }), [hist, bench, yrs]);
+  const fmt = { type: "custom", minMove: 0.01, formatter: (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%` };
+  const series = r.points.length ? [
+    { id: "r", name: `Portfolio, ${yrs}-year rolling (a year)`, type: "line", data: r.points.map((p) => ({ time: p.date, value: p.value * 100 })), options: { color: PALETTE[0], lineWidth: 2, priceFormat: fmt } },
+    ...(r.points.some((p) => p.bench != null) ? [{ id: "b", name: `${bench.label}, ${yrs}-year rolling`, type: "line", data: r.points.filter((p) => p.bench != null).map((p) => ({ time: p.date, value: p.bench * 100 })), options: { color: "#64748b", lineWidth: 2, lineStyle: 2, priceFormat: fmt } }] : []),
+  ] : [];
+  const sm = r.summary;
+  return (
+    <div className="card">
+      <div className="row between wrap"><h3 style={{ margin: 0 }}>Rolling Returns</h3>
+        <Seg value={yrs} onChange={setYrs} options={[{ value: 1, label: "1-year" }, { value: 2, label: "2-year" }, { value: 3, label: "3-year" }]} /></div>
+      <div className="small muted" style={{ margin: "4px 0 8px" }}>Each point is the yearly return of someone who started {yrs} year{yrs > 1 ? "s" : ""} before that date (time-weighted, so deposits do not count), over the last 10 years.</div>
+      {!sm ? <Empty>Needs more than {yrs} year{yrs > 1 ? "s" : ""} of history: this portfolio starts {hist.dates[0]}.</Empty> : (
+        <>
+          <div className="kpis">
+            <Kpi label="Median" value={<P v={sm.median} d={1} />} sub={`middle half ${pc(sm.p25, 1)} to ${pc(sm.p75, 1)}`} />
+            <Kpi label="Best / worst start" value={<span><P v={sm.max} d={1} /> / <P v={sm.min} d={1} /></span>} />
+            <Kpi label="Positive" value={`${(sm.positive * 100).toFixed(0)}%`} sub={`of ${sm.count} start dates`} />
+            {sm.beat != null && <Kpi label="Beat the benchmark" value={`${(sm.beat * 100).toFixed(0)}%`} sub="of start dates" />}
+          </div>
+          <TvChart height={240} series={series} legend hoverNames rangeKey={`roll${yrs}|${hist.dates[0]}`} downloadName={`portfolio_rolling_${yrs}y`} />
+        </>)}
+    </div>
+  );
+}
+
+/** Where the profit came from, by sector and by country: each group's share of total P&L (contribution, not Brinson). */
+function AttributionCard({ rows, base }) {
+  const [by, setBy] = useState("Sector");
+  const keyOf = { Sector: (r) => holdingSector(r.sec) || "Other", Country: (r) => r.sec?.country || "Other", "Asset class": (r) => r.sec?.assetClass || "Stock" }[by];
+  const groups = new Map();
+  for (const r of rows) {
+    if (!Number.isFinite(r.totalBase)) continue;
+    const k = keyOf(r), g = groups.get(k) || { key: k, pnl: 0, n: 0, weight: 0 };
+    g.pnl += r.totalBase; g.n += 1; g.weight += r.open ? r.weight || 0 : 0; groups.set(k, g);
+  }
+  const list = [...groups.values()].sort((a, b) => b.pnl - a.pnl);
+  const tot = list.reduce((a, g) => a + g.pnl, 0);
+  const absTot = list.reduce((a, g) => a + Math.abs(g.pnl), 0) || 1;
+  return (
+    <div className="card">
+      <div className="row between wrap"><h3 style={{ margin: 0 }}>Attribution</h3><Seg value={by} onChange={setBy} options={["Sector", "Country", "Asset class"]} /></div>
+      <table className="tbl" style={{ marginTop: 6 }}><thead><tr><th>{by}</th><th className="num">Holdings</th><th className="num">Weight now</th><th className="num">P&L ({base})</th><th className="num">Share of total P&L</th><th style={{ width: "30%" }}></th></tr></thead>
+        <tbody>{list.map((g) => <tr key={g.key}><td>{g.key}</td><td className="num">{g.n}</td><td className="num">{(g.weight * 100).toFixed(1)}%</td><td className={`num ${signClass(g.pnl)}`}><M v={g.pnl} c={base} sign /></td><td className="num">{tot ? `${((g.pnl / tot) * 100).toFixed(0)}%` : "—"}</td>
+          <td><span className="bar-track"><span className={`bar-fill ${g.pnl >= 0 ? "pos" : "neg"}`} style={{ width: `${(Math.abs(g.pnl) / absTot) * 100}%` }} /></span></td></tr>)}</tbody></table>
+      <div className="small muted">Realised and unrealised profit plus dividends, after fees. This is contribution by group; allocation-versus-selection (Brinson) attribution needs the benchmark's own sector weights, which are not stored.</div>
     </div>
   );
 }
@@ -426,18 +485,25 @@ function Risk({ hist, bench, base, value, openRows, series }) {
   return (
     <div className="stack">
       <div className="row wrap"><Seg value={win} onChange={setWin} options={["1Y", "3Y", "All"]} /><label className="lbl-ctl">Risk-free rate % (your assumption)<input type="number" step="0.1" value={rf} onChange={(e) => setRf(e.target.value)} style={{ width: 70 }} /></label><span className="small muted">From daily time-weighted returns, {st ? `${st.days} days` : "too few days"}.</span></div>
-      {!st ? <Empty>At least 20 days of history are needed for risk figures.</Empty> : (
+      {!st ? (() => { const h = historyNeeded(hist.dates, 20); return (
+        <div className="note">
+          <b>Risk and return ratios start after about 20–30 trading days.</b> This portfolio has {h.have} day{h.have === 1 ? "" : "s"} of returns
+          {h.more > 0 ? <>; about <b>{h.more} more trading day{h.more === 1 ? "" : "s"}</b> are needed before volatility, Sharpe, Sortino, drawdown and the rest appear here</> : " in this window; choose All above"}.
+          With only a few days, one move would swing every ratio, so they are held back rather than shown misleadingly. Holdings, P&L and returns are already live.
+        </div>); })() : (
         <div className="kpis">
           <Kpi label="Volatility (a year)" value={pc(st.vol, 1)} />
           <Kpi label="Return (a year)" value={<P v={st.annReturn} d={1} />} />
           <Kpi label="Sharpe ratio" value={st.sharpe != null ? st.sharpe.toFixed(2) : "—"} />
           <Kpi label="Sortino ratio" value={st.sortino != null ? st.sortino.toFixed(2) : "—"} />
+          <Kpi label="Calmar ratio" value={st.maxDrawdown < 0 ? (st.annReturn / -st.maxDrawdown).toFixed(2) : "—"} sub="yearly return ÷ worst drawdown" />
           <Kpi label="Max drawdown" value={<P v={st.maxDrawdown} d={1} />} sub={st.mddFrom != null ? `${hist.dates[i0 + st.mddFrom]} → ${hist.dates[i0 + st.mddTo]}` : ""} />
           <Kpi label="1-day VaR 95%" value={pc(-st.var95)} sub={`≈ ${money(-st.var95 * value, base)} on today's value`} />
           <Kpi label="Expected shortfall 95%" value={pc(-st.es95)} sub="average of the worst 5% of days" />
           <Kpi label="Best / worst day" value={<span><P v={st.best} /> / <P v={st.worst} /></span>} sub={`${(st.positive * 100).toFixed(0)}% of days up`} />
           {st.beta != null && <Kpi label="Beta vs benchmark" value={st.beta.toFixed(2)} sub={`correlation ${st.correlation?.toFixed(2)}`} />}
           {st.trackingError != null && <Kpi label="Tracking error" value={pc(st.trackingError, 1)} sub={`information ratio ${st.infoRatio?.toFixed(2) ?? "—"}`} />}
+          {st.downCapture != null && <Kpi label="Downside capture" value={`${(st.downCapture * 100).toFixed(0)}%`} sub="of the benchmark's fall on its down days (below 100% = falls less)" />}
           {st.upCapture != null && <Kpi label="Up / down capture" value={`${(st.upCapture * 100).toFixed(0)}% / ${st.downCapture != null ? (st.downCapture * 100).toFixed(0) : "—"}%`} sub="of the benchmark's up and down days" />}
           <Kpi label="Concentration" value={conc.top5 != null ? `${(conc.top5 * 100).toFixed(0)}% in top 5` : "—"} sub={conc.effective != null ? `acts like ${conc.effective.toFixed(1)} equal holdings` : ""} />
         </div>)}
