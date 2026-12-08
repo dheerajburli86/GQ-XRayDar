@@ -350,6 +350,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
   const [vpInfo, setVpInfo] = useState(null);
   const [boxes, setBoxes] = useState([]);
   const [shapes, setShapes] = useState([]);
+  const [paneLabels, setPaneLabels] = useState([]);
   const timeStyle = TIME_STYLES.has(v.style);
   const panes = (v.vol && timeStyle ? 1 : 0) + (v.rsi ? 1 : 0) + (v.macd ? 1 : 0) + (timeStyle ? extra?.panes?.length || 0 : 0);
   const height = 430 + panes * 110;
@@ -428,6 +429,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     const level = (s, o, pane = 0) => { if (!s || !Number.isFinite(o.price)) return; s.createPriceLine({ ...o, axisLabelVisible: false, title: "" }); hoverLine(reg, s, o.price, o.title || `level ${fmtHover(o.price)}`, o.color, pane); };
     const t = bars.time;
     let main = null, pane = 0;
+    const paneNames = { 0: null };
 
     if (timeStyle) {
       const src = v.style === "ha" ? heikinAshi(bars) : bars;
@@ -481,7 +483,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
         notes.push(...(extra.markers || []));
       }
       if (notes.length && main) createSeriesMarkers(main, notes.filter((m) => m.time >= t[0] && m.time <= t[t.length - 1]).sort((x, y) => (x.time < y.time ? -1 : 1)));
-      if (v.vol) { pane++; add(HistogramSeries, t.map((x, i) => ({ time: x, value: bars.volume[i] || 0, color: (bars.close[i] >= bars.open[i] ? UP : DOWN) + "8c" })), { priceFormat: { type: "volume" }, title: "Volume" }, pane); }
+      if (v.vol) { pane++; paneNames[pane] = "Volume"; add(HistogramSeries, t.map((x, i) => ({ time: x, value: bars.volume[i] || 0, color: (bars.close[i] >= bars.open[i] ? UP : DOWN) + "8c" })), { priceFormat: { type: "volume" }, title: "Volume" }, pane); }
     } else {
       // non-time styles: one point per brick / swing / column on a sequence axis
       const seq = (i) => i + 1;
@@ -501,7 +503,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     }
     mainRef.current = main;
     if (v.rsi) {
-      pane++;
+      pane++; paneNames[pane] = `RSI (${ind.rsi})`;
       const r = rsi(bars.close, ind.rsi);
       const series = timeStyle ? (vals) => L(t, vals) : null;
       if (series) {
@@ -510,7 +512,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
       } else pane--;
     }
     if (v.macd && timeStyle) {
-      pane++;
+      pane++; paneNames[pane] = "MACD";
       const m = macd(bars.close, ind.macdFast, ind.macdSlow, ind.macdSignal);
       add(HistogramSeries, L(t, m.hist).map((x) => ({ ...x, color: x.value >= 0 ? C.histUp : C.histDown })), { title: "MACD hist" }, pane);
       add(LineSeries, L(t, m.line), { color: C.macd, lineWidth: 2, title: "MACD" }, pane);
@@ -518,7 +520,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     }
     if (extra?.panes?.length && timeStyle) {
       for (const pn of extra.panes) {
-        pane++;
+        pane++; paneNames[pane] = pn.title;
         let first = null;
         for (const sp of pn.specs) {
           const s = add(sp.type === "histogram" ? HistogramSeries : LineSeries, sp.data, sp.options, pane);
@@ -530,6 +532,15 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     }
     const panesNow = chart.panes();
     panesNow.forEach((p, i) => { try { p.setStretchFactor(i === 0 ? 4 : 1); } catch { /* older api */ } });
+    const placeLabels = () => {
+      if (chartRef.current !== chart) return;
+      try {
+        let top = 0; const out = [];
+        chart.panes().forEach((p, i) => { if (i > 0 && paneNames[i]) out.push({ top: top + 4, name: paneNames[i] }); top += p.getHeight() + 1; });
+        setPaneLabels(out);
+      } catch { /* older api */ }
+    };
+    placeLabels(); setTimeout(placeLabels, 120); setTimeout(placeLabels, 500);
     const nPts = main ? main.data().length : 0, show = timeStyle ? 400 : 250;
     const fit = () => { if (chartRef.current !== chart) return; try { if (nPts > show) chart.timeScale().setVisibleLogicalRange({ from: nPts - show, to: nPts + 5 }); else chart.timeScale().fitContent(); } catch { /* chart removed */ } };
     fit(); setTimeout(fit, 60);
@@ -624,6 +635,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     <div style={{ position: "relative" }}>
       <div ref={el} className="chartbox" style={{ height, cursor: tool !== "none" ? "crosshair" : undefined }} />
       {timeStyle && <OhlcvLegend src={src} />}
+      {paneLabels.map((l) => <div key={l.name + l.top} className="chart-title" style={{ top: l.top, left: 8, zIndex: 3, pointerEvents: "none" }}>{l.name}</div>)}
       {hover && <div className="chart-hover" style={{ left: hover.x + 12, top: Math.max(0, hover.y - 22), borderColor: hover.color }}><span style={{ color: hover.color }}>●</span> {hover.name} <b>{fmtHover(hover.v)}</b></div>}
       {shapes.length > 0 && (
         <svg style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 4, overflow: "hidden" }}>
