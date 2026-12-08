@@ -175,7 +175,7 @@ export default function Stock({ route }) {
               </div>
               {isStock && <div className="tf-right"><StockOverview sec={sec} inst={data.inst} snap={sn} /></div>}
             </div>)}
-          {curView === "ta" && !charts ? <div className="note">No price history is stored for this security.</div> : mode === "intraday" ? <><div className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} /></div><IntradayChart sec={sec} /></> : (
+          {curView === "ta" && (!charts ? <div className="note">No price history is stored for this security.</div> : mode === "intraday" ? <><div className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} /></div><IntradayChart sec={sec} /></> : (
           <div className="card tight">
             <div className="row between wrap" style={{ padding: "0 4px 6px", gap: 6 }}>
               <span className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} />
@@ -187,7 +187,7 @@ export default function Stock({ route }) {
             <TvChart height={90} series={charts.vol} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}:v`} />
             {charts.panes.map((pn) => <StudyPane key={pn.key} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
-          </div>)}
+          </div>))}
           {curView === "fa" && curTab === "desc" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
           <Tabs value={curTab} onChange={setTab} tabs={tabs.map(([k, l, soon]) => ({ value: k, label: l, soon }))} />
           {curTab === "fin" && (sec.country === "India" ? <CompanyFinancials sec={sec} /> : <div className="card"><h3>Fundamentals</h3>{data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}</div>)}

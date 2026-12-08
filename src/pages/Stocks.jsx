@@ -19,7 +19,7 @@ export default function Stocks() {
   };
   return (
     <div className="stack">
-      <PageHead title="Stocks" sub="Search any stock by name or symbol, then open its page: chart, indicators, financials, peers, technicals and score. Type at least one letter; the list narrows as you type.">
+      <PageHead title="Stock Analysis" sub="Search any stock by name or symbol, then open its page: chart, indicators, financials, peers, technicals and score. Type at least one letter; the list narrows as you type.">
         <InstrumentPicker value={pick} onChange={open} placeholder="Search a stock by name or symbol…" secOnly width={420} category />
       </PageHead>
       <div className="card" style={{ maxWidth: 760 }}>
