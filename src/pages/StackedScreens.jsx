@@ -185,7 +185,7 @@ export default function StackedScreens({ route }) {
   const go = (r) => navigate(`screens/${mode}/${encodeURIComponent(encodeRef(r))}`, route.query.bench ? { bench: route.query.bench } : undefined);
   const setBench = (r) => navigate(`screens/${mode}/${encodeURIComponent(instKey)}`, { bench: r.kind === "index" ? `idx:${r.key}` : r.kind === "x" ? `x:${r.key}` : r.id });
   // keyboard: D W M Q H Y set the selected column's period; C (or typing) changes the instrument
-  useChartKeys({ onTf: (tf) => setTf(active === 0 ? "left" : "right", tf), onSearch: (ch) => setPicking({ initial: ch }) });
+  useChartKeys({ onTf: (tf) => setTfs({ left: tf, right: tf }), onSearch: (ch) => setPicking({ initial: ch }) });
   // panes fill the window below the toolbars, so the bottom row is visible without scrolling
   const nRows = (cfg.base === "rsc" ? 5 : 4) + nExtra * 0.8;
   const anlRef = useRef(null);
