@@ -682,9 +682,15 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.patch("/api/me", async (req) => {
     const u = await auth.web(req);
     const b = await readJson(req, 10_000);
-    const out = await community.setDisplayName(u, b.displayName);
+    const out = await community.setProfile(u, b);
     auth.forget?.(req);
     return out;
+  });
+  r.get("/api/me/profile", async (req) => community.profile(await auth.web(req)));
+  // profile photos: no sign-in (an <img> cannot send one); the id is an unguessable uuid and ?v= busts the cache
+  r.get("/api/avatar/:id", async (req, { id }) => {
+    const a = await community.avatar(id);
+    return { __raw: { status: 200, body: a.data, headers: { "content-type": a.mime, "content-length": a.data.length, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } } };
   });
   r.get("/api/people", async (req, _, url) => community.people(await auth.web(req), q(url, "q", "")));
 

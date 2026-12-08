@@ -1,7 +1,7 @@
 // Sharing levels for anything a person builds in XRayDar (Shankar Sir, 2026-11-24): only me / chosen people /
 // everyone. The share follows the owner's saved item, so people always see the current version.
 import { useEffect, useRef, useState } from "react";
-import { api, SERVER_ON } from "../lib/server.js";
+import { api, SERVER_ON, SERVER_URL } from "../lib/server.js";
 import { useAccount } from "./Account.jsx";
 import { flushDoc, SHARE_KINDS, VIS_LABEL } from "../lib/community.js";
 
@@ -22,7 +22,7 @@ export function Modal({ title, onClose, children, width = 480 }) {
 }
 
 /** Search people by name (or exact email); returns their id and display name. Never shows emails. */
-export function PeoplePicker({ value, onChange, placeholder = "Type a name or an email…" }) {
+export function PeoplePicker({ value, onChange, placeholder = "Name, @username, email or phone number…" }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState([]);
   const t = useRef(null);
@@ -39,8 +39,11 @@ export function PeoplePicker({ value, onChange, placeholder = "Type a name or an
         {value.map((p) => <span key={p.id} className="chip">{p.name}<button className="btn sm ghost" onClick={() => onChange(value.filter((x) => x.id !== p.id))} aria-label={`Remove ${p.name}`}>✕</button></span>)}
       </div>
       <input value={q} placeholder={placeholder} onChange={(e) => setQ(e.target.value)} />
-      {found.length > 0 && <div className="qt-list">{found.map((p) => <div key={p.id} className="it" onMouseDown={() => add(p)}><span>{p.name}</span><span className="small muted">add</span></div>)}</div>}
-      {q.trim().length >= 2 && !found.length && <div className="small muted">Nobody found. People appear here once they have an XRayDar account.</div>}
+      {found.length > 0 && <div className="qt-list">{found.map((p) => <div key={p.id} className="it" onMouseDown={() => add(p)}>
+        <span className="row" style={{ gap: 8, alignItems: "center" }}>{p.avatarV && SERVER_URL ? <img src={`${SERVER_URL}/api/avatar/${p.id}?v=${p.avatarV}`} alt="" className="pp-photo" /> : <span className="pp-ini">{String(p.name || "?")[0].toUpperCase()}</span>}
+          <span>{p.name}{p.username && <span className="muted small"> @{p.username}</span>}</span></span>
+        <span className="small muted">{p.matched === "phone" ? "matched phone · add" : p.matched === "email" ? "matched email · add" : "add"}</span></div>)}</div>}
+      {q.trim().length >= 2 && !found.length && <div className="small muted">Nobody found. Try their @username, exact email or phone number (with country code). People appear once they have an XRayDar account.</div>}
     </div>
   );
 }

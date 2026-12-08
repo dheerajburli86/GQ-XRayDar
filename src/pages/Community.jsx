@@ -3,7 +3,7 @@
 // (as a copy), files (images, PDFs, spreadsheets, documents up to 10 MB) and links. New messages arrive by
 // polling (every 3 s while a conversation is open), so it works through any proxy.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, SERVER_ON } from "../lib/server.js";
+import { api, SERVER_ON, SERVER_URL } from "../lib/server.js";
 import { useAccount } from "../components/Account.jsx";
 import { useRoute, navigate, href } from "../lib/router.js";
 import { PageHead, Tabs, Empty, Badge } from "../components/ui.jsx";
@@ -79,7 +79,10 @@ function ItemAttachment({ a, onInfo }) {
 const AVATAR_COLORS = ["#14a44d", "#2563eb", "#d97706", "#db2777", "#7c3aed", "#0891b2", "#65a30d", "#dc2626", "#ca8a04", "#4f46e5"];
 const hashOf = (s) => { let h = 0; for (const c of String(s || "")) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
 const colorOf = (s) => AVATAR_COLORS[hashOf(s) % AVATAR_COLORS.length];
-export function Avatar({ name, id, kind, bot, size = 40 }) {
+/** Profile photo URL (null when the person has none). */
+export const avatarUrl = (id, v) => (SERVER_URL && id && v ? `${SERVER_URL}/api/avatar/${id}?v=${v}` : null);
+export function Avatar({ name, id, kind, bot, size = 40, photo }) {
+  if (photo && !bot) return <img className="wa-avatar wa-photo" src={photo} alt="" width={size} height={size} style={{ width: size, height: size }} loading="lazy" />;
   const ini = bot ? "🤖" : kind === "group" ? "👥" : kind === "room" ? "#" : kind === "board" ? "📋"
     : String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
   return <span className={`wa-avatar ${bot ? "bot" : ""}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.4), background: bot ? undefined : colorOf(id || name) }} aria-hidden>{ini}</span>;
@@ -157,7 +160,7 @@ function Message({ m, me, canManage, onEdit, onDelete, onInfo, onOpenThread, com
     if (m.deleted) return null;
     return (
       <div className="wa-topic" onClick={() => onOpenThread?.(m)} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onOpenThread?.(m)}>
-        <Avatar name={m.author.name} id={m.author.id} bot={m.bot} size={36} />
+        <Avatar name={m.author.name} id={m.author.id} bot={m.bot} size={36} photo={avatarUrl(m.author.id, m.author.avatarV)} />
         <div className="mid">
           <div className="row between"><b>{m.title || "(no title)"}</b><span className="small muted">{listTime(m.lastReplyAt || m.createdAt)}</span></div>
           <div className="small muted ellipsis">{m.author.name}: {(m.body || "").slice(0, 160)}</div>
@@ -428,7 +431,7 @@ function Conversation({ roomId, threadId, me, onChanged }) {
     <>
       <div className="wa-head">
         <a className="wa-icon wa-back" href={href("community")} title="All chats" aria-label="Back to all chats">←</a>
-        <Avatar name={info.name} id={info.with?.id || info.id} kind={info.kind === "dm" ? null : info.kind} size={38} />
+        <Avatar name={info.name} id={info.with?.id || info.id} kind={info.kind === "dm" ? null : info.kind} size={38} photo={info.kind === "dm" ? avatarUrl(info.with?.id, info.with?.avatarV) : null} />
         <div className="who" onClick={() => info.kind !== "dm" && setPanel("members")} role="button" tabIndex={0}>
           <b>{info.name}{info.bot && <span className="wa-botdot" title="GQ Bot is in this chat"> 🤖</span>}</b>
           <div className="sub">{sub}</div>
@@ -627,6 +630,54 @@ function NewConversation({ kind, onClose, onCreated }) {
   );
 }
 
+/** Shrink a picked photo to a 128 px square JPEG (about 10 KB) before it is sent. */
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = c.height = 128;
+      const s = Math.min(img.width, img.height), x = (img.width - s) / 2, y = (img.height - s) / 2;
+      c.getContext("2d").drawImage(img, x, y, s, s, 0, 0, 128, 128);
+      URL.revokeObjectURL(img.src); resolve(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => reject(new Error("That file is not a picture."));
+    img.src = URL.createObjectURL(file);
+  });
+}
+/** Your GQ Chat profile: what others see (name, @username, photo) and a private phone number to be found by. */
+function ProfileDialog({ me, profile, onClose, onSaved }) {
+  const [f, setF] = useState(() => ({ displayName: me.displayName || "", username: profile?.username || "", phone: profile?.phone || "", avatar: undefined }));
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const shown = f.avatar !== undefined ? f.avatar : avatarUrl(me.id, profile?.avatarV);
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const body = { displayName: f.displayName, username: f.username, phone: f.phone };
+      if (f.avatar !== undefined) body.avatar = f.avatar;
+      await api("PATCH", "/api/me", body); onSaved?.(); onClose();
+    } catch (e) { setMsg(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title="Your profile" onClose={onClose}>
+      <div className="row" style={{ gap: 12, alignItems: "center" }}>
+        <Avatar name={f.displayName} id={me.id} size={72} photo={shown} />
+        <span className="stack" style={{ gap: 4 }}>
+          <label className="btn sm">Choose a photo<input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; try { setF({ ...f, avatar: await shrinkPhoto(file) }); } catch (er) { setMsg(er.message); } }} /></label>
+          {shown && <button className="btn sm ghost" onClick={() => setF({ ...f, avatar: null })}>Remove photo</button>}
+        </span>
+      </div>
+      <label className="stack" style={{ gap: 3 }}><span className="small muted">Name others see</span><input value={f.displayName} maxLength={40} onChange={(e) => setF({ ...f, displayName: e.target.value })} /></label>
+      <label className="stack" style={{ gap: 3 }}><span className="small muted">Username (unique, like Telegram: others can find you by @username without your email)</span>
+        <span className="row" style={{ gap: 4 }}><span className="mono">@</span><input value={f.username} maxLength={32} placeholder="e.g. ravi_k" onChange={(e) => setF({ ...f, username: e.target.value.replace(/^@/, "") })} /></span></label>
+      <label className="stack" style={{ gap: 3 }}><span className="small muted">Phone number (optional, private: never shown to anyone; someone who types your exact number can find you)</span><input value={f.phone} placeholder="+91 98765 43210" onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
+      <div className="small muted">Your email is never shown to other people.</div>
+      {msg && <div className="note warn">{msg}</div>}
+      <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>
+    </Modal>
+  );
+}
+
 const FILTERS = [["all", "All"], ["unread", "Unread"], ["dm", "Direct"], ["group", "Groups"], ["room", "Rooms"], ["board", "Boards"], ["bot", "🤖 With GQ Bot"]];
 export default function Community() {
   const acct = useAccount();
@@ -644,24 +695,27 @@ export default function Community() {
   const [botsOpen, setBotsOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const [chip, setChip] = useState("all");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [myProfile, setMyProfile] = useState(null);
+  useEffect(() => { if (acct.me) api("GET", "/api/me/profile").then(setMyProfile).catch(() => {}); }, [acct.me, profileOpen]);
   const refresh = useCallback(() => api("GET", "/api/rooms").then(setRooms).catch((e) => setErr(e.message)), []);
   useEffect(() => { if (acct.me) { refresh(); const t = setInterval(() => { if (!document.hidden) refresh(); }, 10_000); return () => clearInterval(t); } return undefined; }, [acct.me, refresh]);
   useEffect(() => { if (browse && acct.me) api("GET", `/api/rooms/public?kind=${browse}`).then(setPub).catch((e) => setErr(e.message)); }, [browse, acct.me]);
 
-  if (!SERVER_ON || !acct.me) return <>{!CHAT_ONLY && <PageHead title="Community & chat" />}<Empty>{SERVER_ON ? "Sign in to join rooms, boards and chats." : "Chat needs the GQ server, which is not connected on this copy of the app."}</Empty></>;
+  if (!SERVER_ON || !acct.me) return <>{!CHAT_ONLY && <PageHead title="GQ Chat" />}<Empty>{SERVER_ON ? "Sign in to join rooms, boards and chats." : "Chat needs the GQ server, which is not connected on this copy of the app."}</Empty></>;
   const me = acct.me.id;
   const visible = (rooms || []).filter((r) => (!filter || (r.name || "").toLowerCase().includes(filter.toLowerCase()))
     && (chip === "all" || (chip === "unread" ? r.unread > 0 : chip === "bot" ? !!r.bot : r.kind === chip)));
   const totalUnread = (rooms || []).reduce((a, r) => a + (r.unread || 0), 0);
   return (
     <>
-      {!CHAT_ONLY && <PageHead title="Community & chat" sub="Chat one-to-one or in groups, talk markets in rooms and on boards, share charts, screens, watchlists and files, and add GQ Bot or your own bots to any chat." />}
+      {!CHAT_ONLY && <PageHead title="GQ Chat" sub="Chat one-to-one or in groups, talk markets in rooms and on boards, share charts, screens, watchlists and files, and add GQ Bot or your own bots to any chat." />}
       {err && <div className="note warn">{err}</div>}
       {!CHAT_ONLY && <Tabs value={view} onChange={(v) => navigate("community", v === "shared" ? { view: "shared" } : {})} tabs={[{ value: "chat", label: `Chats${totalUnread ? ` (${totalUnread})` : ""}` }, { value: "shared", label: "Shared items" }]} />}
       {view === "shared" && !CHAT_ONLY ? <SharedItems /> : <div className={`wa ${roomId || browse ? "has-room" : ""}`}>
         <aside className="wa-side">
           <div className="wa-side-head">
-            <span className="row" style={{ gap: 8 }}><Avatar name={acct.me.displayName || acct.me.name} id={me} size={34} /><b>Chats</b></span>
+            <span className="row" style={{ gap: 8 }}><button type="button" className="wa-me" onClick={() => setProfileOpen(true)} title="Your profile: name, @username, phone, photo"><Avatar name={acct.me.displayName || acct.me.name} id={me} size={34} photo={avatarUrl(me, myProfile?.avatarV)} /></button><b>Chats</b></span>
             <span className="row" style={{ gap: 2, position: "relative" }}>
               <a className="wa-icon" href={href("community", { browse: "room" })} title="Browse public rooms">🌐</a>
               <a className="wa-icon" href={href("community", { browse: "board" })} title="Browse message boards">📋</a>
@@ -673,12 +727,12 @@ export default function Community() {
               </div>}
             </span>
           </div>
-          <div className="wa-search"><span>🔍</span><input placeholder="Search or start a new chat" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
+          <div className="wa-search"><span>🔍</span><input placeholder="Search chats" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
           <div className="wa-chips">{FILTERS.map(([k, l]) => <button key={k} type="button" className={`wa-chip ${chip === k ? "on" : ""}`} onClick={() => setChip(k)}>{l}</button>)}</div>
           <div className="wa-list">
             {!rooms ? <div className="small muted" style={{ padding: 12 }}>Loading…</div> : visible.map((r) => (
               <a key={r.id} href={href(`community/${r.id}`)} className={`wa-item ${r.id === roomId ? "active" : ""}`}>
-                <Avatar name={r.name} id={r.with?.id || r.id} kind={r.kind === "dm" ? null : r.kind} size={46} />
+                <Avatar name={r.name} id={r.with?.id || r.id} kind={r.kind === "dm" ? null : r.kind} size={46} photo={r.kind === "dm" ? avatarUrl(r.with?.id, r.with?.avatarV) : null} />
                 <span className="mid">
                   <span className="top"><span className="name">{r.name}{r.bot ? " 🤖" : ""}</span><span className={`time ${r.unread ? "new" : ""}`}>{listTime(r.last?.at || r.lastMsgAt)}</span></span>
                   <span className="prev"><span>{r.last ? `${r.last.mine ? "You: " : r.last.by && r.kind !== "dm" ? `${r.last.by}: ` : r.last.bot ? "🤖 " : ""}${r.last.body}` : KIND_LABEL[r.kind]}</span>{r.unread > 0 && <span className="wa-badge">{r.unread > 99 ? "99+" : r.unread}</span>}</span>
@@ -706,6 +760,7 @@ export default function Community() {
       </div>}
       {tgOpen && <TelegramDirectDialog onClose={() => setTgOpen(false)} />}
       {botsOpen && <MyBots onClose={() => setBotsOpen(false)} />}
+      {profileOpen && <ProfileDialog me={acct.me} profile={myProfile} onClose={() => setProfileOpen(false)} onSaved={() => acct.refreshMe?.()} />}
       {creating && <NewConversation kind={creating} onClose={() => setCreating(null)} onCreated={(r) => { setCreating(null); refresh(); navigate(`community/${r.id}`); }} />}
     </>
   );

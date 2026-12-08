@@ -6,6 +6,7 @@
 //     - rooms / boards / groups / DMs they belong to, plus public rooms and boards;
 //     - other people's display names (never their email address).
 import { HttpError } from "./http.mjs";
+import { cleanUsername, cleanPhone, cleanAvatar, searchKind } from "./profile.mjs";
 
 // What an admin can switch on for a person's agent. "xraydar" = XRayDar's market data; the rest are the GQ
 // agent's project ids (code + database of that project). Order = order in the admin page.
@@ -73,7 +74,8 @@ export function normaliseAccess(a, { isAdmin = false } = {}) {
 export function createCommunity({ pool, audit = { event() {} }, authAdmin = null }) {
   const q = (sql, args) => pool.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0] || null;
-  const person = (r) => ({ id: r.id, name: r.display_name || r.name || "Member" });
+  // what other people see of someone: name, @username and whether there is a photo (never the email or phone)
+  const person = (r) => ({ id: r.id, name: r.display_name || r.name || "Member", ...(r.username ? { username: r.username } : {}), ...(r.avatar_at ? { avatarV: new Date(r.avatar_at).getTime() } : {}) });
   // every new message is announced here (connected bots receive it by webhook); a listener never fails a send
   const listeners = [];
   const onMessage = (fn) => listeners.push(fn);
@@ -121,15 +123,50 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     audit.event({ userId: adminUser.id, actor: adminUser.email, category: "admin", action: "agent_access", detail: { target: r.email, ...a } });
     return a;
   }
+  /**
+   * Find people by name, @username (prefix), exact email or exact phone number. Phone and email only ever match
+   * exactly and are never returned, so they can be used to find someone without being exposed to a search.
+   */
   async function people(user, text) {
     const t = clean(text, 80);
     if (t.length < 2) return [];
+    const k = searchKind(t);
+    const where = k.kind === "username" ? `lower(username) like $2 || '%'`
+      : k.kind === "phone" ? `phone = $2`
+      : k.kind === "email" ? `lower(email) = $2`
+      : `(lower(coalesce(display_name, name, '')) like '%' || lower($2) || '%' or lower(username) like lower($2) || '%')`;
     const { rows } = await q(
-      `select id, name, display_name from tas_user
-        where id <> $1 and coalesce(role, 'analyst') <> 'disabled'
-          and (lower(coalesce(display_name, name, '')) like '%' || lower($2) || '%' or lower(email) = lower($2))
-        order by lower(coalesce(display_name, name)) limit 20`, [user.id, t]);
-    return rows.map(person);
+      `select id, name, display_name, username, avatar_at from tas_user
+        where id <> $1 and coalesce(role, 'analyst') <> 'disabled' and ${where}
+        order by lower(coalesce(display_name, name)) limit 20`, [user.id, k.value]);
+    return rows.map((r) => ({ ...person(r), matched: k.kind }));
+  }
+  /** Change your own profile: display name, @username, phone, photo. Only the fields sent are changed. */
+  async function setProfile(user, b = {}) {
+    const sets = [], args = [user.id];
+    const put = (col, v) => { args.push(v); sets.push(`${col} = $${args.length}`); };
+    try {
+      if (b.displayName !== undefined) { const n = clean(b.displayName, 40); if (n.length < 2) throw new Error("Use at least 2 characters for your name."); put("display_name", n); }
+      if (b.username !== undefined) put("username", cleanUsername(b.username));
+      if (b.phone !== undefined) put("phone", cleanPhone(b.phone));
+      if (b.avatar !== undefined) { put("avatar", cleanAvatar(b.avatar)); sets.push(b.avatar ? "avatar_at = now()" : "avatar_at = null"); }
+    } catch (e) { throw new HttpError(400, e.message); }
+    if (!sets.length) return { ok: true };
+    try { await q(`update tas_user set ${sets.join(", ")} where id = $1`, args); }
+    catch (e) { if (e.code === "23505") throw new HttpError(409, "That username is taken. Try another."); throw e; }
+    return { ok: true };
+  }
+  /** A profile photo as image bytes (served without sign-in: the id is an unguessable uuid, like a chat avatar link). */
+  async function avatar(id) {
+    needUuid(id, "user");
+    const r = await one(`select avatar, avatar_at from tas_user where id = $1`, [id]);
+    const m = r?.avatar && /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(r.avatar);
+    if (!m) throw new HttpError(404, "no photo");
+    return { mime: m[1], data: Buffer.from(m[2], "base64"), at: r.avatar_at };
+  }
+  async function profile(user) {
+    const r = await one(`select username, phone, avatar_at from tas_user where id = $1`, [user.id]);
+    return { username: r?.username || null, phone: r?.phone || null, avatarV: r?.avatar_at ? new Date(r.avatar_at).getTime() : null };
   }
 
   // ------------------------------------------------------------ sharing levels
@@ -311,7 +348,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   }
   async function roomInfo(user, roomId) {
     const r = await canRead(user, roomId);
-    const { rows } = await q(`select u.id, u.name, u.display_name, m.role from tas_room_member m join tas_user u on u.id = m.user_id where m.room_id = $1 order by (m.role = 'owner') desc, (m.role = 'admin') desc, 2 limit 500`, [roomId]);
+    const { rows } = await q(`select u.id, u.name, u.display_name, u.username, u.avatar_at, m.role from tas_room_member m join tas_user u on u.id = m.user_id where m.room_id = $1 order by (m.role = 'owner') desc, (m.role = 'admin') desc, 2 limit 500`, [roomId]);
     const members = rows.map((x) => ({ ...person(x), role: x.role }));
     const out = { ...roomOut(r), canManage: manage({ ...user }, r), members, memberCount: members.length };
     if (r.kind === "dm") { const o = members.find((m) => m.id !== user.id); out.name = o?.name || "Direct message"; out.with = o || null; }
@@ -324,10 +361,11 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
               (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', case when x.bot then 'GQ Bot' else coalesce(u.display_name, u.name) end, 'mine', x.user_id = $1, 'bot', x.bot)
                  from tas_message x left join tas_user u on u.id = x.user_id where x.room_id = r.id and x.deleted_at is null order by x.id desc limit 1) as last,
               (select coalesce(u.display_name, u.name) from tas_room_member o join tas_user u on u.id = o.user_id where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_name,
-              (select o.user_id from tas_room_member o where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_with
+              (select o.user_id from tas_room_member o where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_with,
+              (select json_build_object('username', u.username, 'avatar_at', u.avatar_at) from tas_room_member o join tas_user u on u.id = o.user_id where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_profile
          from tas_room r join tas_room_member m on m.room_id = r.id and m.user_id = $1
         order by r.last_msg_at desc limit 500`, [user.id]);
-    return rows.map((r) => ({ ...roomOut(r), name: r.kind === "dm" ? r.dm_name || "Direct message" : r.name, with: r.dm_with ? { id: r.dm_with, name: r.dm_name } : undefined, unread: r.unread, last: r.last }));
+    return rows.map((r) => ({ ...roomOut(r), name: r.kind === "dm" ? r.dm_name || "Direct message" : r.name, with: r.dm_with ? { id: r.dm_with, name: r.dm_name, ...(r.dm_profile?.username ? { username: r.dm_profile.username } : {}), ...(r.dm_profile?.avatar_at ? { avatarV: new Date(r.dm_profile.avatar_at).getTime() } : {}) } : undefined, unread: r.unread, last: r.last }));
   }
   async function publicRooms(user, kind) {
     const k = kind === "board" ? "board" : kind === "room" ? "room" : null;
@@ -367,7 +405,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   const msgOut = (m, me = null) => ({
     id: Number(m.id), roomId: m.room_id, parentId: m.parent_id ? Number(m.parent_id) : null, title: m.deleted_at ? null : m.title,
     body: m.deleted_at ? "" : m.body, attachments: m.deleted_at ? [] : m.attachments, createdAt: m.created_at, editedAt: m.edited_at, deleted: !!m.deleted_at,
-    author: m.bot ? { id: null, name: "GQ Bot", bot: true } : m.ext_bot_id ? { id: null, name: m.ext_bot_name || "Bot", bot: true, ext: true, botId: m.ext_bot_id } : m.user_id ? { id: m.user_id, name: m.author_name || "Member" } : { id: null, name: "Former member" },
+    author: m.bot ? { id: null, name: "GQ Bot", bot: true } : m.ext_bot_id ? { id: null, name: m.ext_bot_name || "Bot", bot: true, ext: true, botId: m.ext_bot_id } : m.user_id ? { id: m.user_id, name: m.author_name || "Member", ...(m.author_avatar_at ? { avatarV: new Date(m.author_avatar_at).getTime() } : {}) } : { id: null, name: "Former member" },
     bot: !!m.bot, replyTo: m.reply_to ? m.reply_preview || { id: Number(m.reply_to), author: "", body: "" } : null,
     reactions: m.deleted_at ? [] : reactionList(m.reactions, me),
     replies: m.replies != null ? Number(m.replies) : undefined, lastReplyAt: m.last_reply_at || undefined,
@@ -385,7 +423,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const lim = Math.max(1, Math.min(200, Number(limit) || 60));
     const a = Math.max(0, Number(after) || 0), b = Math.max(0, Number(before) || 0);
     const pid = parent != null && parent !== "" ? Number(parent) : null;
-    const base = `select x.*, coalesce(u.display_name, u.name) as author_name, eb.name as ext_bot_name`;
+    const base = `select x.*, coalesce(u.display_name, u.name) as author_name, u.avatar_at as author_avatar_at, eb.name as ext_bot_name`;
     let rows;
     if (threads) { // a board's thread list, newest activity first
       ({ rows } = await q(
@@ -557,7 +595,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   return {
     signup, setPassword, setDisplayName, setAgentAccess, people, canRead,
     shareItem, updateShare, removeShare, myShares, library, getShare, refreshFromDoc,
-    createRoom, dm, addMembers, removeMember, setMemberRole, join, updateRoom, deleteRoom, roomInfo, myRooms, publicRooms, unread,
+    createRoom, dm, addMembers, removeMember, setMemberRole, join, updateRoom, deleteRoom, roomInfo, myRooms, publicRooms, unread, setProfile, avatar, profile,
     messages, post, editMessage, deleteMessage, markRead, upload, download,
     react, setBot, botPost, extBotPost, onMessage, msgOut, withReplies, membership, manage, botContext, botOff: (roomId) => q(`update tas_room set bot_on = false where id = $1`, [roomId]),
   };
