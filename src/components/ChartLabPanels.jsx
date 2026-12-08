@@ -3,7 +3,7 @@
 // seasonality and market profile. They only edit settings; every number comes from engine/.
 import { useMemo, useState } from "react";
 import { Check, Badge, Seg } from "./ui.jsx";
-import { STUDIES, MA_KINDS, SOURCE_STUDIES, SOURCES } from "../../engine/studies.js";
+import { STUDIES, MA_KINDS, SOURCE_STUDIES, SOURCES, DERIVED_SOURCES, SOURCE_LABEL, CUSTOM_MA_KINDS } from "../../engine/studies.js";
 import { DRAW_TOOLS, alertLevels } from "../../engine/drawings.js";
 import { FORMULA_HELP, parseFormula, isCondition, importFormulas, exportFormulas } from "../../engine/formula.js";
 import { confluenceAcross } from "../../engine/confluence.js";
@@ -39,7 +39,10 @@ function StudySettings({ s, st, set }) {
         if (k === "source") return null;
         return <label key={k} className="small muted stack" style={{ gap: 2 }}>{PARAM_LABEL[k] || k}<input className="input sm" style={{ width: 70 }} value={val ?? ""} onChange={(e) => set(s.key, { params: { ...params, [k]: e.target.value } })} /></label>;
       })}
-      {SOURCE_STUDIES.has(s.key) && <label className="small muted stack" style={{ gap: 2 }}>price used<select className="input sm" value={params.source || "close"} onChange={(e) => set(s.key, { params: { ...params, source: e.target.value } })}>{SOURCES.map((x) => <option key={x}>{x}</option>)}</select></label>}
+      {SOURCE_STUDIES.has(s.key) && <label className="small muted stack" style={{ gap: 2 }} title={s.pane === "price" ? "Price used" : "What the indicator is computed on: price, the RSI, the RSI of RSI, or RSC against the comparison series"}>{s.pane === "price" ? "price used" : "input"}<select className="input sm" value={params.source || "close"} onChange={(e) => set(s.key, { params: { ...params, source: e.target.value } })}>
+        <optgroup label="Price">{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</optgroup>
+        {s.pane !== "price" && <optgroup label="Indicator">{DERIVED_SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup>}
+      </select></label>}
       {!HIST_ONLY.has(s.key) && s.key !== "pivots" && <label className="small muted stack" style={{ gap: 2 }} title="Line width">line width<select className="input sm" value={st.width || ""} onChange={(e) => set(s.key, { width: e.target.value })}><option value="">auto</option>{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>}
       {!["psar", "supertrend"].includes(s.key) && !HIST_ONLY.has(s.key) && <label className="small muted stack" style={{ gap: 2 }}>colour<input type="color" value={st.color || (s.key === "pivots" ? "#e5e7eb" : "#38bdf8")} onChange={(e) => set(s.key, { color: e.target.value })} title={s.key === "pivots" ? "Colour of the pivot (P) line" : "Colour of the main line"} /></label>}
       {UPDOWN(s) && <>
@@ -54,6 +57,8 @@ const PARAM_LABEL = { n: "period", hi: "upper level", lo: "lower level", fast: "
 /** Indicators: pick one from a dropdown, set it up, add it. The ones on the chart are listed as chips (click to edit, ✕ to remove). */
 export function StudiesPanel({ studies = {}, onChange }) {
   const set = (k, patch) => onChange({ ...studies, [k]: { ...(studies[k] || {}), ...patch } });
+  const mas = Array.isArray(studies.mas) ? studies.mas : [];
+  const setMas = (list) => onChange({ ...studies, mas: list });
   const list = STUDIES.filter((s) => s.key !== "avwap");
   const active = list.filter((s) => studies[s.key]?.on);
   const [sel, setSel] = useState(() => active[0]?.key || "ma");
@@ -76,9 +81,41 @@ export function StudiesPanel({ studies = {}, onChange }) {
       {active.length > 0 && <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
         <span className="small muted">On the chart:</span>
         {active.map((x) => <span key={x.key} className={`badge${x.key === s.key ? " g" : ""}`} style={{ cursor: "pointer", display: "inline-flex", gap: 6, alignItems: "center" }} onClick={() => setSel(x.key)} title="Click to change its settings">{x.label}<a href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); set(x.key, { on: false }); }} title="Remove">✕</a></span>)}
-        <button className="btn sm ghost" onClick={() => onChange(Object.fromEntries(Object.entries(studies).map(([k, v]) => [k, { ...v, on: false }])))}>Remove all</button>
+        <button className="btn sm ghost" onClick={() => onChange(Object.fromEntries(Object.entries(studies).map(([k, v]) => [k, k === "mas" ? [] : { ...v, on: false }])))}>Remove all</button>
       </div>}
+      <CustomMas mas={mas} setMas={setMas} />
       <div className="small muted">Calculated on the candles of the chart's timeframe (a weekly ADX uses weekly candles). Anchored VWAP and anchored volume profile are drawing tools in the Chart lab.</div>
+    </div>
+  );
+}
+
+const MA_COLOURS = ["#38bdf8", "#f59e0b", "#a78bfa", "#22c55e", "#f43f5e", "#e5e7eb", "#14b8a6", "#eab308"];
+/** Custom moving averages on the price chart: add as many as wanted, each Simple / Exponential (or another type), any period and colour. */
+function CustomMas({ mas, setMas }) {
+  const [draft, setDraft] = useState({ kind: "SMA", n: 50, source: "close" });
+  const upd = (id, patch) => setMas(mas.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+  const add = () => { const n = Math.round(+draft.n); if (!(n >= 1 && n <= 2000)) return; setMas([...mas, { id: uid(), on: true, kind: draft.kind, n, source: draft.source, color: MA_COLOURS[mas.length % MA_COLOURS.length], width: 2 }]); };
+  const kindSel = (v, on) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{CUSTOM_MA_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>;
+  return (
+    <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
+      <div className="small" style={{ marginBottom: 6 }}><b>Custom moving averages</b> <span className="muted">(on the price chart; add as many as you like)</span></div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <label className="small muted stack" style={{ gap: 2 }}>type{kindSel(draft.kind, (kind) => setDraft({ ...draft, kind }))}</label>
+        <label className="small muted stack" style={{ gap: 2 }}>period<input className="input sm" style={{ width: 70 }} value={draft.n} onChange={(e) => setDraft({ ...draft, n: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
+        <label className="small muted stack" style={{ gap: 2 }}>price used<select className="input sm" value={draft.source} onChange={(e) => setDraft({ ...draft, source: e.target.value })}>{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</select></label>
+        <button className="btn primary sm" onClick={add}>＋ Add moving average</button>
+      </div>
+      {mas.length > 0 && <div className="stack" style={{ gap: 4, marginTop: 8 }}>
+        {mas.map((m) => (
+          <div key={m.id} className="row small" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <Check checked={m.on !== false} onChange={(on) => upd(m.id, { on })} color={m.color} />
+            {kindSel(m.kind, (kind) => upd(m.id, { kind }))}
+            <input className="input sm" style={{ width: 64 }} value={m.n} onChange={(e) => upd(m.id, { n: e.target.value })} title="Period" />
+            <input type="color" value={m.color || "#38bdf8"} onChange={(e) => upd(m.id, { color: e.target.value })} title="Colour" />
+            <select className="input sm" value={m.width || 2} onChange={(e) => upd(m.id, { width: +e.target.value })} title="Line width">{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select>
+            <button className="btn sm ghost" onClick={() => setMas(mas.filter((x) => x.id !== m.id))} title="Remove">✕</button>
+          </div>))}
+      </div>}
     </div>
   );
 }

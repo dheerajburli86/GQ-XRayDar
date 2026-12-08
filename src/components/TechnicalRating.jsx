@@ -21,7 +21,7 @@ export function TechnicalRatingPanel({ daily, title = "Technical rating" }) {
   if (!all) return null;
   const r = all[tf];
   return (
-    <div className="card">
+    <div className="card" style={{ maxWidth: 640 }}>
       <div className="row wrap" style={{ gap: 10, alignItems: "center" }}>
         <h3 style={{ margin: 0 }}>{title}</h3>
         {Object.keys(TF).map((k) => <span key={k} className="small">{TF[k]} <RatingBadge label={all[k]?.label} /></span>)}
@@ -29,7 +29,7 @@ export function TechnicalRatingPanel({ daily, title = "Technical rating" }) {
       <Seg value={tf} onChange={setTf} options={Object.entries(TF).map(([value, label]) => ({ value, label }))} />
       {!r ? <div className="empty">Fewer than 30 {TF[tf].toLowerCase()} candles: no rating.</div> : (
         <>
-          <table className="tbl" style={{ marginTop: 8 }}>
+          <table className="tbl" style={{ marginTop: 8, width: "auto" }}>
             <thead><tr><th>Group</th><th>Reading</th><th className="num">Bullish</th><th className="num">Neutral</th><th className="num">Bearish</th></tr></thead>
             <tbody>
               {Object.entries(RATING_GROUPS).map(([g, name]) => { const x = r.groups[g]; return x.counted ? <tr key={g}><td>{name}</td><td><RatingBadge label={x.label} /></td><td className="num pos">{x.bull}</td><td className="num">{x.neutral}</td><td className="num neg">{x.bear}</td></tr> : null; })}
@@ -38,8 +38,8 @@ export function TechnicalRatingPanel({ daily, title = "Technical rating" }) {
           </table>
           <details style={{ marginTop: 6 }}>
             <summary className="small">Every vote ({r.counted})</summary>
-            <table className="tbl"><thead><tr><th>Indicator</th><th>Group</th><th className="num">Reading</th><th>Vote</th><th>Rule</th></tr></thead>
-              <tbody>{r.votes.map((v) => <tr key={v.key}><td>{v.name}</td><td className="muted">{RATING_GROUPS[v.group]}</td><td className="num">{v.value ?? ""}</td><td>{v.vote > 0 ? <Badge kind="g">Bullish</Badge> : v.vote < 0 ? <Badge kind="r">Bearish</Badge> : <Badge>Neutral</Badge>}</td><td className="small muted">{v.rule}</td></tr>)}</tbody>
+            <table className="tbl" style={{ width: "auto" }}><thead><tr><th>Indicator</th><th>Group</th><th className="num">Reading</th><th>Vote</th><th>Rule</th></tr></thead>
+              <tbody>{r.votes.map((v) => <tr key={v.key}><td>{v.name}</td><td className="muted">{RATING_GROUPS[v.group]}</td><td className="num">{v.value ?? ""}</td><td>{v.vote > 0 ? <Badge kind="g">Bullish</Badge> : v.vote < 0 ? <Badge kind="r">Bearish</Badge> : <Badge>Neutral</Badge>}</td><td className="small muted" style={{ maxWidth: 220, whiteSpace: "normal" }}>{v.rule}</td></tr>)}</tbody>
             </table>
           </details>
           <p className="legend-note">Each indicator votes bullish, bearish or neutral on the last {TF[tf].toLowerCase()} candle. Score = (bullish − bearish) / votes counted: ±0.5 or beyond = Strongly, ±0.1 or beyond = Bullish / Bearish, else Neutral. Indicators that cannot be read (no volume, too few candles) are left out. A count of agreeing signals, not a forecast or a recommendation.</p>

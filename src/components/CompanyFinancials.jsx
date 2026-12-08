@@ -5,10 +5,11 @@ import { useState } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
 import { useAsync } from "../lib/useAsync.js";
 import { Seg } from "./ui.jsx";
+import { PeerComparison } from "./HoldingPanel.jsx";
 
 const TABS = [
   ["pnl", "Profit & loss"], ["quarters", "Quarterly results"], ["bs", "Balance sheet"], ["cf", "Cash flow"],
-  ["ratios", "Ratios"], ["sum", "CMIE summaries"], ["holding", "Shareholding"], ["div", "Dividends"], ["co", "Company details"],
+  ["ratios", "Ratios"], ["peers", "Peer comparison"], ["sum", "CMIE summaries"], ["holding", "Shareholding"], ["div", "Dividends"], ["co", "Company details"],
 ];
 
 function Grid({ t, first }) {
@@ -59,6 +60,7 @@ export function CompanyFinancials({ sec }) {
     bs: <><Grid t={T.balance_sheet} first="₹ Cr" />{T.balance_sheet_quarterly && <><h4 style={{ margin: "12px 0 4px" }}>Half-yearly / quarterly balance sheet</h4><Grid t={T.balance_sheet_quarterly} first="₹ Cr" /></>}</>,
     cf: <><Grid t={T.cash_flow} first="₹ Cr" />{T.contingent && <><h4 style={{ margin: "12px 0 4px" }}>Contingent liabilities</h4><Grid t={T.contingent} first="₹ Cr" /></>}</>,
     ratios: <Grid t={T.growth} />,
+    peers: <PeerComparison sec={sec} />,
     sum: P.summaries?.length ? P.summaries.map((x) => <Summary key={x.kind} s={x} />) : <div className="muted small">No CMIE summary statements loaded for this company.</div>,
     holding: <Grid t={P.holding} />,
     div: P.dividends

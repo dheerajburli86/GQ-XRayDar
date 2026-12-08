@@ -728,3 +728,14 @@ News TV page: "Discuss this with the GQ Agent" box under the player (`Discuss` i
 ## CMIE summary statements in Financials (added 2026-12-07, owner)
 
 The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow, expanded cash flow, peer cash flow; loaded per company with the heatmap's `pipeline/prowess_summary_load.py`) comes back in `stock_financials()` as `summaries`. `engine/prowessFinancials.js` passes them through as `prowess.summaries` and Company financials has a "CMIE summaries" tab. Nothing to load on this side. Read-only: never write `prowess_*` from here.
+
+## Owner's list, 8 Dec 2026
+
+- **Index-set Weight Watcher used constant SIZES, so every line was flat** (each monthly rebalance reset to today's AUM split). `composeEqualWeight` now uses constant SHARES: size on a past date = today's size x close then / latest close. Sets change at the next index-set job (ta-server, after deploy).
+- **Chart lab comparison is per instrument** (`view.cmpBy[id]`); the old global `cmp` carried one pick (a Sensex) onto every stock. No pick = no compare line; RSC-based studies use `stockBenchmark()` (src/lib/series.js: BSE 500 India, S&P 500 US, else country index).
+- **Stock page chart opens on 1Y daily** (3Y weekly, 10Y monthly, 20Y quarterly; full history still loaded): `openRange` in Stock.jsx.
+- **Indicator inputs**: own-panel studies take Price / RSI / RSI of RSI / RSC (`DERIVED_SOURCES`); new study `rsi2` "RSI of RSI". RSC input needs `b.rsc` (Chart lab, Stock page load the benchmark; elsewhere a note says so).
+- **Custom moving averages**: `studies.mas = [{id, on, kind, n, color, width, source}]`, any number, drawn on price (`CustomMas` in ChartLabPanels.jsx).
+- **Tiles relative with no comparison** now reads each tile against its own `stockBenchmark` (it loaded nothing before). A group gets `pickBenchmark`.
+- **Peer comparison**: `PeerComparison` (HoldingPanel.jsx), a "Peer comparison" tab in Company financials (India) and a card on the stock page elsewhere.
+- Technical rating panel is max 640px wide.

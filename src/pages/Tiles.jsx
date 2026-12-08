@@ -14,7 +14,7 @@ import { ChartSync } from "../components/TvChart.jsx";
 import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
 import { QuickTicker } from "../components/QuickTicker.jsx";
 import { Pane, StudyPane, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
-import { loadInstrument, alignCurrency } from "../lib/series.js";
+import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
 import { usePersistent } from "../lib/storage.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
 import { StudySets } from "../components/StudySets.jsx";
@@ -55,9 +55,10 @@ export default function Tiles({ route }) {
       picked = picked.map((x) => ({ x, v: d.rowById.get(x.id)?.flat?.[key] })).filter((o) => o.v != null).sort((a, c) => c.v - a.v).slice(0, b.n).map((o) => o.x);
     }
     if (!picked.length) { setNote({ kind: "warn", text: "Nothing matched these choices." }); return; }
-    const bm = s.relative ? pickBenchmark(d.secs, d.indices, { country: b.country, group }) : null;
+    // a sector / industry gets its own index; with no group each tile is read against its own benchmark (BSE 500 / S&P 500)
+    const bm = s.relative && group ? pickBenchmark(d.secs, d.indices, { country: b.country, group }) : null;
     setMax([]); setPage(0);
-    setSt({ ...s, refs: picked.map((x) => `s:${x.id}`), bench: bm ? encodeRef(bm.ref) : s.bench,
+    setSt({ ...s, refs: picked.map((x) => `s:${x.id}`), bench: bm ? encodeRef(bm.ref) : null,
       title: `${b.group || "All stocks"}${b.country ? ` · ${b.country}` : ""} · top ${picked.length} by ${{ cap: rankedByTurnover(picked) ? "turnover" : "market cap", r1m: "1-month return", r3m: "3-month return", rs: "relative-strength rank" }[b.sort]}` });
     setNote({ kind: "", text: `${picked.length} stocks${bm ? ` · comparison: ${bm.ref.label}` : ""}.` });
   };
@@ -84,9 +85,9 @@ export default function Tiles({ route }) {
     const c = parseTilesCommand(text, { secs: d.secs });
     const picked = selectTiles(d.secs, c);
     if (!picked.length) { setNote({ kind: "warn", text: `Nothing matched (${c.understood.join(" · ")}). Try naming a country and an industry, e.g. "${EXAMPLE}".` }); return; }
-    const bm = c.relative ? pickBenchmark(d.secs, d.indices, c) : null;
+    const bm = c.relative && (c.group || c.benchName) ? pickBenchmark(d.secs, d.indices, c) : null;
     setMax([]); setPage(0);
-    setSt({ ...s, refs: picked.map((x) => `s:${x.id}`), tf: c.tf || s.tf, format: c.format, relative: c.relative, bench: bm ? encodeRef(bm.ref) : s.bench,
+    setSt({ ...s, refs: picked.map((x) => `s:${x.id}`), tf: c.tf || s.tf, format: c.format, relative: c.relative, bench: bm ? encodeRef(bm.ref) : null,
       title: `${c.group?.name || "Largest stocks"}${c.country ? ` · ${c.country}` : ""} · top ${picked.length} by ${rankedByTurnover(picked) ? "turnover (traded value, not market cap)" : "market cap"}` });
     setNote({ kind: "", text: `Read as: ${c.understood.join(" · ")}${bm ? ` · comparison: ${bm.ref.label} (${bm.why})` : ""}. ${picked.length < c.n ? `Only ${picked.length} found.` : ""}` });
   };
@@ -182,7 +183,7 @@ export default function Tiles({ route }) {
         <TfPicker value={s.tf} onChange={(tf) => set({ tf, tileTf: {} })} />
         <button className={`btn sm ${Object.values(studies).some((x) => x?.on) ? "primary" : ""}`} onClick={() => setTrayOpen(!trayOpen)} title="Add any indicator from the library to every tile">Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""} ▾</button>
         <Seg value={s.relative ? "rel" : "abs"} options={[{ value: "abs", label: "Absolute price" }, { value: "rel", label: "Relative" }]} onChange={(x) => set({ relative: x === "rel" })} />
-        {s.relative && <><span className="small muted">vs</span><InstrumentPicker value={benchRef ? { label: benchRef.label } : null} onChange={(r) => set({ bench: encodeRef(r) })} placeholder="Comparison index or stock…" width={200} category={false} /></>}
+        {s.relative && <><span className="small muted">vs</span><InstrumentPicker value={benchRef ? { label: benchRef.label } : null} onChange={(r) => set({ bench: r ? encodeRef(r) : null })} placeholder="Each stock's benchmark (BSE 500 / S&P 500)" width={240} category={false} />{benchRef && <button className="btn sm ghost" title="Back to each stock's own benchmark" onClick={() => set({ bench: null })}>✕</button>}</>}
         <Seg value={s.format} options={[{ value: "MMA", label: "MMA" }, { value: "ACC", label: "ACC" }, { value: "PLAIN", label: "Plain" }]} onChange={(format) => set({ format })} />
         {!s.relative && <select className="input sm" value={s.price} onChange={(e) => set({ price: e.target.value })} title="Price as a line (green up / red down), bars or candles">{PRICE_STYLES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>}
         <Check checked={s.log} onChange={(x) => set({ log: x })}>Log</Check>
@@ -207,7 +208,7 @@ export default function Tiles({ route }) {
       {!refs.length ? <Empty>Choose a country and a sector above and press “Show tiles”, fill from a watchlist, type a command, or add tiles one by one.</Empty> : (
         <div ref={gridRef} className="anl tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {shown.map((i) => (
-            <Tile key={s.refs[i] + i} r={refs[i]} i={i} bench={s.relative ? benchRef : null} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set({ tileTf: { ...(s.tileTf || {}), [i]: t } })} studies={studies} v={view} rsiPane={s.rsi} full={max.length > 0}
+            <Tile key={s.refs[i] + i} r={refs[i]} i={i} relative={s.relative} benchChoice={benchRef} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set({ tileTf: { ...(s.tileTf || {}), [i]: t } })} studies={studies} v={view} rsiPane={s.rsi} full={max.length > 0}
               height={tileH} sync={max.length ? null : sync} maximised={max.includes(i)} marked={marked === i}
               onMax={(e) => toggleMax(i, e)} onChange={() => setPicking({ index: i, initial: "" })} onRemove={() => remove(i)} />
           ))}
@@ -218,15 +219,21 @@ export default function Tiles({ route }) {
   );
 }
 
-function Tile({ r, i, bench, mode, tf, onTf, studies, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
+function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
   const [ind] = useIndSettings();
   const d = useData();
   const sec = r.kind === "sec" ? d.secById.get(r.id) : null;
+  // relative tiles with no comparison picked: each stock against its own benchmark (it used to load no comparison at all)
+  const bench = useMemo(() => (!rel ? null : benchChoice || (sec ? stockBenchmark(sec, d.secs) : { kind: "index", key: "CW|USD|G", label: "Global CW (USD)" })), [rel, benchChoice, sec, d.secs]);
   const { data, loading, error } = useAsync(async () => {
     const bars = await loadInstrument(d.api, r, d);
     if (!bars) return { bars: null };
     let b = null, aligned = null;
-    if (bench) { b = await loadInstrument(d.api, bench, d); if (b) aligned = await alignCurrency(d.api, bars, b); }
+    if (bench) {
+      b = await loadInstrument(d.api, bench, d).catch(() => null);
+      if (b && !b.label) b.label = bench.label;
+      if (b) aligned = await alignCurrency(d.api, bars, b).catch(() => null);
+    }
     return { bars, b, aligned };
   }, [r.kind, r.id, r.key, bench?.kind, bench?.id, bench?.key]);
   const m0 = d.info.methodology.indicators;

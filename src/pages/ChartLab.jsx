@@ -24,7 +24,6 @@ import { loadInstrument } from "../lib/series.js";
 import { aggregate, emaStrict, rsi, macd } from "../../engine/indicators.js";
 import { heikinAshi, supportResistance, renko, kagi, pointFigure, lineBreak, volumeProfile, fibonacci, valueArea } from "../../engine/chartTools.js";
 import { chartPatterns } from "../../engine/patterns.js";
-import { countryFamily } from "../../engine/geography.js";
 import { getDerivApi } from "../data/derivApi.js";
 import { NSE_INDEX_UNDERLYINGS } from "../../engine/deriv/nse.js";
 import { candlePatternsAt, CANDLE_PATTERNS } from "../../engine/candles.js";
@@ -45,7 +44,7 @@ import { DRAW_TOOLS, ANNOTATIONS, annotationShape, safeColor, shade } from "../.
 import { evalFormula } from "../../engine/formula.js";
 import { seasonality, seasonalOverlay } from "../../engine/seasonality.js";
 import { rsc } from "../../engine/indicators.js";
-import { alignCurrency } from "../lib/series.js";
+import { alignCurrency, stockBenchmark } from "../lib/series.js";
 import { useIndSettings, linesLabel, listLabel } from "../lib/indSettings.js";
 import { IndicatorSettingsButton } from "../components/IndicatorSettings.jsx";
 import { movingAverage } from "../../engine/studies.js";
@@ -83,6 +82,13 @@ export default function ChartLab({ route }) {
   const [ind] = useIndSettings();
   const v = { ...DEFAULT_VIEW, ...view };
   const set = (patch) => setView({ ...v, ...patch });
+  // The comparison belongs to ONE chart. It used to be saved once and carried to every stock (a Sensex picked once stayed on
+  // every chart). Now it is kept per instrument; with none picked no compare line is drawn and RSC-based studies use the
+  // stock's own benchmark (BSE 500 for India, S&P 500 for the US, else its country index).
+  const cmpSel = id ? (v.cmpBy || {})[id] || null : null;
+  const setCmp = (r) => { const by = { ...(v.cmpBy || {}) }; if (r) by[id] = r; else delete by[id]; setView({ ...v, cmp: null, cmpBy: by }); };
+  const defBench = useMemo(() => stockBenchmark(sec, d.secs), [sec, d.secs]);
+  const rscRef = cmpSel || defBench;
   useChartKeys({ onTf: (tf) => set({ tf }), onSearch: (ch) => setPicking({ initial: ch }) });
   // a chart link shared in a chat opens on its own period (#/chart/<id>?tf=W)
   useEffect(() => { const t = route.query?.tf; if (t && /^[0-9]*[DWMQHNY]$/i.test(t) && t !== v.tf) set({ tf: t.toUpperCase() }); }, [route.query?.tf]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -91,7 +97,7 @@ export default function ChartLab({ route }) {
   useEffect(() => {
     const c = route.query?.cmp; if (!c) return;
     const ref = c.startsWith("s:") ? { kind: "sec", id: c.slice(2) } : c.startsWith("i:") ? { kind: "index", key: c.slice(2), label: c.slice(2).replace(/\|/g, " ") } : c.startsWith("x:") ? { kind: "x", key: c.slice(2) } : null;
-    if (ref && (v.cmp?.id !== ref.id || v.cmp?.key !== ref.key)) set({ cmp: ref });
+    if (ref && (cmpSel?.id !== ref.id || cmpSel?.key !== ref.key)) setCmp(ref);
   }, [route.query?.cmp]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const st = route.query?.style; if (st && STYLES.some((x) => x[0] === st) && st !== v.style) set({ style: st }); }, [route.query?.style]); // eslint-disable-line react-hooks/exhaustive-deps
   const [allDrawings, setAllDrawings] = usePersistent("drawings", {});
@@ -103,10 +109,11 @@ export default function ChartLab({ route }) {
 
   const { data, loading } = useAsync(async () => {
     if (!id) return null;
-    const [inst, snap, cmp] = await Promise.all([loadInstrument(d.api, { kind: "sec", id }, d), d.api.snapshot(id), v.cmp ? loadInstrument(d.api, v.cmp, d) : null]);
+    const [inst, snap, cmp] = await Promise.all([loadInstrument(d.api, { kind: "sec", id }, d), d.api.snapshot(id), rscRef ? loadInstrument(d.api, rscRef, d).catch(() => null) : null]);
+    if (cmp && !cmp.label) cmp.label = rscRef.label || d.secById.get(rscRef.id)?.symbol || rscRef.key;
     const aligned = inst && cmp ? await alignCurrency(d.api, inst, cmp) : null;
-    return { inst, snap, cmp, aligned };
-  }, [id, v.cmp?.id, v.cmp?.key]);
+    return { inst, snap, cmp, aligned, picked: !!cmpSel };
+  }, [id, rscRef?.id, rscRef?.key]);
 
   const fullBars0 = useMemo(() => (data?.inst ? aggregate({ ...data.inst, volume: data.inst.volume || data.inst.close.map(() => 0) }, v.tf) : null), [data, v.tf]);
   // relative strength vs the "Compare with" series on these candles (formula name: rsc)
@@ -204,7 +211,7 @@ export default function ChartLab({ route }) {
     c.toBlob((b) => downloadBlob(b, `${sec.symbol}_${v.tf}_${bars?.time.at(-1)}.png`));
   };
   const shareLink = () => {
-    const c = v.cmp, q = new URLSearchParams({ tf: v.tf, style: v.style });
+    const c = cmpSel, q = new URLSearchParams({ tf: v.tf, style: v.style });
     if (c) q.set("cmp", c.kind === "sec" ? `s:${c.id}` : c.kind === "index" ? `i:${c.key}` : c.kind === "x" ? `x:${c.key}` : "");
     if (!q.get("cmp")) q.delete("cmp");
     return `#/chart/${id}?${q}`;
@@ -254,9 +261,9 @@ export default function ChartLab({ route }) {
         </div>
         <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 8 }}>
           <span className="small muted">Compare with</span>
-          <InstrumentPicker value={v.cmp} onChange={(r) => set({ cmp: r })} width={220} placeholder="Index or stock…" />
-          {v.cmp && <button className="btn sm ghost" onClick={() => set({ cmp: null })}>✕</button>}
-          <button className="btn sm" onClick={() => set({ cmp: { kind: "index", key: `${countryFamily(sec.country)}|LCL|C:${sec.country}`, label: `${sec.country} ${countryFamily(sec.country)} (local)` } })}>vs its market</button>
+          <InstrumentPicker value={cmpSel} onChange={(r) => setCmp(r)} width={220} placeholder="Index or stock…" />
+          {cmpSel && <button className="btn sm ghost" onClick={() => setCmp(null)}>✕</button>}
+          <button className="btn sm" onClick={() => setCmp(defBench)} title="BSE 500 for India, S&P 500 for the US, else the country index">vs {defBench?.label?.split(" (")[0] || "its market"}</button>
           <span className="sep" />
           <span className="small muted">Draw</span>
           <select className="input sm" value={tool} onChange={(e) => setTool(e.target.value)} title="Drawing tools (saved for this instrument)">
@@ -271,7 +278,7 @@ export default function ChartLab({ route }) {
           <button className="btn sm" style={{ color: "#16a34a" }} onClick={() => practice("buy")} title="Practice portfolio: buy at the latest close">Practice buy</button>
           <button className="btn sm" style={{ color: "#dc2626" }} onClick={() => practice("sell")} title="Practice portfolio: sell at the latest close">Practice sell</button>
           <button className="btn sm" onClick={png}>PNG</button>
-          <SendChartButton title={`${sec.symbol}${v.cmp ? ` vs ${(v.cmp.label || v.cmp.key || "").split(" · ")[0]}` : ""} · ${v.tf}`} getBlob={shareBlob} link={shareLink} />
+          <SendChartButton title={`${sec.symbol}${cmpSel ? ` vs ${(cmpSel.label || cmpSel.key || "").split(" · ")[0]}` : ""} · ${v.tf}`} getBlob={shareBlob} link={shareLink} />
           <button className="btn sm" onClick={pdf}>PDF</button>
         </div>
         {tool !== "none" && !timeStyle && <div className="note small" style={{ marginTop: 6 }}>Drawings work on Candles, Heikin-Ashi and Line.</div>}
@@ -283,7 +290,7 @@ export default function ChartLab({ route }) {
       </div>
       {loading || !bars ? <Loading what="prices" /> : v.style === "tpo" ? <div className="card"><TpoView bars={bars} /></div> : (
         <div className="card" style={{ padding: 6, position: "relative" }}>
-          <ChartCanvas key={`${id}|${v.style}`} name={sec.symbol} bars={bars} v={v} levels={levels} extraLines={extraLines} patterns={patterns} cmp={data.cmp} drawings={timeStyle ? drawings.filter((x) => !x.hidden) : []} tool={timeStyle ? tool : "none"}
+          <ChartCanvas key={`${id}|${v.style}`} name={sec.symbol} bars={bars} v={v} levels={levels} extraLines={extraLines} patterns={patterns} cmp={data.picked ? data.cmp : null} drawings={timeStyle ? drawings.filter((x) => !x.hidden) : []} tool={timeStyle ? tool : "none"}
             onDraw={(dw) => setDrawings([...drawings, { id: uid(), ...dw }])} onChart={(c) => { chartRef.current = c; }} extra={overlays} />
           {overlays?.errors?.length > 0 && <div className="note warn small">{overlays.errors.join(" · ")}</div>}
           {replay && <div className="note small">Replay: candles after {bars.time.at(-1)} are hidden.</div>}
@@ -294,7 +301,7 @@ export default function ChartLab({ route }) {
             {patterns.map((p) => <Badge key={p.key} kind={p.dir > 0 ? "g" : p.dir < 0 ? "r" : ""} title={`${p.start} → ${p.end}${p.level ? ` · level ${p.level.toFixed(2)}` : ""}${p.target ? ` · measured move ${p.target.toFixed(2)}` : ""}`}>{p.label} · {p.status}</Badge>)}
             {foLevels.length > 0 && <span className="muted">F&O levels from the {foLevels[0].asOf} session (OI walls and max pain are exchange OI; gamma flip is a model estimate)</span>}
             {fib && <span className="muted">Fibonacci: {fib.note}</span>}
-            {v.cmp && <span className="muted">Compare line rebased to {sec.symbol}'s first close in view</span>}
+            {cmpSel && <span className="muted">Compare line rebased to {sec.symbol}'s first close in view</span>}
           </div>
         </div>
       )}

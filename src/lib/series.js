@@ -67,3 +67,12 @@ export async function alignCurrency(api, a, b) {
 
 /** Default benchmark for a security: its country CW index in local currency. */
 export const defaultBenchmark = (sec) => (sec ? { kind: "index", key: `${countryFamily(sec.country)}|LCL|C:${sec.country}`, label: `${sec.country} ${countryFamily(sec.country)} (local)` } : { kind: "index", key: "CW|USD|G", label: "Global CW (USD)" });
+
+/** The benchmark a stock is read against everywhere (stacked screens, Chart lab): BSE 500 for India, S&P 500 for the US,
+ *  else its country index. Never the Sensex: the owner's reference for India is the BSE 500. */
+export function stockBenchmark(sec, secs) {
+  if (!sec) return defaultBenchmark(null);
+  if (sec.country === "India") { const b = secs.find((x) => x.symbol === "BSE500"); if (b && b.id !== sec.id) return { kind: "sec", id: b.id, label: "BSE 500" }; }
+  if (sec.country === "United States") { const b = secs.find((x) => x.symbol === "^GSPC" && x.assetClass === "Index"); if (b && b.id !== sec.id) return { kind: "sec", id: b.id, label: "S&P 500" }; }
+  return defaultBenchmark(sec);
+}

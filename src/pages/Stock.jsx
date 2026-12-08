@@ -11,8 +11,8 @@ import { href } from "../lib/router.js";
 import { PageHead, Badge, Pct, Loading, Seg, Select, STAGE_BADGE, TREND_BADGE, Kpi } from "../components/ui.jsx";
 import { TvChart, ChartSync } from "../components/TvChart.jsx";
 import { LiveQuote, IntradayChart } from "../components/Live.jsx";
-import { loadInstrument } from "../lib/series.js";
-import { aggregate } from "../../engine/indicators.js";
+import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
+import { aggregate, rsc } from "../../engine/indicators.js";
 import { useIndSettings } from "../lib/indSettings.js";
 import { studyOverlays } from "../lib/chartOverlays.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
@@ -20,6 +20,7 @@ import { StudyPane } from "../components/AnalystPane.jsx";
 import { StudySets } from "../components/StudySets.jsx";
 import { StockOverview } from "../components/StockOverview.jsx";
 import { CompanyFinancials } from "../components/CompanyFinancials.jsx";
+import { PeerComparison } from "../components/HoldingPanel.jsx";
 import { EVENT_LABEL } from "../../engine/signals.js";
 import { WW_TREND_LABEL } from "../../engine/weightWatcher.js";
 import { Explain } from "./Scores.jsx";
@@ -29,6 +30,15 @@ import { setAgentContext } from "../components/AgentPanel.jsx";
 import { fmtInr, fmtMoney, fmtNum } from "../lib/format.js";
 import { GBadge, Jump } from "../components/glocomUi.jsx";
 import { ETI_CHARACTERISTICS, groupEti } from "../../engine/eti.js";
+
+// The chart opens on the last year of daily candles (3 years weekly, 10 years monthly, 20 years quarterly; longer periods
+// show everything). The whole history is still loaded: scroll or zoom out to see it.
+const OPEN_YEARS = { D: 1, W: 3, M: 10, Q: 20 };
+function openRange(bars, tf) {
+  const yrs = OPEN_YEARS[tf]; const t = bars?.time; if (!yrs || !t?.length) return undefined;
+  const end = t[t.length - 1], from = `${+end.slice(0, 4) - yrs}${end.slice(4)}`;
+  return from <= t[0] ? undefined : { from, to: end };
+}
 
 export default function Stock({ route }) {
   const d = useData();
@@ -46,12 +56,18 @@ export default function Stock({ route }) {
   const { data, loading } = useAsync(async () => {
     const [snap, inst, events] = await Promise.all([d.api.snapshot(id), loadInstrument(d.api, { kind: "sec", id }, d), d.api.events(id)]);
     const ww = snap?.ww?.parentKey ? await d.api.ww(snap.ww.parentKey, "stock") : null;
-    return { snap, inst, events, ww };
+    // the stock's benchmark (BSE 500 / S&P 500 / country index), so indicators can take RSC as their input
+    const bRef = stockBenchmark(d.secById.get(id), d.secs);
+    const bench = inst && bRef ? await loadInstrument(d.api, bRef, d).catch(() => null) : null;
+    const aligned = inst && bench ? await alignCurrency(d.api, inst, bench).catch(() => null) : null;
+    return { snap, inst, events, ww, bench, aligned };
   }, [id]);
 
   const charts = useMemo(() => {
     if (!data?.inst) return null;
-    const b = aggregate({ ...data.inst, volume: data.inst.volume || data.inst.close.map(() => 0) }, tf);
+    const b0 = aggregate({ ...data.inst, volume: data.inst.volume || data.inst.close.map(() => 0) }, tf);
+    let b = b0;
+    if (data.bench && data.aligned) { const r = rsc(data.inst.time, data.aligned.a, data.bench.time, data.aligned.b, tf, ind.rscBase); const m = new Map(r.time.map((x, i) => [x, r.value[i]])); b = { ...b0, rsc: b0.time.map((x) => m.get(x) ?? null) }; }
     const markers = [];
     for (const r of data.snap?.f?.results || []) {
       if (!r.filed || r.filed < b.time[0]) continue;
@@ -108,13 +124,14 @@ export default function Stock({ route }) {
               <Seg value={tf} options={CHART_TFS} onChange={setTf} />
             </div>
             {showInd && <div className="stack" style={{ gap: 6, padding: "0 4px 8px" }}><div className="row"><StudySets kind="studies" value={studies} onLoad={setStudies} /></div><StudiesPanel studies={studies} onChange={setStudies} /></div>}
-            <TvChart height={380} title={sec.symbol} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend />
-            <TvChart height={90} series={charts.vol} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} />
+            <TvChart height={380} title={sec.symbol} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}`} />
+            <TvChart height={90} series={charts.vol} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}:v`} />
             {charts.panes.map((pn) => <StudyPane key={pn.key} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>)}
           {sec.assetClass === "Stock" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
           {sec.assetClass === "Stock" && <CompanyFinancials sec={sec} />}
+          {sec.assetClass === "Stock" && sec.country !== "India" && <div className="card"><h3>Peer comparison</h3><PeerComparison sec={sec} /></div>}
           {data?.inst && <TechnicalRatingPanel daily={data.inst} />}
           <div className="grid g2">
             <div className="card"><h3>Timeframe states</h3>

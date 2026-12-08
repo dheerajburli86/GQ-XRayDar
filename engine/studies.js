@@ -916,15 +916,22 @@ export function relativeStrength(c, bench, { rocN = 63, mansfieldN = 200, ratioN
   return { rs, rsRoc, mansfield, rrgRatio, rrgMom, beta, corr };
 }
 
-export const SOURCE_STUDIES = new Set(["ma", "ma2", "ma3", "rsi", "macd", "bb", "bbpct", "trix", "cmo", "ppo", "dpo", "coppock", "stochRsi", "momentum", "tsi", "hv", "stddev", "linreg", "lrslope", "envelope", "ulcer", "roc", "kst", "kama", "zlema", "alma", "mcginley", "smma", "t3", "zscore"]);
+export const SOURCE_STUDIES = new Set(["ma", "ma2", "ma3", "rsi", "rsi2", "macd", "bb", "bbpct", "trix", "cmo", "ppo", "dpo", "coppock", "stochRsi", "momentum", "tsi", "hv", "stddev", "linreg", "lrslope", "envelope", "ulcer", "roc", "kst", "kama", "zlema", "alma", "mcginley", "smma", "t3", "zscore"]);
 export const SOURCES = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"];
+/** Inputs other than price an own-panel indicator can be computed on (owner, 2026-12-08): RSI(14) of the close, RSI of that
+ *  RSI, and RSC (close / the comparison series). Price-panel studies take price inputs only (an RSI is not on the price scale). */
+export const DERIVED_SOURCES = [["rsi", "RSI"], ["rsi2", "RSI of RSI"], ["rsc", "RSC (vs benchmark)"]];
+export const SOURCE_LABEL = { close: "Price (close)", open: "open", high: "high", low: "low", hl2: "hl2", hlc3: "hlc3", ohlc4: "ohlc4", rsi: "RSI", rsi2: "RSI of RSI", rsc: "RSC (vs benchmark)" };
+/** Kinds offered when adding a custom moving average; Simple and Exponential first. */
+export const CUSTOM_MA_KINDS = [["SMA", "Simple (SMA)"], ["EMA", "Exponential (EMA)"], ["WMA", "Weighted (WMA)"], ["HMA", "Hull (HMA)"], ["DEMA", "Double exp. (DEMA)"], ["TEMA", "Triple exp. (TEMA)"], ["SMMA", "Smoothed (SMMA)"]];
 
 /** Catalogue for the UI: key, label, where it is drawn, default parameters. */
 export const STUDIES = [
   { key: "ma", label: "Moving average (1)", pane: "price", params: { kind: "EMA", n: 20 } },
   { key: "ma2", label: "Moving average (2)", pane: "price", params: { kind: "EMA", n: 50 } },
   { key: "ma3", label: "Moving average (3)", pane: "price", params: { kind: "SMA", n: 200 } },
-  { key: "rsi", label: "RSI (Relative Strength Index)", pane: "own", params: { n: 14, hi: 70, lo: 30 } },
+  { key: "rsi", label: "RSI (Relative Strength Index)", pane: "own", params: { n: 14, hi: 70, lo: 30, source: "close" } },
+  { key: "rsi2", label: "RSI of RSI", pane: "own", params: { n: 14, hi: 70, lo: 30, source: "rsi" } },
   { key: "macd", label: "MACD", pane: "own", params: { fast: 12, slow: 26, signal: 9 } },
   { key: "ichimoku", label: "Ichimoku cloud", pane: "price", params: { tenkan: 9, kijun: 26, spanB: 52, shift: 26 } },
   { key: "psar", label: "Parabolic SAR", pane: "price", params: { step: 0.02, max: 0.2 } },

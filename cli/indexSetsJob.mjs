@@ -5,7 +5,7 @@ import { buildIndexSets, spliceBack, repairLevelBreaks, coverageOf, limitationsO
 import { indexSetDefs, CAP_COUNTRY, LEAF, LONG_HISTORY, LONG_PROXY, longKey, longFxKey, etfOldKey } from "../engine/reference/indexSets.js";
 import { refresh, save, toUsd } from "./fmpBars.mjs";
 
-export const METHOD = "Composite in USD, base 100, rebalanced on the first session of each month (weights drift in between). Weights are market-cap weights (ETF sets: each fund's AUM; exchange sets: the member country's total market cap) using TODAY'S sizes on every date, because no size history is held; a set with any member that has no size stays equal-weighted (the page says which). The set starts on the first day any member has data (as far back as 1990 where the data exists) and each member joins at the next rebalance after it has a return, so early years rest on fewer members (the page says how many). Older bars of a member come from the exchange / FMP history, scaled to match the app's own series on the day they meet. Price returns only. Missing members are listed on the Index sets page, never filled in.";
+export const METHOD = "Composite in USD, base 100, rebalanced on the first session of each month (weights drift in between). Weights are market-cap weights (ETF sets: each fund's AUM; exchange sets: the member country's total market cap) with constant shares: a member's size on a past date is today's size scaled by its price then against its price now (no size history is held); a set with any member that has no size stays equal-weighted (the page says which). The set starts on the first day any member has data (as far back as 1990 where the data exists) and each member joins at the next rebalance after it has a return, so early years rest on fewer members (the page says how many). Older bars of a member come from the exchange / FMP history, scaled to match the app's own series on the day they meet. Price returns only. Missing members are listed on the Index sets page, never filled in.";
 
 /** Fetches the long histories the sets need into tas_xasset_bars under their own names (never over the series the app shows). */
 export async function backfillLong(pool, { fmpKey, fetchImpl = fetch, log = console.log, pause = 120 } = {}) {
@@ -135,7 +135,7 @@ export async function runIndexSets(pool, { log = console.log, fmpKey = process.e
       values ($1,$2,'Index','Global',null,'USD',$3,$4::date[],$5,now())
       on conflict (symbol) do update set label = excluded.label, category = excluded.category, region = excluded.region, country = excluded.country,
         currency = excluded.currency, source = excluded.source, dates = excluded.dates, close = excluded.close, updated_at = now()`,
-    [def.symbol, def.label, `GQ index set from the workbook "${def.sheet === "etf" ? "US ETF Indices" : "Exchange Major Indices"}": ${meta}${note} ${ww?.weighting === "cap" ? "Market-cap weighted (today's sizes)" : "Equal-weighted (a member has no size)"}, USD`, series.dates, series.close]);
+    [def.symbol, def.label, `GQ index set from the workbook "${def.sheet === "etf" ? "US ETF Indices" : "Exchange Major Indices"}": ${meta}${note} ${ww?.weighting === "cap" ? "Market-cap weighted (constant shares)" : "Equal-weighted (a member has no size)"}, USD`, series.dates, series.close]);
     n++;
   }
   // a set renamed in the workbook (item 21a: GQ prefix on every set) leaves its old symbol behind: remove what this run no longer produces

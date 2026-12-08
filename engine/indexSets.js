@@ -25,6 +25,10 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
   const all = [...new Set(live.flatMap((s) => s.dates))].sort();
   const maps = live.map((s) => { const m = new Map(); for (let i = 0; i < s.dates.length; i++) if (s.close[i] > 0) m.set(s.dates[i], s.close[i]); return m; });
   const last = live.map(() => null), lastAt = live.map(() => 0), val = live.map(() => 0);
+  // Constant shares: a member's size on a past date = today's size x (its close then / its latest close). With today's size
+  // used unchanged on every date, each rebalance reset the weights to the same split and Weight Watcher drew flat lines.
+  const finalClose = live.map((s) => { for (let i = s.close.length - 1; i >= 0; i--) if (s.close[i] > 0) return s.close[i]; return null; });
+  const sizeAt = (k) => (finalClose[k] > 0 && last[k] > 0 ? liveSize[k] * last[k] / finalClose[k] : liveSize[k]);
   const need = Math.max(1, Math.ceil(startShare * live.length));
   const dates = [], close = [], count = [];
   // Weight Watcher for the sets: each member's share of the set right after the first rebalance of each quarter
@@ -42,7 +46,7 @@ export function composeEqualWeight(series, { startShare = START_SHARE, carry = C
     const act = []; for (let k = 0; k < live.length; k++) if (last[k] != null && (t - lastAt[k]) / 864e5 <= carry) act.push(k);
     if (!act.length) { idle = true; val.fill(0); return; }   // nobody has a fresh close: hold the level, re-weigh when a member returns
     idle = false; val.fill(0);
-    if (capWeighted) { const tot = act.reduce((a, k) => a + liveSize[k], 0); for (const k of act) val[k] = level * liveSize[k] / tot; }
+    if (capWeighted) { const tot = act.reduce((a, k) => a + sizeAt(k), 0); for (const k of act) val[k] = level * sizeAt(k) / tot; }
     else for (const k of act) val[k] = level / act.length;
   };
   for (let di = 0; di < all.length; di++) {

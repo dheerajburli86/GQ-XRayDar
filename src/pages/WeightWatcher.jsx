@@ -133,7 +133,7 @@ export default function WeightWatcher({ route }) {
               </div>
             </div>
             {ptype === "IS" && <div className="note small" style={{ margin: "4px 6px" }}>{grp.weighting === "cap"
-              ? "Market-cap weights using today's sizes on every date (ETFs: each fund's AUM; exchange indices: the country's total market cap), because no size history is held. Weights are shown right after each quarterly rebalance."
+              ? "Market-cap weights with constant shares: a member's size on a past date is today's size (ETFs: the fund's AUM; exchange indices: the country's total market cap) scaled by its price then against its price now, since no size history is held. Weights are shown right after each quarterly rebalance."
               : "This set is equal-weighted: one of its members has no market cap / AUM, so every member holds the same share and the lines overlap."}</div>}
             <TvChart height={Math.max(560, Math.round((typeof window !== "undefined" ? window.innerHeight : 900) * 0.68))} series={series} hoverNames logScale={log} scaleMargins={{ top: 0.06, bottom: 0.04 }} />
             {grp.gaps?.length > 0 && <div className="note small" style={{ margin: "4px 6px" }}>

@@ -7,7 +7,9 @@ import { frama, smiErgodic, cumulativeVolumeDelta, intradayIntensity, vwmacd, re
 import { orderBlocks, supplyDemand, autoTrendlines, elliottImpulses, harmonicPatterns, gannFan, mesaCycle, dominantCycle, volatilityCones, demandIndex, priceVolumeRank, periodRanges } from "../../engine/studiesAuto.js";
 import { zlema, smma, mcginley, alma, vwma, t3, accelerator, qstick, connorsRsi, volumeIndex, chaikinVolatility, zScore, starc, stdErrorBands, averageRangePct, volatilityRatio, upDownVolume, volumeZoneOscillator, schaffTrendCycle, stochasticMomentum, marketStructure, fairValueGaps } from "../../engine/studiesMore.js";
 import { rsi as rsiCalc, macd as macdCalc } from "../../engine/indicators.js";
-import { movingAverage } from "../../engine/studies.js";
+import { movingAverage, SOURCE_LABEL } from "../../engine/studies.js";
+
+const RSC_NOTE = "RSC input needs a comparison series: pick one with \"Compare with\" (Chart lab) or open the RSC screens.";
 import { geometry } from "../../engine/drawings.js";
 import { evalFormula, isCondition } from "../../engine/formula.js";
 import { computeProjection } from "../../engine/projection.js";
@@ -69,7 +71,22 @@ export function studyOverlays(b, studies = {}, tf = "D") {
   };
   // price input ("source") for studies built on one series, as on TradingView
   const SRC = { close: c, open: o || c, high: h, low: l, hl2: h.map((x, i) => (x + l[i]) / 2), hlc3: h.map((x, i) => (x + l[i] + c[i]) / 3), ohlc4: h.map((x, i) => ((o ? o[i] : c[i]) + x + l[i] + c[i]) / 4) };
-  const S = (k) => SRC[P(k).source] || c;
+  // derived inputs (own-panel studies only): RSI(14) of the close, RSI of that RSI, RSC vs the comparison series
+  const rsiP = rsiCalc(c, 14);
+  Object.assign(SRC, { rsi: rsiP, rsi2: rsiCalc(rsiP, 14), rsc: Array.isArray(b.rsc) ? b.rsc : c.map(() => null) });
+  const S = (k) => {
+    const src = P(k).source;
+    if (src === "rsc" && !Array.isArray(b.rsc)) { if (!out.notes.includes(RSC_NOTE)) out.notes.push(RSC_NOTE); }
+    return SRC[src] || c;
+  };
+  const srcName = (k, dflt) => { const src = P(k).source; return src && src !== dflt && SOURCE_LABEL[src] ? ` of ${SOURCE_LABEL[src]}` : ""; };
+  // custom moving averages: any number, each its own type / period / colour (studies.mas = [{id, on, kind, n, color, width, source}])
+  for (const m of Array.isArray(studies.mas) ? studies.mas : []) {
+    if (!m || m.on === false) continue;
+    const n = Math.min(2000, Math.max(1, Math.round(+m.n) || 20)), kind = String(m.kind || "SMA").toUpperCase();
+    const src = SRC[m.source] && !["rsi", "rsi2", "rsc"].includes(m.source) ? SRC[m.source] : c;
+    out.price.push(line(L(t, movingAverage(kind, src, n)), m.color || "#38bdf8", { title: `${kind} ${n}`, lineWidth: +m.width || 2 }));
+  }
   if (on("ichimoku")) { const p0 = out.price.length, q0 = out.panes.length; {
     const ic = ichimoku(h, l, c, { tenkan: +P("ichimoku").tenkan || 9, kijun: +P("ichimoku").kijun || 26, spanB: +P("ichimoku").spanB || 52, shift: Math.max(0, Math.round(+P("ichimoku").shift || 26)) });
     const ext = [...t]; for (let k = 1; k <= ic.shift; k++) ext.push(addSessions(t[t.length - 1], k, tf));
@@ -110,7 +127,8 @@ export function studyOverlays(b, studies = {}, tf = "D") {
   const zero = [{ price: 0, color: "#6b7280" }];
   const hist = (vals, title, k = histKey) => ({ type: "histogram", data: L(t, vals).map((x) => ({ ...x, color: x.value >= 0 ? UPC(k) : DNC(k) })), options: { title } });
   const main = (vals, color, title, priceLines) => ({ ...line(L(t, vals), color, { title, lineWidth: 2 }), ...(priceLines ? { priceLines } : {}) });
-  if (on("rsi")) { const p0 = out.price.length, q0 = out.panes.length; { const n = N("rsi", "n", 14); pane("rsi", `RSI (${n})`, [main(rsiCalc(S("rsi"), n), "#a78bfa", "RSI", lv("rsi", 70, 30))]); } style("rsi", p0, q0); }
+  if (on("rsi")) { const p0 = out.price.length, q0 = out.panes.length; { const n = N("rsi", "n", 14); pane("rsi", `RSI (${n})${srcName("rsi", "close")}`, [main(rsiCalc(S("rsi"), n), "#a78bfa", "RSI", lv("rsi", 70, 30))]); } style("rsi", p0, q0); }
+  if (on("rsi2")) { const p0 = out.price.length, q0 = out.panes.length; { const n = N("rsi2", "n", 14); pane("rsi2", `RSI (${n}) of ${SOURCE_LABEL[P("rsi2").source] || "RSI"}`, [main(rsiCalc(S("rsi2"), n), "#f472b6", "RSI²", lv("rsi2", 70, 30))]); } style("rsi2", p0, q0); }
   if (on("macd")) { const p0 = out.price.length, q0 = out.panes.length; { const m = macdCalc(S("macd"), N("macd", "fast", 12), N("macd", "slow", 26), N("macd", "signal", 9)); pane("macd", `MACD (${N("macd", "fast", 12)}, ${N("macd", "slow", 26)}, ${N("macd", "signal", 9)})`, [hist(m.hist, "Histogram", "macd"), main(m.line, "#38bdf8", "MACD", zero), line(L(t, m.signal), "#f59e0b", { title: "Signal" })]); } style("macd", p0, q0); }
   if (on("bbpct")) { const p0 = out.price.length, q0 = out.panes.length; { const x = bollinger(S("bbpct"), N("bbpct", "n", 20), N("bbpct", "k", 2)); pane("bbpct", "Bollinger %B", [main(x.pctB, "#a78bfa", "%B", [{ price: 1, color: "#dc2626" }, { price: 0, color: "#16a34a" }])]); pane("bbw", "Bollinger bandwidth %", [main(x.width, "#a78bfa", "Width %")]); } style("bbpct", p0, q0); }
   if (on("cci")) { const p0 = out.price.length, q0 = out.panes.length; pane("cci", "CCI", [main(cci(h, l, c, N("cci", "n", 20), N("cci", "constant", 0.015)), "#38bdf8", "CCI", lv("cci", 100, -100))]); style("cci", p0, q0); }
