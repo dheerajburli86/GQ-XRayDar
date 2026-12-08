@@ -7,8 +7,9 @@ import { CHART_TFS } from "../../engine/calendar.js";
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
-import { href } from "../lib/router.js";
-import { PageHead, Badge, Pct, Loading, Seg, Select, STAGE_BADGE, TREND_BADGE, Kpi } from "../components/ui.jsx";
+import { href, navigate } from "../lib/router.js";
+import { PageHead, Badge, Pct, Loading, Seg, Select, STAGE_BADGE, TREND_BADGE, Kpi, Tabs } from "../components/ui.jsx";
+import { CompanyNews } from "../components/CompanyNews.jsx";
 import { TvChart, ChartSync } from "../components/TvChart.jsx";
 import { LiveQuote, IntradayChart } from "../components/Live.jsx";
 import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
@@ -31,6 +32,9 @@ import { fmtInr, fmtMoney, fmtNum } from "../lib/format.js";
 import { GBadge, Jump } from "../components/glocomUi.jsx";
 import { ETI_CHARACTERISTICS, groupEti } from "../../engine/eti.js";
 
+const VIEWS = [["tf", "Techno-Fundamental", "Chart and company figures side by side"], ["fa", "Fundamental Analysis", "Company, financial statements, valuation and peers"], ["ta", "Technical Analysis", "Charts, indicators, rating and relative strength"]];
+
+
 // The chart opens on the last year of daily candles (3 years weekly, 10 years monthly, 20 years quarterly; longer periods
 // show everything). The whole history is still loaded: scroll or zoom out to see it.
 const OPEN_YEARS = { D: 1, W: 3, M: 10, Q: 20 };
@@ -52,6 +56,8 @@ export default function Stock({ route }) {
   // the price chart starts bare; indicators are added from the dropdown and saved for this person (synced to the account)
   const [studies, setStudies] = usePersistent("stock.studies", {});
   const [tab, setTab] = usePersistent("stock.tab", "fin");
+  const [view, setView] = usePersistent("stock.view", "tf");
+  const [layout, setLayout] = usePersistent("stock.layout", "split");
   const [showInd, setShowInd] = useState(false);
   const [mode, setMode] = useState("price");
   const { data, loading } = useAsync(async () => {
@@ -88,21 +94,50 @@ export default function Stock({ route }) {
   if (!sec) return <div className="empty">Unknown security</div>;
   // sections below Overview, one at a time; a stock has them all, other instruments only the ones that apply
   const isStock = sec.assetClass === "Stock";
-  const tabs = [...(isStock ? [["fin", "Financials"], ["peers", "Peer comparison"]] : []), ["tech", "Technicals"], ["score", "Score & fundamentals"], ["inflect", "Inflections"], ["notes", "Notes"]];
+  // Three ways to read a security (Shankar Sir, Dec 2026): Fundamental, Technical, or both together (Techno-Fundamental:
+  // chart and company figures side by side). Each has its own tabs; planned tabs show "Coming soon".
+  const curView = view === "fa" && !isStock ? "ta" : view;
+  const TABS = {
+    fa: [["desc", "Company description"], ["fin", "Financial analysis"], ["peers", "Relative valuation (peers)"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
+    ta: [["tech", "Technical rating & states"], ["inflect", "Inflections"], ["score", "Scores & fundamentals"], ["news", "Real-time news"], ["notes", "Notes"]],
+    tf: [...(isStock ? [["fin", "Financial analysis"], ["peers", "Relative valuation (peers)"]] : []), ["tech", "Technical rating & states"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["inflect", "Inflections"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
+  };
+  const tabs = TABS[curView].filter(([k]) => isStock || !["desc", "fin", "peers", "consensus"].includes(k));
   const curTab = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
   const sn = data?.snap?.snap;
   const inList = (k) => wls[k]?.ids.includes(id);
   return (
     <div className="stack">
-      <PageHead title={<>{`${sec.symbol} · ${sec.name}`} <a className="btn sm primary" style={{ marginLeft: 10, verticalAlign: "middle", fontSize: 12 }} href={href(`chart/${id}`)} title="Open the chart for this stock">📈 Chart</a></>} sub={<span className="crumbs">
+      <div className="stock-hero card">
+        <div className="sh-main">
+          <h1 className="sh-title"><span className="sh-sym">{sec.symbol}</span> {sec.name}</h1>
+          <div className="sh-tags">
+            {sec.exchange && <span className="sh-tag" title="Exchange">{sec.exchange}</span>}
+            <span className="sh-tag" title="Asset class">{sec.assetClass || "Stock"}</span>
+            {sec.isin && <span className="sh-tag mono" title="ISIN (international security number)">ISIN {sec.isin}</span>}
+            <span className="sh-tag" title="Country · currency">{sec.country}{sec.currency ? ` · ${sec.currency}` : ""}</span>
+          </div>
+          <div className="sh-class small">
+            <span><span className="muted">Sector</span> <b>{sec.sector || "—"}</b></span>
+            <span><span className="muted">Industry</span> <b>{sec.industryGroup || "—"}</b></span>
+            {sec.subIndustry && <span><span className="muted">Sub-industry</span> <b>{sec.subIndustry}</b></span>}
+            <span><CapLine sec={sec} /></span>
+          </div>
+          <div className="small"><span className="crumbs">
         <a href={href("explorer")}>Global</a><span className="sep">›</span><a href={href("explorer", { region: sec.region })}>{sec.region}</a><span className="sep">›</span>
         <a href={href("explorer", { region: sec.region, country: sec.country })}>{sec.country}</a>{sec.capSegment && <><span className="sep">›</span><a href={href("explorer", { region: sec.region, country: sec.country, cap: sec.capSegment })}>{sec.capSegment} Cap</a></>}
         <span className="sep">›</span><a href={href("explorer", { region: sec.region, country: sec.country, sector: sec.sector })}>{sec.sector}</a><span className="sep">›</span>
-        <a href={href("explorer", { region: sec.region, country: sec.country, sector: sec.sector, ig: sec.industryGroup })}>{sec.industryGroup}</a></span>}>
-        <a className="btn sm" href={href(`screens/RSIACC/${id}`)}>RSIACC</a><a className="btn sm" href={href(`screens/RSCACC/${id}`)}>RSCACC</a>
-        <a className="btn sm" href={href(`screens/RSIMMA/${id}`)}>RSIMMA</a><a className="btn sm" href={href(`screens/RSCMMA/${id}`)}>RSCMMA</a>
-        <Select value="" options={Object.entries(wls).map(([k, v]) => ({ value: k, label: `${inList(k) ? "✓ " : ""}${v.name}` }))} onChange={(k) => k && setWls({ ...wls, [k]: { ...wls[k], ids: inList(k) ? wls[k].ids.filter((x) => x !== id) : [...wls[k].ids, id] } })} allowEmpty="+ Watchlist" />
-      </PageHead>
+        <a href={href("explorer", { region: sec.region, country: sec.country, sector: sec.sector, ig: sec.industryGroup })}>{sec.industryGroup}</a></span></div>
+        </div>
+        <div className="sh-actions">
+          <a className="btn primary" href={href(`chart/${id}`)} title="Open the chart lab for this stock">📈 Chart</a>
+          <a className="btn" href={href(`tiles?inst=${encodeURIComponent(`s:${id}`)}`)} title="Charts of this stock and its peers in 2, 3 or 4 columns">▦ Peers' charts</a>
+          <Select value="" options={[["RSIMMA", "RSIMMA"], ["RSIACC", "RSIACC"], ["RSCMMA", "RSCMMA (vs benchmark)"], ["RSCACC", "RSCACC (vs benchmark)"]].map(([v, l]) => ({ value: v, label: l }))} onChange={(v) => v && navigate(`screens/${v}/${id}`)} allowEmpty="Analyst screens…" />
+          <Select value="" options={Object.entries(wls).map(([k, v]) => ({ value: k, label: `${inList(k) ? "✓ " : ""}${v.name}` }))} onChange={(k) => k && setWls({ ...wls, [k]: { ...wls[k], ids: inList(k) ? wls[k].ids.filter((x) => x !== id) : [...wls[k].ids, id] } })} allowEmpty="+ Watchlist" />
+          <a className="btn" href={href("alerts", { q: sec.symbol })} title="Set an alert on this stock">🔔 Alert</a>
+          <button className="btn" onClick={() => setTab("notes")} title="Your research notes on this stock">✐ Notes</button>
+        </div>
+      </div>
       <LiveQuote sec={sec} />
       {sec.dormant && <div className="note warn">No trade in the last 5 sessions (exchange data). Figures are as of the last trade; this stock is not counted in house indices, breadth or back-tests until it trades again.</div>}
       {loading ? <Loading /> : !sn ? <div className="note">No stored analysis for this security (too little history, or not in the latest run).</div> : (
@@ -116,7 +151,15 @@ export default function Stock({ route }) {
           </div>
           {sec.assetClass === "ETF" && <EtfDetails sec={sec} />}
           {sec.assetClass === "ETF" && <FundPerformancePanel sec={sec} />}
-          {!charts ? <div className="note">No price history is stored for this security.</div> : mode === "intraday" ? <><div className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} /></div><IntradayChart sec={sec} /></> : (
+          <div className="sv-bar" role="tablist" aria-label="Analysis view">
+            {VIEWS.filter(([k]) => isStock || k !== "fa").map(([k, l, tip]) => <button key={k} role="tab" aria-selected={curView === k} className={`sv-btn ${curView === k ? "on" : ""}`} onClick={() => setView(k)} title={tip}>{l}</button>)}
+            <span className="grow" />
+            {curView === "tf" && <span className="seg" title="Chart and fundamentals side by side, or one above the other">{[["split", "◧ Side by side"], ["stack", "▤ Stacked"]].map(([k, l]) => <button key={k} className={layout === k ? "on" : ""} onClick={() => setLayout(k)}>{l}</button>)}</span>}
+          </div>
+          {curView === "tf" && (
+            <div className={`tf-split ${layout === "split" ? "on" : ""}`}>
+              <div className="tf-left">
+                {!charts ? <div className="note">No price history is stored for this security.</div> : mode === "intraday" ? <><div className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} /></div><IntradayChart sec={sec} /></> : (
           <div className="card tight">
             <div className="row between wrap" style={{ padding: "0 4px 6px", gap: 6 }}>
               <span className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} />
@@ -129,10 +172,24 @@ export default function Stock({ route }) {
             {charts.panes.map((pn) => <StudyPane key={pn.key} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>)}
-          {sec.assetClass === "Stock" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
-          <div className="row wrap" style={{ gap: 6 }} role="tablist">
-            {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={curTab === k} className={`btn ${curTab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{l}</button>)}
-          </div>
+              </div>
+              {isStock && <div className="tf-right"><StockOverview sec={sec} inst={data.inst} snap={sn} /></div>}
+            </div>)}
+          {curView === "ta" && !charts ? <div className="note">No price history is stored for this security.</div> : mode === "intraday" ? <><div className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} /></div><IntradayChart sec={sec} /></> : (
+          <div className="card tight">
+            <div className="row between wrap" style={{ padding: "0 4px 6px", gap: 6 }}>
+              <span className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} />
+                <button className={`btn sm ${showInd ? "primary" : ""}`} onClick={() => setShowInd((v) => !v)}>📈 Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""}</button></span>
+              <Seg value={tf} options={CHART_TFS} onChange={setTf} />
+            </div>
+            {showInd && <div className="stack" style={{ gap: 6, padding: "0 4px 8px" }}><div className="row"><StudySets kind="studies" value={studies} onLoad={setStudies} /></div><StudiesPanel studies={studies} onChange={setStudies} /></div>}
+            <TvChart height={380} title={sec.symbol} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}`} />
+            <TvChart height={90} series={charts.vol} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}:v`} />
+            {charts.panes.map((pn) => <StudyPane key={pn.key} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
+            <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
+          </div>)}
+          {curView === "fa" && curTab === "desc" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
+          <Tabs value={curTab} onChange={setTab} tabs={tabs.map(([k, l, soon]) => ({ value: k, label: l, soon }))} />
           {curTab === "fin" && (sec.country === "India" ? <CompanyFinancials sec={sec} /> : <div className="card"><h3>Fundamentals</h3>{data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}</div>)}
           {curTab === "peers" && <div className="card"><h3>Peer Comparison</h3><PeerComparison sec={sec} /></div>}
           {curTab === "tech" && data?.inst && <TechnicalRatingPanel daily={data.inst} />}
@@ -176,6 +233,8 @@ export default function Stock({ route }) {
             <a className="small" href={href("backtest", { tab: "log", id })}>Full inflection history →</a>
           </div>}
           {curTab === "notes" && <div className="card"><h3>Research Notes</h3><NoteBox target={`sec:${id}`} label={sec.symbol} /></div>}
+          {curTab === "news" && <CompanyNews sec={sec} />}
+          {curTab === "consensus" && <div className="card"><h3>Earnings Consensus Estimates</h3><div className="note">Coming soon. Analysts' consensus forecasts (revenue, EPS, target price, number of estimates and revisions) need a licensed estimates feed; this tab will fill once one is connected. Nothing is estimated in-house here.</div></div>}
         </>
       )}
     </div>

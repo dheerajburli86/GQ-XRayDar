@@ -1,4 +1,5 @@
 // Shared pieces of the derivatives pages.
+import { QuickLookButton } from "../../components/QuickLook.jsx";
 import { useMemo } from "react";
 import { useData } from "../../data/store.jsx";
 import { useAsync } from "../../lib/useAsync.js";
@@ -71,12 +72,17 @@ export function UndSelect({ rows, value, onChange, nseOnly = false }) {
   const nse = new Set(opts.map((r) => r.und));
   const extra = (live.data || []).filter((u) => !nse.has(u.und)).sort((a, b) => (a.und < b.und ? -1 : 1));
   const groups = [...new Set(extra.map((u) => u.exch))];
+  const secOf = useUnderlyingSec();
+  const sec = value ? secOf(value, opts.find((r) => r.und === value)?.kind) : null;
   return (
+    <span className="row" style={{ gap: 4, display: "inline-flex" }}>
     <select value={value || ""} onChange={(e) => onChange(e.target.value)}>
       <optgroup label="NSE indices">{opts.filter((r) => r.kind === "index").map((r) => <option key={r.und} value={r.und}>{r.und}</option>)}</optgroup>
       <optgroup label="NSE stocks">{opts.filter((r) => r.kind !== "index").map((r) => <option key={r.und} value={r.und}>{r.und}</option>)}</optgroup>
       {groups.map((x) => <optgroup key={x} label={`${EXCH_NAME[x] || x} (live)`}>{extra.filter((u) => u.exch === x).map((u) => <option key={u.und} value={u.und}>{u.und.replace(/^[A-Z]+:/, "")}{x === "NFO" ? " (live)" : ""}</option>)}</optgroup>)}
     </select>
+    {sec && <QuickLookButton sec={sec} label="🔍 Chart · financials · news" />}
+    </span>
   );
 }
 

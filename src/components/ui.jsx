@@ -103,6 +103,7 @@ export function StockLink({ sec, children }) {
       {m && (
         <div className="sl-menu" style={{ left: Math.min(m.x, window.innerWidth - 170), top: Math.min(m.y, window.innerHeight - 250) }} onClick={(e) => e.stopPropagation()}>
           <div className="sl-head">{sec.symbol}</div>
+          <a href="#" onClick={(e) => { e.preventDefault(); setM(null); window.dispatchEvent(new CustomEvent("gqta-quicklook", { detail: { id: String(sec.id), tab: "tech" } })); }}>🔍 Quick look (stay here)</a>
           {STOCK_SCREENS.map(([label, path]) => <a key={label} href={href(path(sec.id))} onClick={() => setM(null)}>{label}</a>)}
         </div>
       )}

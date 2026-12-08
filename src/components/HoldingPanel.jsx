@@ -14,7 +14,7 @@ import { valuationRatios, statementTable } from "../../engine/valuation.js";
 import { fmtNum, fmtMoney, fmtCapOf } from "../lib/format.js";
 import { useIndSettings } from "../lib/indSettings.js";
 
-export const HOLDING_TABS = [{ value: "fin", label: "Financials" }, { value: "val", label: "Valuation" }, { value: "peers", label: "Comparables" }, { value: "tech", label: "Technicals" }];
+export const HOLDING_TABS = [{ value: "tech", label: "Chart & technicals" }, { value: "fin", label: "Financials" }, { value: "val", label: "Valuation" }, { value: "peers", label: "Comparables" }, { value: "news", label: "News" }];
 
 /** The four small buttons that sit beside a holding's name. */
 export function HoldingButtons({ sec, onOpen }) {
@@ -32,6 +32,8 @@ const big = (v) => (v == null ? "—" : Math.abs(v) >= 1e7 ? (v / 1e7).toLocaleS
 const x = (v) => (v == null ? "—" : `${fmtNum(v, 1)}×`);
 const p1 = (v) => (v == null ? "—" : `${fmtNum(v, 1)}%`);
 
+import { CompanyNews } from "./CompanyNews.jsx";
+
 export function HoldingPanel({ sec, tab: first = "fin", price, onClose }) {
   const d = useData();
   const [tab, setTab] = useState(first);
@@ -45,6 +47,7 @@ export function HoldingPanel({ sec, tab: first = "fin", price, onClose }) {
         {tab === "val" && (loading ? <Loading /> : <Valuation sec={sec} f={f} price={price} />)}
         {tab === "peers" && <Peers sec={sec} />}
         {tab === "tech" && <Technicals sec={sec} />}
+        {tab === "news" && <CompanyNews sec={sec} />}
       </div>
     </Modal>
   );
