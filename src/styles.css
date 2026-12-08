@@ -770,7 +770,7 @@ body.help-off .help-toggle { opacity: .5; }
 .brief-board h3 { font-size: calc(14px * var(--fs, 1)); }
 .brief-idx, .brief-grid { display: grid; gap: 6px; margin-top: 8px; }
 .brief-idx { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
-.brief-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.brief-grid { grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); }
 .brief-tile { display: flex; justify-content: space-between; gap: 8px; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--line); font-size: calc(12.5px * var(--fs, 1)); }
 .brief-tile.up { background: #dcfce7; border-color: #86efac; color: #14532d; }
 .brief-tile.dn { background: #fde2e4; border-color: #f9a8b4; color: #881337; }

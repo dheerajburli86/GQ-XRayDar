@@ -23,7 +23,7 @@ function SectorBoard({ sectors, bars, period, gc, ge, label }) {
   if (!rows.length && !idx.length) return null;
   const up = rows.filter((r) => r.v > 0).length;
   return (
-    <div className="card brief-board" style={{ maxWidth: 980 }}>
+    <div className="card brief-board" style={{ maxWidth: 980, width: "100%", boxSizing: "border-box" }}>
       <div className="row between wrap"><h3 style={{ margin: 0 }}>Sector board · {period}</h3>
         <span className="small"><span className="pos"><b>{up}</b> gaining</span> · <span className="neg"><b>{rows.length - up}</b> declining</span></span></div>
       {idx.length > 0 && <div className="brief-idx">{idx.map(([n, v]) => <div key={n} className={`brief-tile ${toneOf(v)}`}><span>{n}</span><b className="mono">{fmtPct(v, 2)}</b></div>)}</div>}
@@ -84,7 +84,7 @@ export default function Briefs() {
         <button className="btn sm" onClick={() => downloadBlob(new Blob([text], { type: "text/markdown" }), `gq_${label.replace(/\s+/g, "_")}_${period}_brief_${brief.asOf}.md`)}>Download</button>
       </PageHead>
       <SectorBoard sectors={data.sectors.filter((x) => x.series)} bars={bars} period={period} gc={data.gc} ge={data.ge} label={label} />
-      <div className="card brief" style={{ maxWidth: 980 }}>
+      <div className="card brief" style={{ maxWidth: 980, width: "100%", boxSizing: "border-box" }}>
         <h2>{brief.title} · {brief.asOf}</h2>
         {marketAsOf !== d.info.asOf && <p className="small muted">{label} data runs to {marketAsOf}; the latest date across all markets is {d.info.asOf}.</p>}
         {!data.gc && <p className="muted">No stored {label} index series yet.</p>}
