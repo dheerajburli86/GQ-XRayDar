@@ -250,7 +250,8 @@ function Shell() {
   const route = useRoute();
   const [collapsed, setCollapsed] = usePersistent("navCollapsed", typeof window !== "undefined" && window.innerWidth < 760);
   const acct = useAccount();
-  const [sideW, setSideW] = usePersistent("navWidth", 228);
+  const [sideWRaw, setSideW] = usePersistent("navWidth", 228);
+  const sideW = Number.isFinite(+sideWRaw) && +sideWRaw >= 160 && +sideWRaw <= 520 ? Math.round(+sideWRaw) : 228; // a bad saved width must never hide the menu
   const [unread, setUnread] = useState(0);
   useEffect(() => (acct.me ? onUnread(setUnread) : undefined), [acct.me]);
   const [drawer, setDrawer] = useState(false); // phone: the menu is a slide-in drawer

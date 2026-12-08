@@ -355,7 +355,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
   const [paneLabels, setPaneLabels] = useState([]);
   const timeStyle = TIME_STYLES.has(v.style);
   const panes = (v.vol && timeStyle ? 1 : 0) + (v.rsi ? 1 : 0) + (v.rscPane && timeStyle && Array.isArray(bars?.rsc) && bars.rsc.some((x) => Number.isFinite(x)) ? 1 : 0) + (v.macd ? 1 : 0) + (timeStyle ? extra?.panes?.length || 0 : 0);
-  const height = 430 + panes * 110;
+  const height = 460 + panes * 190;
 
   useEffect(() => {
     const chart = createChart(el.current, { ...themeOpts(), autoSize: true, height });
@@ -539,7 +539,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
       }
     }
     const panesNow = chart.panes();
-    panesNow.forEach((p, i) => { try { p.setStretchFactor(i === 0 ? 4 : 1); } catch { /* older api */ } });
+    panesNow.forEach((p, i) => { try { p.setStretchFactor(i === 0 ? 5 : (paneNames[i] === "Volume" ? 1 : 2)); } catch { /* older api */ } });
     const placeLabels = () => {
       if (chartRef.current !== chart) return;
       try {
