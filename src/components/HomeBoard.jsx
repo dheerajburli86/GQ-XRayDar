@@ -234,7 +234,7 @@ export function HomeBoard() {
           {edit && <select value="" onChange={(e) => { if (e.target.value && confirm("Replace your home with this layout?")) setLayout(presetLayout(d, e.target.value)); }}>
             <option value="">Start from a layout…</option><option value="minimal">Only Nifty 50 + Bank Nifty levels</option><option value="india">India trader</option><option value="global">Global markets</option><option value="blank">Empty</option>
           </select>}
-          {edit && <select value="" onChange={(e) => { const t = e.target.value; if (!t) return; save([...widgets, { id: uid(), type: t, w: t === "levels" || t === "shortcuts" ? "full" : "half", ...(t === "levels" ? { refs: [], show: "change" } : t === "shortcuts" ? { pages: [] } : {}) }]); }}>
+          {edit && <select value="" onChange={(e) => { const t = e.target.value; if (!t) return; save([...widgets, { id: uid(), type: t, w: t === "levels" || t === "shortcuts" ? "full" : "half", ...(t === "levels" ? (() => { const { id: _i, ...rest } = presetLayout(d, "india").widgets.find((x) => x.type === "levels") || { refs: [] }; return { ...rest, w: "full" }; })() : t === "shortcuts" ? { pages: [] } : {}) }]); }}>
             <option value="">+ Add a widget…</option>{Object.entries(WIDGETS).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
           </select>}
           <button className={`btn ${edit ? "primary" : ""}`} onClick={() => setEdit(!edit)}>{edit ? "✓ Done" : "✎ Customise"}</button>
