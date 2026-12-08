@@ -16,7 +16,7 @@ export const useData = () => useContext(Ctx);
 
 export const DEFAULT_SETTINGS = {
   theme: "dark", ccy: "USD", family: "CW", relative: false, horizon: "3M", tf: "W", capFilter: "All",
-  benchmark: "country", market: "India", scoreWeights: METHODOLOGY.scoring.weights,
+  benchmark: "country", market: "India", inrUnit: "cr", scoreWeights: METHODOLOGY.scoring.weights,
 };
 
 export function DataProvider({ children }) {

@@ -24,9 +24,22 @@ export function fmtInr(v) {
   const n = +v;
   return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
-/** A security's market cap for display: rupees only for India (owner 2026-11-28), dollars elsewhere. */
+// Unit for Indian market caps in tables (Shankar Sir, Dec 2026): crore (default), million (research workflows), or
+// the full rupee figure (owner 2026-11-28). Set once from the person's setting; every table reads it.
+let INR_UNIT = "cr";
+export const INR_UNITS = [{ value: "cr", label: "₹ Crore" }, { value: "mn", label: "₹ Million" }, { value: "full", label: "₹ in full" }];
+export function setInrUnit(u) { INR_UNIT = u === "mn" || u === "full" ? u : "cr"; }
+export const inrUnit = () => INR_UNIT;
+/** Rupees in the chosen unit: "₹18,60,588.75 Cr", "₹18,605,887.5 Mn" or the full figure. */
+export function fmtInrUnit(v, unit = INR_UNIT) {
+  if (v == null || !Number.isFinite(+v)) return "—";
+  if (unit === "full") return fmtInr(v);
+  if (unit === "mn") return `₹${(+v / 1e6).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Mn`;
+  return `₹${(+v / 1e7).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Cr`;
+}
+/** A security's market cap for display: rupees for India (in the chosen unit), dollars elsewhere. */
 export function fmtCapOf(sec) {
   if (!sec) return "—";
-  if (sec.country === "India") return sec.capLocal != null ? fmtInr(sec.capLocal) : "—";
+  if (sec.country === "India") return sec.capLocal != null ? fmtInrUnit(sec.capLocal) : "—";
   return fmtMoney(sec.capUsdNow ?? sec.capUsd);
 }

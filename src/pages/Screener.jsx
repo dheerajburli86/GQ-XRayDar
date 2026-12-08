@@ -12,6 +12,26 @@ import { usePersistent, uid } from "../lib/storage.js";
 import { navigate } from "../lib/router.js";
 import { ShareButton } from "../components/Share.jsx";
 import { LIST_PRESETS } from "../../engine/indicatorCatalog.js";
+import { SCREEN_CATEGORIES, categoryOf, fieldsIn } from "../lib/screenerCategories.js";
+import { INR_UNITS } from "../../engine/format.js";
+
+/** "+ Valuation", "+ Growth", ... (TradingView-style): pick a category, then a criterion inside it. */
+function AddCriterion({ onAdd }) {
+  const [open, setOpen] = useState(null);
+  const groups = open ? fieldsIn(open) : null;
+  return (
+    <div className="add-crit">
+      <span className="small muted">Add a criterion:</span>
+      {SCREEN_CATEGORIES.map(([name, kind]) => <button key={name} className={`btn sm crit-cat ${kind} ${open === name ? "on" : ""}`} onClick={() => setOpen(open === name ? null : name)}>+ {name}</button>)}
+      {groups && (
+        <select autoFocus className={`crit-pick ${categoryOf([...groups.values()][0]?.[0]?.key).kind}`} value="" onChange={(e) => { const f = FIELD[e.target.value]; if (!f) return; onAdd({ field: f.key, op: OPS[f.type][0], value: f.values?.[0] ?? "" }); setOpen(null); }}>
+          <option value="">{open}: choose…</option>
+          {[...groups].map(([g, fs]) => <optgroup key={g} label={g}>{fs.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}</optgroup>)}
+        </select>)}
+      <span className="small muted crit-legend"><span className="crit-sw fa" /> fundamental <span className="crit-sw ta" /> technical</span>
+    </div>
+  );
+}
 
 export const PRESETS = [
   { name: "New 52-week highs on volume", conditions: [{ field: "atHigh52", op: "is true" }, { field: "volRatio", op: ">=", value: 1.5 }] },
@@ -77,6 +97,7 @@ export default function Screener({ route }) {
     <div className="stack">
       <PageHead title="Screener" sub="Build a screen from any combination of technical, relative-strength, volume, fundamental and Weight Watcher fields. Missing data never passes a condition.">
         <Select label="Preset" value="" options={PRESETS.map((p, i) => ({ value: String(i), label: p.name }))} onChange={(v) => v != null && load(PRESETS[+v])} allowEmpty="—" />
+        <Select label="India market cap in" value={d.settings.inrUnit || "cr"} options={INR_UNITS} onChange={(v) => d.setSetting("inrUnit", v)} />
         <Select label="Saved" value="" options={saved.map((s) => ({ value: s.id, label: s.name }))} onChange={(v) => { const s = saved.find((x) => x.id === v); if (s) load(s); }} allowEmpty="—" />
       </PageHead>
       {saved.length > 0 && (
@@ -91,9 +112,9 @@ export default function Screener({ route }) {
       <div className="card stack" style={{ gap: 8 }}>
         <ScopeFilter scope={scope} onChange={setScope} show={["region", "classification", "country", "sector", "cap"]} />
         <ScopeNote scope={scope} count={rows.length} onClear={() => setScope({})} />
+        <AddCriterion onAdd={(c) => setConds([...conds, c])} />
         {conds.map((c, i) => <ConditionRow key={i} c={c} onChange={(nc) => setConds(conds.map((x, k) => (k === i ? nc : x)))} onRemove={() => setConds(conds.filter((_, k) => k !== i))} />)}
         <div className="row">
-          <button className="btn sm" onClick={() => setConds([...conds, { field: "rsiW", op: "<", value: 30 }])}>+ Condition</button>
           <Seg value={match} options={[{ value: "all", label: "Match all" }, { value: "any", label: "Match any" }]} onChange={setMatch} />
           <Select label="Sort" value={sort?.field || ""} options={FIELDS.filter((f) => ["num", "pct", "money"].includes(f.type)).map((f) => ({ value: f.key, label: f.label }))} onChange={(v) => setSort(v ? { field: v, dir: sort?.dir || "desc" } : null)} allowEmpty="—" />
           {sort && <Seg value={sort.dir} options={[{ value: "desc", label: "High→low" }, { value: "asc", label: "Low→high" }]} onChange={(dir) => setSort({ ...sort, dir })} />}
@@ -126,10 +147,12 @@ export function ConditionRow({ c, onChange, onRemove }) {
   }
   const f = FIELD[c.field];
   const ops = OPS[f?.type || "num"];
+  const cat = categoryOf(c.field);
   return (
-    <div className="row">
+    <div className={`row cond-row ${cat.kind}`}>
+      <span className="cond-cat" title={cat.kind === "fa" ? "Fundamental criterion" : cat.kind === "ta" ? "Technical criterion" : "Classification"}>{cat.name}</span>
       <select value={c.field} onChange={(e) => { const nf = FIELD[e.target.value]; onChange({ field: e.target.value, op: OPS[nf.type][0], value: nf.values?.[0] ?? "" }); }} style={{ maxWidth: 340 }}>
-        {FIELD_GROUPS.map((g) => <optgroup key={g} label={g}>{FIELDS.filter((x) => x.group === g && !["symbol", "name"].includes(x.key)).map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</optgroup>)}
+        {SCREEN_CATEGORIES.map(([name]) => <optgroup key={name} label={name}>{[...fieldsIn(name).values()].flat().map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</optgroup>)}
       </select>
       <select value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value })}>{ops.map((o) => <option key={o}>{o}</option>)}</select>
       {!["is true", "is false", "is set"].includes(c.op) && (f?.values && (c.op === "is" || c.op === "is not")

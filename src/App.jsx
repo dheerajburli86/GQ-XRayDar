@@ -13,6 +13,7 @@ import { usePersistent } from "./lib/storage.js";
 import { AccountProvider, useAccount, AccountMenu } from "./components/Account.jsx";
 import { SendToChatButton } from "./components/SendToChat.jsx";
 import { QuickLookHost } from "./components/QuickLook.jsx";
+import { setInrUnit } from "../engine/format.js";
 import { TelegramIcon } from "./components/TelegramIcon.jsx";
 import { TelegramLinkWatcher } from "./components/TelegramLink.jsx";
 import { onUnread } from "./lib/community.js";
@@ -286,6 +287,7 @@ function Shell() {
     apply();
     return d.settings.theme === "system" ? watchSystemTheme(apply) : undefined;
   }, [d.settings.theme]);
+  setInrUnit(d.settings.inrUnit); // module-level unit for Indian market caps; set before children render
   const ready = d.state.phase === "ready";
   useEffect(() => { if (ready) prefetchPages(); }, [ready]);
   const [offline, setOffline] = useState(typeof navigator !== "undefined" && navigator.onLine === false);

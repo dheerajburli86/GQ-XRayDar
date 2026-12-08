@@ -15,7 +15,7 @@ const g = (o, path) => path.split(".").reduce((x, k) => (x == null ? x : x[k]), 
 export const FIELD_GROUPS = ["Identity", "Returns", "Price levels", "Trend & MMA", "Technical rating", "Momentum", "Relative strength", "Volatility", "Volume & liquidity", "Patterns", "Fundamentals", "Weight Watcher", "Scores", "GLOCOM", "IMB / ETI"];
 
 const F = [];
-const IDENT = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "gicsSector", "gicsIndustryGroup", "cap", "capUsd", "currency", "assetClass", "etfType"]);
+const IDENT = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "gicsSector", "gicsIndustryGroup", "cap", "capUsd", "capInrCr", "capInrMn", "currency", "assetClass", "etfType"]);
 // A row may carry `flat` (decoded screen row) instead of the full snapshot; a
 // field then reads its precomputed value. Identity fields always read `sec`.
 import { splitScores } from "./scoring.js";
@@ -40,7 +40,9 @@ add("wbIndustry", "Industry (India workbook)", "Identity", "cat", (r) => r.sec.w
 add("wbAlso", "Also in (India workbook)", "Identity", "text", (r) => r.sec.wbAlso ?? null);
 add("wbSource", "India workbook source", "Identity", "cat", (r) => r.sec.wbSource ?? null, { values: ["workbook", "crosswalk", "label_map"] });
 add("cap", "Cap segment", "Identity", "cat", (r) => r.sec.capSegment);
-add("capUsd", "Market cap (₹ for India, USD elsewhere)", "Identity", "money", (r) => r.sec.capUsdNow ?? r.sec.capUsd);
+add("capUsd", "Market cap (USD, every market)", "Identity", "money", (r) => r.sec.capUsdNow ?? r.sec.capUsd);
+add("capInrCr", "Market cap, ₹ crore (India)", "Identity", "num", (r) => (r.sec.country === "India" && r.sec.capLocal != null ? r.sec.capLocal / 1e7 : null));
+add("capInrMn", "Market cap, ₹ million (India)", "Identity", "num", (r) => (r.sec.country === "India" && r.sec.capLocal != null ? r.sec.capLocal / 1e6 : null));
 add("currency", "Currency", "Identity", "cat", (r) => r.sec.currency);
 add("assetClass", "Asset class", "Identity", "cat", (r) => r.sec.assetClass || "Stock", { values: ["Stock", "ETF", "Index", "Commodity", "Crypto", "Currency"] });
 // ETF type (Equity / Fixed income / Commodity / Currency / Real estate / Alternative / Multi-asset), carried in the industry-group slot
