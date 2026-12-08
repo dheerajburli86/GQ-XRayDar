@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate, href } from "../lib/router.js";
-import { PageHead, Seg, Pct, Badge, TREND_BADGE, Loading } from "../components/ui.jsx";
+import { PageHead, Seg, Pct, Badge, TREND_BADGE, Loading, MarketBar } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { TvChart, lineData } from "../components/TvChart.jsx";
 import { idColumns, fieldColumn, applyScope } from "../components/pickers.jsx";
@@ -116,6 +116,9 @@ export default function Explorer({ route }) {
   const groupOpts = level === "global" ? ["region", "classification", "country", "sector", "cap"] : level === "region" ? ["country", "sector"] : level === "country" ? ["cap", "sector"] : null;
   return (
     <div className="stack">
+      <MarketBar value={q.country === "India" ? "India" : q.country === "United States" ? "US" : q.country || (q.region ? q.region : "Global")}
+        options={[{ value: "India", label: "India" }, { value: "US", label: "US" }, { value: "Global", label: "Global" }]}
+        onChange={(m) => { if (m !== "Global") d.setSetting("market", m); navigate("explorer", m === "Global" ? {} : { country: m === "US" ? "United States" : "India", region: d.secs.find((x) => x.country === (m === "US" ? "United States" : "India"))?.region }); }} />
       <PageHead title="Top-down explorer" sub="Global → region → country → cap segment → sector → industry → stock. Click any row to drill down; use the breadcrumbs (or a stock's page) to go back up.">
         <Seg value={fam} options={["CW", "EW"]} onChange={(v) => d.setSetting("family", v)} title="Index family" />
         {q.country && <Seg value={d.settings.ccy} options={[{ value: "LCL", label: "Local" }, { value: "USD", label: "USD" }]} onChange={(v) => d.setSetting("ccy", v)} />}
@@ -131,7 +134,7 @@ export default function Explorer({ route }) {
           </div>}
           {children.length > 0 && <DataTable columns={cols} rows={childRows} pageSize={60} exportName={`explorer_${level}`} onRowClick={(r) => r.go && navigate("explorer", { ...q, ...r.go, group: undefined })} />}
           {level === "sector" && igs.length > 0 && (
-            <div className="card"><h3>Industry groups (cap-weighted from constituents, USD)</h3>
+            <div className="card"><h3>Industry Groups (Cap-Weighted from Constituents, USD)</h3>
               <DataTable columns={[{ key: "name", label: "Industry group", value: (g) => g.name, render: (g) => <a href={href("explorer", { ...q, ig: g.name })}>{g.name}</a> }, { key: "n", label: "Stocks", num: true, value: (g) => g.n },
                 ...H.map((h) => ({ key: h, label: h, num: true, value: (g) => g.ret[h], render: (g) => <Pct v={g.ret[h]} /> }))]} rows={igs.map((g) => ({ ...g, id: g.name }))} exportName="industry_groups" pageSize={30} />
             </div>)}

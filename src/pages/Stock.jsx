@@ -134,10 +134,10 @@ export default function Stock({ route }) {
             {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={curTab === k} className={`btn ${curTab === k ? "primary" : ""}`} onClick={() => setTab(k)}>{l}</button>)}
           </div>
           {curTab === "fin" && (sec.country === "India" ? <CompanyFinancials sec={sec} /> : <div className="card"><h3>Fundamentals</h3>{data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}</div>)}
-          {curTab === "peers" && <div className="card"><h3>Peer comparison</h3><PeerComparison sec={sec} /></div>}
+          {curTab === "peers" && <div className="card"><h3>Peer Comparison</h3><PeerComparison sec={sec} /></div>}
           {curTab === "tech" && data?.inst && <TechnicalRatingPanel daily={data.inst} />}
           {curTab === "tech" && <div className="grid g2">
-            <div className="card"><h3>Timeframe states</h3>
+            <div className="card"><h3>Timeframe States</h3>
               <table className="tbl"><thead><tr><th></th><th>Daily</th><th>Weekly</th><th>Monthly</th></tr></thead><tbody>
                 {[["MMA", (t) => t?.mma], ["Bull bars", (t) => t?.bullBars], ["RSI / RSI² / RSI³", (t) => (t ? `${t.rsi} / ${t.rsi2} / ${t.rsi3}` : "—")], ["Short MMA spread %", (t) => t?.shortSpread], ["Compression", (t) => String(t?.compression)], ["MACD", (t) => t?.macd], ["Consolidation", (t) => String(t?.consolidation)], ["Breakout (5 bars)", (t) => String(t?.breakoutRecent)], ["Reversal up/down", (t) => `${t?.reversalUp ? "up" : ""}${t?.reversalDown ? "down" : ""}` || "—"]].map(([l, f]) => (
                   <tr key={l}><td className="muted">{l}</td>{["D", "W", "M"].map((k) => <td key={k}>{f(sn.tf[k]) ?? "—"}</td>)}</tr>))}
@@ -145,7 +145,7 @@ export default function Stock({ route }) {
               {sn.tfShift && <div className="note" style={{ marginTop: 6 }}>{sn.tfShift}</div>}
               <div className="small" style={{ marginTop: 6 }}>Agreement: <Badge kind={sn.agreement.includes("bull") ? "g" : sn.agreement.includes("bear") ? "r" : "a"}>{sn.agreement.replace("_", " ")}</Badge> {sn.bullSignals.length} bullish · {sn.bearSignals.length} bearish</div>
             </div>
-            <div className="card"><h3>Relative strength (RSC)</h3>
+            <div className="card"><h3>Relative Strength (RSC)</h3>
               <table className="tbl"><thead><tr><th>vs</th><th className="num">1M</th><th className="num">3M</th><th className="num">12M</th><th>Weekly</th></tr></thead><tbody>
                 {[["country", `${sec.country} CW`], ["countrySector", `${sec.sector} (${sec.country})`], ["region", `${sec.region} CW`], ["global", "Global CW"]].map(([k, l]) => {
                   const r = sn.rsc[k];
@@ -171,11 +171,11 @@ export default function Stock({ route }) {
               </div>
             </div>
           </div>}
-          {curTab === "inflect" && <div className="card"><h3>Recent inflections</h3>
+          {curTab === "inflect" && <div className="card"><h3>Recent Inflections</h3>
             {data.events.slice(-8).reverse().map((e, i) => <div key={i} className="row between small"><span>{e.date} · {EVENT_LABEL[e.type] || e.type}</span><span>{e.fwd?.["1M"] != null ? <>1M after <Pct v={e.fwd["1M"]} /></> : <span className="muted">open</span>}</span></div>)}
             <a className="small" href={href("backtest", { tab: "log", id })}>Full inflection history →</a>
           </div>}
-          {curTab === "notes" && <div className="card"><h3>Research notes</h3><NoteBox target={`sec:${id}`} label={sec.symbol} /></div>}
+          {curTab === "notes" && <div className="card"><h3>Research Notes</h3><NoteBox target={`sec:${id}`} label={sec.symbol} /></div>}
         </>
       )}
     </div>
@@ -208,7 +208,7 @@ function EtfDetails({ sec }) {
     ["Listed in", sec.country],
   ].filter(([, v]) => v != null && v !== "");
   return (
-    <div className="card"><h3>ETF details</h3>
+    <div className="card"><h3>ETF Details</h3>
       {loading ? <Loading /> : (
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
           <div><table className="tbl"><tbody>{rows.map(([k, v]) => <tr key={k}><td className="muted">{k}</td><td>{v}</td></tr>)}</tbody></table>

@@ -13,7 +13,7 @@ export function FundPerformancePanel({ sec }) {
   const p = useMemo(() => (all || []).find((x) => x.id === String(sec.id)) || null, [all, sec.id]);
   const peers = useMemo(() => (p ? (all || []).filter((x) => x.universe === p.universe) : []), [all, p]);
   if (!all) return null;
-  if (!p) return <div className="card"><h3>Fund performance</h3><div className="small muted">Not computed for this fund yet.</div></div>;
+  if (!p) return <div className="card"><h3>Fund Performance</h3><div className="small muted">Not computed for this fund yet.</div></div>;
   const r1 = rankBy(peers, "ret_1y"), r3 = rankBy(peers, "cagr_3y");
   const bench = { ret_1y: p.bench_ret_1y, cagr_3y: p.bench_cagr_3y, cagr_5y: p.bench_cagr_5y };
   return (

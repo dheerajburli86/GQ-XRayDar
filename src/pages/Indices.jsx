@@ -127,13 +127,13 @@ export default function Indices({ route }) {
                 toolbar={<span className="small muted">Point-in-time members at the {data.mem?.date} rebalance.</span>} />
                 : <div className="note">Cross-country indices are aggregated from their country cells; open a country index to see stock constituents.</div>)}
               {tab === "prov" && <div className="grid g2">
-                <div className="card"><h3>Data provenance</h3>
+                <div className="card"><h3>Data Provenance</h3>
                   <p className="small">Latest {data.s.dates.at(-1)}: {data.s.n.at(-1)} constituents, {data.s.nStale.at(-1)} without a trade that day (carried at their last close — a market holiday or a missing bar).</p>
                   <p className="small">Sessions with stale constituents: {data.s.nStale.filter((x) => x > 0).length} of {data.s.dates.length}.</p>
                   {data.fx && <p className="small">FX ({meta.currencyCode}): {data.fx.stale.filter((x) => x > 0 && x < 65535).length} carried-forward fixings; {data.fx.stale.filter((x) => x === 65535).length} estimated days. Quote: USD per 1 {meta.currencyCode}.</p>}
                   <p className="small">Methodology {d.info.methodology.version} · run {d.info.run.runId}</p>
                 </div>
-                <div className="card"><h3>Revisions to published values</h3>
+                <div className="card"><h3>Revisions to Published Values</h3>
                   {data.rev?.length ? <DataTable compact pageSize={15} rowKey={(r) => r.date + r.runId} rows={data.rev} exportName="revisions" columns={[{ key: "d", label: "Date", value: (r) => r.date }, { key: "o", label: "Old", num: true, value: (r) => r.oldLevel }, { key: "n", label: "New", num: true, value: (r) => r.newLevel }, { key: "r", label: "Run", value: (r) => r.runId }]} />
                     : <div className="small muted">No historical value of this index has ever been revised.</div>}
                 </div>

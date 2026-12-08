@@ -182,8 +182,8 @@ function Movers({ rows }) {
         <Kpi label="Share rising" value={valid.length ? `${Math.round((up / valid.length) * 100)}%` : "—"} />
       </div>
       <div className="grid" style={{ gridTemplateColumns: "repeat(2, minmax(0,1fr))" }}>
-        <div className="card"><h3>Top gainers</h3><DataTable rows={sorted.slice(0, 50)} columns={cols} pageSize={25} exportName={`gainers_${h}`} onRowClick={(r) => navigate(`chart/${r.id}`)} /></div>
-        <div className="card"><h3>Top losers</h3><DataTable rows={sorted.slice(-50).reverse()} columns={cols} pageSize={25} exportName={`losers_${h}`} onRowClick={(r) => navigate(`chart/${r.id}`)} /></div>
+        <div className="card"><h3>Top Gainers</h3><DataTable rows={sorted.slice(0, 50)} columns={cols} pageSize={25} exportName={`gainers_${h}`} onRowClick={(r) => navigate(`chart/${r.id}`)} /></div>
+        <div className="card"><h3>Top Losers</h3><DataTable rows={sorted.slice(-50).reverse()} columns={cols} pageSize={25} exportName={`losers_${h}`} onRowClick={(r) => navigate(`chart/${r.id}`)} /></div>
       </div>
     </div>
   );

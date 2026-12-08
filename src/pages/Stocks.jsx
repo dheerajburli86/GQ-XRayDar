@@ -23,7 +23,7 @@ export default function Stocks() {
         <InstrumentPicker value={pick} onChange={open} placeholder="Search a stock by name or symbol…" secOnly width={420} category />
       </PageHead>
       <div className="card" style={{ maxWidth: 760 }}>
-        <h3>Recently opened</h3>
+        <h3>Recently Opened</h3>
         {recent.length === 0 ? <Empty>No stocks opened yet. Search above to start.</Empty> : (
           <div className="stack" style={{ gap: 4 }}>
             {recent.map((r) => (

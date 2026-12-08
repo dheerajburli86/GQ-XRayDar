@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { usePersistent, uid } from "../lib/storage.js";
 import { href } from "../lib/router.js";
-import { NAV } from "../lib/nav.js";
+import { NAV, MENU_MINIMISED, ADMIN_ONLY } from "../lib/nav.js";
 import { isHidden } from "../lib/features.js";
 import { InstrumentPicker } from "./pickers.jsx";
 import { encodeRef, decodeRef, useExtras } from "../lib/instruments.js";
@@ -37,7 +37,7 @@ const inMarket = (d, r, market, extras = []) => {
   return false;
 };
 
-const PAGES = NAV.flatMap(([, items]) => items).filter(([p]) => !isHidden(p) && p !== "home" && p !== "admin");
+const PAGES = NAV.flatMap(([, items]) => items).filter(([p]) => !isHidden(p) && p !== "home" && !MENU_MINIMISED.has(p) && !ADMIN_ONLY.has(p));
 const pageLabel = (p) => PAGES.find(([k]) => k === p)?.[2] || p;
 
 function findSec(d, symbol, country) {
@@ -230,7 +230,7 @@ export function HomeBoard() {
   return (
     <section className="home-board">
       <div className="row between wrap home-head">
-        <div><h2 className="home-title">My home</h2><div className="small muted">Yours alone: choose what to see here. It follows you to every device when you are signed in.</div></div>
+        <div><h2 className="home-title">My Home</h2><div className="small muted">Yours alone: choose what to see here. It follows you to every device when you are signed in.</div></div>
         <div className="row" style={{ gap: 6 }}>
           {edit && <select value="" onChange={(e) => { if (e.target.value && confirm("Replace your home with this layout?")) setLayout(presetLayout(d, e.target.value)); }}>
             <option value="">Start from a layout…</option><option value="minimal">Only Nifty 50 + Bank Nifty levels</option><option value="india">India trader</option><option value="global">Global markets</option><option value="blank">Empty</option>

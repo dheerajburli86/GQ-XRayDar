@@ -213,7 +213,7 @@ function ServerEvents() {
   if (ev.error) return <div className="note warn">{ev.error}</div>;
   return (
     <div className="card">
-      <div className="row between"><h3>Delivered alerts (history)</h3><input placeholder="Search alert text or symbol…" value={qs} onChange={(e) => setQs(e.target.value)} style={{ width: 240 }} /></div>
+      <div className="row between"><h3>Delivered Alerts (History)</h3><input placeholder="Search alert text or symbol…" value={qs} onChange={(e) => setQs(e.target.value)} style={{ width: 240 }} /></div>
       <DataTable compact pageSize={20} exportName="delivered_alerts" rows={ev} columns={[
         { key: "t", label: "Fired", value: (e) => e.fired_at, render: (e) => new Date(e.fired_at).toLocaleString() },
         { key: "s", label: "Instrument", value: (e) => e.symbol, render: (e) => <StockLink sec={d.secById.get(e.instrument_id)}>{e.symbol}</StockLink> },

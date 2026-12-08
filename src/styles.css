@@ -752,3 +752,30 @@ body.help-off .help-toggle { opacity: .5; }
 .news-ed .grow { flex: 1; }
 .news-list li.is-new > a { font-weight: 600; }
 .new-tag { font-size: calc(10px * var(--fs, 1)); font-weight: 700; color: var(--pos); border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; margin-right: 5px; }
+
+/* ---- Dec 2026 review: market bar, menu search and bubbles, GQ Chat button, briefs board ---- */
+.market-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--line); border-left: 4px solid var(--gq); border-radius: var(--radius, 8px); background: var(--gq-soft); margin-bottom: 4px; }
+.market-bar .mb-label { font-size: calc(11px * var(--fs, 1)); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+.market-bar .mb-now { font-weight: 700; font-size: calc(15px * var(--fs, 1)); }
+.market-bar .mb-seg button { font-weight: 600; }
+.menu-search { position: relative; padding: 6px 10px 4px; }
+.menu-search input { width: 100%; box-sizing: border-box; padding: 6px 26px 6px 9px; border-radius: 8px; font-size: calc(12.5px * var(--fs, 1)); }
+.menu-search-x { position: absolute; right: 16px; top: 50%; transform: translateY(-40%); background: none; border: 0; color: var(--muted); cursor: pointer; }
+.collapsed .menu-search { display: none; }
+.nav-tip { position: fixed; z-index: 400; transform: translateY(-50%); max-width: 280px; background: var(--panel, #111); color: var(--text); border: 1px solid var(--line); border-left: 3px solid var(--gq); border-radius: 8px; padding: 8px 10px; box-shadow: var(--shadow-2, 0 6px 24px rgba(0,0,0,.25)); font-size: calc(12px * var(--fs, 1)); line-height: 1.4; pointer-events: none; }
+.nav-tip b { display: block; margin-bottom: 2px; color: var(--gq); }
+.gqchat-btn { position: relative; font-weight: 700; border-color: var(--gq) !important; color: var(--gq); }
+.gqchat-btn.primary { color: #fff; }
+.gqchat-btn .unread { margin-left: 6px; background: var(--neg); color: #fff; border-radius: 999px; padding: 0 6px; font-size: calc(10.5px * var(--fs, 1)); }
+.brief-board h3 { font-size: calc(14px * var(--fs, 1)); }
+.brief-idx, .brief-grid { display: grid; gap: 6px; margin-top: 8px; }
+.brief-idx { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.brief-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.brief-tile { display: flex; justify-content: space-between; gap: 8px; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--line); font-size: calc(12.5px * var(--fs, 1)); }
+.brief-tile.up { background: #dcfce7; border-color: #86efac; color: #14532d; }
+.brief-tile.dn { background: #fde2e4; border-color: #f9a8b4; color: #881337; }
+.brief-tile.flat { background: var(--hover); }
+[data-theme="dark"] .brief-tile.up { background: rgba(22,163,74,.22); border-color: rgba(22,163,74,.5); color: #bbf7d0; }
+[data-theme="dark"] .brief-tile.dn { background: rgba(244,114,182,.16); border-color: rgba(244,114,182,.45); color: #fecdd3; }
+.tabs button.soon { opacity: .7; }
+.soon-tag { margin-left: 6px; font-size: calc(9.5px * var(--fs, 1)); text-transform: uppercase; letter-spacing: .04em; background: var(--hover); color: var(--muted); border-radius: 4px; padding: 1px 5px; vertical-align: 1px; }

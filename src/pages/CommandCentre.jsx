@@ -5,7 +5,7 @@ import { sizeText } from "../lib/etfAum.js";
 import { useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
-import { PageHead, Kpi, Badge, Pct, StockLink, ScoreBar, QUAD_COLOR, Loading, Select } from "../components/ui.jsx";
+import { PageHead, Kpi, Badge, Pct, StockLink, ScoreBar, QUAD_COLOR, Loading, Select, MarketBar } from "../components/ui.jsx";
 import { TvChart, lineData } from "../components/TvChart.jsx";
 import { changeOver } from "../lib/indexMath.js";
 import { breadthDivergence } from "../../engine/breadth.js";
@@ -44,7 +44,7 @@ function last5(dates, values, rebase = false) {
 export default function CommandCentre({ route }) {
   const d = useData();
   const q = route?.query || {};
-  const m = q.m || "C:India";   // owner 2026-12-03: the command centre opens on India
+  const m = q.m || ({ India: "C:India", US: "C:United States", Global: "G" }[d.settings.market] || "C:India"); // the market chosen in the top bar (India unless changed)
   const set = (v) => navigate("market", { m: v });
   const isCountry = m.startsWith("C:");
   const country = isCountry ? m.slice(2) : null;
@@ -111,9 +111,10 @@ export default function CommandCentre({ route }) {
 
   return (
     <div className="stack" ref={shotRef}>
+      <MarketBar value={["G", "C:United States", "C:India"].includes(m) ? m : null} options={[{ value: "C:India", label: "India" }, { value: "C:United States", label: "US" }, { value: "G", label: "Global" }]} onChange={(v) => { set(v); d.setSetting("market", { "C:India": "India", "C:United States": "US", G: "Global" }[v]); }}
+        extra={!["G", "C:United States", "C:India"].includes(m) && <span className="mb-now">{scopeName}</span>} />
       <PageHead title={`${scopeName} command centre`} sub={`${idxName} index, breadth, sector and industry strength with ${sheet} bands, rotation and a setup report · latest session ${d.info.asOf}`}>
-        <div className="seg" data-html2canvas-ignore>{[["G", "Global"], ["C:United States", "US"], ["C:India", "India"]].map(([k, l]) => <button key={k} className={m === k ? "on" : ""} onClick={() => set(k)}>{l}</button>)}</div>
-        <span data-html2canvas-ignore><Select label="Market" value={m} options={scopeOptions} onChange={(v) => set(v || "G")} /></span>
+        <span data-html2canvas-ignore><Select label="Other market" value={m} options={scopeOptions} onChange={(v) => set(v || "G")} /></span>
         <button className="btn sm primary" data-html2canvas-ignore disabled={busy} onClick={downloadPdf}>{busy ? "Preparing…" : "Download PDF"}</button>
       </PageHead>
 
@@ -228,12 +229,12 @@ export default function CommandCentre({ route }) {
             </div>)) : <div className="small muted">No rotation data for this market.</div>}
         </div>
         <div className="card">
-          <div className="row between"><h3>Top AI setup scores</h3><a href={href("scores")} className="small">Scores →</a></div>
+          <div className="row between"><h3>Top AI Setup Scores</h3><a href={href("scores")} className="small">Scores →</a></div>
           {top.map((r) => <div key={r.id} className="row between small"><span><StockLink sec={r.sec} /> <span className="muted">{isCountry ? r.sec.sector : r.sec.country} · {sizeText(r.sec)}</span></span><ScoreBar v={r.flat.score} /></div>)}
           {!top.length && <div className="small muted">No scored stocks in this market.</div>}
         </div>
         <div className="card">
-          <h3>Weight Watcher: turning up from a low</h3>
+          <h3>Weight Watcher: Turning Up from a Low</h3>
           {wwUp.length ? wwUp.map((r) => <div key={r.id} className="row between small"><StockLink sec={r.sec} /><span className="muted">{r.sec.sector} · {r.sec.country} · {sizeText(r.sec)}</span></div>) : <div className="small muted">None this quarter</div>}
         </div>
       </div>

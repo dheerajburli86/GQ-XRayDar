@@ -381,7 +381,7 @@ function Performance({ hist, bench, base, rows }) {
         <TvChart height={360} series={view === "growth" ? seriesGrowth : seriesValue} legend hoverNames rangeKey={`${view}|${dates[0]}|${end}`} downloadName="portfolio_performance" />
       </div>
       <div className="card">
-        <h3>Returns by period</h3>
+        <h3>Returns by Period</h3>
         <table className="tbl"><thead><tr><th></th>{periods.map(([l]) => <th key={l} className="num">{l}</th>)}<th className="num">Since start</th><th className="num">Per year</th></tr></thead>
           <tbody>
             <tr><td><b>Portfolio</b></td>{periods.map(([l, f]) => <td key={l} className="num"><P v={pr(hist.twr, f)} d={1} /></td>)}<td className="num"><P v={hist.twr.at(-1) - 1} d={1} /></td><td className="num"><P v={annualise(hist.twr.at(-1) - 1, dates[0], end)} d={1} /></td></tr>
@@ -390,7 +390,7 @@ function Performance({ hist, bench, base, rows }) {
         <div className="small muted">3Y and 5Y returns are cumulative. A period longer than the portfolio's history is left empty.</div>
       </div>
       <div className="card">
-        <h3>Monthly returns (time-weighted)</h3>
+        <h3>Monthly Returns (Time-Weighted)</h3>
         <div className="scroll-x"><table className="tbl monthly"><thead><tr><th>Year</th>{["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Year</th></tr></thead>
           <tbody>{months.map((y) => <tr key={y.year}><td><b>{y.year}</b></td>{y.months.map((v, i) => <td key={i} className="num" style={{ background: v == null ? "" : v >= 0 ? `rgba(22,163,74,${Math.min(0.55, Math.abs(v) * 6)})` : `rgba(220,38,38,${Math.min(0.55, Math.abs(v) * 6)})` }}>{v == null ? "" : (v * 100).toFixed(1)}</td>)}<td className="num"><b><P v={y.total} d={1} /></b></td></tr>)}</tbody></table></div>
       </div>
@@ -445,7 +445,7 @@ function Risk({ hist, bench, base, value, openRows, series }) {
       <div className="card tight"><div style={{ padding: "2px 6px 6px" }}><b>Drawdown from the previous high (%)</b></div><TvChart height={220} series={[{ id: "dd", name: "Drawdown", type: "area", data: dd, options: { lineColor: "#dc2626", topColor: "rgba(220,38,38,0.05)", bottomColor: "rgba(220,38,38,0.35)", invertFilledArea: false, lineWidth: 1 } }]} rangeKey={`dd|${hist.dates[0]}`} /></div>
       {top.length >= 2 && (
         <div className="card">
-          <h3>How the largest holdings move together (last 12 months)</h3>
+          <h3>How the Largest Holdings Move Together (Last 12 Months)</h3>
           <div className="scroll-x"><table className="tbl corr"><thead><tr><th></th>{top.map((r) => <th key={r.ref} className="num small">{r.label}</th>)}</tr></thead>
             <tbody>{top.map((a, i) => <tr key={a.ref}><td className="small"><b>{a.label}</b></td>{top.map((b, j) => { const c = i === j ? 1 : correlation(rets[i], rets[j]); return <td key={b.ref} className="num small" style={{ background: c == null ? "" : c >= 0 ? `rgba(220,38,38,${Math.abs(c) * 0.5})` : `rgba(37,99,235,${Math.abs(c) * 0.5})` }}>{c == null ? "—" : c.toFixed(2)}</td>; })}</tr>)}</tbody></table></div>
           <div className="small muted">1 = always move together, 0 = unrelated, −1 = opposite. Many high numbers mean less diversification than the count of holdings suggests.</div>

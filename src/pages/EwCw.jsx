@@ -159,7 +159,7 @@ export default function EwCw({ route }) {
 
             <div className="grid g2">
               <div className="card"><h3>Broadening most (3M, {ccy === "LCL" ? "local" : "USD"})</h3><Movers rows={movers.broad} onPick={go} /></div>
-              <div className="card"><h3>Narrowing most (3M)</h3><Movers rows={movers.narrow} onPick={go} /></div>
+              <div className="card"><h3>Narrowing Most (3M)</h3><Movers rows={movers.narrow} onPick={go} /></div>
             </div>
           </div>
         </div>

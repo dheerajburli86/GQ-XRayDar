@@ -70,7 +70,7 @@ export default function ImbEti() {
             <div className="stack">
               {selected ? <Detail c={selected} onClose={() => setSel(null)} /> : <Rules />}
               <AlertBox />
-              <div className="card"><h3>Recent changes</h3>
+              <div className="card"><h3>Recent Changes</h3>
                 {!changes?.length ? <div className="small muted">No change yet. The first copy is recorded silently; later changes appear here.</div> : (
                   <div style={{ maxHeight: 300, overflow: "auto" }}>
                     {changes.map((x) => { const c = nameOf.get(x.company_id); return (
@@ -104,7 +104,7 @@ function Detail({ c, onClose }) {
 
 function Rules() {
   return (
-    <div className="card"><h3>The characteristics</h3>
+    <div className="card"><h3>The Characteristics</h3>
       {ETI_CHARACTERISTICS.map((x) => <div key={x.key} className="small" style={{ padding: "2px 0" }}><b>{x.framework.toUpperCase()} {x.label}:</b> {x.rule}</div>)}
       <div className="small muted" style={{ marginTop: 6 }}>Click a company for the numbers and notes behind each answer.</div>
     </div>

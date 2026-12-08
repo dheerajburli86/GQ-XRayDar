@@ -1,3 +1,4 @@
+import { titleCase } from "../lib/titleCase.js";
 import { useEffect, useState } from "react";
 import { href } from "../lib/router.js";
 import { fmtPct, signClass } from "../lib/format.js";
@@ -49,7 +50,24 @@ export const Kpi = ({ label, value, sub, cls }) => (
 );
 
 export function Tabs({ tabs, value, onChange }) {
-  return <div className="tabs">{tabs.map((t) => { const v = typeof t === "object" ? t.value : t; const l = typeof t === "object" ? t.label : t; return <button key={v} className={value === v ? "on" : ""} onClick={() => onChange(v)}>{l}</button>; })}</div>;
+  return <div className="tabs">{tabs.map((t) => { const v = typeof t === "object" ? t.value : t; const l = typeof t === "object" ? t.label : t; const soon = typeof t === "object" && t.soon; return <button key={v} className={`${value === v ? "on" : ""}${soon ? " soon" : ""}`} onClick={() => onChange(v)}>{titleCase(l)}{soon && <span className="soon-tag">Coming soon</span>}</button>; })}</div>;
+}
+
+/**
+ * The active market, always shown at the top of a market page with one-click switching (Shankar Sir, Dec 2026:
+ * "never default silently to India"). options: [{ value, label }]; flags are added for India / US / Global.
+ */
+const FLAG = { India: "🇮🇳", US: "🇺🇸", "United States": "🇺🇸", Global: "🌐" };
+export function MarketBar({ value, options, onChange, extra }) {
+  const cur = options.find((o) => o.value === value);
+  return (
+    <div className="market-bar" data-html2canvas-ignore>
+      <span className="mb-label">Market</span>
+      <span className="mb-now">{FLAG[cur?.label] || "◎"} {cur?.label || value || "—"}</span>
+      <div className="seg mb-seg">{options.map((o) => <button key={o.value} className={o.value === value ? "on" : ""} onClick={() => onChange(o.value)}>{FLAG[o.label] ? `${FLAG[o.label]} ` : ""}{o.label}</button>)}</div>
+      {extra}
+    </div>
+  );
 }
 
 export const Empty = ({ children }) => <div className="empty">{children}</div>;
@@ -59,7 +77,7 @@ export const ErrorBox = ({ error }) => <div className="note warn">Could not load
 export function PageHead({ title, sub, children }) {
   return (
     <div className="page-head">
-      <div><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>
+      <div><h1>{titleCase(title)}</h1>{sub && <div className="sub">{sub}</div>}</div>
       <div className="row">{children}</div>
     </div>
   );

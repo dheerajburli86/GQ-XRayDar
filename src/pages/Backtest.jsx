@@ -123,7 +123,7 @@ function Histogram({ values }) {
   for (const v of values) c[Math.max(0, Math.min(bins - 1, Math.floor((v - lo) / w)))]++;
   const mx = Math.max(...c);
   return (
-    <div className="card"><h3>Distribution of 3-month forward returns</h3>
+    <div className="card"><h3>Distribution of 3-Month Forward Returns</h3>
       <svg viewBox="0 0 500 120" style={{ width: "100%", height: 140 }}>
         {c.map((n, i) => { const x0 = lo + i * w; return <rect key={i} x={i * 20} y={110 - (n / mx) * 100} width={18} height={(n / mx) * 100} fill={x0 + w <= 0 ? "#dc2626" : x0 >= 0 ? "#16a34a" : "#6b7280"}><title>{`${x0.toFixed(0)}% to ${(x0 + w).toFixed(0)}%: ${n}`}</title></rect>; })}
         <text x="0" y="119" fontSize="8" fill="var(--muted)">{lo}%</text><text x="480" y="119" fontSize="8" fill="var(--muted)">{hi}%+</text>

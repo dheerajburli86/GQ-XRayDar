@@ -102,7 +102,7 @@ export default function Paper() {
         </div>
       ) : <Empty>No practice holdings yet. Pick a stock and press Buy.</Empty>}
       {book.trades.length > 0 && (
-        <div className="card"><h3>Practice trades</h3>
+        <div className="card"><h3>Practice Trades</h3>
           <DataTable compact pageSize={20} exportName="practice_trades" rows={[...book.trades].reverse().map((t) => ({ ...t, idx: t.tid }))} rowKey={(t) => t.tid} columns={[
             { key: "d", label: "Price date", value: (t) => t.date }, { key: "side", label: "Side", value: (t) => t.side, render: (t) => <Badge kind={t.side === "buy" ? "g" : "r"}>{t.side}</Badge> },
             { key: "s", label: "Stock", value: (t) => d.secById.get(t.id)?.symbol, render: (t) => <StockLink sec={d.secById.get(t.id)} /> },

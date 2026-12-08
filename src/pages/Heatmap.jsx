@@ -5,7 +5,8 @@ import { useMemo } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate } from "../lib/router.js";
-import { PageHead, Seg, Select, Loading } from "../components/ui.jsx";
+import { PageHead, Seg, Select, Loading, MarketBar, Tabs } from "../components/ui.jsx";
+import { useLiveQuotes } from "../lib/live.js";
 import { Treemap, divergingColor, categoricalColor } from "../components/Treemap.jsx";
 import { applyScope } from "../components/pickers.jsx";
 import { changeOver, HBARS } from "../lib/indexMath.js";
@@ -30,7 +31,7 @@ export default function Heatmap({ route }) {
   const level = q.level || (q.sector || q.ig ? "stocks" : q.country ? "sectors" : q.region ? "countries" : "regions");
   const colorBy = q.color || "ret";
   const sizeBy = q.size || "cap";
-  const h = s.horizon === "YTD" ? "3M" : s.horizon;
+  const h = q.h || (s.horizon === "YTD" ? "3M" : s.horizon);
   const ccy = q.country && s.ccy === "LCL" ? "LCL" : "USD";
   const set = (p) => navigate("heatmap", { ...q, ...p });
 
@@ -62,6 +63,9 @@ export default function Heatmap({ route }) {
     return rows;
   }, [level, d.rows, q.region, q.country, q.sector, q.cap, q.ig, s.capFilter]);
 
+  // 1D on stock tiles uses the live price while India / US is trading (Kite / Massive via the TA server)
+  const liveIds = level === "stocks" && h === "1D" && (q.country === "India" || q.country === "United States") ? stockRows.map((r) => r.id) : [];
+  const live = useLiveQuotes(liveIds).quotes;
   const items = useMemo(() => {
     if (level === "stocks") {
       // no cap anywhere in the view (India): tile size = traded value, and the tooltip says so
@@ -71,7 +75,8 @@ export default function Heatmap({ route }) {
       const parentRet = data?.parent ? changeOver(data.parent, HBARS[h]) : null;
       return stockRows.map((r) => {
         const f = r.flat, cap = sizeOf(r);
-        const ret = (ccy === "USD" ? f[`retUsd${h}`] : f[`ret${h}`]);
+        const lq = h === "1D" ? live[r.id] : null;
+        const ret = lq?.changePct != null && ccy !== "USD" ? lq.changePct : (ccy === "USD" ? f[`retUsd${h}`] : f[`ret${h}`]);
         const val = s.relative && ret != null && parentRet != null ? ret - parentRet : ret;
         let color, sub;
         switch (colorBy) {
@@ -83,7 +88,7 @@ export default function Heatmap({ route }) {
           case "glocom": color = GLOCOM_COL(f.glocomCode); sub = f.glocom || "—"; break;
           case "score": color = divergingColor(f.score != null ? f.score - 50 : null, 30); sub = `score ${f.score ?? "—"}`; break;
           case "ewcw": color = divergingColor(val, h === "1W" ? 4 : 12); sub = fmtPct(val); break;
-          default: color = divergingColor(val, h === "1W" ? 4 : h === "1M" ? 8 : 15); sub = fmtPct(val);
+          default: color = divergingColor(val, h === "1D" ? 3 : h === "1W" ? 4 : h === "1M" ? 8 : 15); sub = fmtPct(val);
         }
         return {
           key: r.id, label: r.sec.symbol, title: `${r.sec.symbol} · ${r.sec.name}`, size: sizeBy === "equal" ? 1 : Math.max(cap, 1), color, sub, fg: colorBy === "glocom" ? GLOCOM_FG(color) : undefined,
@@ -120,10 +125,25 @@ export default function Heatmap({ route }) {
           ["Index weight", capTot ? `${((capNow / capTot) * 100).toFixed(2)}%` : "—"], ["Constituents", se.n?.at(-1) ?? "—"]],
       };
     }).filter(Boolean);
-  }, [level, stockRows, data, groups, colorBy, sizeBy, h, ccy, s.relative, s.family, d.rows, q]);
+  }, [level, stockRows, data, groups, colorBy, sizeBy, h, ccy, s.relative, s.family, d.rows, q, live]);
+  // the section tabs (Shankar Sir, Dec 2026): live market, sectoral, macro / country, regions, and the heatmap dashboard
+  const view = level === "stocks" && q.country && !q.sector ? "live" : level === "sectors" ? "sectoral" : level === "countries" || level === "classes" ? "macro" : level === "regions" ? "regions" : "drill";
+  const mkt = q.country === "India" ? "India" : q.country === "United States" ? "US" : q.country ? q.country : "Global";
+  const ctryOf = (m) => (m === "India" ? "India" : m === "US" ? "United States" : null);
+  const goView = (v, m = mkt) => {
+    const c = ctryOf(m);
+    if (v === "live") return navigate("heatmap", { level: "stocks", country: c || ctryOf(d.settings.market) || "India", h: "1D", color: "ret" });
+    if (v === "sectoral") return navigate("heatmap", { level: "sectors", ...(c ? { country: c } : {}) });
+    if (v === "macro") return navigate("heatmap", { level: "countries" });
+    return navigate("heatmap", { level: "regions" });
+  };
 
   return (
     <div className="stack">
+      <MarketBar value={mkt} options={[{ value: "India", label: "India" }, { value: "US", label: "US" }, { value: "Global", label: "Global" }]}
+        onChange={(m) => { if (m !== "Global") d.setSetting("market", m); goView(m === "Global" ? (view === "live" || view === "sectoral" ? "macro" : view) : view === "macro" || view === "regions" ? "sectoral" : view, m); }}
+        extra={<a className="btn sm" href="https://heatmap-dashboard-rho.vercel.app" target="_blank" rel="noopener noreferrer" title="The Global Equity Heatmap Dashboard (live tiles for India, US, global, ETFs, commodities)">Heatmap dashboard ↗</a>} />
+      <Tabs value={view} onChange={goView} tabs={[{ value: "live", label: "Live market" }, { value: "sectoral", label: "Sectoral" }, { value: "macro", label: "Macro / countries" }, { value: "regions", label: "Regions" }, ...(view === "drill" ? [{ value: "drill", label: "Drill-down" }] : [])]} />
       <PageHead title="Heatmap" sub={`Tile size = ${sizeBy === "cap" ? "market cap" : sizeBy === "weight" ? "index weight" : "equal"}; colour = ${COLOR_BY.find((c) => c.value === colorBy)?.label}. Click a tile to drill down.`}>
         <Seg value={level} options={[{ value: "regions", label: "Regions" }, { value: "classes", label: "DM/EM" }, { value: "countries", label: "Countries" }, { value: "sectors", label: "Sectors" }, { value: "caps", label: "Caps" }, { value: "stocks", label: "Stocks" }]} onChange={(v) => set({ level: v })} />
       </PageHead>
@@ -131,7 +151,7 @@ export default function Heatmap({ route }) {
         <Seg value={s.family} options={["CW", "EW"]} onChange={(v) => d.setSetting("family", v)} />
         <Seg value={s.ccy} options={[{ value: "LCL", label: "Local" }, { value: "USD", label: "USD" }]} onChange={(v) => d.setSetting("ccy", v)} />
         <Seg value={s.relative ? "rel" : "abs"} options={[{ value: "abs", label: "Absolute" }, { value: "rel", label: "Relative" }]} onChange={(v) => d.setSetting("relative", v === "rel")} />
-        <Seg value={s.horizon} options={["1W", "1M", "3M", "6M", "12M"]} onChange={(v) => d.setSetting("horizon", v)} />
+        <Seg value={h} options={level === "stocks" ? ["1D", "1W", "1M", "3M", "6M", "12M"] : ["1W", "1M", "3M", "6M", "12M"]} onChange={(v) => (v === "1D" ? set({ h: "1D" }) : (d.setSetting("horizon", v), set({ h: undefined })))} />
         <Seg value={s.capFilter} options={["All", ...CAPS]} onChange={(v) => d.setSetting("capFilter", v)} title="Cap segment (stock level)" />
         <Select label="Colour" value={colorBy} options={COLOR_BY} onChange={(v) => set({ color: v })} />
         <Select label="Size" value={sizeBy} options={[{ value: "cap", label: "Market cap" }, { value: "weight", label: "Index weight" }, { value: "equal", label: "Equal" }]} onChange={(v) => set({ size: v })} />

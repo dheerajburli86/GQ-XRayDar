@@ -75,7 +75,7 @@ export default function DerivPaper() {
         {err && <span className="small neg">{err}</span>}
       </div>
       {open.length ? (
-        <div className="card"><h3>Open positions</h3>
+        <div className="card"><h3>Open Positions</h3>
           <DataTable rows={open} rowKey={(p) => p.key} exportName="practice_deriv_positions" columns={[
             { key: "c", label: "Contract", value: (p) => contractName(p) },
             { key: "q", label: "Lots", num: true, value: (p) => p.net / p.lot, render: (p) => (p.net > 0 ? "+" : "") + p.net / p.lot },
@@ -89,7 +89,7 @@ export default function DerivPaper() {
         </div>
       ) : <Empty>No open derivative positions. Pick a contract and press Buy or Sell.</Empty>}
       {book.trades.length > 0 && (
-        <div className="card"><h3>Practice derivative trades</h3>
+        <div className="card"><h3>Practice Derivative Trades</h3>
           <DataTable compact pageSize={15} exportName="practice_deriv_trades" rowKey={(t) => t.tid} rows={[...book.trades].reverse()} columns={[
             { key: "d", label: "Price date", value: (t) => t.date },
             { key: "s", label: "Side", value: (t) => t.side, render: (t) => <Badge kind={t.side > 0 ? "g" : "r"}>{t.side > 0 ? "buy" : "sell"}</Badge> },

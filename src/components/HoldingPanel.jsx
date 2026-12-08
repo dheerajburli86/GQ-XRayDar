@@ -130,12 +130,12 @@ function Technicals({ sec }) {
         <TvChart height={300} series={series.price} ohlcv={{ name: sec.symbol, tf, bars: series.bars }} legend /></div>}
       {!sn ? <div className="note">No stored technical analysis for this security yet.</div> : (
         <div className="grid g2">
-          <div className="card"><h3>Where it stands</h3>
+          <div className="card"><h3>Where It Stands</h3>
             <div className="small">Stage: <Badge kind={STAGE_BADGE[sn.stage.id]}>{sn.stage.label}</Badge> · agreement <Badge kind={sn.agreement.includes("bull") ? "g" : sn.agreement.includes("bear") ? "r" : "a"}>{sn.agreement.replace("_", " ")}</Badge> ({sn.bullSignals.length} bullish, {sn.bearSignals.length} bearish)</div>
             <div className="small">Returns: 1M <Pct v={sn.ret["1M"]} /> · 3M <Pct v={sn.ret["3M"]} /> · 12M <Pct v={sn.ret["12M"]} /> · YTD <Pct v={sn.ret.YTD} /></div>
             <div className="small">52W high {fmtNum(sn.day.high52)} (<Pct v={sn.day.pctFromHigh52} />) · low {fmtNum(sn.day.low52)} · volume {sn.day.volRatio}× its 50-day average</div>
             <div className="small muted">As of {sn.asOf}</div></div>
-          <div className="card"><h3>Timeframe states</h3>
+          <div className="card"><h3>Timeframe States</h3>
             <table className="tbl"><thead><tr><th></th><th>Daily</th><th>Weekly</th><th>Monthly</th></tr></thead><tbody>
               {[["MMA", (t) => t?.mma], ["RSI (14)", (t) => t?.rsi], ["MACD", (t) => t?.macd], ["Consolidation", (t) => String(t?.consolidation)]].map(([l, fn]) => <tr key={l}><td className="muted">{l}</td>{["D", "W", "M"].map((k) => <td key={k}>{fn(sn.tf[k]) ?? "—"}</td>)}</tr>)}
             </tbody></table></div>

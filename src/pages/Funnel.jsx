@@ -81,7 +81,7 @@ export default function Funnel({ route }) {
         <FunnelCol title="2 · Countries vs region" items={steps.countries} selected={(x) => steps.selC.includes(x.name)} onPick={(x) => setPick({ ...pick, country: pick.country === x.name ? null : x.name, sector: null, ig: null })} render={(x) => <span>{x.name}</span>} />
         <FunnelCol title="3 · Sectors vs country" items={sect || []} selected={(x) => selS?.includes(x)} onPick={(x) => setPick({ ...pick, sector: pick.sector === `${x.country}|${x.name}` ? null : `${x.country}|${x.name}`, ig: null })} render={(x) => <span>{x.name} <span className="muted">{x.country}</span></span>} />
         <FunnelCol title="4 · Industry groups" items={igs} selected={(x) => selIG.includes(x)} onPick={(x) => setPick({ ...pick, ig: pick.ig === x.key ? null : x.key })} render={(x) => <span>{x.name} <span className="muted">{x.country}</span></span>} />
-        <div className="card"><h3>5 · Stocks (by AI score)</h3>
+        <div className="card"><h3>5 · Stocks (By AI Score)</h3>
           {stocks.map((r) => <div key={r.id} className="row between small"><span><StockLink sec={r.sec} /> <span className="muted">{sizeText(r.sec)}</span></span><ScoreBar v={r.flat.score} /></div>)}</div>
       </div>
     </div>

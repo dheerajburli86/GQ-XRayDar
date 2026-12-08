@@ -15,7 +15,7 @@ import { SendToChatButton } from "./components/SendToChat.jsx";
 import { TelegramIcon } from "./components/TelegramIcon.jsx";
 import { TelegramLinkWatcher } from "./components/TelegramLink.jsx";
 import { onUnread } from "./lib/community.js";
-import { NAV, searchPages } from "./lib/nav.js";
+import { NAV, searchPages, WHAT, MENU_MINIMISED, ADMIN_ONLY } from "./lib/nav.js";
 import { useExtras, searchInstruments } from "./lib/instruments.js";
 import { AgentPanel } from "./components/AgentPanel.jsx";
 import { resolveTheme, watchSystemTheme } from "./lib/theme.js";
@@ -116,6 +116,20 @@ function BackBar({ compact = false }) {
     <div className={`backbar${compact ? " compact" : ""}`}>
       <button className="backbtn" onClick={goBack} title="Go back one step (Alt+←)"><span className="backarrow">←</span> Back</button>
       <a className="backhome" href={href("home")} title="Start page">⌂ Start</a>
+    </div>
+  );
+}
+
+/** Sidebar search: filters the menu as you type (Enter opens the first match, Esc clears). */
+function MenuSearch({ q, setQ }) {
+  return (
+    <div className="menu-search">
+      <input value={q} placeholder="Search the menu…" aria-label="Search the menu" onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setQ("");
+          if (e.key === "Enter" && q.trim()) { const m = searchPages(q, isHidden)[0]; if (m) { navigate(m.page); setQ(""); } }
+        }} />
+      {q && <button className="menu-search-x" onClick={() => setQ("")} title="Clear">✕</button>}
     </div>
   );
 }
@@ -254,6 +268,9 @@ function Shell() {
   const sideW = Number.isFinite(+sideWRaw) && +sideWRaw >= 160 && +sideWRaw <= 520 ? Math.round(+sideWRaw) : 228; // a bad saved width must never hide the menu
   const [unread, setUnread] = useState(0);
   useEffect(() => (acct.me ? onUnread(setUnread) : undefined), [acct.me]);
+  const [menuQ, setMenuQ] = useState("");
+  const [tip, setTip] = useState(null);
+  const tipT = useRef(null);
   const [drawer, setDrawer] = useState(false); // phone: the menu is a slide-in drawer
   useEffect(() => { setDrawer(false); }, [route.path]);
   const [drag, setDrag] = useState(false);
@@ -285,6 +302,15 @@ function Shell() {
   }, []);
   useEffect(() => { setLoadErr(null); }, [route.path]);
   const Page = (!isHidden(route.page) && pages[route.page]) || pages.home;
+  const menuHits = searchPages(menuQ, (p) => isHidden(p) || (ADMIN_ONLY.has(p) && !acct.me?.isAdmin)).slice(0, 14);
+  // menu item with a hover bubble saying what the page is for (first-time users, Shankar Sir Dec 2026)
+  const navItem = (p, ic, l, group) => (
+    <a key={p} href={href(p)} data-nav={p} className={`navitem ${activeKey === p ? "active" : ""}`} aria-label={l}
+      onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); clearTimeout(tipT.current); tipT.current = setTimeout(() => setTip({ p, l, top: r.top + r.height / 2, left: r.right }), 380); }}
+      onMouseLeave={() => { clearTimeout(tipT.current); setTip(null); }} onClick={() => { setTip(null); setMenuQ(""); }}>
+      <span className="ic">{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span><span className="lbl">{l}{group && <span className="muted small"> · {group}</span>}</span>
+      {p === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
+    </a>);
   const activeKey = route.page === "screens" ? `screens/${route.args[0] || "RSIMMA"}` : route.page;
 
   if (d.state.phase === "loading") {
@@ -311,13 +337,20 @@ function Shell() {
           <div className="logo">GQ</div>
           <div className="bt"><div className="t1">GQ XRayDar</div><div className="t2">Global market intelligence · {d.mode === "demo" ? "demo data" : "live data"}</div></div>
         </div>
-        {NAV.map(([g, all]) => [g, all.filter(([p]) => !isHidden(p) && (p !== "admin" || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, items]) => (
+        {!collapsed && <MenuSearch q={menuQ} setQ={setMenuQ} />}
+        {menuQ.trim() ? (
+          <div className="navgroup">
+            <div className="g">Matches</div>
+            {menuHits.length ? menuHits.map(({ page: p, label: l, group }) => navItem(p, NAV.flatMap(([, it]) => it).find(([k]) => k === p)?.[1], l, group)) : <div className="small muted" style={{ padding: "4px 14px" }}>No menu item matches.</div>}
+          </div>
+        ) : NAV.map(([g, all]) => [g, all.filter(([p]) => !isHidden(p) && !MENU_MINIMISED.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, items]) => (
           <div className="navgroup" key={g}>
             <div className="g">{g}</div>
-            {items.map(([p, ic, l]) => <a key={p} href={href(p)} data-nav={p} className={`navitem ${activeKey === p ? "active" : ""}`} title={l}><span className="ic">{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span><span className="lbl">{l}</span>{p === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}</a>)}
+            {items.map(([p, ic, l]) => navItem(p, ic, l))}
           </div>
         ))}
       </nav>
+      {tip && WHAT[tip.p] && <div className="nav-tip" style={{ top: tip.top, left: tip.left + 10 }} role="tooltip"><b>{tip.l}</b><div>{WHAT[tip.p]}</div></div>}
       <div className="drawer-back" onClick={() => setDrawer(false)} />
       <div className="main">
         {d.mode === "demo" && <div className="banner demo"><b>DEMO DATA</b> Synthetic universe generated in your browser and run through the real calculation engine. Connect the heatmap Supabase database to see live markets (README).</div>}
@@ -327,6 +360,7 @@ function Shell() {
         <div className="topbar">
           <button className="btn sm hamb" onClick={() => setDrawer(true)} title="Menu" aria-label="Menu">☰</button>
           <CommandBar />
+          {acct.me && <a className={`btn sm gqchat-btn ${route.page === "community" ? "primary" : ""}`} href={href("community")} title="GQ Chat: your chats, groups and rooms">💬 GQ Chat{unread > 0 && <span className="unread">{unread > 99 ? "99+" : unread}</span>}</a>}
           <div className="grow" />
           <span className="small muted m-hide" title="Latest session in the data">As of <b className="mono">{d.info?.asOf}</b></span>
           <button className="btn sm" onClick={() => d.reload()} title="Reload the latest calculation run without reloading the page">↻</button>

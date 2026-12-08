@@ -40,13 +40,13 @@ function Overview() {
   const st = r.stats || {};
   return (
     <div className="grid g2">
-      <div className="card"><h3>Latest calculation run</h3>
+      <div className="card"><h3>Latest Calculation Run</h3>
         <table className="tbl"><tbody>
           {[["Data source", d.mode === "demo" ? "Synthetic demo universe (in-browser)" : "Heatmap dashboard Supabase"], ["Run", r.runId], ["Started", r.started], ["Finished", r.finished], ["Status", r.status],
             ["Methodology", `${r.methodologyVersion} (hash ${r.methodologyHash})`], ["Calendar", st.dates ? `${st.dates.from} → ${st.dates.to}, ${st.dates.sessions} sessions, ${st.dates.rebalances} rebalances` : "—"],
             ["Securities", st.securities], ["In an index (any period)", st.indexedSecurities], ["Countries", st.countries], ["Excluded at rebalances", st.excluded ? Object.entries(st.excluded).map(([k, v]) => `${k} ${v}`).join(", ") : "—"]].map(([k, v]) => <tr key={k}><td className="muted">{k}</td><td>{String(v ?? "—")}</td></tr>)}
         </tbody></table></div>
-      <div className="card"><h3>Actual vs estimated data</h3>
+      <div className="card"><h3>Actual vs Estimated Data</h3>
         <div className="stack small" style={{ gap: 6 }}>
           <div><Badge kind="g">Observed</Badge> Daily OHLCV from the heatmap's price_history (split adjustments applied from tas_corporate_action).</div>
           <div><Badge kind="a">Estimated</Badge> Historical market caps: latest share count (cap ÷ latest close) held constant. Every CW index, WW weight and cap segment carries this label until a share-count history exists.</div>
@@ -90,9 +90,9 @@ function Audit() {
   const { data, loading } = useAsync(() => d.api.revisions(), []);
   return (
     <div className="stack">
-      <div className="card"><h3>Calculation runs</h3>
+      <div className="card"><h3>Calculation Runs</h3>
         <DataTable compact exportName="runs" rowKey={(r) => r.runId} rows={d.info.runs || []} columns={[{ key: "id", label: "Run", value: (r) => r.runId }, { key: "s", label: "Started", value: (r) => r.started }, { key: "f", label: "Finished", value: (r) => r.finished }, { key: "st", label: "Status", value: (r) => r.status, render: (r) => <Badge kind={r.status === "ok" ? "g" : r.status === "failed" ? "r" : "a"}>{r.status}</Badge> }, { key: "m", label: "Methodology", value: (r) => `${r.methodologyVersion} · ${r.methodologyHash}` }, { key: "w", label: "Writes", value: (r) => (r.stats?.writes ? JSON.stringify(r.stats.writes) : "—") }, { key: "e", label: "Error", value: (r) => r.error }]} /></div>
-      <div className="card"><h3>Revisions to previously published index values</h3>
+      <div className="card"><h3>Revisions to Previously Published Index Values</h3>
         {loading ? <Loading /> : <DataTable compact exportName="revisions" rowKey={(r) => r.indexKey + r.date + r.runId} rows={data || []} columns={[{ key: "k", label: "Index", value: (r) => r.indexKey }, { key: "d", label: "Date", value: (r) => r.date }, { key: "o", label: "Old", num: true, value: (r) => r.oldLevel }, { key: "n", label: "New", num: true, value: (r) => r.newLevel }, { key: "r", label: "Run", value: (r) => r.runId }, { key: "t", label: "Logged", value: (r) => r.revisedAt }]} />}
         <div className="small muted">A rebuild (methodology change, classification correction, late data) never silently overwrites history: every changed level is logged here before the stored year is replaced.</div></div>
     </div>
@@ -135,7 +135,7 @@ function Method() {
   return (
     <div className="grid g2">
       <div className="card"><h3>Methodology in force ({m.version})</h3><pre className="mono small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify(m, null, 2)}</pre></div>
-      <div className="card"><h3>Decisions to confirm [C]</h3>
+      <div className="card"><h3>Decisions to Confirm [C]</h3>
         <ul className="small" style={{ paddingLeft: 18 }}>
           <li>GLOCOM / LOCOM: the owner's rule sheet (engine/glocom.js); a stock's GLOCOM is the heatmap's glocom_latest where present. IMB / ETI characteristics come from the ETI project.</li>
           <li>Index base: {m.baseLevel} at the first quarter-end; price return (total return needs a dividend feed).</li>
