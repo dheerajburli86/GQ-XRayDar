@@ -1,6 +1,6 @@
 // Left-menu structure: [group, [[page key, icon, label], ...]]. Shared by the menu and the Start page.
 export const NAV = [
-  ["Overview", [["home", "★", "Start here"], ["market", "◎", "Command centre"], ["briefs", "✎", "Market briefs"], ["explorer", "⇣", "Top-down explorer"], ["heatmap", "▦", "Heatmap"], ["xasset", "⊕", "Cross-asset"], ["newstv", "📺", "News TV"], ["telegram", "✉", "Link Telegram"]]],
+  ["Overview", [["home", "★", "Start here"], ["stocks", "⌕", "Stocks"], ["market", "◎", "Command centre"], ["briefs", "✎", "Market briefs"], ["explorer", "⇣", "Top-down explorer"], ["heatmap", "▦", "Heatmap"], ["xasset", "⊕", "Cross-asset"], ["newstv", "📺", "News TV"], ["telegram", "✉", "Link Telegram"]]],
   ["Indices", [["indices", "≋", "CW / EW indices"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["etfperf", "◴", "ETF fund performance"], ["myindex", "✚", "My indices"]]],
   ["Charts", [["chart", "📈", "Chart lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket relative (BRP)"], ["tiles", "▦", "Multi-tile screen"], ["orb", "◐", "Opening range and sessions"], ["workspace", "⊞", "Multi-chart workspace"], ["indicators", "ƒ", "Indicator library"]]],
   ["Discovery", [["scanners", "⌖", "Scanners"], ["rs", "↗", "Relative strength"], ["screener", "⚲", "Screener"], ["early", "◷", "Early-stage scanner"], ["imbeti", "◈", "IMB / ETI characteristics"], ["funnel", "▽", "Opportunity funnel"], ["rotation", "↻", "Sector rotation"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM category portfolios"], ["breadth", "▥", "Market breadth"], ["breadthan", "▤", "Breadth analyser (CCR)"]]],
@@ -13,7 +13,7 @@ export const NAV = [
 
 // Words that should also find a page from the top search box (the menu label and the page key are always searched).
 const PAGE_WORDS = {
-  home: "start home welcome", market: "market brief command centre center dashboard summary", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
+  stocks: "stocks stock search find look up symbol company name", home: "start home welcome", market: "market brief command centre center dashboard summary", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
   xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", indices: "indices cw ew house index",
   ewcw: "ewcw ew cw equal weight cap weight participation", ww: "ww weight watcher weights", myindex: "my indices custom index",
   chart: "chart lab charts", "screens/RSIACC": "rsiacc rsi acc", "screens/RSCACC": "rscacc rsc acc", "screens/RSIMMA": "rsimma rsi mma", "screens/RSCMMA": "rscmma rsc mma",

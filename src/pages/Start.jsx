@@ -12,6 +12,7 @@ import { HomeBoard } from "../components/HomeBoard.jsx";
 
 const WHAT = {
   home: "This page. Nothing opens until you choose.",
+  stocks: "Search any stock by name or symbol and open its full page.",
   market: "One-screen summary of the world today: strength, breadth, sector rotation and the best setups.",
   explorer: "Start at a country, drill to sector, industry, sub-industry, then single stocks.",
   heatmap: "Every market as coloured tiles: green up, red down, size shows how big.",

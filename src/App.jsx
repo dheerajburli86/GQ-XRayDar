@@ -83,6 +83,7 @@ const pages = {
   admin: page("admin", () => import("./pages/Admin.jsx")),
   data: page("data", () => import("./pages/DataCentre.jsx")),
   stock: page("stock", () => import("./pages/Stock.jsx")),
+  stocks: page("stocks", () => import("./pages/Stocks.jsx")),
   chart: page("chart", () => import("./pages/ChartLab.jsx")),
   scanners: page("scanners", () => import("./pages/Scanners.jsx")),
   indicators: page("indicators", () => import("./pages/IndicatorLibrary.jsx")),

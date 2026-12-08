@@ -3,6 +3,10 @@
 const P = (title, what, why, how, full) => ({ title, full, what, why, how });
 
 export const PAGE_HELP = {
+  stocks: P("Stocks",
+    "Search any stock, ETF or index by name or symbol and open its full page: chart, indicators, financials, peers, technicals and score.",
+    "A quick way to look up one company without going through the menus. The last stocks you opened are listed below the search box.",
+    "Start typing in the box, pick a result from the list, and its page opens. Clear the list with the button at the bottom."),
   home: P("Start here",
     "This is the front door of the dashboard. It lists every page with one line about what it does, and you can put your own small boxes (prices, news, your watchlist) at the top.",
     "So you never feel lost. You can see everything the dashboard can do in one place.",
