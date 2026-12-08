@@ -259,6 +259,7 @@ export default function ChartLab({ route }) {
           <Check checked={v.vol} onChange={(x) => set({ vol: x })}>Volume</Check>
           <Check checked={v.rsi} onChange={(x) => set({ rsi: x })}>RSI</Check>
           <Check checked={v.rscPane} onChange={(x) => set({ rscPane: x })}>RSC</Check>
+          {v.rscPane && <><span className="small muted">vs</span><InstrumentPicker value={cmpSel || defBench} onChange={(r) => setCmp(r)} width={200} placeholder="RSC base…" /></>}
           <Check checked={v.macd} onChange={(x) => set({ macd: x })}>MACD</Check>
           <IndicatorSettingsButton />
         </div>
@@ -293,7 +294,7 @@ export default function ChartLab({ route }) {
       </div>
       {loading || !bars ? <Loading what="prices" /> : v.style === "tpo" ? <div className="card"><TpoView bars={bars} /></div> : (
         <div className="card" style={{ padding: 6, position: "relative" }}>
-          <ChartCanvas key={`${id}|${v.style}`} name={sec.symbol} bars={bars} v={v} levels={levels} extraLines={extraLines} patterns={patterns} cmp={data.picked ? data.cmp : null} drawings={timeStyle ? drawings.filter((x) => !x.hidden) : []} tool={timeStyle ? tool : "none"}
+          <ChartCanvas key={`${id}|${v.style}`} name={sec.symbol} bars={bars} v={v} levels={levels} extraLines={extraLines} patterns={patterns} cmp={data.picked ? data.cmp : null} rscLabel={data.cmp?.label || null} drawings={timeStyle ? drawings.filter((x) => !x.hidden) : []} tool={timeStyle ? tool : "none"}
             onDraw={(dw) => setDrawings([...drawings, { id: uid(), ...dw }])} onChart={(c) => { chartRef.current = c; }} extra={overlays} />
           {overlays?.errors?.length > 0 && <div className="note warn small">{overlays.errors.join(" · ")}</div>}
           {replay && <div className="note small">Replay: candles after {bars.time.at(-1)} are hidden.</div>}
@@ -340,7 +341,7 @@ export default function ChartLab({ route }) {
 }
 
 /** The chart itself. Re-created when the instrument or style changes; series are rebuilt on option changes. */
-function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [], cmp, drawings, tool, onDraw, onChart, extra = null }) {
+function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [], cmp, rscLabel = null, drawings, tool, onDraw, onChart, extra = null }) {
   const [ind] = useIndSettings();
   const el = useRef(null), chartRef = useRef(null), mainRef = useRef(null), seriesRef = useRef([]), pending = useRef([]), regRef = useRef(newHoverRegistry()), cmpRef = useRef(null);
   const [hover, setHover] = useState(null);
@@ -514,7 +515,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
       } else pane--;
     }
     if (v.rscPane && timeStyle && Array.isArray(bars.rsc) && bars.rsc.some((x) => Number.isFinite(x))) {
-      pane++; paneNames[pane] = "RSC";
+      pane++; paneNames[pane] = rscLabel ? `RSC vs ${rscLabel}` : "RSC";
       add(LineSeries, L(t, bars.rsc), { color: C.rsc, lineWidth: 2, title: "RSC", lastValueVisible: true }, pane);
       if (v.mma) { ind.mmaShort.forEach((n) => add(LineSeries, L(t, emaStrict(bars.rsc, n)), { color: C.mmaShort, lineWidth: 1, lastValueVisible: false }, pane)); ind.mmaLong.forEach((n) => add(LineSeries, L(t, emaStrict(bars.rsc, n)), { color: C.mmaLong, lineWidth: 1, lastValueVisible: false }, pane)); }
     }
@@ -552,7 +553,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     const fit = () => { if (chartRef.current !== chart) return; try { if (nPts > show) chart.timeScale().setVisibleLogicalRange({ from: nPts - show, to: nPts + 5 }); else chart.timeScale().fitContent(); } catch { /* chart removed */ } };
     fit(); setTimeout(fit, 60);
     } catch (e) { console.warn(`[chart lab] drawing failed: ${e.message}`); }
-  }, [bars, v.ema, v.mma, v.vol, v.rsi, v.rscPane, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind]);
+  }, [bars, rscLabel, v.ema, v.mma, v.vol, v.rsi, v.rscPane, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind]);
 
   // the compare line starts at the stock's close on the first candle in view, and follows as the view moves
   useEffect(() => {
