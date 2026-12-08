@@ -49,6 +49,15 @@ test("community end to end", { skip: !DB && "set TEST_DATABASE_URL to a local Po
     }
     assert.equal((await call("GET", "/api/me", undefined, "someone@gmail.com")).status, 200, "open signup: any email may sign in");
     assert.equal((await call("GET", "/api/me", undefined, A)).json.displayName, "Alice");
+    // GQ Chat profiles: @username unique, phone private and matched exactly, photo served by id
+    assert.equal((await call("PATCH", "/api/me", { username: "@Alice_W", phone: "98765 43210", avatar: "data:image/png;base64,iVBORw0KGgo=" }, A)).status, 200);
+    assert.equal((await call("PATCH", "/api/me", { username: "alice_w" }, B)).status, 409, "a username is unique");
+    assert.equal((await call("PATCH", "/api/me", { username: "x" }, B)).status, 400);
+    const byUser = (await call("GET", "/api/people?q=%40alice", undefined, B)).json;
+    assert.equal(byUser[0]?.username, "alice_w"); assert.equal(byUser[0].phone, undefined, "a phone is never returned");
+    assert.equal((await call("GET", `/api/people?q=${encodeURIComponent("+91 98765 43210")}`, undefined, B)).json[0]?.name, "Alice");
+    assert.equal((await call("GET", "/api/people?q=98765", undefined, B)).json.length, 0, "part of a phone number finds nobody");
+    assert.equal((await call("GET", `/api/avatar/${me[A].id}`, undefined, null)).status, 200);
     const su = await call("POST", "/api/auth/signup", { email: "New.Person@signup.test", password: "longenough", name: "New Person" });
     assert.equal(su.status, 200, JSON.stringify(su.json));
     assert.equal((await call("POST", "/api/auth/signup", { email: "new.person@signup.test", password: "longenough", name: "Again" })).status, 409, "one account per email, case-insensitive");
