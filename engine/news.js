@@ -60,3 +60,20 @@ export function mergeNews(lists, { limit = 80, now = Date.now(), maxAgeH = 72 } 
   }
   return out;
 }
+
+// ---------------------------------------------------------------- hourly editions (home page news widget)
+/** Start of the clock hour (UTC) containing t, as an ISO string. */
+export const hourStart = (t) => { const d = new Date(t); d.setUTCMinutes(0, 0, 0); return d.toISOString(); };
+const headKey = (it) => it.link || norm(it.title || "");
+/**
+ * One hour's edition: headlines first seen this hour come first (flagged new), then the rest newest first, so the
+ * widget visibly changes each hour even when publishers are slow. prevItems = the previous edition's items.
+ */
+export function buildEdition(items, prevItems = [], { limit = 80 } = {}) {
+  const before = new Set((prevItems || []).map(headKey));
+  const fresh = [], old = [];
+  for (const it of items || []) (before.has(headKey(it)) ? old : fresh).push(it);
+  const pick = (it, isNew) => ({ title: it.title, link: it.link, source: it.source, topic: it.topic, published: it.published || null, ...(isNew ? { new: true } : {}) });
+  const out = [...fresh.map((x) => pick(x, true)), ...old.map((x) => pick(x, false))].slice(0, limit);
+  return { items: out, fresh: Math.min(fresh.length, limit) };
+}

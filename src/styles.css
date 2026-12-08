@@ -747,3 +747,8 @@ body.help-off .help-toggle { opacity: .5; }
 .col-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 14px; max-height: 260px; overflow: auto; }
 .col-item { gap: 6px; align-items: center; }
 .col-item .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.news-ed-bar { gap: 6px; margin-bottom: 6px; align-items: center; }
+.news-ed-when { display: inline-flex; gap: 6px; align-items: center; font-size: calc(13px * var(--fs, 1)); }
+.news-ed .grow { flex: 1; }
+.news-list li.is-new > a { font-weight: 600; }
+.new-tag { font-size: calc(10px * var(--fs, 1)); font-weight: 700; color: var(--pos); border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; margin-right: 5px; }

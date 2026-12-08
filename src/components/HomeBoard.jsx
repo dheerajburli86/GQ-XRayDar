@@ -13,7 +13,7 @@ import { loadInstrument } from "../lib/series.js";
 import { useLiveQuotes } from "../lib/live.js";
 import { fieldValue } from "../../engine/fields.js";
 import { fmtNum, fmtPct, signClass } from "../lib/format.js";
-import { NewsList, useNews } from "./News.jsx";
+import { NewsEditions, useNews } from "./News.jsx";
 import { NEWS_TOPICS } from "../../engine/news.js";
 
 // Markets a levels widget can show. Global = no country filter.
@@ -47,7 +47,7 @@ const refOf = (d, symbol, country) => { const s = findSec(d, symbol, country); r
 
 export const WIDGETS = {
   levels: { label: "Index & stock levels", icon: "▤", desc: "Big numbers for the instruments you pick" },
-  news: { label: "Economic news", icon: "📰", desc: "Latest headlines from free public feeds" },
+  news: { label: "Economic news", icon: "📰", desc: "Headlines, a new edition every hour; page back through earlier hours and days" },
   watchlist: { label: "Watchlist", icon: "☰", desc: "One of your lists with prices and day change" },
   movers: { label: "Top movers", icon: "⇅", desc: "Biggest gainers and losers of one market" },
   shortcuts: { label: "Shortcuts", icon: "★", desc: "Your favourite pages, one click away" },
@@ -146,8 +146,9 @@ function NewsWidget({ w, set, edit }) {
       <div className="row wrap" style={{ gap: 6, marginBottom: 6 }}>
         <div className="seg seg-wrap">{[[null, "All"], ...NEWS_TOPICS.map((t) => [t, t])].map(([k, l]) => <button key={l} className={(w.topic || null) === k ? "on" : ""} onClick={() => set({ topic: k })}>{l}</button>)}</div>
         {edit && <label className="chk small"><input type="checkbox" checked={ticker} onChange={(e) => setTicker(e.target.checked)} />Scrolling strip at the top</label>}
+        {edit && <label className="small">Headlines <select value={w.lines || ""} onChange={(e) => set({ lines: Number(e.target.value) || null })}><option value="">Auto</option>{[3, 5, 8, 12, 20, 30].map((k) => <option key={k} value={k}>{k}</option>)}</select></label>}
       </div>
-      <NewsList topic={w.topic} limit={w.w === "full" ? 16 : 10} />
+      <NewsEditions topic={w.topic} limit={w.lines || (w.w === "full" ? 16 : 10)} />
       {n.feeds?.length > 0 && <div className="small muted" style={{ marginTop: 6 }}>Headlines link to the publisher. Sources: {[...new Set(n.feeds.filter((f) => f.ok).map((f) => f.source))].join(", ")}.</div>}
     </>
   );

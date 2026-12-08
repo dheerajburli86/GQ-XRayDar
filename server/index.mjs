@@ -407,8 +407,15 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/push/test", async (req) => { const u = await auth.web(req); return push.notify(u.id, { title: "GQ XRayDar", body: "Notifications are working on this device.", url: "/#/alerts" }); });
 
   // ------------------------------------------------------------- economic news (public RSS headlines, links to the publisher)
-  const news = createNews();
+  const news = createNews({ pool, log });
   r.get("/api/news", async (req, _, url) => { await auth.any(req); return news.get({ topic: q(url, "topic", "") || null }); });
+  r.get("/api/news/edition", async (req, _, url) => { await auth.any(req); try { return await news.edition({ at: q(url, "at", "") || null }); } catch (e) { throw new HttpError(400, e.message); } });
+  r.get("/api/news/editions", async (req, _, url) => {
+    await auth.any(req);
+    const from = Date.parse(q(url, "from", "")), to = Date.parse(q(url, "to", ""));
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 8 * 86400_000) throw new HttpError(400, "from / to: ISO times, at most 8 days apart");
+    return news.editions({ from: new Date(from).toISOString(), to: new Date(to).toISOString() });
+  });
   // ------------------------------------------------------------- read-aloud voices (Azure neural voices when the key is set)
   const tts = createTts();
   const ttsLimiter = new RateLimiter(40, 60_000);
@@ -836,6 +843,9 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     timers.push(setInterval(guard("alerts", () => alerts.tick()), cfg.alertPollMinutes * 60_000));
     timers.push(setInterval(guard("minute", async () => { await tasks.tick(); await digests.tick(); }), 60_000));
     setTimeout(guard("alerts", () => alerts.tick()), 20_000);
+    // hourly news edition for the home page widget (made on the first check after each clock hour starts)
+    timers.push(setInterval(guard("news", () => news.ensureEdition()), 5 * 60_000));
+    setTimeout(guard("news", () => news.ensureEdition()), 45_000);
     // Cross-asset series: refreshed when older than 20 hours (checked every 3 hours).
     const xasset = async () => {
       const { rows } = await pool.query(`select max(updated_at) t from tas_xasset`).catch(() => ({ rows: [] }));
