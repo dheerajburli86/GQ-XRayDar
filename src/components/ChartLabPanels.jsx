@@ -41,7 +41,7 @@ function StudySettings({ s, st, set }) {
       })}
       {SOURCE_STUDIES.has(s.key) && <label className="small muted stack" style={{ gap: 2 }} title={s.pane === "price" ? "Price used" : "What the indicator is computed on: price, the RSI, the RSI of RSI, or RSC against the comparison series"}>{s.pane === "price" ? "price used" : "input"}<select className="input sm" value={params.source || "close"} onChange={(e) => set(s.key, { params: { ...params, source: e.target.value } })}>
         <optgroup label="Price">{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</optgroup>
-        {s.pane !== "price" && <optgroup label="Indicator">{DERIVED_SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup>}
+        {(s.pane !== "price" || /^ma\d?$/.test(s.key)) && <optgroup label="Indicator">{DERIVED_SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup>}
       </select></label>}
       {!HIST_ONLY.has(s.key) && s.key !== "pivots" && <label className="small muted stack" style={{ gap: 2 }} title="Line width">line width<select className="input sm" value={st.width || ""} onChange={(e) => set(s.key, { width: e.target.value })}><option value="">auto</option>{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>}
       {!["psar", "supertrend"].includes(s.key) && !HIST_ONLY.has(s.key) && <label className="small muted stack" style={{ gap: 2 }}>colour<input type="color" value={st.color || (s.key === "pivots" ? "#e5e7eb" : "#38bdf8")} onChange={(e) => set(s.key, { color: e.target.value })} title={s.key === "pivots" ? "Colour of the pivot (P) line" : "Colour of the main line"} /></label>}
@@ -99,7 +99,7 @@ function CustomMas({ mas, setMas }) {
   const ready = !!draft.kind && !!draft.source && n0 >= 1 && n0 <= 2000;
   const add = () => { if (!ready) return; setMas([...mas, { id: uid(), on: true, kind: draft.kind, n: n0, source: draft.source, color: MA_COLOURS[mas.length % MA_COLOURS.length], width: 2 }]); setDraft({ kind: "", n: "", source: "" }); };
   const kindSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}{CUSTOM_MA_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>;
-  const srcSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</select>;
+  const srcSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}<optgroup label="Price">{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</optgroup><optgroup label="Indicator (own pane)">{DERIVED_SOURCES.map(([x, l]) => <option key={x} value={x}>{l}</option>)}</optgroup></select>;
   return (
     <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
       <div className="small" style={{ marginBottom: 6 }}><b>Custom moving averages</b> <span className="muted">(on the price chart; add as many as you like. Saved to your account.)</span></div>

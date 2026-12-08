@@ -80,12 +80,19 @@ export function studyOverlays(b, studies = {}, tf = "D") {
     return SRC[src] || c;
   };
   const srcName = (k, dflt) => { const src = P(k).source; return src && src !== dflt && SOURCE_LABEL[src] ? ` of ${SOURCE_LABEL[src]}` : ""; };
+  // a moving average of RSI / RSI of RSI / RSC is not a price: it gets its own pane, with the series it averages drawn faintly beside it
+  const DERIVED = ["rsi", "rsi2", "rsc"];
+  const derivedMa = (key, kind, n, src, color, width) => {
+    const base = SRC[src];
+    if (src === "rsc" && !Array.isArray(b.rsc) && !out.notes.includes(RSC_NOTE)) out.notes.push(RSC_NOTE);
+    out.panes.push({ key, title: `${kind} ${n} of ${SOURCE_LABEL[src] || src}`, specs: [line(L(t, base), "#64748b", { title: SOURCE_LABEL[src] || src }), line(L(t, movingAverage(kind, base, n)), color, { title: `${kind} ${n}`, lineWidth: width })] });
+  };
   // custom moving averages: any number, each its own type / period / colour (studies.mas = [{id, on, kind, n, color, width, source}])
   for (const m of Array.isArray(studies.mas) ? studies.mas : []) {
     if (!m || m.on === false) continue;
     const n = Math.min(2000, Math.max(1, Math.round(+m.n) || 20)), kind = String(m.kind || "SMA").toUpperCase();
-    const src = SRC[m.source] && !["rsi", "rsi2", "rsc"].includes(m.source) ? SRC[m.source] : c;
-    out.price.push(line(L(t, movingAverage(kind, src, n)), m.color || "#38bdf8", { title: `${kind} ${n}`, lineWidth: +m.width || 2 }));
+    if (DERIVED.includes(m.source)) { derivedMa(`cma-${m.id}`, kind, n, m.source, m.color || "#38bdf8", +m.width || 2); continue; }
+    out.price.push(line(L(t, movingAverage(kind, SRC[m.source] || c, n)), m.color || "#38bdf8", { title: `${kind} ${n}`, lineWidth: +m.width || 2 }));
   }
   if (on("ichimoku")) { const p0 = out.price.length, q0 = out.panes.length; {
     const ic = ichimoku(h, l, c, { tenkan: +P("ichimoku").tenkan || 9, kijun: +P("ichimoku").kijun || 26, spanB: +P("ichimoku").spanB || 52, shift: Math.max(0, Math.round(+P("ichimoku").shift || 26)) });
@@ -115,7 +122,7 @@ export function studyOverlays(b, studies = {}, tf = "D") {
   if (on("keltner")) { const p0 = out.price.length, q0 = out.panes.length; { const x = keltner(h, l, c, N("keltner", "n", 20), N("keltner", "atr", 10), N("keltner", "mult", 2)); out.price.push(line(L(t, x.upper), col("keltner", "#f472b6"), { title: "KC upper" }), line(L(t, x.mid), col("keltner", "#f472b6"), { title: "KC mid", lineStyle: 2 }), line(L(t, x.lower), col("keltner", "#f472b6"), { title: "KC lower" })); } style("keltner", p0, q0); }
   if (on("donchian")) { const p0 = out.price.length, q0 = out.panes.length; { const x = donchian(h, l, N("donchian", "n", 20)); out.price.push(line(L(t, x.upper), col("donchian", "#2dd4bf"), { title: "DC upper" }), line(L(t, x.mid), col("donchian", "#2dd4bf"), { title: "DC mid", lineStyle: 2 }), line(L(t, x.lower), col("donchian", "#2dd4bf"), { title: "DC lower" })); } style("donchian", p0, q0); }
   // plain moving averages (up to three), RSI and MACD: the basics, so a chart needs no other settings page
-  for (const [k, dc] of [["ma", "#38bdf8"], ["ma2", "#f59e0b"], ["ma3", "#a78bfa"]]) if (on(k)) { const p0 = out.price.length, q0 = out.panes.length; { const kind = P(k).kind || "EMA", n = N(k, "n", 20); out.price.push(line(L(t, movingAverage(kind, S(k), n)), col(k, dc), { title: `${kind} ${n}`, lineWidth: 2 })); } style(k, p0, q0); }
+  for (const [k, dc] of [["ma", "#38bdf8"], ["ma2", "#f59e0b"], ["ma3", "#a78bfa"]]) if (on(k)) { const p0 = out.price.length, q0 = out.panes.length; { const kind = P(k).kind || "EMA", n = N(k, "n", 20); if (DERIVED.includes(P(k).source)) derivedMa(k, kind, n, P(k).source, col(k, dc), 2); else out.price.push(line(L(t, movingAverage(kind, S(k), n)), col(k, dc), { title: `${kind} ${n}`, lineWidth: 2 })); } style(k, p0, q0); }
   // a colour picked for the study recolours its main line
   const pane = (key, title, specs, sk = key) => {
     const c0 = studies[sk]?.color, s0 = c0 && specs.find((x) => x.type === "line");
