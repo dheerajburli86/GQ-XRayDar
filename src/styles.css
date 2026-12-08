@@ -779,3 +779,26 @@ body.help-off .help-toggle { opacity: .5; }
 [data-theme="dark"] .brief-tile.dn { background: rgba(244,114,182,.16); border-color: rgba(244,114,182,.45); color: #fecdd3; }
 .tabs button.soon { opacity: .7; }
 .soon-tag { margin-left: 6px; font-size: calc(9.5px * var(--fs, 1)); text-transform: uppercase; letter-spacing: .04em; background: var(--hover); color: var(--muted); border-radius: 4px; padding: 1px 5px; vertical-align: 1px; }
+/* home widgets added Dec 2026 */
+.pfw-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
+.pfw-kpis > div { display: flex; flex-direction: column; }
+.pfw-kpis b { font-size: calc(15px * var(--fs, 1)); }
+.chatw-list { display: flex; flex-direction: column; }
+.chatw-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+.chatw-row:hover { background: var(--hover); }
+.chatw-av { width: 28px; height: 28px; border-radius: 50%; background: var(--gq-soft); color: var(--gq); display: grid; place-items: center; font-weight: 700; flex: none; }
+.chatw-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.chatw-body .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chatw-row .unread { background: var(--gq); color: #fff; border-radius: 999px; padding: 0 7px; font-size: calc(11px * var(--fs, 1)); font-weight: 700; }
+.xw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px; }
+.xw-tile { display: flex; flex-direction: column; padding: 5px 7px; border-radius: 6px; border: 1px solid var(--line); color: inherit; text-decoration: none; font-size: calc(11.5px * var(--fs, 1)); }
+.mc-grid { display: grid; gap: 6px; }
+.mc-tile { display: block; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; color: inherit; text-decoration: none; }
+.mc-tile:hover { border-color: var(--gq); }
+.mc-tile .spark { height: 54px; }
+.home-board.density-compact .home-grid { gap: 8px; }
+.home-board.density-compact .home-w { padding: 8px 10px; }
+.home-board.density-compact .lvl-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 5px; }
+.home-board.density-compact .lvl-tile { padding: 5px 8px; }
+.home-board.density-compact .lvl-val { font-size: calc(16px * var(--fs, 1)); }
+.home-board.density-compact .news-list li { padding: 3px 0; }

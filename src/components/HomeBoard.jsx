@@ -14,6 +14,13 @@ import { useLiveQuotes } from "../lib/live.js";
 import { fieldValue } from "../../engine/fields.js";
 import { fmtNum, fmtPct, signClass } from "../lib/format.js";
 import { NewsEditions, useNews } from "./News.jsx";
+import { Treemap, divergingColor } from "./Treemap.jsx";
+import { api, SERVER_ON } from "../lib/server.js";
+import { onUnread } from "../lib/community.js";
+import { loadSeries as loadXasset } from "../lib/xasset.js";
+import { xReturns } from "../../engine/crossAsset.js";
+import { runLedger, holdings } from "../../engine/portfolio.js";
+import { navigate } from "../lib/router.js";
 import { NEWS_TOPICS } from "../../engine/news.js";
 
 // Markets a levels widget can show. Global = no country filter.
@@ -51,6 +58,12 @@ export const WIDGETS = {
   watchlist: { label: "Watchlist", icon: "☰", desc: "One of your lists with prices and day change" },
   movers: { label: "Top movers", icon: "⇅", desc: "Biggest gainers and losers of one market" },
   shortcuts: { label: "Shortcuts", icon: "★", desc: "Your favourite pages, one click away" },
+  portfolio: { label: "Portfolio", icon: "₹", desc: "Value, today's change and the biggest holdings of one portfolio" },
+  chat: { label: "GQ Chat", icon: "💬", desc: "Unread messages and your latest conversations" },
+  xasset: { label: "Cross-asset", icon: "⊕", desc: "Equities, bonds, commodities, currencies and crypto as coloured tiles" },
+  heatmap: { label: "Sector heatmap", icon: "▦", desc: "A market's sectors as coloured tiles for today or a longer period" },
+  charts: { label: "Price charts", icon: "📈", desc: "One to four small price charts side by side" },
+  funds: { label: "Funds", icon: "◴", desc: "Best-performing ETFs; mutual funds coming soon" },
 };
 
 export function presetLayout(d, name) {
@@ -61,16 +74,26 @@ export function presetLayout(d, name) {
   const fill = (refs, country = null) => (refs.length >= 3 ? refs : [...new Set([...refs, ...d.secs.filter((s) => s.assetClass === "Index" && (!country || s.country === country)).slice(0, 6).map((s) => `s:${s.id}`)])]);
   if (name === "minimal") return { widgets: [{ id: uid(), type: "levels", refs: nifty, show: "level", market: "India", w: "full" }] };
   if (name === "blank") return { widgets: [] };
+  if (name === "charts") return { density: "compact", widgets: [
+    { id: uid(), type: "levels", refs: nifty, show: "change", market: "India", w: "full" },
+    { id: uid(), type: "charts", refs: fill(nifty, "India").slice(0, 4), cols: 4, w: "full" },
+    { id: uid(), type: "heatmap", country: "India", h: "1D", w: "half" },
+    { id: uid(), type: "watchlist", w: "half" },
+  ] };
   if (name === "global") return { widgets: [
     { id: uid(), type: "levels", refs: fill(r(["^GSPC", "United States"], ["I:NDX", "United States"], ["^FTSE", "United Kingdom"], ["^GDAXI", "Germany"], ["^N225", "Japan"], ["^HSI", "Hong Kong"], ["NIFTY 50", "India"])), show: "spark", market: "Global", w: "full" },
     { id: uid(), type: "news", topic: "World business", w: "half" },
     { id: uid(), type: "movers", country: "United States", w: "half" },
   ] };
-  return { widgets: [ // "india" = the default
+  return { widgets: [ // "india" = the default: the high-use items (portfolio, watchlist, funds, chat) visible at once
     { id: uid(), type: "levels", refs: fill([...nifty, ...r(["SENSEX", "India"], ["NIFTY MIDCAP 100", "India"], ["INDIA VIX", "India"])], "India"), show: "spark", market: "India", w: "full" },
-    { id: uid(), type: "news", topic: null, w: "half" },
-    { id: uid(), type: "movers", country: "India", w: "half" },
-    { id: uid(), type: "shortcuts", pages: ["chart", "screens/RSIMMA", "brp", "glocom", "watchlists", "community"], w: "full" },
+    { id: uid(), type: "portfolio", w: "half" },
+    { id: uid(), type: "watchlist", w: "half" },
+    { id: uid(), type: "chat", w: "half" },
+    { id: uid(), type: "news", topic: null, lines: 6, w: "half" },
+    { id: uid(), type: "heatmap", country: "India", h: "1D", w: "half" },
+    { id: uid(), type: "funds", market: "India", w: "half" },
+    { id: uid(), type: "shortcuts", pages: ["portfolio", "watchlists", "etfperf", "community", "xasset", "chart", "screener", "dchain"], w: "full" },
   ] };
 }
 
@@ -216,7 +239,168 @@ function ShortcutsWidget({ w, set, edit }) {
   );
 }
 
-const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, shortcuts: ShortcutsWidget };
+function PortfolioWidget({ w, set, edit }) {
+  const d = useData();
+  const [pfs] = usePersistent("portfolios", []);
+  const list = Array.isArray(pfs) ? pfs : [];
+  const pf = list.find((p) => p.id === w.pf) || list[0];
+  const ledger = useMemo(() => (pf ? runLedger(pf.txs || []) : null), [pf]);
+  const ids = ledger ? [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)) : [];
+  const live = useLiveQuotes(ids).quotes;
+  // one currency per portfolio here (no FX on the home page): the full page converts properly
+  const hold = useMemo(() => (ledger ? holdings(ledger, { quote: (r) => {
+    const id = r.slice(2), q = live[id], row = d.rowById.get(id);
+    const px = q?.price ?? (row ? fieldValue("close", row) : null);
+    const ch = q?.changePct ?? (row ? fieldValue("ret1D", row) : null);
+    return px == null ? null : { price: px, prevClose: ch != null ? px / (1 + ch / 100) : null };
+  } }) : null), [ledger, live, d]);
+  if (!list.length) return <div className="small muted">No portfolios yet. <a href={href("portfolio")}>Create one</a> from your trades or a broker file.</div>;
+  const t = hold?.totals || {};
+  const top = (hold?.rows || []).filter((r) => r.open).sort((a, b) => (b.mvBase || 0) - (a.mvBase || 0)).slice(0, w.w === "full" ? 10 : 6);
+  const ccy = pf.base || "INR";
+  return (
+    <>
+      {(edit || list.length > 1) && <div style={{ marginBottom: 6 }}><select value={pf.id} onChange={(e) => set({ pf: e.target.value })}>{list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
+      <div className="pfw-kpis">
+        <div><span className="small muted">Value ({ccy})</span><b className="mono">{fmtNum(t.value, 0)}</b></div>
+        <div><span className="small muted">Today</span><b className={`mono ${signClass(t.day)}`}>{fmtNum(t.day, 0)} <small>{t.dayPct != null ? fmtPct(t.dayPct * 100, 2) : ""}</small></b></div>
+        <div><span className="small muted">Total P&L</span><b className={`mono ${signClass(t.totalPnl)}`}>{fmtNum(t.totalPnl, 0)}</b></div>
+      </div>
+      <table className="mini-tbl"><tbody>{top.map((r) => { const sec = d.secById.get(r.ref.slice(2)); const q = live[r.ref.slice(2)]; const ch = q?.changePct ?? (sec ? fieldValue("ret1D", d.rowById.get(sec.id)) : null);
+        return <tr key={r.ref}><td>{sec ? <a href={href(`stock/${sec.id}`)}><b>{sec.symbol}</b></a> : r.ref}</td><td className="num mono">{fmtNum(r.mvBase, 0)}</td><td className={`num mono ${signClass(ch)}`}>{fmtPct(ch, 2)}</td></tr>; })}</tbody></table>
+      <div className="small" style={{ marginTop: 4 }}><a href={href("portfolio")}>Open the portfolio manager →</a> <span className="muted">(risk, XIRR, rolling returns)</span></div>
+    </>
+  );
+}
+
+function ChatWidget({ w }) {
+  const [rooms, setRooms] = useState(null);
+  const [unread, setUnread] = useState(0);
+  const [err, setErr] = useState(null);
+  useEffect(() => onUnread(setUnread), []);
+  useEffect(() => {
+    if (!SERVER_ON) return;
+    let off = false;
+    const load = () => api("GET", "/api/rooms").then((r) => { if (!off) setRooms(r); }).catch((e) => { if (!off) setErr(e.message); });
+    load(); const t = setInterval(() => { if (!document.hidden) load(); }, 30_000);
+    return () => { off = true; clearInterval(t); };
+  }, [unread]);
+  if (!SERVER_ON) return <div className="small muted">GQ Chat needs the TA server.</div>;
+  if (err) return <div className="small muted">Sign in to see your chats.</div>;
+  const list = (rooms || []).filter((r) => r.kind !== "board").slice(0, w.w === "full" ? 10 : 6);
+  return (
+    <>
+      <div className="row between" style={{ marginBottom: 6 }}><span className="small">{unread > 0 ? <b className="pos">{unread} unread</b> : <span className="muted">No unread messages</span>}</span><a className="btn sm primary" href={href("community")}>Open GQ Chat</a></div>
+      {!rooms ? <div className="small muted">Loading chats…</div> : !list.length ? <div className="small muted">No conversations yet.</div> : (
+        <div className="chatw-list">{list.map((r) => (
+          <a key={r.id} className="chatw-row" href={href(`community/${r.id}`)}>
+            <span className="chatw-av">{(r.name || "?").slice(0, 1).toUpperCase()}</span>
+            <span className="chatw-body"><b>{r.name}</b><span className="small muted">{r.last ? `${r.last.mine ? "You" : r.last.by}: ${r.last.body}` : r.kind === "dm" ? "Direct message" : "Group"}</span></span>
+            {r.unread > 0 && <span className="unread">{r.unread}</span>}
+          </a>))}</div>)}
+    </>
+  );
+}
+
+const xheat = (v) => (v == null ? "transparent" : `hsla(${v >= 0 ? 140 : 350}, 70%, ${v >= 0 ? 42 : 55}%, ${Math.min(0.85, Math.abs(v) * 6 + 0.1)})`);
+function XassetWidget({ w, set }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => { loadXasset().then(setData).catch((e) => setErr(e.message)); }, []);
+  const h = w.h || "1W";
+  return (
+    <>
+      <div className="seg" style={{ marginBottom: 6 }}>{["1W", "1M", "3M", "6M", "12M", "YTD"].map((k) => <button key={k} className={h === k ? "on" : ""} onClick={() => set({ h: k })}>{k}</button>)}</div>
+      {err ? <div className="small muted">Could not load ({err}).</div> : !data ? <div className="small muted">Loading…</div> : (
+        <div className="xw-grid">{data.map((s) => { const r = xReturns(s)[h]; return (
+          <a key={s.key} className="xw-tile" href={href("xasset")} style={{ background: xheat(r), color: r != null && Math.abs(r) > 0.045 ? "#fff" : undefined }} title={`${s.label} · last ${s.dates.at(-1)}`}>
+            <span>{s.label}</span><b className="mono">{r == null ? "—" : fmtPct(r * 100, 1)}</b></a>); })}</div>)}
+    </>
+  );
+}
+
+function HeatmapWidget({ w, set }) {
+  const d = useData();
+  const country = w.country || "India";
+  const h = w.h || "1D";
+  const ids = useMemo(() => (h === "1D" ? d.rows.filter((r) => r.sec.country === country && r.sec.assetClass === "Stock" && !r.sec.dormant).map((r) => r.id) : []), [d.rows, country, h]);
+  const live = useLiveQuotes(country === "India" || country === "United States" ? ids : []).quotes;
+  const items = useMemo(() => {
+    const g = new Map();
+    for (const r of d.rows) {
+      if (r.sec.country !== country || r.sec.assetClass !== "Stock" || r.sec.dormant || !r.sec.sector) continue;
+      const v = h === "1D" ? live[r.id]?.changePct ?? fieldValue("ret1D", r) : fieldValue(`ret${h}`, r);
+      if (v == null || Math.abs(v) > 80) continue;
+      const x = g.get(r.sec.sector) || { n: 0, sum: 0, up: 0 };
+      x.n += 1; x.sum += v; x.up += v > 0 ? 1 : 0; g.set(r.sec.sector, x);
+    }
+    return [...g].map(([name, x]) => { const avg = x.sum / x.n; return { key: name, label: name, size: x.n, color: divergingColor(avg, h === "1D" ? 2.5 : h === "1W" ? 5 : 12), sub: fmtPct(avg, 2),
+      title: name, onClick: () => navigate("heatmap", { level: "stocks", country, sector: name, h: h === "1D" ? "1D" : undefined }), tip: [["Average return", fmtPct(avg, 2)], ["Stocks up", `${x.up} of ${x.n}`]] }; });
+  }, [d.rows, country, h, live]);
+  return (
+    <>
+      <div className="row wrap" style={{ gap: 6, marginBottom: 6 }}>
+        <div className="seg">{[["India", "India"], ["United States", "US"]].map(([k, l]) => <button key={k} className={country === k ? "on" : ""} onClick={() => set({ country: k })}>{l}</button>)}</div>
+        <div className="seg">{["1D", "1W", "1M", "3M"].map((k) => <button key={k} className={h === k ? "on" : ""} onClick={() => set({ h: k })}>{k}</button>)}</div>
+        <span className="small muted">tile size = number of stocks; colour = average return</span>
+      </div>
+      {items.length ? <Treemap items={items} height={w.w === "full" ? 320 : 260} /> : <div className="small muted">No data.</div>}
+    </>
+  );
+}
+
+function MiniChart({ refStr }) {
+  const d = useData();
+  const ref = useMemo(() => decodeRef(refStr, d), [refStr, d]);
+  const [ser, setSer] = useState(null);
+  useEffect(() => { let off = false; if (ref) loadInstrument(d.api, ref, d).then((x) => { if (!off) setSer(x); }).catch(() => {}); return () => { off = true; }; }, [ref, d]);
+  const closes = (ser?.close || []).filter((v) => v != null).slice(-250);
+  const chg = closes.length > 1 ? (closes.at(-1) / closes.at(-2) - 1) * 100 : null;
+  const yr = closes.length > 1 ? (closes.at(-1) / closes[0] - 1) * 100 : null;
+  const sec = ref?.kind === "sec" ? d.secById.get(ref.id) : null;
+  return (
+    <a className="mc-tile" href={sec ? href(`chart/${sec.id}`) : href(`brp?r=${encodeURIComponent(refStr)}`)}>
+      <div className="row between"><b className="small">{sec?.symbol || ser?.label || ref?.label}</b><span className={`small mono ${signClass(chg)}`}>{fmtPct(chg, 2)}</span></div>
+      <div className="mono">{closes.length ? fmtNum(closes.at(-1)) : "…"} <span className={`small ${signClass(yr)}`}>1Y {fmtPct(yr, 1)}</span></div>
+      <Spark values={closes} up={(yr ?? 0) >= 0} />
+    </a>
+  );
+}
+function ChartsWidget({ w, set, edit }) {
+  const d = useData();
+  const refs = w.refs?.length ? w.refs : presetLayout(d, "india").widgets[0].refs.slice(0, 2);
+  const cols = w.cols || Math.min(4, Math.max(1, refs.length));
+  return (
+    <>
+      {edit && <div className="row wrap" style={{ gap: 6, marginBottom: 6 }}>
+        <InstrumentPicker value={null} onChange={(r) => r && set({ refs: [...new Set([...refs, encodeRef(r)])].slice(0, 8) })} placeholder="Add a chart…" width={200} />
+        <div className="seg" title="Charts per row">{[1, 2, 3, 4].map((k) => <button key={k} className={cols === k ? "on" : ""} onClick={() => set({ cols: k })}>{k}</button>)}</div>
+        {refs.map((r) => <button key={r} className="btn sm ghost" onClick={() => set({ refs: refs.filter((x) => x !== r) })} title="Remove">✕ {decodeRef(r, d)?.label || r}</button>)}
+      </div>}
+      <div className="mc-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{refs.map((r) => <MiniChart key={r} refStr={r} />)}</div>
+      <div className="small muted" style={{ marginTop: 4 }}>Last year of closes. Click a chart for the full chart.</div>
+    </>
+  );
+}
+
+function FundsWidget({ w, set }) {
+  const d = useData();
+  const [rows, setRows] = useState(null);
+  useEffect(() => { let off = false; (d.api.etfPerformance ? d.api.etfPerformance() : Promise.resolve([])).then((r) => { if (!off) setRows(r || []); }).catch(() => { if (!off) setRows([]); }); return () => { off = true; }; }, [d]);
+  const k = w.metric || "ret_1y";
+  const mkt = w.market || "India";
+  const top = (rows || []).filter((r) => r[k] != null && r.market === mkt).sort((a, b) => b[k] - a[k]).slice(0, w.w === "full" ? 10 : 6);
+  return (
+    <>
+      <div className="row between wrap" style={{ marginBottom: 6, gap: 6 }}><div className="seg">{["India", "US"].map((m) => <button key={m} className={mkt === m ? "on" : ""} onClick={() => set({ market: m })}>{m}</button>)}</div><span className="small muted">Top ETFs, 1-year price return</span><span className="badge" title="Mutual fund NAVs are not loaded yet">Mutual funds: coming soon</span></div>
+      {!rows ? <div className="small muted">Loading…</div> : !top.length ? <div className="small muted">No fund performance stored yet. <a href={href("etfperf")}>ETF fund performance</a></div> : (
+        <table className="mini-tbl"><tbody>{top.map((r) => <tr key={r.id}><td><a href={href(`stock/${r.id}`)}><b>{r.symbol}</b></a> <span className="muted small">{String(d.secById.get(r.id)?.name || "").slice(0, 26)}</span></td><td className={`num mono ${signClass(r[k])}`}>{fmtPct(r[k], 1)}</td></tr>)}</tbody></table>)}
+      <div className="small" style={{ marginTop: 4 }}><a href={href("etfperf")}>All fund performance →</a></div>
+    </>
+  );
+}
+
+const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget };
 
 export function HomeBoard() {
   const d = useData();
@@ -226,18 +410,20 @@ export function HomeBoard() {
   const widgets = lay.widgets || [];
   const save = (ws) => setLayout({ ...lay, widgets: ws });
   const setW = (id, patch) => save(widgets.map((w) => (w.id === id ? { ...w, ...patch } : w)));
+  const density = lay.density || "comfortable";
   const move = (i, k) => { const ws = [...widgets]; const j = i + k; if (j < 0 || j >= ws.length) return; [ws[i], ws[j]] = [ws[j], ws[i]]; save(ws); };
   return (
-    <section className="home-board">
+    <section className={`home-board density-${density}`}>
       <div className="row between wrap home-head">
         <div><h2 className="home-title">My Home</h2><div className="small muted">Yours alone: choose what to see here. It follows you to every device when you are signed in.</div></div>
         <div className="row" style={{ gap: 6 }}>
           {edit && <select value="" onChange={(e) => { if (e.target.value && confirm("Replace your home with this layout?")) setLayout(presetLayout(d, e.target.value)); }}>
-            <option value="">Start from a layout…</option><option value="minimal">Only Nifty 50 + Bank Nifty levels</option><option value="india">India trader</option><option value="global">Global markets</option><option value="blank">Empty</option>
+            <option value="">Start from a layout…</option><option value="minimal">Only Nifty 50 + Bank Nifty levels</option><option value="india">India trader</option><option value="global">Global markets</option><option value="charts">Charts and heatmaps, no news</option><option value="blank">Empty</option>
           </select>}
           {edit && <select value="" onChange={(e) => { const t = e.target.value; if (!t) return; save([...widgets, { id: uid(), type: t, w: t === "levels" || t === "shortcuts" ? "full" : "half", ...(t === "levels" ? (() => { const { id: _i, ...rest } = presetLayout(d, "india").widgets.find((x) => x.type === "levels") || { refs: [] }; return { ...rest, w: "full" }; })() : t === "shortcuts" ? { pages: [] } : {}) }]); }}>
             <option value="">+ Add a widget…</option>{Object.entries(WIDGETS).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
           </select>}
+          <div className="seg" title="How tightly widgets are packed">{[["compact", "Compact"], ["comfortable", "Roomy"]].map(([k, l]) => <button key={k} className={density === k ? "on" : ""} onClick={() => setLayout({ ...lay, density: k })}>{l}</button>)}</div>
           <button className={`btn ${edit ? "primary" : ""}`} onClick={() => setEdit(!edit)}>{edit ? "✓ Done" : "✎ Customise"}</button>
         </div>
       </div>
