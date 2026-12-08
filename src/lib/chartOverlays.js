@@ -83,6 +83,8 @@ export function studyOverlays(b, studies = {}, tf = "D") {
   // a moving average of RSI / RSI of RSI / RSC is not a price: it gets its own pane, with the series it averages drawn faintly beside it
   const DERIVED = ["rsi", "rsi2", "rsc"];
   const derivedMa = (key, kind, n, src, color, width) => {
+    // RSI and RSC already have a pane on the chart: the average is drawn ON that pane, as a second line (Chart lab reads out.paneMas)
+    if (src === "rsi" || src === "rsc") { (out.paneMas ||= []).push({ src, kind, n, color, width }); return; }
     const base = SRC[src];
     if (src === "rsc" && !Array.isArray(b.rsc) && !out.notes.includes(RSC_NOTE)) out.notes.push(RSC_NOTE);
     out.panes.push({ key, title: `${kind} ${n} of ${SOURCE_LABEL[src] || src}`, specs: [line(L(t, base), "#64748b", { title: SOURCE_LABEL[src] || src }), line(L(t, movingAverage(kind, base, n)), color, { title: `${kind} ${n}`, lineWidth: width })] });

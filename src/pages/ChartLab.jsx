@@ -162,7 +162,7 @@ export default function ChartLab({ route }) {
     const evMarks = [...events, ...everyEvents.filter((e) => !events.some((x) => x.id === e.id))].filter((e) => e.date >= bars.time[0] && e.date <= bars.time.at(-1))
       .map((e) => ({ time: bars.time[indexAt(bars.time, e.date)], position: "aboveBar", shape: "circle", color: eventColor(e.kind), text: e.label.slice(0, 18) }));
     const markers = [...(so.markers || []), ...dw.markers, ...fo.markers, ...evMarks, ...(replay?.trades || []).map((t) => ({ time: t.date, position: t.side === "buy" ? "belowBar" : "aboveBar", shape: t.side === "buy" ? "arrowUp" : "arrowDown", color: t.side === "buy" ? "#16a34a" : "#dc2626", text: `${t.side} ${t.price.toFixed(2)}` }))];
-    return { price, panes: [...so.panes, ...fo.panes], markers, levels: [...so.levels, ...dw.levels, ...pj.levels], notes: [...so.notes, ...dw.notes], errors: fo.errors, projections: pj.results };
+    return { price, panes: [...so.panes, ...fo.panes], markers, levels: [...so.levels, ...dw.levels, ...pj.levels], notes: [...so.notes, ...dw.notes], errors: fo.errors, projections: pj.results, paneMas: so.paneMas || [] };
   }, [bars, v.style, v.studies, v.tf, drawings, customs, projs, seasonOn, data, replay?.trades, events, everyEvents]);
   const levels = useMemo(() => (bars && v.sr ? supportResistance(bars, { lookback: ind.srLookback || (v.tf === "D" ? 250 : 150) }) : []), [bars, v.sr, v.tf, ind.srLookback]);
   const lastPatterns = useMemo(() => (bars ? candlePatternsAt(bars, bars.time.length - 1).map((p) => CANDLE_PATTERNS[p]) : []), [bars]);
@@ -354,7 +354,9 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
   const [shapes, setShapes] = useState([]);
   const [paneLabels, setPaneLabels] = useState([]);
   const timeStyle = TIME_STYLES.has(v.style);
-  const panes = (v.vol && timeStyle ? 1 : 0) + (v.rsi ? 1 : 0) + (v.rscPane && timeStyle && Array.isArray(bars?.rsc) && bars.rsc.some((x) => Number.isFinite(x)) ? 1 : 0) + (v.macd ? 1 : 0) + (timeStyle ? extra?.panes?.length || 0 : 0);
+  const wantMa = (src) => (extra?.paneMas || []).some((m) => m.src === src); // an average of RSI / RSC needs that pane, and is drawn on it
+  const showRsi = v.rsi || wantMa("rsi"), showRsc = v.rscPane || wantMa("rsc");
+  const panes = (v.vol && timeStyle ? 1 : 0) + (showRsi ? 1 : 0) + (showRsc && timeStyle && Array.isArray(bars?.rsc) && bars.rsc.some((x) => Number.isFinite(x)) ? 1 : 0) + (v.macd ? 1 : 0) + (timeStyle ? extra?.panes?.length || 0 : 0);
   const height = 460 + panes * 190;
 
   useEffect(() => {
@@ -504,7 +506,8 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
       }
     }
     mainRef.current = main;
-    if (v.rsi) {
+    const paneMas = (src, base, pane) => (extra?.paneMas || []).filter((m) => m.src === src).forEach((m) => add(LineSeries, L(t, movingAverage(m.kind, base, m.n)), { color: m.color, lineWidth: m.width || 2, title: `${m.kind} ${m.n}`, lastValueVisible: false }, pane));
+    if (showRsi) {
       pane++; paneNames[pane] = `RSI (${ind.rsi})`;
       const r = rsi(bars.close, ind.rsi);
       const series = timeStyle ? (vals) => L(t, vals) : null;
@@ -512,12 +515,14 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
         const s = add(LineSeries, series(r), { color: C.rsi, lineWidth: 2, title: `RSI ${ind.rsi}`, lastValueVisible: true }, pane);
         level(s, { price: ind.rsiHigh, color: C.rsiHighLine, lineStyle: LineStyle.Dashed, lineWidth: 1, title: `RSI ${ind.rsiHigh}` }, pane); level(s, { price: ind.rsiLow, color: C.rsiLowLine, lineStyle: LineStyle.Dashed, lineWidth: 1, title: `RSI ${ind.rsiLow}` }, pane);
         if (v.mma) { ind.mmaShort.forEach((n) => add(LineSeries, L(t, emaStrict(r, n)), { color: C.mmaShort, lineWidth: 1, lastValueVisible: false }, pane)); ind.mmaLong.forEach((n) => add(LineSeries, L(t, emaStrict(r, n)), { color: C.mmaLong, lineWidth: 1, lastValueVisible: false }, pane)); }
+        paneMas("rsi", r, pane);
       } else pane--;
     }
-    if (v.rscPane && timeStyle && Array.isArray(bars.rsc) && bars.rsc.some((x) => Number.isFinite(x))) {
+    if (showRsc && timeStyle && Array.isArray(bars.rsc) && bars.rsc.some((x) => Number.isFinite(x))) {
       pane++; paneNames[pane] = rscLabel ? `RSC vs ${rscLabel}` : "RSC";
       add(LineSeries, L(t, bars.rsc), { color: C.rsc, lineWidth: 2, title: "RSC", lastValueVisible: true }, pane);
       if (v.mma) { ind.mmaShort.forEach((n) => add(LineSeries, L(t, emaStrict(bars.rsc, n)), { color: C.mmaShort, lineWidth: 1, lastValueVisible: false }, pane)); ind.mmaLong.forEach((n) => add(LineSeries, L(t, emaStrict(bars.rsc, n)), { color: C.mmaLong, lineWidth: 1, lastValueVisible: false }, pane)); }
+      paneMas("rsc", bars.rsc, pane);
     }
     if (v.macd && timeStyle) {
       pane++; paneNames[pane] = "MACD";
@@ -553,7 +558,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     const fit = () => { if (chartRef.current !== chart) return; try { if (nPts > show) chart.timeScale().setVisibleLogicalRange({ from: nPts - show, to: nPts + 5 }); else chart.timeScale().fitContent(); } catch { /* chart removed */ } };
     fit(); setTimeout(fit, 60);
     } catch (e) { console.warn(`[chart lab] drawing failed: ${e.message}`); }
-  }, [bars, rscLabel, v.ema, v.mma, v.vol, v.rsi, v.rscPane, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind]);
+  }, [bars, rscLabel, v.ema, v.mma, v.vol, v.rsi, v.rscPane, showRsi, showRsc, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind]);
 
   // the compare line starts at the stock's close on the first candle in view, and follows as the view moves
   useEffect(() => {

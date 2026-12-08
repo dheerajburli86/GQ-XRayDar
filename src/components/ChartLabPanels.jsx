@@ -102,7 +102,7 @@ function CustomMas({ mas, setMas }) {
   const srcSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}<optgroup label="Price">{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</optgroup><optgroup label="Indicator (own pane)">{DERIVED_SOURCES.map(([x, l]) => <option key={x} value={x}>{l}</option>)}</optgroup></select>;
   return (
     <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
-      <div className="small" style={{ marginBottom: 6 }}><b>Custom moving averages</b> <span className="muted">(on the price chart; add as many as you like. Saved to your account.)</span></div>
+      <div className="small" style={{ marginBottom: 6 }}><b>Custom moving averages</b> <span className="muted">(on the price chart, or on the RSI / RSC pane when the price used is RSI / RSC; add as many as you like, they all share that pane. Saved to your account.)</span></div>
       <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
         <label className="small muted stack" style={{ gap: 2 }}>type{kindSel(draft.kind, (kind) => setDraft({ ...draft, kind }), true)}</label>
         <label className="small muted stack" style={{ gap: 2 }}>period<input className="input sm" style={{ width: 70 }} placeholder="e.g. 50" value={draft.n} onChange={(e) => setDraft({ ...draft, n: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
