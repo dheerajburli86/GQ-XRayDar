@@ -26,12 +26,12 @@ const LAUNCH = [
     ["market?m=C:United States", "🇺🇸 US", "The same summary for the US market.", "cc"],
     ["market?m=G", "🌐 Global", "Every country and region side by side.", "cc"],
   ]],
-  ["Just one kind of analysis", [
+  ["Analysis Centre", [
     ["analysis?view=ta", "📈 Technical analysis only", "Charts, indicators, rating and relative strength. No financial statements."],
     ["analysis?view=fa", "₹ Fundamental analysis only", "Company accounts (P&L, balance sheet, cash flow), valuation and peers. No chart."],
     ["analysis?view=tf", "◧ Both together", "Chart and financial results side by side."],
   ]],
-  ["Your things", [
+  ["User Essentials", [
     ["community", "💬 GQ Chat", "Your chats, groups and rooms."],
     ["portfolio", "₹ Portfolio manager", "Your holdings, profit and loss, returns and risk."],
     ["watchlists", "☰ Watchlists", "Your lists of stocks with prices, notes and targets."],

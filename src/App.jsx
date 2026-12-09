@@ -276,6 +276,8 @@ function Shell() {
   const sideW = Number.isFinite(+sideWRaw) && +sideWRaw >= 160 && +sideWRaw <= 520 ? Math.round(+sideWRaw) : 228; // a bad saved width must never hide the menu
   const [unread, setUnread] = useState(0);
   useEffect(() => (acct.me ? onUnread(setUnread) : undefined), [acct.me]);
+  // the browser tab says it too, so a new message is noticed even from another tab
+  useEffect(() => { const base = document.title.replace(/^\(\d+\+?\) /, ""); document.title = unread > 0 ? `(${unread > 99 ? "99+" : unread}) ${base}` : base; }, [unread]);
   const [menuQ, setMenuQ] = useState("");
   const [tip, setTip] = useState(null);
   const tipT = useRef(null);
@@ -317,7 +319,7 @@ function Shell() {
   // children of a menu item: the static list, or for Heatmaps the person's own order of heatmaps
   const kidsOf = (p, kids) => (p === "heatmap"
     ? hm.visible.map((c) => ({ k: `heatmap:${c.key}`, ic: c.icon, l: c.label, to: href(...c.route), on: (route.page === "heatmap" || route.page === "xasset") && (catOfRoute(route.page, route.query) || hm.visible[0].key) === c.key }))
-    : (kids || []).filter(([k]) => !isHidden(k.split("?")[0])).map(([k, ic, l]) => ({ k, ic, l, to: href(k), on: navMatches(k, route) })));
+    : (kids || []).filter(([k]) => !isHidden(k.split("?")[0]) && !MENU_MINIMISED.has(k) && !NOT_IN_MENU.has(k)).map(([k, ic, l]) => ({ k, ic, l, to: href(k), on: navMatches(k, route) })));
   const parentOn = (p) => navMatches(p, route) || (p === "analysis" && route.page === "stock") || (p === "heatmap" && route.page === "xasset");
   // menu item with a hover bubble saying what the page is for (first-time users, Shankar Sir Dec 2026)
   const navItem = (p, ic, l, group, on) => (
@@ -373,7 +375,7 @@ function Shell() {
                     {navItem(p, ic, l, null, parentOn(p) || anyOn)}
                     {!collapsed && <button className="navcaret" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${l} options`} title={isOpen ? "Hide options" : "Show options"} onClick={() => setOpenNav({ ...openNav, [p]: !isOpen })}>{isOpen ? "▾" : "▸"}</button>}
                   </div>
-                  {isOpen && <div className="navkids">{ks.map((k) => <a key={k.k} href={k.to} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""}`} onClick={() => setMenuQ("")}><span className="ic">{k.ic}</span><span className="lbl">{k.l}</span></a>)}</div>}
+                  {isOpen && <div className="navkids">{ks.map((k) => <a key={k.k} href={k.to} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""}`} onClick={() => setMenuQ("")}><span className="ic">{k.k === "telegram" ? <TelegramIcon size={14} /> : k.ic}</span><span className="lbl">{k.l}</span>{k.k === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}</a>)}</div>}
                 </div>
               );
             })}
@@ -390,7 +392,8 @@ function Shell() {
         <div className="topbar">
           <button className="btn sm hamb" onClick={() => setDrawer(true)} title="Menu" aria-label="Menu">☰</button>
           <CommandBar />
-          {acct.me && <a className={`btn sm gqchat-btn ${route.page === "community" ? "primary" : ""}`} href={href("community")} title="GQ Chat: your chats, groups and rooms">💬 GQ Chat{unread > 0 && <span className="unread">{unread > 99 ? "99+" : unread}</span>}</a>}
+          {acct.me && <a className={`gqchat-btn ${route.page === "community" ? "on" : ""} ${unread > 0 ? "has-unread" : ""}`} href={href("community")} title={unread > 0 ? `GQ Chat: ${unread} unread message${unread > 1 ? "s" : ""}` : "GQ Chat: your chats, groups and rooms"}>
+            <span className="gqchat-ic" aria-hidden>💬</span><span className="gqchat-t">GQ Chat</span>{unread > 0 && <span key={unread} className="gqchat-badge">{unread > 99 ? "99+" : unread}</span>}</a>}
           <div className="grow" />
           <span className="small muted m-hide" title="Latest session in the data">As of <b className="mono">{d.info?.asOf}</b></span>
           <button className="btn sm" onClick={() => d.reload()} title="Reload the latest calculation run without reloading the page">↻</button>

@@ -764,9 +764,21 @@ body.help-off .help-toggle { opacity: .5; }
 .collapsed .menu-search { display: none; }
 .nav-tip { position: fixed; z-index: 400; transform: translateY(-50%); max-width: 280px; background: var(--panel, #111); color: var(--text); border: 1px solid var(--line); border-left: 3px solid var(--gq); border-radius: 8px; padding: 8px 10px; box-shadow: var(--shadow-2, 0 6px 24px rgba(0,0,0,.25)); font-size: calc(12px * var(--fs, 1)); line-height: 1.4; pointer-events: none; }
 .nav-tip b { display: block; margin-bottom: 2px; color: var(--gq); }
-.gqchat-btn { position: relative; font-weight: 700; border-color: var(--gq) !important; color: var(--gq); }
-.gqchat-btn.primary { color: #fff; }
-.gqchat-btn .unread { margin-left: 6px; background: var(--neg); color: #fff; border-radius: 999px; padding: 0 6px; font-size: calc(10.5px * var(--fs, 1)); }
+/* GQ Chat in the top bar: big, thick and green (owner, Dec 2026); the unread count is a red bubble on its corner that
+   pops each time the number changes (the element is re-keyed on the count, so the animation replays) */
+.gqchat-btn { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px 7px 12px; border: 2.5px solid var(--gq); border-radius: 999px;
+  background: var(--gq-soft); color: var(--gq); font-weight: 800; font-size: calc(15px * var(--fs, 1)); letter-spacing: .01em; line-height: 1; white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(22,163,74,.22); transition: transform .12s, box-shadow .12s, background .12s; }
+.gqchat-btn:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(22,163,74,.35); }
+.gqchat-btn.on { background: var(--gq); color: #fff; }
+.gqchat-ic { font-size: calc(21px * var(--fs, 1)); line-height: 1; }
+.gqchat-btn.has-unread { animation: gqchat-ring 1.6s ease-in-out 2; }
+.gqchat-badge { position: absolute; top: -9px; right: -9px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #ef4444; color: #fff;
+  font-size: calc(12px * var(--fs, 1)); font-weight: 800; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--bg, #fff);
+  box-shadow: 0 2px 8px rgba(239,68,68,.5); animation: gqchat-pop .45s cubic-bezier(.2,1.6,.4,1); }
+@keyframes gqchat-pop { 0% { transform: scale(0); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes gqchat-ring { 0%, 100% { box-shadow: 0 2px 10px rgba(22,163,74,.22); } 50% { box-shadow: 0 0 0 6px rgba(239,68,68,.25); } }
+@media (max-width: 760px) { .gqchat-t { display: none; } .gqchat-btn { padding: 7px 10px; } }
 .brief-board h3 { font-size: calc(14px * var(--fs, 1)); }
 .brief-idx, .brief-grid { display: grid; gap: 6px; margin-top: 8px; }
 .brief-idx { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
@@ -901,3 +913,7 @@ body.help-off .help-toggle { opacity: .5; }
 .help-dot { color: var(--gq); cursor: help; font-size: .9em; }
 .navitem .lbl { overflow: hidden; text-overflow: ellipsis; }
 .navparent .navitem .lbl, .navitem.navkid .lbl { white-space: normal; line-height: 1.25; }
+.coming-soon { text-align: center; padding: 56px 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.coming-soon h1 { margin: 0; }
+.coming-soon p { max-width: 560px; }
+.cs-badge { display: inline-block; padding: 6px 16px; border-radius: 999px; background: var(--gq-soft); color: var(--gq); border: 2px solid var(--gq); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; font-size: calc(13px * var(--fs, 1)); }

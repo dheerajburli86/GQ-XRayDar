@@ -15,11 +15,14 @@ const NAV_RAW = [
     ["portfolio", "₹", "Portfolio Manager & Watchlist", [["portfolio", "₹", "Portfolio manager"], ["watchlists", "☰", "Watchlists"], ["pms", "▣", "PMS"], ["paper", "◈", "Practice portfolio"]]],
   ]],
   ["Indices", [["idx", "≋", "Indices", [["idx?t=ex", "🏛", "Exchange indices"], ["idx?t=gq", "≋", "GQ indices"], ["indices", "⌗", "CW / EW hierarchy & weights"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["etfperf", "◴", "ETF fund performance"], ["myindex", "✚", "My indices"]]]]],
-  ["Markets", [["briefs", "✎", "Market briefs"], ["explorer", "⇣", "Top down explorer"], ["rotation", "↻", "Sector rotation"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM category portfolios"], ["breadth", "▥", "Market breadth"], ["breadthan", "▤", "Breadth analyser (CCR)"], ["newstv", "📺", "News TV"]]],
-  ["Charts", [["chart", "📈", "Chart lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket relative (BRP)"], ["tiles", "▦", "Multi-tile screen"], ["orb", "◐", "Opening range and sessions"], ["workspace", "⊞", "Multi-chart workspace"], ["indicators", "ƒ", "Indicator library"]]],
-  ["Research", [["scores", "★", "AI setup scores"], ["assistant", "✦", "GQ Agent (full page)"], ["backtest", "⟲", "Backtest & patterns"]]],
-  ["My work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research notes"]]],
-  ["Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"]]],
+  // the remaining sections, each one dropdown (Shankar Sir, Dec 2026); clicking the parent opens its first page
+  ["More", [
+    ["briefs", "◫", "Markets", [["briefs", "✎", "Market briefs"], ["explorer", "⇣", "Top down explorer"], ["rotation", "↻", "Sector rotation"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM category portfolios"], ["breadth", "▥", "Market breadth"], ["breadthan", "▤", "Breadth analyser (CCR)"], ["newstv", "📺", "News TV"]]],
+    ["chart", "📈", "Charts", [["chart", "📈", "Chart lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket relative (BRP)"], ["tiles", "▦", "Multi-tile screen"], ["orb", "◐", "Opening range and sessions"], ["workspace", "⊞", "Multi-chart workspace"], ["indicators", "ƒ", "Indicator library"]]],
+    ["scores", "✦", "Research", [["scores", "★", "AI setup scores"], ["assistant", "✦", "GQ Agent (full page)"], ["backtest", "⟲", "Backtest & patterns"]]],
+    ["alerts", "◉", "My work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research notes"]]],
+    ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"]]],
+  ]],
   // internal tools: never in the sidebar (owner, Dec 2026); admins open them from the account menu
   ["Admin", [["data", "⛁", "Data centre"], ["admin", "⚿", "People & access"]]],
 ];
@@ -29,7 +32,9 @@ export const NAV_TREE = NAV_RAW.map(([g, items]) => [titleCase(g), items.map(([p
 export const NAV = NAV_TREE.map(([g, items]) => {
   const seen = new Set(), out = [];
   for (const [p, ic, l, kids] of items) {
-    if (!seen.has(p)) { seen.add(p); out.push([p, ic, l]); }
+    // a parent that opens its own first page is listed under that page's own name (Markets -> Market briefs)
+    const self = (kids || []).find(([k]) => k === p);
+    if (!seen.has(p)) { seen.add(p); out.push([p, self ? self[1] : ic, self ? self[2] : l]); }
     for (const [k, i2, l2] of kids || []) if (!seen.has(k)) { seen.add(k); out.push([k, i2, kids && k.includes("?") ? `${l} · ${l2}` : l2]); }
   }
   return [g, out];
@@ -96,9 +101,9 @@ export const WHAT = {
   "analysis?view=ta": "Technical only: charts, indicators, technical rating and relative strength.",
   "analysis?view=tf": "Chart and financial results side by side.",
   sectors: "Every sector of India, the US or the world: returns, GLOCOM band, breadth and its leaders.",
-  macro: "The big picture: rates, currencies, commodities and the main indices, for India and the world.",
-  "macro?m=India": "Indian indices, rupee, crude, gold and the India house index, with 1-year charts.",
-  "macro?m=Global": "US yields, the dollar, commodities, bonds and world equities, with 1-year charts.",
+  macro: "Coming soon: rates, currencies, commodities and the main indices, for India and the world.",
+  "macro?m=India": "India macro: coming soon.",
+  "macro?m=Global": "Global macro: coming soon.",
   idx: "Exchange indices (Nifty, Sensex, S&P 500 ...) and our GQ indices: levels, charts, weights and how each is built.",
   "idx?t=ex": "Indices published by the exchanges and index providers: level, returns and chart.",
   "idx?t=gq": "Our own GQ house indices: level, returns, chart, methodology and weights.",

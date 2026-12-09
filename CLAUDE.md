@@ -786,3 +786,8 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
   centre India / US / Global, Technical-only / Fundamental-only shortcuts and GQ Chat / Portfolio / Watchlists.
 - **Alerts** explain every rule, template and derivatives rule (`src/lib/help/alertHelp.js`, pinned by
   `tests/alertHelp.test.mjs`): hover text, a line under the picker and one per tab.
+- (same day, later) Markets, Charts, Research, My Work and Community are dropdowns too (group "More"; a parent opens its
+  first page). Macro India / Global show "Coming soon" (`MACRO_READY = false` in `Macro.jsx`; the built pages stay behind
+  it). Home headings are "Analysis Centre" and "User Essentials". GQ Chat in the top bar is a big green pill with a red
+  count bubble that pops on change; the unread count polls every 3 s while the tab is visible (30 s hidden, at once on
+  focus) and the tab title shows "(n)".

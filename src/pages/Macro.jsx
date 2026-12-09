@@ -52,7 +52,30 @@ async function loadOne(d, src, xa) {
   return s ? { time: s.time, close: s.close, id: sec.id } : null;
 }
 
+// Macro is shown as "coming soon" for now (owner, Dec 2026): the India and Global pages below are built but held back
+// until the macro data set (India G-sec yields, inflation, GDP ...) is loaded. Set MACRO_READY to true to open them.
+const MACRO_READY = false;
+
 export default function Macro({ route }) {
+  const m = route.query.m === "Global" ? "Global" : "India";
+  if (!MACRO_READY) return <MacroSoon m={m} />;
+  return <MacroLive route={route} />;
+}
+
+function MacroSoon({ m }) {
+  return (
+    <div className="stack">
+      <MarketBar value={m} options={[{ value: "India", label: "India" }, { value: "Global", label: "Global" }]} onChange={(v) => navigate("macro", { m: v })} />
+      <div className="card coming-soon">
+        <div className="cs-badge">Coming soon</div>
+        <h1>{m} Macro</h1>
+        <p className="muted">{m === "India" ? "Interest rates, inflation, growth, the rupee, oil and gold, and how they move Indian shares." : "US and world interest rates, the dollar and other currencies, commodities, bonds and the main world indices."} This section is being prepared and will open here.</p>
+      </div>
+    </div>
+  );
+}
+
+function MacroLive({ route }) {
   const d = useData();
   const m = route.query.m === "Global" ? "Global" : "India";
   const [days, setDays] = useState(30);

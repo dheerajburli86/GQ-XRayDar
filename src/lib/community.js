@@ -118,12 +118,27 @@ export function chartHref(a) {
 let unread = 0;
 const subs = new Set();
 let timer = null;
+// Unread count for the GQ Chat badge. Asked every 3 s while the tab is visible (the same pace as an open conversation),
+// every 30 s while hidden, and at once when the tab comes back or the window gets focus, so a new message shows within a
+// few seconds (owner, Dec 2026: the 30 s poll made messages "take time to register"). The server's count is one indexed
+// query and the login check is cached, so the faster pace is cheap.
+const FAST = 3_000, SLOW = 30_000;
+let wake = null;
+const fetchUnread = () => api("GET", "/api/unread").then((j) => { if (j.unread !== unread) { unread = j.unread; subs.forEach((f) => f(unread)); } }).catch(() => {});
 export function onUnread(fn) {
   subs.add(fn); fn(unread);
-  if (!timer) { const tick = () => api("GET", "/api/unread").then((j) => { unread = j.unread; subs.forEach((f) => f(unread)); }).catch(() => {}); tick(); timer = setInterval(tick, 30_000); }
-  return () => { subs.delete(fn); if (!subs.size) { clearInterval(timer); timer = null; } };
+  if (!timer) {
+    const loop = () => { const hidden = typeof document !== "undefined" && document.hidden; timer = setTimeout(() => fetchUnread().finally(loop), hidden ? SLOW : FAST); };
+    wake = () => { if (typeof document !== "undefined" && document.hidden) return; clearTimeout(timer); fetchUnread().finally(loop); };
+    fetchUnread().finally(loop);
+    if (typeof window !== "undefined") { window.addEventListener("focus", wake); document.addEventListener("visibilitychange", wake); }
+  }
+  return () => {
+    subs.delete(fn);
+    if (!subs.size) { clearTimeout(timer); timer = null; if (typeof window !== "undefined" && wake) { window.removeEventListener("focus", wake); document.removeEventListener("visibilitychange", wake); } wake = null; }
+  };
 }
-export function bumpUnread() { api("GET", "/api/unread").then((j) => { unread = j.unread; subs.forEach((f) => f(unread)); }).catch(() => {}); }
+export function bumpUnread() { fetchUnread(); }
 
 export const fmtWhen = (iso) => {
   const d = new Date(iso), now = new Date();
