@@ -22,6 +22,13 @@ export function localKeys() {
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(PREFIX)) out.push(k.slice(PREFIX.length)); } } catch { /* blocked */ }
   return out;
 }
+// What one account makes (lists, layouts, charts, portfolios, settings ...) must never show for another account that signs
+// in on the same browser (owner, 9 Dec 2026). Kept on a switch: only these few look-and-feel choices of the device itself.
+const DEVICE_KEYS = new Set(["help.icons", "nav.open.v2", "ticker.category", "chat.theme"]);
+/** Remove every saved item of the account that was signed in here (its own copy stays on the server). */
+export function clearAccountData() {
+  for (const k of localKeys()) if (!DEVICE_KEYS.has(k)) { try { localStorage.removeItem(PREFIX + k); } catch { /* blocked */ } }
+}
 export function usePersistent(key, fallback) {
   const [v, setV] = useState(() => load(key, fallback));
   useEffect(() => {

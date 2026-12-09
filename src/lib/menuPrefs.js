@@ -13,8 +13,12 @@ const ordered = (keys, saved) => {
 export function applyMenuPrefs(tree, prefs, { keepHidden = false } = {}) {
   const p = prefs || EMPTY_MENU_PREFS;
   const hidden = new Set(p.hidden || []);
-  const byName = new Map(tree.map(([g, items]) => [g, items]));
-  return ordered(tree.map(([g]) => g), p.groups).map((g) => {
+  // place: {itemKey: section} = an item the person dragged into another section (e.g. out of "More" into the main list)
+  const place = p.place || {};
+  const groupsAll = tree.map(([g]) => g);
+  const flat = tree.flatMap(([g, items]) => items.map((it) => [g, it]));
+  const byName = new Map(tree.map(([g]) => [g, flat.filter(([g0, [k]]) => (groupsAll.includes(place[k]) ? place[k] : g0) === g).map(([, it]) => it)]));
+  return ordered(groupsAll, p.groups).map((g) => {
     const items = byName.get(g);
     const order = ordered(items.map(([k]) => k), p.items?.[g]);
     const out = order.map((k) => items.find(([x]) => x === k))
@@ -31,6 +35,14 @@ export const moveBefore = (list, key, before) => {
   const i = rest.indexOf(before);
   rest.splice(i < 0 ? rest.length : i, 0, key);
   return rest;
+};
+/** Move an item into another section, just before `before` (or to its end). */
+export const moveToGroup = (prefs, allBySection, key, toGroup, before) => {
+  const p = { ...EMPTY_MENU_PREFS, ...prefs };
+  const target = (allBySection[toGroup] || []).filter((k) => k !== key);
+  const i = before ? target.indexOf(before) : -1;
+  target.splice(i < 0 ? target.length : i, 0, key);
+  return { ...p, place: { ...(p.place || {}), [key]: toGroup }, items: { ...(p.items || {}), [toGroup]: target } };
 };
 /** Hide or bring back one menu key (top-level item or a dropdown option). */
 export const toggleHidden = (prefs, key, hide) => {

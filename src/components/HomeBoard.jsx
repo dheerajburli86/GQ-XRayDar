@@ -24,6 +24,11 @@ import { xReturns } from "../../engine/crossAsset.js";
 import { runLedger, holdings, valueHistory, xirr, flowsFromHistory } from "../../engine/portfolio.js";
 import { navigate } from "../lib/router.js";
 import { NEWS_TOPICS } from "../../engine/news.js";
+import ReactGridLayout, { useContainerWidth, verticalCompactor, getCompactor } from "react-grid-layout";
+import "react-grid-layout/css/styles.css";
+import { GRID_COLS, ROW_H, GAP, MIN_W, MIN_H, rowsFor, sizeOf, placeMissing, reflow, upgradeLayout, sameGeometry } from "../lib/homeGrid.js";
+import { LaunchWidget, GuideWidget, LAUNCH } from "./HomeSections.jsx";
+import { DEFAULT_LAUNCH } from "../lib/uiPrefs.js";
 
 // Markets a levels widget can show. Global = no country filter.
 const MARKETS = [["India", "India"], ["US", "United States"], ["Global", null]];
@@ -454,19 +459,23 @@ function FundsWidget({ w, set }) {
   );
 }
 
-const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget };
-
-// width of a widget in grid columns (4 across): saved as `span`; older layouts saved w: "full" | "half"
-const spanOf = (w) => Math.max(1, Math.min(4, Math.round(w.span || (w.w === "full" ? 4 : 2))));
+const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget, launch: LaunchWidget, guide: GuideWidget };
+const META = { ...WIDGETS, launch: { label: "Shortcuts section", icon: "⚑", desc: "Command Centre, Analysis Centre or User Essentials shortcuts" }, guide: { label: "Guide to Every Page", icon: "☷", desc: "Every menu item with what it is for" } };
+const titleOf = (w) => w.title || (w.type === "launch" ? LAUNCH[w.section]?.[0] : null) || META[w.type]?.label || w.type;
 
 // Picking a widget and adding it are two steps: a select that added on every change turned each arrow-key press over
 // it into another widget (one account had six identical "Index & stock levels" widgets).
-function AddWidget({ onAdd }) {
+function AddWidget({ onAdd, present }) {
   const [t, setT] = useState("");
+  const opts = [
+    ...Object.entries(WIDGETS).filter(([k]) => !(k === "funds" && isHidden("etfperf"))).map(([k, v]) => [k, `${v.icon} ${v.label}`]),
+    ...Object.entries(LAUNCH).filter(([k]) => !present.has(`launch-${k}`)).map(([k, [lab]]) => [`launch:${k}`, `⚑ ${lab} shortcuts`]),
+    ...(present.has("guide") ? [] : [["guide", "☷ Guide to Every Page"]]),
+  ];
   return (
     <span className="row" style={{ gap: 4 }}>
       <select value={t} onChange={(e) => setT(e.target.value)} aria-label="Widget to add">
-        <option value="">Choose a widget…</option>{Object.entries(WIDGETS).filter(([k]) => !(k === "funds" && isHidden("etfperf"))).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
+        <option value="">Choose a widget…</option>{opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
       </select>
       <button className="btn sm primary" disabled={!t} onClick={() => { onAdd(t); setT(""); }}>＋ Add</button>
     </span>
@@ -474,98 +483,133 @@ function AddWidget({ onAdd }) {
 }
 
 /** Widgets that are exact copies of an earlier one (same type and settings), kept once. */
-const dedupe = (ws) => { const seen = new Set(); return ws.filter((w) => { const { id: _id, title: _t, ...rest } = w; const k = JSON.stringify(rest); if (seen.has(k)) return false; seen.add(k); return true; }); };
+const dedupe = (ws) => { const seen = new Set(); return ws.filter((w) => { const { id: _id, title: _t, g: _g, ...rest } = w; const k = JSON.stringify(rest); if (seen.has(k)) return false; seen.add(k); return true; }); };
+
+const HANDLES = ["s", "e", "w", "n", "se", "sw", "ne", "nw"];
+const PRESETS = [["minimal", "Only Nifty 50 + Bank Nifty levels"], ["india", "India trader"], ["global", "Global markets"], ["charts", "Charts and heatmaps, no news"], ["blank", "Empty"]];
 
 export function HomeBoard() {
   const d = useData();
   const [layout, setLayout] = usePersistent("home.layout", null);
+  const [launch0] = usePersistent("home.launch", DEFAULT_LAUNCH);
+  const [guide0] = usePersistent("home.guide", true);
   const [edit, setEdit] = useState(false);
-  const [dragId, setDragId] = useState(null);
-  const [overId, setOverId] = useState(null);
-  const [live, setLive] = useState(null); // {id, span, h} while a resize handle is being dragged
-  const gridRef = useRef(null);
-  const lay = useMemo(() => layout || presetLayout(d, "india"), [layout, d]);
-  const widgets = lay.widgets || [];
-  // one-time clean-up of the copies the old add-widget picker made (each saved layout is cleaned once, then left alone)
-  useEffect(() => { if (layout && !layout.deduped) { const ws = dedupe(layout.widgets || []); setLayout({ ...layout, widgets: ws, deduped: true }); } }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = (ws) => setLayout({ ...lay, widgets: ws });
+  const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1200 });
+  const busy = useRef(false); // a drag or resize is under way: its layout is saved when it ends
+  // a home saved by any earlier version (or the starting layout) is brought onto the free grid once
+  const lay = useMemo(() => {
+    const base = layout || presetLayout(d, "india");
+    return upgradeLayout(base, { launch: { ...DEFAULT_LAUNCH, ...(launch0 || {}) }, guide: guide0 !== false }) || base;
+  }, [layout, d, launch0, guide0]);
+  useEffect(() => { if (layout && layout.v !== 2) setLayout({ ...lay, widgets: dedupe(lay.widgets), deduped: true }); }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  const widgets = useMemo(() => placeMissing((lay.widgets || []).filter((w) => BODY[w.type] && !(w.type === "funds" && isHidden("etfperf")))), [lay]);
+  const save = (ws) => setLayout({ ...lay, v: 2, widgets: ws });
   const setW = (id, patch) => save(widgets.map((w) => (w.id === id ? { ...w, ...patch } : w)));
   const density = lay.density || "comfortable";
-  const cols = [2, 3, 4].includes(lay.cols) ? lay.cols : 4; // columns across (Shankar Sir: 2, 3 or 4)
-  const spanIn = (w) => (cols === 4 ? spanOf(w) : w.span ? Math.min(w.span, cols) : w.w === "full" ? cols : 1);
-  const move = (i, k) => { const ws = [...widgets]; const j = i + k; if (j < 0 || j >= ws.length) return; [ws[i], ws[j]] = [ws[j], ws[i]]; save(ws); };
-  // drag a widget by its header onto another one: it takes that widget's place
-  const dropOn = (targetId) => {
-    if (!dragId || dragId === targetId) { setDragId(null); setOverId(null); return; }
-    const ws = widgets.filter((x) => x.id !== dragId), moving = widgets.find((x) => x.id === dragId);
-    const j = targetId == null ? ws.length : ws.findIndex((x) => x.id === targetId);
-    ws.splice(j < 0 ? ws.length : j, 0, moving);
-    save(ws); setDragId(null); setOverId(null);
+  const pack = lay.pack === "free" ? "free" : "up";
+  const locked = !!lay.locked;
+  const present = new Set(widgets.map((w) => w.id));
+  const phone = width < 760;
+
+  const gridLayout = widgets.map((w) => ({ i: w.id, ...w.g, minW: MIN_W, minH: MIN_H, resizeHandles: HANDLES }));
+  const applyGeometry = (l) => {
+    if (sameGeometry(widgets.map((w) => ({ i: w.id, ...w.g })), l)) return;
+    const m = new Map(l.map((x) => [x.i, { x: x.x, y: x.y, w: x.w, h: x.h }]));
+    save(widgets.map((w) => (m.has(w.id) ? { ...w, g: m.get(w.id) } : w)));
   };
-  // the corner handle: drag sideways for width (1 to 4 columns), down for height
-  const startResize = (e, w, el) => {
-    e.preventDefault(); e.stopPropagation();
-    const grid = gridRef.current; if (!grid) return;
-    const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length || 4;
-    const colW = grid.clientWidth / cols, x0 = e.clientX, y0 = e.clientY, s0 = Math.min(spanOf(w), cols), h0 = el.getBoundingClientRect().height;
-    let cur = { id: w.id, span: s0, h: w.h || null };
-    const moveH = (ev) => { cur = { id: w.id, span: Math.max(1, Math.min(cols, Math.round(s0 + (ev.clientX - x0) / colW))), h: Math.max(160, Math.min(1200, Math.round(h0 + ev.clientY - y0))) }; setLive(cur); };
-    const up = () => { window.removeEventListener("pointermove", moveH); window.removeEventListener("pointerup", up); setLive(null); setW(w.id, { span: cur.span, h: cur.h, w: cur.span >= 4 ? "full" : "half" }); };
-    window.addEventListener("pointermove", moveH); window.addEventListener("pointerup", up);
+  const remove = (w) => save(widgets.filter((x) => x.id !== w.id));
+  const add = (t) => {
+    const ws = widgets.map((w) => ({ ...w, g: { ...w.g, y: w.g.y } }));
+    let nw;
+    if (t.startsWith("launch:")) { const k = t.slice(7); nw = { id: `launch-${k}`, type: "launch", section: k }; }
+    else if (t === "guide") nw = { id: "guide", type: "guide" };
+    else if (t === "levels") { const { id: _i, g: _g, ...rest } = presetLayout(d, "india").widgets.find((x) => x.type === "levels") || { refs: [] }; nw = { ...rest, id: uid(), type: "levels" }; }
+    else nw = { id: uid(), type: t, ...(t === "shortcuts" ? { pages: [] } : {}) };
+    // a new widget goes in just under the shortcut sections, where it is seen at once; everything below moves down
+    const [gw, gh] = sizeOf(nw.type);
+    const body = ws.filter((w) => w.type !== "launch");
+    const y0 = nw.type === "launch" ? 0 : body.length ? Math.min(...body.map((w) => w.g.y)) : ws.reduce((m, w) => Math.max(m, w.g.y + w.g.h), 0);
+    save([{ ...nw, g: { x: 0, y: y0, w: gw, h: gh } }, ...ws.map((w) => (w.g.y >= y0 ? { ...w, g: { ...w.g, y: w.g.y + gh } } : w))]);
   };
+  // fit a widget's height to what it holds (its body's full height)
+  const fit = (w) => {
+    const el = document.querySelector(`[data-hw="${CSS.escape(w.id)}"]`);
+    if (!el) return;
+    const head = el.querySelector(".home-w-head"), body = el.querySelector(".home-w-body");
+    const px = (head?.offsetHeight || 0) + (body?.scrollHeight || 0) + 34;
+    setW(w.id, { g: { ...w.g, h: rowsFor(px) } });
+  };
+  const allSize = (perRow, hPx) => {
+    let ws = widgets;
+    if (perRow) ws = reflow(ws, perRow);
+    if (hPx) ws = ws.map((w) => ({ ...w, g: { ...w.g, h: rowsFor(hPx) } }));
+    save(ws);
+  };
+
+  const card = (w) => {
+    const Body = BODY[w.type]; const meta = META[w.type];
+    const help = WIDGET_HELP[w.type] || { title: meta.label, what: `${meta.desc}.`, why: "It keeps this in front of you on your home page.", how: "Drag the header to move it; drag any edge or corner to resize it." };
+    return (
+      <div key={w.id} data-hw={w.id} className={`card home-w type-${w.type} ${edit ? "editing" : ""} ${w.g.w < 8 || phone ? "narrow" : ""}`}>
+        <div className="home-w-head" title={locked ? "" : "Drag to move; drag any edge or corner to resize"}>
+          <span className="home-w-title"><span className="hw-grip" aria-hidden>⋮⋮</span><span className="hw-ic">{meta.icon}</span>
+            {edit ? <input className="hw-title-in" value={w.title ?? titleOf(w)} onChange={(e) => setW(w.id, { title: e.target.value })} aria-label="Widget title" /> : <span className="hw-t">{titleOf(w)}</span>}
+            <button {...helpIconProps({ ...help, title: titleOf(w) })}>ⓘ</button></span>
+          <span className="row hw-tools" style={{ gap: 2 }}>
+            <button className="btn sm ghost" onClick={() => fit(w)} title="Fit the height to what this widget holds">↕ Fit</button>
+            {edit && <button className="btn sm ghost" onClick={() => remove(w)} title="Remove this widget (add it back from Customise)">✕</button>}
+          </span>
+        </div>
+        <div className="home-w-body"><Body w={w} set={(p) => setW(w.id, p)} edit={edit} /></div>
+      </div>
+    );
+  };
+
   return (
     <section className={`home-board density-${density}`}>
-      <div className="row between wrap home-head">
-        <div className="small muted">Your own widgets. Drag a widget by its header to move it, drag its bottom-right corner to resize it, or resize them all at once with “All Widgets”. Your layout follows you to every device when you are signed in.</div>
-        <div className="row" style={{ gap: 6 }}>
-          {edit && <select value="" onChange={(e) => { if (e.target.value && confirm("Replace your home with this layout?")) setLayout(presetLayout(d, e.target.value)); }}>
-            <option value="">Start from a Layout…</option><option value="minimal">Only Nifty 50 + Bank Nifty levels</option><option value="india">India trader</option><option value="global">Global markets</option><option value="charts">Charts and heatmaps, no news</option><option value="blank">Empty</option>
-          </select>}
-          {edit && <AddWidget onAdd={(t) => save([...widgets, { id: uid(), type: t, w: t === "levels" || t === "shortcuts" ? "full" : "half", ...(t === "levels" ? (() => { const { id: _i, ...rest } = presetLayout(d, "india").widgets.find((x) => x.type === "levels") || { refs: [] }; return { ...rest, w: "full" }; })() : t === "shortcuts" ? { pages: [] } : {}) }])} />}
-          <div className="row hw-all" style={{ gap: 4 }} title="Resize every widget at once; each one can still be changed on its own afterwards">
-            <span className="small muted">All widgets:</span>
-            <select value="" onChange={(e) => { const v = +e.target.value; if (v) save(widgets.map((w) => ({ ...w, span: v, w: v >= 4 ? "full" : "half" }))); }} aria-label="Width of every widget">
-              <option value="">Width…</option><option value="1">¼ width (4 a row)</option><option value="2">½ width (2 a row)</option><option value="3">¾ width</option><option value="4">Full width</option>
-            </select>
-            <select value="" onChange={(e) => { const v = e.target.value; if (!v) return; save(widgets.map((w) => ({ ...w, h: v === "auto" ? null : +v }))); }} aria-label="Height of every widget">
-              <option value="">Height…</option><option value="auto">Automatic</option><option value="220">Small</option><option value="360">Medium</option><option value="520">Large</option><option value="720">Extra large</option>
-            </select>
-          </div>
-          <div className="seg" title="How many widgets sit side by side">{[[2, "2 Columns"], [3, "3 Columns"], [4, "4 Columns"]].map(([k, l]) => <button key={k} className={cols === k ? "on" : ""} onClick={() => setLayout({ ...lay, cols: k })}>{l}</button>)}</div>
-          <div className="seg" title="How tightly widgets are packed">{[["compact", "Compact"], ["comfortable", "Roomy"]].map(([k, l]) => <button key={k} className={density === k ? "on" : ""} onClick={() => setLayout({ ...lay, density: k })}>{l}</button>)}</div>
-          <button className={`btn ${edit ? "primary" : ""}`} onClick={() => setEdit(!edit)}>{edit ? "✓ Done" : "✎ Customise"}</button>
-        </div>
+      <div className="home-bar">
+        <button className={`btn sm ${edit ? "primary" : ""}`} onClick={() => setEdit(!edit)} aria-expanded={edit}>{edit ? "✓ Done" : "✎ Customise"}</button>
+        {!edit && <span className="small muted">Drag a header to move a widget; drag any edge or corner to resize it.</span>}
       </div>
+      {edit && (
+        <div className="card home-custom">
+          <div className="row wrap" style={{ gap: 10 }}>
+            <AddWidget onAdd={add} present={present} />
+            <select value="" onChange={(e) => { const v = e.target.value; if (v && confirm("Replace your home with this layout?")) setLayout(v === "blank" ? { v: 2, widgets: [] } : { ...presetLayout(d, v), v: undefined }); }} aria-label="Start from a layout">
+              <option value="">Start from a layout…</option>{PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+            <span className="row" style={{ gap: 4 }}><span className="small muted">All widgets:</span>
+              <select value="" onChange={(e) => +e.target.value && allSize(+e.target.value, null)} aria-label="Widgets per row">
+                <option value="">Per row…</option>{[1, 2, 3, 4, 6].map((n) => <option key={n} value={n}>{n} per row</option>)}
+              </select>
+              <select value="" onChange={(e) => +e.target.value && allSize(null, +e.target.value)} aria-label="Height of every widget">
+                <option value="">Height…</option><option value="220">Small</option><option value="360">Medium</option><option value="520">Large</option><option value="720">Extra large</option>
+              </select></span>
+            <div className="seg" title="Pack: widgets slide up to fill gaps. Free: each stays exactly where you drop it.">{[["up", "Pack"], ["free", "Free"]].map(([k, l]) => <button key={k} className={pack === k ? "on" : ""} onClick={() => setLayout({ ...lay, v: 2, pack: k })}>{l}</button>)}</div>
+            <div className="seg" title="Space between and inside widgets">{[["compact", "Compact"], ["comfortable", "Roomy"]].map(([k, l]) => <button key={k} className={density === k ? "on" : ""} onClick={() => setLayout({ ...lay, v: 2, density: k })}>{l}</button>)}</div>
+            <button className={`btn sm ${locked ? "primary" : ""}`} onClick={() => setLayout({ ...lay, v: 2, locked: !locked })} title="Stop widgets moving or resizing by accident">{locked ? "🔒 Locked" : "🔓 Lock layout"}</button>
+          </div>
+          <div className="small muted" style={{ marginTop: 6 }}>Your layout is saved to your account and follows you to every device. Edit a title by typing in it; ✕ removes a widget.</div>
+        </div>
+      )}
       {!widgets.length && <div className="card empty">Your home is empty. Click <b>Customise</b> and add widgets, or start from a ready layout.</div>}
-      <div className="home-grid" ref={gridRef} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(null)}>
-        {widgets.map((w, i) => {
-          if (w.type === "funds" && isHidden("etfperf")) return null; // ETF fund performance is in-house only
-          const Body = BODY[w.type]; const meta = WIDGETS[w.type];
-          if (!Body) return null;
-          const span = live?.id === w.id ? live.span : spanIn(w), h = live?.id === w.id ? live.h : w.h;
-          return (
-            <div key={w.id} className={`card home-w ${edit ? "editing" : ""} ${dragId === w.id ? "dragging" : ""} ${overId === w.id ? "drop-over" : ""}`}
-              style={{ gridColumn: `span ${span}`, ...(h ? { height: h } : {}) }}
-              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); if (dragId && overId !== w.id) setOverId(w.id); }}
-              onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(w.id); }}>
-              <div className="home-w-head" draggable onDragStart={(e) => { setDragId(w.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", w.id); }} onDragEnd={() => { setDragId(null); setOverId(null); }} title="Drag to move this widget">
-                <span className="home-w-title"><span className="hw-grip" aria-hidden>⋮⋮</span><span className="hw-ic">{meta.icon}</span>
-                  {edit ? <input className="hw-title-in" value={w.title ?? meta.label} onChange={(e) => setW(w.id, { title: e.target.value })} onMouseDown={(e) => e.stopPropagation()} aria-label="Widget title" /> : (w.title || meta.label)}
-                  <button {...helpIconProps({ ...(WIDGET_HELP[w.type] || { title: meta.label, what: `${meta.desc}.`, why: "It keeps this in front of you on your home page.", how: "Drag the header to move it; Customise changes it." }), title: w.title || meta.label })}>ⓘ</button></span>
-                <span className="row" style={{ gap: 2 }}>
-                  {edit && <>
-                    <button className="btn sm ghost" onClick={() => move(i, -1)} disabled={i === 0} title="Move earlier">↑</button>
-                    <button className="btn sm ghost" onClick={() => move(i, 1)} disabled={i === widgets.length - 1} title="Move later">↓</button>
-                    <select className="hw-size" value={span} onChange={(e) => setW(w.id, { span: +e.target.value, w: +e.target.value >= 4 ? "full" : "half" })} title="Width">{[[1, "¼ width"], [2, "½ width"], [3, "¾ width"], [4, "Full width"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-                    {w.h && <button className="btn sm ghost" onClick={() => setW(w.id, { h: null })} title="Back to automatic height">↕ Auto</button>}
-                    <button className="btn sm ghost" onClick={() => save(widgets.filter((x) => x.id !== w.id))} title="Remove this widget">✕</button>
-                  </>}
-                </span>
-              </div>
-              <div className="home-w-body"><Body w={w} set={(p) => setW(w.id, p)} edit={edit} /></div>
-              <span className="hw-resize" onPointerDown={(e) => startResize(e, w, e.currentTarget.parentElement)} title="Drag to resize (width and height)" aria-label="Resize" />
-            </div>);
-        })}
+      <div ref={containerRef} className="home-grid-wrap">
+        {mounted && (phone
+          ? <div className="home-stack">{[...widgets].sort((a, b) => a.g.y - b.g.y || a.g.x - b.g.x).map(card)}</div>
+          : <ReactGridLayout
+              width={width}
+              layout={gridLayout}
+              gridConfig={{ cols: GRID_COLS, rowHeight: ROW_H, margin: [GAP, GAP], containerPadding: [0, 0] }}
+              dragConfig={{ enabled: !locked, handle: ".home-w-head", cancel: "button, input, select, textarea, a, .nav-i", threshold: 4 }}
+              resizeConfig={{ enabled: !locked, handles: HANDLES }}
+              compactor={pack === "free" ? getCompactor(null, false, true) : verticalCompactor}
+              onDragStart={() => { busy.current = true; }} onResizeStart={() => { busy.current = true; }}
+              onDragStop={(l) => { busy.current = false; applyGeometry(l); }}
+              onResizeStop={(l) => { busy.current = false; applyGeometry(l); }}
+              onLayoutChange={(l) => { if (!busy.current) applyGeometry(l); }}
+              className="home-rgl">
+              {widgets.map(card)}
+            </ReactGridLayout>)}
       </div>
     </section>
   );

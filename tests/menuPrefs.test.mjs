@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyMenuPrefs, moveIn } from "../src/lib/menuPrefs.js";
+import { applyMenuPrefs, moveIn, moveToGroup } from "../src/lib/menuPrefs.js";
 import { inQuietHours } from "../src/lib/sound.js";
 
 const tree = [["A", [["a1", "", "A1"], ["a2", "", "A2", [["c1", "", "C1"], ["c2", "", "C2"]]]]], ["B", [["b1", "", "B1"]]]];
@@ -31,4 +31,13 @@ test("dropdown options follow the saved order and hidden options can come back",
   const back = toggleHidden(prefs, "analysis?view=ta", false);
   assert.deepEqual(back.hidden, []);
   assert.deepEqual(toggleHidden(back, "x", true).hidden, ["x"]);
+});
+
+test("an item dragged out of More into the main section stays there, in the dropped place", () => {
+  const tree = [["Main", [["a"], ["b"]]], ["More", [["c"], ["d", "x", "D", [["d1"]]]]]];
+  const p = moveToGroup({}, { Main: ["a", "b"], More: ["c", "d"] }, "d", "Main", "b");
+  const out = applyMenuPrefs(tree, p);
+  assert.deepEqual(out[0][1].map(([k]) => k), ["a", "d", "b"]);
+  assert.deepEqual(out[1][1].map(([k]) => k), ["c"]);
+  assert.deepEqual(out[0][1][1][3].map(([k]) => k), ["d1"], "its dropdown options go with it");
 });

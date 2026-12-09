@@ -104,6 +104,13 @@ export default function Tiles({ route }) {
     setNote({ kind: "", text: `Read as: ${c.understood.join(" · ")}${bm ? ` · comparison: ${bm.ref.label} (${bm.why})` : ""}. ${picked.length < c.n ? `Only ${picked.length} found.` : ""}` });
   };
   useEffect(() => { if (route.query.q) run(route.query.q); }, [route.query.q]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a list of instruments handed over by another page (Analysis Centre · Technical: "multi-tile")
+  useEffect(() => {
+    const refs = String(route.query.refs || "").split(",").filter(Boolean).slice(0, 24);
+    if (!refs.length) return;
+    const n = Math.max(1, Math.min(4, +route.query.cols || 0)) || null;
+    set({ refs, ...(n ? { cols: n } : {}), title: route.query.title || "Your instruments" });
+  }, [route.query.refs]); // eslint-disable-line react-hooks/exhaustive-deps
   // opened from a chart screen with ?inst=: that instrument and its largest industry peers
   useEffect(() => {
     if (!route.query.inst) return;

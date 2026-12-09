@@ -19,7 +19,7 @@ const HIST_ONLY = new Set(["cmf", "elder", "force", "chaikinOsc", "coppock", "vo
 // which studies have up / down colours (dots, bars, upper / lower level lines, pivot R / S lines)
 const UPDOWN = (s) => ["psar", "supertrend", "pivots", "ppo", "macd"].includes(s.key) || HIST_ONLY.has(s.key) || ("hi" in (s.params || {}));
 const UP_TITLE = (s) => (["psar", "supertrend"].includes(s.key) ? "Colour when the trend is up / down" : s.key === "pivots" ? "Support (S) / resistance (R) lines" : HIST_ONLY.has(s.key) || s.key === "ppo" ? "Bars above / below zero" : "Lower / upper level lines");
-import { indexAt } from "../lib/chartOverlays.js";
+import { indexAt, baseKey, isCopyKey } from "../lib/chartOverlays.js";
 import { ShareButton } from "./Share.jsx";
 
 const pct = (v, d = 2) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(d)}%`);
@@ -54,34 +54,54 @@ function StudySettings({ s, st, set }) {
 }
 const PARAM_LABEL = { n: "period", hi: "upper level", lo: "lower level", fast: "fast period", slow: "slow period", signal: "signal period", k: "%K / width", d: "%D", m: "multiplier", mult: "multiplier", step: "step", max: "max", level: "level", smooth: "smoothing" };
 
-/** Indicators: pick one from a dropdown, set it up, add it. The ones on the chart are listed as chips (click to edit, ✕ to remove). */
+/** Indicators: pick one from a dropdown, set it up, add it. Any indicator can be added as many times as wanted (two RSIs of
+ *  different periods, any number of moving averages; meeting 2026-12-09): the first copy is studies[key], every further
+ *  copy studies["key~id"]. The ones on the chart are chips (click to edit that copy, ✕ to remove it). */
+const shortParams = (st) => { const p = st?.params || {}; const bits = [p.kind, p.n, p.fast && `${p.fast}/${p.slow}/${p.signal}`].filter((x) => x != null && x !== ""); return bits.length ? ` ${bits.join(" ")}` : ""; };
 export function StudiesPanel({ studies = {}, onChange }) {
-  const set = (k, patch) => onChange({ ...studies, [k]: { ...(studies[k] || {}), ...patch } });
   const mas = Array.isArray(studies.mas) ? studies.mas : [];
   const setMas = (list) => onChange({ ...studies, mas: list });
   const list = STUDIES.filter((s) => s.key !== "avwap");
-  const active = list.filter((s) => studies[s.key]?.on);
-  const [sel, setSel] = useState(() => active[0]?.key || "ma");
-  const s = list.find((x) => x.key === sel) || list[0];
-  const st = studies[s.key] || {};
-  const groups = [["On the price chart", list.filter((x) => x.pane === "price")], ["In its own panel below", list.filter((x) => x.pane !== "price")]];
+  // ma2 / ma3 were the second and third moving average before copies existed: still drawn and listed when on, not offered
+  const offered = list.filter((s) => !["ma2", "ma3"].includes(s.key) || studies[s.key]?.on);
+  const byKey = new Map(list.map((x) => [x.key, x]));
+  const activeKeys = Object.keys(studies).filter((k) => k !== "mas" && studies[k]?.on && byKey.has(baseKey(k)));
+  const copiesOf = (base) => activeKeys.filter((k) => baseKey(k) === base);
+  const [selK, setSelK] = useState(() => activeKeys[0] || "ma");
+  const base = byKey.has(baseKey(selK)) ? baseKey(selK) : "ma";
+  const s = byKey.get(base);
+  const st = studies[selK] || {};
+  const isOn = !!st.on;
+  const set = (k, patch) => onChange({ ...studies, [k]: { ...(studies[k] || {}), ...patch } });
+  const drop = (k) => { if (isCopyKey(k)) { const { [k]: _gone, ...rest } = studies; onChange(rest); } else set(k, { on: false }); if (k === selK) setSelK(baseKey(k)); };
+  const add = () => {
+    if (!isOn && (selK === base || isCopyKey(selK))) { set(selK, { on: true }); return; }
+    // already on the chart: a further copy with the starting values, selected so its settings can be changed at once
+    const k = `${base}~${uid()}`;
+    onChange({ ...studies, [k]: { on: true } });
+    setSelK(k);
+  };
+  const pick = (b) => { const c = copiesOf(b); setSelK(c[0] || b); };
+  const groups = [["On the price chart", offered.filter((x) => x.pane === "price")], ["In its own panel below", offered.filter((x) => x.pane !== "price")]];
+  const labelOf = (k) => { const x = byKey.get(baseKey(k)); const c = copiesOf(baseKey(k)); const i = c.indexOf(k); const name = c.length > 1 ? (x?.label || k).replace(/ \(.*\)$/, "") : x?.label || k; return `${name}${c.length > 1 ? shortParams({ params: { ...(x?.params || {}), ...(studies[k]?.params || {}) } }) || ` #${i + 1}` : shortParams(studies[k])}`; };
   return (
     <div className="stack" style={{ gap: 8 }} data-nohelp="">
       <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
         <label className="small muted stack" style={{ gap: 2 }}>Select indicator
-          <select className="input" style={{ minWidth: 280 }} value={s.key} onChange={(e) => setSel(e.target.value)}>
-            {groups.map(([g, xs]) => <optgroup key={g} label={g}>{xs.map((x) => <option key={x.key} value={x.key}>{studies[x.key]?.on ? "✓ " : ""}{x.label}</option>)}</optgroup>)}
+          <select className="input" style={{ minWidth: 280 }} value={base} onChange={(e) => pick(e.target.value)}>
+            {groups.map(([g, xs]) => <optgroup key={g} label={g}>{xs.map((x) => { const n = copiesOf(x.key).length; return <option key={x.key} value={x.key}>{n ? `✓ ${n > 1 ? `(${n}) ` : ""}` : ""}{x.label}</option>; })}</optgroup>)}
           </select></label>
-        {st.on ? <button className="btn" onClick={() => set(s.key, { on: false })}>Remove from chart</button> : <button className="btn primary" onClick={() => set(s.key, { on: true })}>＋ Add to chart</button>}
+        <button className="btn primary" onClick={add} title={isOn ? "Add one more of this indicator, with its own settings" : "Put this indicator on the chart"}>{isOn ? `＋ Add another ${s.label.replace(/ \(.*\)$/, "")}` : "＋ Add to chart"}</button>
+        {isOn && <button className="btn" onClick={() => drop(selK)}>Remove this one</button>}
       </div>
       <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
-        <div className="small" style={{ marginBottom: 6 }}><b>Indicator settings · {s.label}</b> <span className="muted">{s.pane === "price" ? "(drawn on the price chart)" : "(drawn in its own panel)"}</span></div>
-        <StudySettings s={s} st={st} set={set} />
+        <div className="small" style={{ marginBottom: 6 }}><b>Indicator settings · {isOn ? labelOf(selK) : s.label}</b> <span className="muted">{s.pane === "price" ? "(drawn on the price chart)" : "(drawn in its own panel)"}{isOn ? "" : " · not on the chart yet"}</span></div>
+        <StudySettings s={s} st={st} set={(_k, patch) => set(selK, patch)} />
       </div>
-      {active.length > 0 && <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+      {activeKeys.length > 0 && <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
         <span className="small muted">On the chart:</span>
-        {active.map((x) => <span key={x.key} className={`badge${x.key === s.key ? " g" : ""}`} style={{ cursor: "pointer", display: "inline-flex", gap: 6, alignItems: "center" }} onClick={() => setSel(x.key)} title="Click to change its settings">{x.label}<a href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); set(x.key, { on: false }); }} title="Remove">✕</a></span>)}
-        <button className="btn sm ghost" onClick={() => onChange(Object.fromEntries(Object.entries(studies).map(([k, v]) => [k, k === "mas" ? [] : { ...v, on: false }])))}>Remove all</button>
+        {activeKeys.map((k) => <span key={k} className={`badge${k === selK ? " g" : ""}`} style={{ cursor: "pointer", display: "inline-flex", gap: 6, alignItems: "center" }} onClick={() => setSelK(k)} title="Click to change its settings">{labelOf(k)}<a href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); drop(k); }} title="Remove">✕</a></span>)}
+        <button className="btn sm ghost" onClick={() => { onChange(Object.fromEntries(Object.entries(studies).filter(([k]) => !isCopyKey(k)).map(([k, v]) => [k, k === "mas" ? [] : { ...v, on: false }]))); setSelK(base); }}>Remove all</button>
       </div>}
       <CustomMas mas={mas} setMas={setMas} />
       <div className="small muted">Calculated on the candles of the chart's timeframe (a weekly ADX uses weekly candles). Anchored VWAP and anchored volume profile are drawing tools in the Chart lab.</div>
@@ -95,19 +115,20 @@ function CustomMas({ mas, setMas }) {
   // nothing is pre-filled: the type, the period and the price used are the user's own choice (owner 2026-12-08)
   const [draft, setDraft] = useState({ kind: "", n: "", source: "" });
   const upd = (id, patch) => setMas(mas.map((m) => (m.id === id ? { ...m, ...patch } : m)));
-  const n0 = Math.round(+draft.n);
-  const ready = !!draft.kind && !!draft.source && n0 >= 1 && n0 <= 2000;
-  const add = () => { if (!ready) return; setMas([...mas, { id: uid(), on: true, kind: draft.kind, n: n0, source: draft.source, color: MA_COLOURS[mas.length % MA_COLOURS.length], width: 2 }]); setDraft({ kind: "", n: "", source: "" }); };
+  // one period or several at once ("12, 48, 96"): each becomes its own line; there is no limit on how many
+  const periods = String(draft.n).split(/[\s,;]+/).filter(Boolean).map((x) => Math.round(+x));
+  const ready = !!draft.kind && !!draft.source && periods.length > 0 && periods.every((n) => n >= 1 && n <= 2000);
+  const add = () => { if (!ready) return; setMas([...mas, ...periods.map((n, i) => ({ id: uid(), on: true, kind: draft.kind, n, source: draft.source, color: MA_COLOURS[(mas.length + i) % MA_COLOURS.length], width: 2 }))]); setDraft({ kind: "", n: "", source: "" }); };
   const kindSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}{CUSTOM_MA_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>;
   const srcSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}<optgroup label="Price">{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</optgroup><optgroup label="Indicator (own pane)">{DERIVED_SOURCES.map(([x, l]) => <option key={x} value={x}>{l}</option>)}</optgroup></select>;
   return (
     <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
-      <div className="small" style={{ marginBottom: 6 }}><b>Custom moving averages</b> <span className="muted">(on the price chart, or on the RSI / RSC pane when the price used is RSI / RSC; add as many as you like, they all share that pane. Saved to your account.)</span></div>
+      <div className="small" style={{ marginBottom: 6 }}><b>Moving averages (as many as you like)</b> <span className="muted">(on the price chart, or on the RSI / RSC pane when the price used is RSI / RSC; add as many as you like, they all share that pane. Saved to your account.)</span></div>
       <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
         <label className="small muted stack" style={{ gap: 2 }}>type{kindSel(draft.kind, (kind) => setDraft({ ...draft, kind }), true)}</label>
-        <label className="small muted stack" style={{ gap: 2 }}>period<input className="input sm" style={{ width: 70 }} placeholder="e.g. 50" value={draft.n} onChange={(e) => setDraft({ ...draft, n: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
+        <label className="small muted stack" style={{ gap: 2 }}>period(s)<input className="input sm" style={{ width: 120 }} placeholder="e.g. 12, 48, 96" value={draft.n} onChange={(e) => setDraft({ ...draft, n: e.target.value })} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
         <label className="small muted stack" style={{ gap: 2 }}>price used{srcSel(draft.source, (source) => setDraft({ ...draft, source }), true)}</label>
-        <button className="btn primary sm" disabled={!ready} title={ready ? "" : "Choose the type, the period and the price used"} onClick={add}>＋ Add moving average</button>
+        <button className="btn primary sm" disabled={!ready} title={ready ? "" : "Choose the type, one or more periods (12, 48, 96) and the price used"} onClick={add}>＋ Add {periods.length > 1 ? `${periods.length} moving averages` : "moving average"}</button>
       </div>
       {mas.length > 0 && <div className="stack" style={{ gap: 4, marginTop: 8 }}>
         {mas.map((m) => (

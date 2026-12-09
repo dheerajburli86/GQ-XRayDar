@@ -45,7 +45,7 @@ function Summary({ s }) {
 }
 
 export function CompanyFinancials({ sec }) {
-  const [tab, setTab] = useState("");
+  const [tab, setTab] = useState("pnl"); // opens on profit & loss, never on an empty "choose" state (meeting 2026-12-09)
   const [detail, setDetail] = useState(false);
   const { data: f, loading, error } = useAsync(() => (SERVER_ON && sec.country === "India" ? api("GET", `/api/financials/${encodeURIComponent(sec.id)}`) : null), [sec.id]);
   if (sec.country !== "India") return null;
@@ -75,13 +75,12 @@ export function CompanyFinancials({ sec }) {
     <div className="card">
       <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <h3 style={{ margin: 0 }}>Financials <span className="muted small">· {f?.source || "CMIE Prowess"}, {f?.basis || "standalone"}, ₹ crore</span></h3>
-        <select value={tab} onChange={(e) => setTab(e.target.value)} title="Choose which statement to show"><option value="">Choose a statement…</option>{TABS.filter(([v]) => v !== "peers").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <select value={tab} onChange={(e) => setTab(e.target.value)} title="Choose which statement to show">{TABS.filter(([v]) => v !== "peers").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </div>
       {loading && <div className="muted small" style={{ padding: 8 }}>Loading financials…</div>}
       {error && <div className="muted small" style={{ padding: 8 }}>Financials could not be loaded: {String(error.message || error)}</div>}
       {f?.empty && <div className="muted small" style={{ padding: 8 }}>This company is not in the Prowess export.</div>}
       {f && !f.empty && tab && <div style={{ marginTop: 8 }}>{body}</div>}
-      {f && !f.empty && !tab && <div className="muted small" style={{ padding: 8 }}>Pick a statement from the list (profit and loss, balance sheet, cash flow, ratios, shareholding ...) to view it.</div>}
       {f?.notes?.length > 0 && <details style={{ marginTop: 8 }}><summary className="small muted">How these figures are built</summary><ul className="small muted">{f.notes.map((n, i) => <li key={i}>{n}</li>)}</ul></details>}
     </div>
   );

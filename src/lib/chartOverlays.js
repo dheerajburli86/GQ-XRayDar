@@ -52,7 +52,29 @@ export function indexAt(time, t) {
   return k;
 }
 
+// The same indicator can be on a chart more than once (two RSIs, five moving averages ...; meeting 2026-12-09): the first
+// copy keeps the study's own key (studies.rsi), every further copy is studies["rsi~<id>"] with its own settings. Each copy
+// is drawn by the same code as the first, as if it were the only one, and its panes get their own keys.
+export const baseKey = (k) => String(k).split("~")[0];
+export const isCopyKey = (k) => String(k).includes("~");
 export function studyOverlays(b, studies = {}, tf = "D") {
+  const out = studyOverlaysOne(b, studies, tf);
+  for (const [k, inst] of Object.entries(studies || {})) {
+    if (!isCopyKey(k) || !inst?.on) continue;
+    const base = baseKey(k);
+    if (!STUDIES.some((x) => x.key === base)) continue;
+    const o = studyOverlaysOne(b, { [base]: inst }, tf);
+    out.price.push(...o.price);
+    out.panes.push(...o.panes.map((p) => ({ ...p, key: `${p.key}~${k.split("~")[1]}` })));
+    out.levels.push(...o.levels); out.markers.push(...(o.markers || []));
+    for (const n of o.notes) if (!out.notes.includes(n)) out.notes.push(n);
+    if (o.paneMas?.length) (out.paneMas ||= []).push(...o.paneMas);
+  }
+  if (out.markers.length > 1) out.markers.sort((x, y) => (x.time < y.time ? -1 : x.time > y.time ? 1 : 0));
+  return out;
+}
+
+function studyOverlaysOne(b, studies = {}, tf = "D") {
   const out = { price: [], panes: [], notes: [], levels: [], markers: [] };
   if (!b?.time?.length) return out;
   const t = b.time, { high: h, low: l, close: c, open: o } = b, v = b.volume || c.map(() => 0);
@@ -123,7 +145,7 @@ export function studyOverlays(b, studies = {}, tf = "D") {
   if (on("bb")) { const p0 = out.price.length, q0 = out.panes.length; { const x = bollinger(S("bb"), N("bb", "n", 20), N("bb", "k", 2)); out.price.push(line(L(t, x.upper), col("bb", "#a78bfa"), { title: "BB upper" }), line(L(t, x.mid), col("bb", "#a78bfa"), { title: "BB mid", lineStyle: 2 }), line(L(t, x.lower), col("bb", "#a78bfa"), { title: "BB lower" })); } style("bb", p0, q0); }
   if (on("keltner")) { const p0 = out.price.length, q0 = out.panes.length; { const x = keltner(h, l, c, N("keltner", "n", 20), N("keltner", "atr", 10), N("keltner", "mult", 2)); out.price.push(line(L(t, x.upper), col("keltner", "#f472b6"), { title: "KC upper" }), line(L(t, x.mid), col("keltner", "#f472b6"), { title: "KC mid", lineStyle: 2 }), line(L(t, x.lower), col("keltner", "#f472b6"), { title: "KC lower" })); } style("keltner", p0, q0); }
   if (on("donchian")) { const p0 = out.price.length, q0 = out.panes.length; { const x = donchian(h, l, N("donchian", "n", 20)); out.price.push(line(L(t, x.upper), col("donchian", "#2dd4bf"), { title: "DC upper" }), line(L(t, x.mid), col("donchian", "#2dd4bf"), { title: "DC mid", lineStyle: 2 }), line(L(t, x.lower), col("donchian", "#2dd4bf"), { title: "DC lower" })); } style("donchian", p0, q0); }
-  // plain moving averages (up to three), RSI and MACD: the basics, so a chart needs no other settings page
+  // plain moving averages (any number: further copies are drawn by studyOverlays above), RSI and MACD: the basics, so a chart needs no other settings page
   for (const [k, dc] of [["ma", "#38bdf8"], ["ma2", "#f59e0b"], ["ma3", "#a78bfa"]]) if (on(k)) { const p0 = out.price.length, q0 = out.panes.length; { const kind = P(k).kind || "EMA", n = N(k, "n", 20); if (DERIVED.includes(P(k).source)) derivedMa(k, kind, n, P(k).source, col(k, dc), 2); else out.price.push(line(L(t, movingAverage(kind, S(k), n)), col(k, dc), { title: `${kind} ${n}`, lineWidth: 2 })); } style(k, p0, q0); }
   // a colour picked for the study recolours its main line
   const pane = (key, title, specs, sk = key) => {

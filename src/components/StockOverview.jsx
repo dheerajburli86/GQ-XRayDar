@@ -2,7 +2,7 @@
 // the last session's prices, ranges, volume and delivery, valuation and the company profile.
 // Every figure is read from stored data (price_history bars, the engine's snapshot, FMP statements and profile,
 // exchange delivery files) or computed in engine/valuation.js. Nothing here is a forecast.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { valuationRatios, statementTable } from "../../engine/valuation.js";
@@ -125,6 +125,9 @@ export function StockOverview({ sec, inst, snap, variant = "full" }) {
       </div>
     );
   }
+  // Top of Fundamental analysis (meeting 2026-12-09): two lines of the description; Read more opens the full text over the
+  // page, so nothing below it moves
+  if (variant === "blurb") return <CompanyBlurb sec={sec} desc={desc} about={about} />;
   // Where the Overview box used to sit beside the chart: the financial results (Shankar Sir, Dec 2026)
   if (variant === "results") return resultsCard;
   return (
@@ -134,6 +137,31 @@ export function StockOverview({ sec, inst, snap, variant = "full" }) {
         {aboutCard}
         {resultsCard}
       </div>
+    </div>
+  );
+}
+
+function CompanyBlurb({ sec, desc, about }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const esc = (e) => e.key === "Escape" && setOpen(false);
+    const out = (e) => { if (!e.target.closest?.(".co-blurb")) setOpen(false); };
+    window.addEventListener("keydown", esc); window.addEventListener("mousedown", out);
+    return () => { window.removeEventListener("keydown", esc); window.removeEventListener("mousedown", out); };
+  }, [open]);
+  if (!desc) return null;
+  return (
+    <div className="co-blurb card tight">
+      <div className="co-blurb-text">{desc}</div>
+      <button type="button" className="linkbtn co-blurb-more" onClick={() => setOpen(true)}>Read more</button>
+      {open && (
+        <div className="co-blurb-pop" role="dialog" aria-label={`About ${sec.name}`}>
+          <div className="row between" style={{ marginBottom: 6 }}><b>About {sec.name}</b><button type="button" className="btn sm ghost" onClick={() => setOpen(false)}>✕ Close</button></div>
+          <div style={{ lineHeight: 1.55 }}>{desc}</div>
+          {about.length > 0 && <table className="tbl" style={{ marginTop: 8 }}><tbody>{about.map(([a, b]) => <tr key={a}><td className="muted" style={{ width: 140 }}>{a}</td><td>{b}</td></tr>)}</tbody></table>}
+        </div>
+      )}
     </div>
   );
 }

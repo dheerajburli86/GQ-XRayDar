@@ -1,0 +1,82 @@
+// The shortcut sections (Command Centre, Analysis Centre, User Essentials) and the Guide to Every Page, drawn as home
+// widgets so they can be moved and resized like every other part of the home page (meeting 2026-12-09).
+import { useEffect, useState } from "react";
+import { href } from "../lib/router.js";
+import { NAV, WHAT, MENU_MINIMISED, ADMIN_ONLY, NOT_IN_MENU, NO_HEADING } from "../lib/nav.js";
+import { TelegramIcon } from "./TelegramIcon.jsx";
+import { useAccount } from "./Account.jsx";
+import { isHidden } from "../lib/features.js";
+import { helpIconProps } from "../lib/helpOpen.js";
+import { menuHelp } from "../lib/help/menuHelp.js";
+
+// Home flow (Shankar Sir, Dec 2026): Command Centre for India / US / Global first, then Technical / Fundamental /
+// Techno-Fundamental, then GQ Chat, Portfolio Manager and Watchlist one click away. Labels kept short (no "Only").
+export const LAUNCH = {
+  cc: ["Command Centre", [
+    ["market?m=C:India", "🇮🇳 India Equities", "Strength, breadth, sectors and the strongest setups in Indian equities today.", "cc"],
+    ["market?m=C:United States", "🇺🇸 US Equities", "The same summary for US equities.", "cc"],
+    ["market?m=G", "🌐 Global Equities", "Every country and region side by side.", "cc"],
+  ]],
+  ac: ["Analysis Centre", [
+    ["analysis?view=ta", "📈 Technical Analysis", "Charts, indicators, technical rating and relative strength, without financial statements."],
+    ["analysis?view=fa", "₹ Fundamental Analysis", "Company accounts (P&L, balance sheet, cash flow), valuation and peers, without charts."],
+    ["analysis?view=tf", "◧ Techno-Fundamental", "Charts and financial results side by side."],
+  ]],
+  ue: ["User Essentials", [
+    ["community", "💬 GQ Chat", "Your chats, groups and rooms."],
+    ["portfolio", "₹ Your Portfolio Manager", "Your holdings, profit and loss, returns and risk."],
+    ["watchlists", "☰ Watchlists", "Your lists of stocks with prices, notes and targets."],
+  ]],
+};
+
+export function LaunchWidget({ w }) {
+  const sec = LAUNCH[w.section];
+  if (!sec) return null;
+  return (
+    <div className="home-launch">
+      {sec[1].map(([to, label, what, cls]) => (
+        <a key={to} className={`launch-card ${cls || ""}`} href={href(to)} title={what}>
+          <b>{label}</b>
+          <button {...helpIconProps(menuHelp(to, label.replace(/^\S+\s/, "")) || { title: label, what, why: "It is a shortcut on your home page.", how: "Click the name to open it." })}>ⓘ</button>
+        </a>))}
+    </div>
+  );
+}
+
+const setBodyPoint = (p) => {
+  document.querySelectorAll(".navitem.pointed").forEach((e) => e.classList.remove("pointed"));
+  if (!p) return;
+  const el = document.querySelector(`.navitem[data-nav="${CSS.escape(p)}"]`);
+  if (el) { el.classList.add("pointed"); el.scrollIntoView({ block: "nearest" }); }
+};
+
+/** Every item of the left menu, in order, with what it is for; hovering a row points at it in the menu. */
+export function GuideWidget() {
+  const acct = useAccount();
+  const [pointed, setPointed] = useState(null);
+  const point = (p) => { setBodyPoint(p); setPointed(p); };
+  useEffect(() => () => setBodyPoint(null), []);
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <div className="small muted">Every item of the left menu, in order. Hover over a row, or select ◀ Show Me, to see where it sits in the menu; select Open to go to the page.</div>
+      <div className="start-grid">
+        {NAV.filter(([, items]) => items.some(([p]) => !NOT_IN_MENU.has(p))).map(([group, items]) => (
+          <div className="card" key={group}>
+            {!NO_HEADING.has(group) && <h3 style={{ marginTop: 0 }}>{group}</h3>}
+            {items.filter(([p]) => !isHidden(p.split("?")[0]) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin)).map(([p, ic, label]) => (
+              <div key={p} className={`start-row ${pointed === p ? "on" : ""}`} onMouseEnter={() => point(p)} onMouseLeave={() => point(null)}>
+                <span className="ic" style={{ width: 20, textAlign: "center" }}>{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span>
+                <div className="grow">
+                  <a href={href(p)}><b>{label}</b></a> <button {...helpIconProps(menuHelp(p, label) || { title: label, what: WHAT[p] || label, why: "It is one of the pages of XRayDar.", how: "Select Open to go to the page." })}>ⓘ</button>
+                  <div className="small muted">{WHAT[p] || ""}</div>
+                </div>
+                <button className="btn sm ghost start-show" onClick={() => { point(p); setTimeout(() => point(null), 5000); }} title="Show where it sits in the menu">◀ Show Me</button>
+                <a className="btn sm" href={href(p)}>Open →</a>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

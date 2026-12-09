@@ -1,5 +1,6 @@
 // Sign-in gate and the signed-in account. Anyone may create an account (owner, 2026-11-24): email + password.
 // Accounts are created by the TA server already confirmed (no confirmation email), then the browser signs in.
+import { clearAccountData } from "../lib/storage.js";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { CHAT_ONLY } from "../lib/chatOnly.js";
 import { readRecoveryLink, resetErrorText } from "../lib/authLink.js";
@@ -46,7 +47,7 @@ export function AccountProvider({ children }) {
     refreshMe().then((m) => { if (m) { if (m.email && m.displayName) setAccountName(m.email, m.displayName); startSync(m.email || session?.user?.email).catch((e) => console.warn(`[sync] ${e.message}`)); } });
   }, [session, refreshMe]);
 
-  const signOut = async () => { forgetAccount(session?.user?.email); await auth?.signOut(); setMe(null); };
+  const signOut = async () => { forgetAccount(session?.user?.email); await auth?.signOut(); setMe(null); clearAccountData(); window.location.reload(); };
   const value = { session, me, meError, serverOn: SERVER_ON, refreshMe, signOut, email: session?.user?.email || me?.email || null };
 
   if (LOGIN_REQUIRED) {

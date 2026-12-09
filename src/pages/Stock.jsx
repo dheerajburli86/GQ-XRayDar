@@ -112,7 +112,7 @@ export default function Stock({ route }) {
   // chart and company figures side by side). Each has its own tabs; planned tabs show "Coming soon".
   const curView = view === "fa" && !isStock ? "ta" : view;
   const TABS = {
-    fa: [["desc", "Company description"], ["fin", "Financial analysis"], ["peers", "Relative valuation (peers)"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
+    fa: [["fin", "Financial analysis"], ["desc", "Overview"], ["peers", "Relative valuation (peers)"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
     ta: [["tech", "Technical rating & states"], ["inflect", "Inflections"], ["score", "Scores & fundamentals"], ["news", "Real-time news"], ["notes", "Notes"]],
     tf: [...(isStock ? [["fin", "Financial analysis"], ["peers", "Relative valuation (peers)"]] : []), ["tech", "Technical rating & states"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["inflect", "Inflections"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
   };
@@ -200,6 +200,7 @@ export default function Stock({ route }) {
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>))}
           {curView === "ta" && <ReturnsStrip sn={sn} sec={sec} ww={data.snap.ww} />}
+          {curView === "fa" && isStock && <StockOverview variant="blurb" sec={sec} inst={data?.inst} snap={sn} />}
           {curView === "fa" && curTab === "desc" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
           <Tabs value={curTab} onChange={setTab} tabs={tabs.map(([k, l, soon]) => ({ value: k, label: l, soon }))} />
           {curTab === "fin" && (sec.country === "India" ? <CompanyFinancials sec={sec} /> : <div className="card"><h3>Fundamentals</h3>{data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}</div>)}

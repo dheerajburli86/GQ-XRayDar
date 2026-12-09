@@ -126,21 +126,26 @@ function Sounds() {
 }
 
 function Home() {
-  const [launch, setLaunch] = usePersistent("home.launch", DEFAULT_LAUNCH);
-  const [guide, setGuide] = usePersistent("home.guide", true);
+  const [lay, setLay] = usePersistent("home.layout", null);
   const [ticker, setTicker] = usePersistent("news.ticker", true);
-  const [cols, setCols] = usePersistent("home.cols", "auto");
-  const l = { ...DEFAULT_LAUNCH, ...(launch || {}) };
+  // the shortcut sections and the guide are home widgets (meeting 2026-12-09): ticking adds one, unticking removes it
+  const ws = lay?.v === 2 ? lay.widgets || [] : null;
+  const has = (id) => (ws ? ws.some((w) => w.id === id) : true);
+  const toggle = (id, w0, on) => {
+    if (!ws) return;
+    const rest = ws.filter((w) => w.id !== id);
+    setLay({ ...lay, widgets: on ? [{ ...w0, id, g: null }, ...rest] : rest });
+  };
   return (
     <div className="card stack">
-      <Row label="Sections at the top of the home page"><div className="stack" style={{ gap: 4 }}>
-        <Check checked={l.cc} onChange={(v) => setLaunch({ ...l, cc: v })}>Command Centre (India / US / Global Equities)</Check>
-        <Check checked={l.ac} onChange={(v) => setLaunch({ ...l, ac: v })}>Analysis Centre shortcuts</Check>
-        <Check checked={l.ue} onChange={(v) => setLaunch({ ...l, ue: v })}>User Essentials (GQ Chat, Portfolio, Watchlists)</Check>
+      {!ws && <div className="small muted">Open the home page once and these switches will follow your layout.</div>}
+      <Row label="Sections on the home page" help="They are widgets like the others: move and resize them on the home page."><div className="stack" style={{ gap: 4 }}>
+        <Check checked={has("launch-cc")} onChange={(v) => toggle("launch-cc", { type: "launch", section: "cc" }, v)}>Command Centre (India / US / Global Equities)</Check>
+        <Check checked={has("launch-ac")} onChange={(v) => toggle("launch-ac", { type: "launch", section: "ac" }, v)}>Analysis Centre shortcuts</Check>
+        <Check checked={has("launch-ue")} onChange={(v) => toggle("launch-ue", { type: "launch", section: "ue" }, v)}>User Essentials (GQ Chat, Portfolio, Watchlists)</Check>
+        <Check checked={has("guide")} onChange={(v) => toggle("guide", { type: "guide" }, v)}>Guide to Every Page</Check>
       </div></Row>
-      <Row label="Guide to Every Page" help="The list of every menu item, shown below the home widgets."><Seg value={guide ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setGuide(v === "on")} /></Row>
       <Row label="News strip" help="The scrolling headlines under the top bar."><Seg value={ticker ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setTicker(v === "on")} /></Row>
-      <Row label="Guide columns" help="How many columns the guide uses on the home page. Automatic fits as many as the screen width allows."><Seg value={String(cols)} options={[{ value: "auto", label: "Automatic" }, "1", "2", "3", "4"]} onChange={setCols} /></Row>
       <Row label="Home widgets" help="Add, remove, move and resize them on the home page itself."><a className="btn sm" href={href("home")}>Open Home → Customise</a></Row>
     </div>
   );

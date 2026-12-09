@@ -19,7 +19,7 @@ import { onUnread } from "./lib/community.js";
 import { NAV, NAV_TREE, searchPages, WHAT, MENU_MINIMISED, ADMIN_ONLY, NOT_IN_MENU, NO_HEADING, navMatches } from "./lib/nav.js";
 import { resolveAudience, isRestricted, audiencePending, isInhouse, restrictedLinkCss } from "./lib/audience.js";
 import { useHeatmapCats, catOfRoute, CAT_BY_KEY, moveKey } from "./lib/heatmapCats.js";
-import { applyMenuPrefs, EMPTY_MENU_PREFS, moveBefore, toggleHidden } from "./lib/menuPrefs.js";
+import { applyMenuPrefs, EMPTY_MENU_PREFS, moveBefore, moveToGroup, toggleHidden } from "./lib/menuPrefs.js";
 import { openHelp } from "./lib/helpOpen.js";
 import { menuHelp } from "./lib/help/menuHelp.js";
 import { playSound, DEFAULT_SOUNDS, inQuietHours } from "./lib/sound.js";
@@ -378,9 +378,11 @@ function Shell() {
     </a>);
   const activeKey = route.page === "screens" ? `screens/${route.args[0] || "RSIMMA"}` : route.page;
   // drag and drop in the left menu (Dec 9 2026): items within their section, and sections; saved like Settings → Left menu
-  const dropItem = (g, key, before, shown) => {
-    const all = applyMenuPrefs(NAV_TREE.filter(([x]) => x !== "Settings"), menuPrefs, { keepHidden: true }).find(([x]) => x === g)?.[1].map(([k]) => k) || shown;
-    setMenuPrefs({ ...EMPTY_MENU_PREFS, ...menuPrefs, items: { ...(menuPrefs.items || {}), [g]: moveBefore(all, key, before) } });
+  const dropItem = (g, key, before, shown, fromG = g) => {
+    const tree = applyMenuPrefs(NAV_TREE.filter(([x]) => x !== "Settings"), menuPrefs, { keepHidden: true });
+    const all = tree.find(([x]) => x === g)?.[1].map(([k]) => k) || shown;
+    if (fromG !== g) setMenuPrefs(moveToGroup(menuPrefs, Object.fromEntries(tree.map(([x, its]) => [x, its.map(([k]) => k)])), key, g, before)); // into another section
+    else setMenuPrefs({ ...EMPTY_MENU_PREFS, ...menuPrefs, items: { ...(menuPrefs.items || {}), [g]: moveBefore(all, key, before) } });
     setDragNav(null);
   };
   const dropGroup = (group, before) => {
@@ -426,8 +428,8 @@ function Shell() {
           const items = allItems.filter(([p]) => !hiddenSet.has(p)), gone = allItems.filter(([p]) => hiddenSet.has(p));
           return (
           <div className={`navgroup ${NO_HEADING.has(g) ? "no-head" : ""}`} key={g}
-            onDragOver={(e) => { if (dragNav?.group && dragNav.group !== g) e.preventDefault(); }}
-            onDrop={(e) => { if (!dragNav?.group) return; e.preventDefault(); dropGroup(dragNav.group, g); }}>
+            onDragOver={(e) => { if ((dragNav?.group && dragNav.group !== g) || (dragNav?.p && dragNav.g !== g)) e.preventDefault(); }}
+            onDrop={(e) => { if (dragNav?.p && dragNav.g !== g) { e.preventDefault(); dropItem(g, dragNav.p, null, [], dragNav.g); return; } if (!dragNav?.group) return; e.preventDefault(); dropGroup(dragNav.group, g); }}>
             {!NO_HEADING.has(g) && <div className="g" draggable={!collapsed} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDragNav({ group: g }); }} onDragEnd={() => setDragNav(null)} title="Drag to move this section">{g}</div>}
             {items.map(([p, ic, l, kids]) => {
               const no = ++navNo; // every menu entry is numbered (owner, 9 Dec 2026): 1, 2, 3 ... and 3.1, 3.2 inside a dropdown
@@ -435,8 +437,8 @@ function Shell() {
               const ks = allKs.filter((k) => !k.off), offKs = allKs.filter((k) => k.off);
               const hideMe = () => hideKey(p, true);
               const dnd = collapsed ? {} : { draggable: true, onDragStart: (e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ g, p }); },
-                onDragEnd: () => setDragNav(null), onDragOver: (e) => { if (dragNav?.g === g && dragNav.p !== p) { e.preventDefault(); e.stopPropagation(); } },
-                onDrop: (e) => { if (dragNav?.g !== g) return; e.preventDefault(); e.stopPropagation(); dropItem(g, dragNav.p, p, items.map(([k]) => k)); },
+                onDragEnd: () => setDragNav(null), onDragOver: (e) => { if (dragNav?.p && dragNav.p !== p) { e.preventDefault(); e.stopPropagation(); } },
+                onDrop: (e) => { if (!dragNav?.p) return; e.preventDefault(); e.stopPropagation(); dropItem(g, dragNav.p, p, items.map(([k]) => k), dragNav.g); },
                 className: dragNav?.g === g && dragNav.p === p ? "dragging" : undefined };
               if (!allKs.length) return <div key={p} {...dnd}>{navItem(p, ic, l, null, undefined, undefined, navTools(p, l, p === "home" ? null : hideMe), no)}</div>;
               const anyOn = ks.some((k) => k.on);

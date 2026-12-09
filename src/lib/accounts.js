@@ -1,3 +1,4 @@
+import { clearAccountData } from "./storage.js";
 // Several accounts on one browser (owner, 9 Dec 2026): every account signed in here is remembered with its session, so
 // switching is one click and needs no password again. Only the Supabase session (an access + refresh token) is kept,
 // never the password itself; the browser's own password manager can still remember passwords for the sign-in form.
@@ -33,6 +34,7 @@ export async function switchTo(auth, email) {
   const { data, error } = await auth.setSession({ access_token: a.access_token, refresh_token: a.refresh_token });
   if (error || !data?.session) { forgetAccount(email); return false; }
   rememberSession(data.session, a.name);
+  clearAccountData(); // the previous account's lists and layouts must not show, even for a moment, under this one
   window.location.reload(); // every page reloads its data for the new account
   return true;
 }
@@ -40,6 +42,7 @@ export async function switchTo(auth, email) {
 /** Open the sign-in screen for another account while keeping this one remembered. */
 export function addAnotherAccount(prefill = "") {
   try { localStorage.removeItem(AUTH_KEY); sessionStorage.setItem("gq.signinEmail", prefill); } catch { /* blocked */ }
+  clearAccountData();
   window.location.hash = "#/home";
   window.location.reload();
 }

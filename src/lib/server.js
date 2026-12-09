@@ -7,7 +7,7 @@
 //             account sync of watchlists / alerts / notes / layouts.
 // Without VITE_TA_SERVER_URL the app still works; those features say so.
 import { createClient } from "@supabase/supabase-js";
-import { load, save, setSyncHook, localKeys } from "./storage.js";
+import { load, save, setSyncHook, localKeys, clearAccountData } from "./storage.js";
 
 const env = import.meta.env;
 export const SERVER_URL = (env.VITE_TA_SERVER_URL || "").replace(/\/$/, "");
@@ -18,7 +18,7 @@ const AUTH_URL = env.VITE_AUTH_SUPABASE_URL || env.VITE_SUPABASE_URL;
 const AUTH_KEY = env.VITE_AUTH_SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
 export const LOGIN_REQUIRED = SB_ON && (env.VITE_REQUIRE_LOGIN !== "false" || (typeof window !== "undefined" && window.__GQ_CHAT_ONLY === true)); // GQ Chat always needs a login
 export const ALLOWED_DOMAINS = String(env.VITE_ALLOWED_EMAIL_DOMAINS || "gquants.com").split(/[\s,]+/).filter(Boolean).map((x) => x.toLowerCase());
-export const SYNC_KEYS = /^(watchlists|alerts\.rules|alerts\.inbox|notes|screens|workspaces|workspace\.current|layout\.[A-Za-z]+|paper|settings|assistant\.history|agent\.history|navCollapsed|drawings|chartlab|scanners|customIndices|deriv\.positions|deriv\.journal|deriv\.screens|deriv\.events|deriv\.alerts|deriv\.risk|deriv\.coach|customIndicators|projections|indSettings|tiles\.shortcuts|analyst\.studies|events|gp\.configs|brp\.baskets|portfolios|watchlists\.prefs|home\.layout|backtest\.patterns|indicatorSets|tiles\.studies|stock\.studies|portfolio\.cols|tiles\.current|stock\.tab|menu\.prefs|ui\.sounds|ui\.features|home\.launch|home\.cols|heatmaps\.order(\.v2)?|heatmaps\.hidden|navWidth(\.v2)?|tables\.[A-Za-z0-9_]+)$/;
+export const SYNC_KEYS = /^(watchlists|alerts\.rules|alerts\.inbox|notes|screens|workspaces|workspace\.current|layout\.[A-Za-z]+|paper|settings|assistant\.history|agent\.history|navCollapsed|drawings|chartlab|scanners|customIndices|deriv\.positions|deriv\.journal|deriv\.screens|deriv\.events|deriv\.alerts|deriv\.risk|deriv\.coach|customIndicators|projections|indSettings|tiles\.shortcuts|analyst\.studies|events|gp\.configs|brp\.baskets|portfolios|watchlists\.prefs|home\.layout|backtest\.patterns|indicatorSets|tiles\.studies|stock\.studies|portfolio\.cols|tiles\.current|stock\.tab|menu\.prefs|ui\.sounds|ui\.features|home\.launch|home\.cols|heatmaps\.order(\.v2)?|heatmaps\.hidden|navWidth(\.v2)?|analysis\.tiles|analysis\.tilesCols|intraday\.studies|intraday\.ma|paper\.deriv|pms\.limits|pms\.compare|orb\.list|stocks\.recent|newstv\.wall|tables\.[A-Za-z0-9_]+)$/;
 
 export const auth = SB_ON ? createClient(AUTH_URL, AUTH_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "gqta-auth", detectSessionInUrl: true } }).auth : null;
 
@@ -71,7 +71,7 @@ export async function startSync(owner) {
   // they must not be uploaded into it: drop them and take the new account's own copy from the server.
   const who = String(owner || "").toLowerCase();
   let prev = null; try { prev = localStorage.getItem("gq.syncOwner"); } catch { /* blocked */ }
-  if (who && prev && prev !== who) for (const k of localKeys()) if (SYNC_KEYS.test(k)) { try { localStorage.removeItem(`gqta.v1.${k}`); } catch { /* blocked */ } }
+  if (who && prev && prev !== who) clearAccountData();
   if (who) { try { localStorage.setItem("gq.syncOwner", who); } catch { /* blocked */ } }
   const remote = await api("GET", "/api/docs");
   for (const [k, v] of Object.entries(remote)) if (SYNC_KEYS.test(k)) save(k, v, { fromServer: true });
