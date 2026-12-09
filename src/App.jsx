@@ -18,8 +18,10 @@ import { TelegramLinkWatcher } from "./components/TelegramLink.jsx";
 import { onUnread } from "./lib/community.js";
 import { NAV, NAV_TREE, searchPages, WHAT, MENU_MINIMISED, ADMIN_ONLY, NOT_IN_MENU, NO_HEADING, navMatches } from "./lib/nav.js";
 import { resolveAudience, isRestricted, audiencePending, isInhouse, restrictedLinkCss } from "./lib/audience.js";
-import { useHeatmapCats, catOfRoute } from "./lib/heatmapCats.js";
-import { applyMenuPrefs, EMPTY_MENU_PREFS, moveBefore } from "./lib/menuPrefs.js";
+import { useHeatmapCats, catOfRoute, CAT_BY_KEY, moveKey } from "./lib/heatmapCats.js";
+import { applyMenuPrefs, EMPTY_MENU_PREFS, moveBefore, toggleHidden } from "./lib/menuPrefs.js";
+import { openHelp } from "./lib/helpOpen.js";
+import { PAGE_HELP } from "./lib/help/pages.js";
 import { playSound, DEFAULT_SOUNDS, inQuietHours } from "./lib/sound.js";
 import { useFeatures } from "./lib/uiPrefs.js";
 import { useExtras, searchInstruments } from "./lib/instruments.js";
@@ -339,17 +341,43 @@ function Shell() {
   const hm = useHeatmapCats();
   const [openNav, setOpenNav] = usePersistent("nav.open", { portfolio: true });
   // children of a menu item: the static list, or for Heatmaps the person's own order of heatmaps
+  const hiddenSet = new Set(menuPrefs.hidden || []);
+  // children of a menu item, hidden ones included (flag `off`): the static list, or for Heatmaps the person's own order
   const kidsOf = (p, kids) => (p === "heatmap"
-    ? hm.visible.map((c) => ({ k: `heatmap:${c.key}`, ic: c.icon, l: c.label, to: href(...c.route), on: (route.page === "heatmap" || route.page === "xasset") && (catOfRoute(route.page, route.query) || hm.visible[0].key) === c.key }))
-    : (kids || []).filter(([k]) => !isHidden(k.split("?")[0]) && !MENU_MINIMISED.has(k) && !NOT_IN_MENU.has(k)).map(([k, ic, l]) => ({ k, ic, l, to: href(k), on: navMatches(k, route) })));
+    ? hm.order.map((key) => CAT_BY_KEY.get(key)).filter(Boolean).map((c) => ({ k: `heatmap:${c.key}`, cat: c.key, off: hm.hidden.has(c.key), ic: c.icon, l: c.label, to: href(...c.route), on: (route.page === "heatmap" || route.page === "xasset") && (catOfRoute(route.page, route.query) || hm.visible[0].key) === c.key }))
+    : (kids || []).filter(([k]) => !isHidden(k.split("?")[0]) && !MENU_MINIMISED.has(k) && !NOT_IN_MENU.has(k)).map(([k, ic, l]) => ({ k, off: hiddenSet.has(k), ic, l, to: href(k), on: navMatches(k, route) })));
+  const hideKey = (key, hide) => setMenuPrefs(toggleHidden(menuPrefs, key, hide));
+  const hideKid = (parent, kid, hide) => {
+    if (parent !== "heatmap") return hideKey(kid.k, hide);
+    const h = new Set(hm.hidden); if (hide) h.add(kid.cat); else h.delete(kid.cat);
+    if (hm.order.some((k) => !h.has(k))) hm.setHidden(h); // keep at least one heatmap
+  };
+  const dropKid = (parent, key, before, all) => {
+    if (parent === "heatmap") hm.setOrder(moveKey(hm.order, key.replace("heatmap:", ""), before.replace("heatmap:", "")));
+    else setMenuPrefs({ ...EMPTY_MENU_PREFS, ...menuPrefs, kids: { ...(menuPrefs.kids || {}), [parent]: moveBefore(all, key, before) } });
+    setDragNav(null);
+  };
+  // the ⓘ card for a menu entry: the page's own help when it has one, else the menu's one-line description
+  const navHelp = (e, key, label) => {
+    const page = key.split("?")[0].replace(/^heatmap:.*/, "heatmap");
+    if (PAGE_HELP[key]) return openHelp(e, { id: `page:${key}` });
+    if (WHAT[key] || !PAGE_HELP[page]) return openHelp(e, { entry: { title: label, what: WHAT[key] || WHAT[page] || `${label} is one of the pages of XRayDar.`, why: PAGE_HELP[page]?.why || "It is one of the tools in the left menu.", how: "Click the name to open it. Drag it to move it in the menu; ✕ hides it, and you can bring it back from the same place (or from Settings → Left menu)." } });
+    return openHelp(e, { id: `page:${page}` });
+  };
+  const navTools = (key, label, onHide) => !collapsed && (
+    <span className="navtools">
+      <button className="nav-i" title={`What is ${label}?`} aria-label={`What is ${label}?`} onClick={(e) => navHelp(e, key, label)}>ⓘ</button>
+      {onHide && <button className="nav-x" title={`Hide ${label} from the menu`} aria-label={`Hide ${label}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onHide(); }}>✕</button>}
+    </span>);
   const parentOn = (p) => navMatches(p, route) || (p === "analysis" && route.page === "stock") || (p === "heatmap" && route.page === "xasset");
   // menu item with a hover bubble saying what the page is for (first-time users, Shankar Sir Dec 2026)
-  const navItem = (p, ic, l, group, on, to) => (
+  const navItem = (p, ic, l, group, on, to, tools) => (
     <a key={p} href={to || href(p)} draggable={false} data-nav={p} className={`navitem ${on ?? (activeKey === p || navMatches(p, route)) ? "active" : ""}`} aria-label={l}
       onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); clearTimeout(tipT.current); tipT.current = setTimeout(() => setTip({ p, l, top: r.top + r.height / 2, left: r.right }), 380); }}
       onMouseLeave={() => { clearTimeout(tipT.current); setTip(null); }} onClick={() => { setTip(null); setMenuQ(""); }}>
       <span className="ic">{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span><span className="lbl">{l}{group && <span className="muted small"> · {group}</span>}</span>
       {p === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
+      {tools}
     </a>);
   const activeKey = route.page === "screens" ? `screens/${route.args[0] || "RSIMMA"}` : route.page;
   // drag and drop in the left menu (Dec 9 2026): items within their section, and sections; saved like Settings → Left menu
@@ -397,32 +425,57 @@ function Shell() {
             <div className="g">Matches</div>
             {menuHits.length ? menuHits.map(({ page: p, label: l, group }) => navItem(p, NAV.flatMap(([, it]) => it).find(([k]) => k === p)?.[1], l, group)) : <div className="small muted" style={{ padding: "4px 14px" }}>No menu item matches.</div>}
           </div>
-        ) : applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings"), menuPrefs).map(([g, all]) => [g, all.filter(([p, , , kids]) => (!isHidden(p) || (kids || []).some(([k]) => !isHidden(k.split("?")[0]))) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, items]) => (
+        ) : applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings"), menuPrefs, { keepHidden: true }).map(([g, all]) => [g, all.filter(([p, , , kids]) => (!isHidden(p) || (kids || []).some(([k]) => !isHidden(k.split("?")[0]))) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, allItems]) => {
+          const items = allItems.filter(([p]) => !hiddenSet.has(p)), gone = allItems.filter(([p]) => hiddenSet.has(p));
+          return (
           <div className={`navgroup ${NO_HEADING.has(g) ? "no-head" : ""}`} key={g}
             onDragOver={(e) => { if (dragNav?.group && dragNav.group !== g) e.preventDefault(); }}
             onDrop={(e) => { if (!dragNav?.group) return; e.preventDefault(); dropGroup(dragNav.group, g); }}>
             {!NO_HEADING.has(g) && <div className="g" draggable={!collapsed} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDragNav({ group: g }); }} onDragEnd={() => setDragNav(null)} title="Drag to move this section">{g}</div>}
             {items.map(([p, ic, l, kids]) => {
-              const ks = kids || p === "heatmap" ? kidsOf(p, kids) : [];
+              const allKs = kids || p === "heatmap" ? kidsOf(p, kids) : [];
+              const ks = allKs.filter((k) => !k.off), offKs = allKs.filter((k) => k.off);
+              const hideMe = () => hideKey(p, true);
               const dnd = collapsed ? {} : { draggable: true, onDragStart: (e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ g, p }); },
                 onDragEnd: () => setDragNav(null), onDragOver: (e) => { if (dragNav?.g === g && dragNav.p !== p) { e.preventDefault(); e.stopPropagation(); } },
                 onDrop: (e) => { if (dragNav?.g !== g) return; e.preventDefault(); e.stopPropagation(); dropItem(g, dragNav.p, p, items.map(([k]) => k)); },
                 className: dragNav?.g === g && dragNav.p === p ? "dragging" : undefined };
-              if (!ks.length) return <div key={p} {...dnd}>{navItem(p, ic, l)}</div>;
+              if (!allKs.length) return <div key={p} {...dnd}>{navItem(p, ic, l, null, undefined, undefined, navTools(p, l, p === "home" ? null : hideMe))}</div>;
               const anyOn = ks.some((k) => k.on);
               const isOpen = !collapsed && (openNav[p] ?? anyOn);
+              const showOff = openNav[`${p}:off`];
               return (
                 <div key={p} {...dnd} className={`navparent ${isOpen ? "open" : ""} ${dnd.className || ""}`}>
                   <div className="navrow">
-                    {navItem(p, ic, l, null, parentOn(p) || anyOn, isHidden(p) ? ks[0].to : undefined)}
+                    {navItem(p, ic, l, null, parentOn(p) || anyOn, isHidden(p) && ks[0] ? ks[0].to : undefined, navTools(p, l, hideMe))}
                     {!collapsed && <button className="navcaret" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${l} options`} title={isOpen ? "Hide options" : "Show options"} onClick={() => setOpenNav({ ...openNav, [p]: !isOpen })}>{isOpen ? "▾" : "▸"}</button>}
                   </div>
-                  {isOpen && <div className="navkids">{ks.map((k) => <a key={k.k} href={k.to} draggable={false} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""}`} onClick={() => setMenuQ("")}><span className="ic">{k.k === "telegram" ? <TelegramIcon size={14} /> : k.ic}</span><span className="lbl">{k.l}</span>{k.k === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}</a>)}</div>}
+                  {isOpen && <div className="navkids">
+                    {ks.map((k) => (
+                      <a key={k.k} href={k.to} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""} ${dragNav?.kid === k.k ? "dragging" : ""}`} onClick={() => setMenuQ("")}
+                        draggable onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ parent: p, kid: k.k }); }} onDragEnd={() => setDragNav(null)}
+                        onDragOver={(e) => { if (dragNav?.parent === p && dragNav.kid !== k.k) { e.preventDefault(); e.stopPropagation(); } }}
+                        onDrop={(e) => { if (dragNav?.parent !== p) return; e.preventDefault(); e.stopPropagation(); dropKid(p, dragNav.kid, k.k, allKs.map((x) => x.k)); }}>
+                        <span className="ic">{k.k === "telegram" ? <TelegramIcon size={14} /> : k.ic}</span><span className="lbl">{k.l}</span>
+                        {k.k === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
+                        {navTools(k.k, k.l, p === "heatmap" && ks.length <= 1 ? null : () => hideKid(p, k, true))}
+                      </a>))}
+                    {offKs.length > 0 && <button className="nav-restore" onClick={() => setOpenNav({ ...openNav, [`${p}:off`]: !showOff })}>{showOff ? "▾" : "＋"} {offKs.length} hidden {offKs.length === 1 ? "option" : "options"}</button>}
+                    {showOff && offKs.map((k) => (
+                      <div key={k.k} className="navitem navkid nav-off"><span className="ic">{k.ic}</span><span className="lbl">{k.l}</span>
+                        <button className="nav-add" title={`Bring ${k.l} back`} onClick={() => hideKid(p, k, false)}>＋ Add</button></div>))}
+                  </div>}
                 </div>
               );
             })}
-          </div>
-        ))}
+            {!collapsed && gone.length > 0 && <>
+              <button className="nav-restore" onClick={() => setOpenNav({ ...openNav, [`g:${g}:off`]: !openNav[`g:${g}:off`] })}>{openNav[`g:${g}:off`] ? "▾" : "＋"} {gone.length} hidden {gone.length === 1 ? "item" : "items"}</button>
+              {openNav[`g:${g}:off`] && gone.map(([p, ic, l]) => (
+                <div key={p} className="navitem nav-off"><span className="ic">{ic}</span><span className="lbl">{l}</span>
+                  <button className="nav-add" title={`Bring ${l} back`} onClick={() => hideKey(p, false)}>＋ Add</button></div>))}
+            </>}
+          </div>);
+        })}
       </nav>
       {tip && WHAT[tip.p] && <div className="nav-tip" style={{ top: tip.top, left: tip.left + 10 }} role="tooltip"><b>{tip.l}</b><div>{WHAT[tip.p]}</div></div>}
       <div className="drawer-back" onClick={() => setDrawer(false)} />

@@ -10,6 +10,7 @@ import { isHidden } from "../lib/features.js";
 import { usePersistent } from "../lib/storage.js";
 import { HomeBoard } from "../components/HomeBoard.jsx";
 import { DEFAULT_LAUNCH } from "../lib/uiPrefs.js";
+import { openHelp } from "../lib/helpOpen.js";
 
 
 const setBodyPoint = (p) => {
@@ -45,12 +46,17 @@ function HomeLaunch() {
   const show = [l.cc, l.ac, l.ue];
   if (!show.some(Boolean)) return null;
   return (
-    <section className="stack" style={{ gap: 6 }}>
+    <section className="launch-rows">
       {LAUNCH.filter((_, i) => show[i]).map(([head, cards]) => (
-        <div key={head} className="stack" style={{ gap: 4 }}>
+        <div key={head} className="launch-row">
           <div className="launch-head">{head}</div>
           <div className="home-launch">
-            {cards.map(([to, label, what, cls]) => <a key={to} className={`launch-card ${cls || ""}`} href={href(to)}><b>{label}</b><span className="small muted">{what}</span></a>)}
+            {cards.map(([to, label, what, cls]) => (
+              <a key={to} className={`launch-card ${cls || ""}`} href={href(to)} title={what}>
+                <b>{label}</b>
+                <button className="nav-i" aria-label={`What is ${label}?`} title={`What is ${label}?`}
+                  onClick={(e) => openHelp(e, { entry: { title: label, what, why: "It is a shortcut on your home page, so you reach this screen in one click.", how: "Click the name to open it. Settings → Home page chooses which shortcut rows are shown." } })}>ⓘ</button>
+              </a>))}
           </div>
         </div>
       ))}

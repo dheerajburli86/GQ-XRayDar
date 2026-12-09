@@ -119,8 +119,10 @@ export default function HelpLayer() {
   useEffect(() => { document.body.classList.toggle("help-off", !on); save("help.icons", on); }, [on]);
   useEffect(() => {
     const t = () => setOn((v) => !v);
+    const o = (ev) => { const d = ev.detail || {}; setPop({ id: d.id || "entry:x", entry: d.entry || null, label: d.label || "", x: d.x ?? 200, y: d.y ?? 200 }); };
     window.addEventListener("gqta-help-toggle", t);
-    return () => window.removeEventListener("gqta-help-toggle", t);
+    window.addEventListener("gqta-help-open", o);
+    return () => { window.removeEventListener("gqta-help-toggle", t); window.removeEventListener("gqta-help-open", o); };
   }, []);
 
   useEffect(() => {
@@ -152,7 +154,7 @@ export default function HelpLayer() {
     return () => { window.removeEventListener("keydown", esc); window.removeEventListener("pointerdown", away); clearTimeout(t); };
   }, [pop]);
 
-  const e = pop && helpEntry(pop.id, pop.label);
+  const e = pop && (pop.entry ? dropGlocom(pop.entry) : helpEntry(pop.id, pop.label));
   if (!e) return null;
   const phone = window.innerWidth <= 760;
   const w = 380, left = Math.max(8, Math.min(pop.x - 20, window.innerWidth - w - 8));

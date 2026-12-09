@@ -981,3 +981,29 @@ body.help-off .help-toggle { opacity: .5; }
 .launch-card { padding: 8px 10px; gap: 2px; }
 .guide-head { margin-top: 4px; padding-top: 8px; }
 .home-grid { gap: 8px; }
+
+/* Dec 9 2026 (later): ⓘ and ✕ on every left-menu entry, hidden entries brought back in place, compact home shortcuts */
+.navitem .lbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.navtools { display: inline-flex; gap: 2px; margin-left: auto; flex: none; }
+.nav-i, .nav-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 3px; line-height: 1; font-size: calc(12px * var(--fs, 1)); border-radius: 4px; }
+.nav-i:hover { color: var(--gq); background: var(--gq-soft); }
+.nav-x { visibility: hidden; }
+.navitem:hover .nav-x, .navitem:focus-within .nav-x { visibility: visible; }
+.nav-x:hover { color: #ef4444; background: rgba(239,68,68,.12); }
+body.help-off .nav-i { display: none; }
+@media (max-width: 760px) { .nav-x { visibility: visible; } }
+.nav-restore { display: block; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: calc(12px * var(--fs, 1)); padding: 3px 10px 3px 36px; text-align: left; width: 100%; }
+.nav-restore:hover { color: var(--gq); }
+.nav-off { opacity: .55; cursor: default; }
+.nav-off:hover { opacity: .9; }
+.nav-add { margin-left: auto; border: 1px solid var(--gq); color: var(--gq); background: transparent; border-radius: 5px; font-size: calc(11px * var(--fs, 1)); padding: 1px 6px; cursor: pointer; }
+.nav-add:hover { background: var(--gq-soft); }
+.navkid[draggable="true"] { cursor: grab; }
+.home-w-title .nav-i { margin-left: 2px; }
+.launch-rows { display: flex; flex-direction: column; gap: 6px; max-width: 980px; }
+.launch-row { display: flex; align-items: center; gap: 10px; }
+.launch-row .launch-head { flex: 0 0 150px; margin: 0; font-size: calc(11px * var(--fs, 1)); }
+.launch-rows .home-launch { display: flex; flex-wrap: wrap; gap: 6px; grid-template-columns: none; }
+.launch-rows .launch-card { flex-direction: row; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border-radius: 999px; }
+.launch-rows .launch-card b { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; white-space: nowrap; }
+@media (max-width: 760px) { .launch-row { flex-direction: column; align-items: flex-start; gap: 4px; } .launch-row .launch-head { flex: none; } }

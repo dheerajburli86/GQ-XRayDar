@@ -846,3 +846,9 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
   payload carries `user.audience` (guests and GQ Bot in chats count as outside); `/api/agent/access` returns `audience`
   for Telegram. The GQ agent repo (`src/audience.js`) adds a system-prompt rule, sends the header, strips every tool
   result and the final answer for outside members.
+
+## Left menu ⓘ / ✕ / drag, widget ⓘ, compact home shortcuts (added 2026-12-09, owner)
+
+- Every left-menu entry (top-level and dropdown option) has an ⓘ at the right of its name and a ✕ on hover. ⓘ opens the same help card as the page ⓘ (`openHelp` in `src/lib/helpOpen.js` dispatches `gqta-help-open`; HelpLayer accepts an `id` or a ready `entry`). ✕ adds the key to `menu.prefs.hidden` (Heatmaps options: `heatmaps.hidden`, at least one stays). Hidden entries are brought back in place: "＋ n hidden options" at the bottom of the open dropdown, "＋ n hidden items" at the bottom of a section, each with ＋ Add. Home cannot be hidden.
+- Dropdown options are dragged within their parent; order saved in `menu.prefs.kids[parent]` (Heatmaps: `heatmaps.order.v2`). `applyMenuPrefs(..., {keepHidden: true})` returns every option in the saved order.
+- Home widgets and the shortcut chips carry an ⓘ. The Command Centre / Analysis Centre / User Essentials shortcuts are one compact row each (`.launch-rows`, max 980 px), the description is in the ⓘ / hover title.

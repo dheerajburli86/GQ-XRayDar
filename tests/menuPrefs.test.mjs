@@ -21,3 +21,14 @@ test("quiet hours wrap past midnight", () => {
   assert.equal(inQuietHours(p, new Date(2026, 0, 1, 12, 0)), false);
   assert.equal(inQuietHours({ quietHours: false }, new Date()), false);
 });
+
+import { toggleHidden } from "../src/lib/menuPrefs.js";
+test("dropdown options follow the saved order and hidden options can come back", () => {
+  const tree = [["Main", [["analysis", "a", "Analysis", [["analysis?view=fa", "", "FA"], ["analysis?view=ta", "", "TA"], ["sectors", "", "Sectors"]]]]]];
+  const prefs = { kids: { analysis: ["sectors", "analysis?view=ta"] }, hidden: ["analysis?view=ta"] };
+  assert.deepEqual(applyMenuPrefs(tree, prefs)[0][1][0][3].map(([k]) => k), ["sectors", "analysis?view=fa"]);
+  assert.deepEqual(applyMenuPrefs(tree, prefs, { keepHidden: true })[0][1][0][3].map(([k]) => k), ["sectors", "analysis?view=ta", "analysis?view=fa"]);
+  const back = toggleHidden(prefs, "analysis?view=ta", false);
+  assert.deepEqual(back.hidden, []);
+  assert.deepEqual(toggleHidden(back, "x", true).hidden, ["x"]);
+});

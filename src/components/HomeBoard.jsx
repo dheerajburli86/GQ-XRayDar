@@ -2,6 +2,7 @@
 // movers, page shortcuts). Saved as the synced doc `home.layout`, so it follows the person to every device.
 // Someone who only wants Nifty 50 and Bank Nifty levels keeps exactly that; nothing here opens a page by itself.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { openHelp } from "../lib/helpOpen.js";
 import { useData } from "../data/store.jsx";
 import { usePersistent, uid } from "../lib/storage.js";
 import { href } from "../lib/router.js";
@@ -480,7 +481,9 @@ export function HomeBoard() {
               onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(w.id); }}>
               <div className="home-w-head" draggable onDragStart={(e) => { setDragId(w.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", w.id); }} onDragEnd={() => { setDragId(null); setOverId(null); }} title="Drag to move this widget">
                 <span className="home-w-title"><span className="hw-grip" aria-hidden>⋮⋮</span><span className="hw-ic">{meta.icon}</span>
-                  {edit ? <input className="hw-title-in" value={w.title ?? meta.label} onChange={(e) => setW(w.id, { title: e.target.value })} onMouseDown={(e) => e.stopPropagation()} aria-label="Widget title" /> : (w.title || meta.label)}</span>
+                  {edit ? <input className="hw-title-in" value={w.title ?? meta.label} onChange={(e) => setW(w.id, { title: e.target.value })} onMouseDown={(e) => e.stopPropagation()} aria-label="Widget title" /> : (w.title || meta.label)}
+                  <button className="nav-i" draggable={false} onMouseDown={(e) => e.stopPropagation()} aria-label={`What is ${meta.label}?`} title={`What is ${meta.label}?`}
+                    onClick={(e) => openHelp(e, { entry: { title: w.title || meta.label, what: `${meta.desc}.`, why: "It keeps this in front of you as soon as you open XRayDar, without going to another page.", how: "Drag the header to move it and the bottom-right corner to resize it. Customise adds, removes or renames widgets." } })}>ⓘ</button></span>
                 <span className="row" style={{ gap: 2 }}>
                   {edit && <>
                     <button className="btn sm ghost" onClick={() => move(i, -1)} disabled={i === 0} title="Move earlier">↑</button>

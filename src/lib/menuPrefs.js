@@ -1,7 +1,8 @@
 // The person's own left menu (Settings → Left menu): order of the sections, order of the items inside each section,
 // and items they have hidden. Saved as `menu.prefs` ({groups: [..], items: {group: [keys]}, hidden: [keys]}).
 // Anything new in the app's menu that the saved order does not know is added at the end, so no migration is needed.
-export const EMPTY_MENU_PREFS = { groups: [], items: {}, hidden: [] };
+// kids: {parentKey: [child keys]} = the order of the options inside a dropdown (Dec 2026, dragged in the menu itself).
+export const EMPTY_MENU_PREFS = { groups: [], items: {}, hidden: [], kids: {} };
 
 const ordered = (keys, saved) => {
   const s = (Array.isArray(saved) ? saved : []).filter((k) => keys.includes(k));
@@ -18,7 +19,7 @@ export function applyMenuPrefs(tree, prefs, { keepHidden = false } = {}) {
     const order = ordered(items.map(([k]) => k), p.items?.[g]);
     const out = order.map((k) => items.find(([x]) => x === k))
       .filter(([k]) => keepHidden || !hidden.has(k))
-      .map(([k, ic, l, kids]) => [k, ic, l, kids ? kids.filter(([c]) => keepHidden || !hidden.has(c)) : kids]);
+      .map(([k, ic, l, kids]) => [k, ic, l, kids ? ordered(kids.map(([c]) => c), p.kids?.[k]).map((c) => kids.find(([x]) => x === c)).filter(([c]) => keepHidden || !hidden.has(c)) : kids]);
     return [g, out];
   });
 }
@@ -30,4 +31,10 @@ export const moveBefore = (list, key, before) => {
   const i = rest.indexOf(before);
   rest.splice(i < 0 ? rest.length : i, 0, key);
   return rest;
+};
+/** Hide or bring back one menu key (top-level item or a dropdown option). */
+export const toggleHidden = (prefs, key, hide) => {
+  const h = new Set(prefs?.hidden || []);
+  if (hide) h.add(key); else h.delete(key);
+  return { ...EMPTY_MENU_PREFS, ...prefs, hidden: [...h] };
 };
