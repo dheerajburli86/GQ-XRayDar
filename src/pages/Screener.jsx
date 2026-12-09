@@ -2,6 +2,7 @@
 // geography and fundamentals, saved and reusable. Also runs natural-language
 // queries from the command bar (?q=...) and shows exactly how they were read.
 import { useEffect, useMemo, useState } from "react";
+import { isGlocomRestricted, glocomHidden } from "../lib/audience.js";
 import { useData } from "../data/store.jsx";
 import { PageHead, Select, Badge, Seg } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
@@ -22,10 +23,10 @@ function AddCriterion({ onAdd }) {
   return (
     <div className="add-crit">
       <span className="small muted">Add a criterion:</span>
-      {SCREEN_CATEGORIES.map(([name, kind]) => <button key={name} className={`btn sm crit-cat ${kind} ${open === name ? "on" : ""}`} onClick={() => setOpen(open === name ? null : name)}>+ {name}</button>)}
+      {SCREEN_CATEGORIES.map(([name, kind]) => <button key={name} className={`btn sm crit-cat ${kind} ${open === name ? "on" : ""}`} onClick={() => setOpen(open === name ? null : name)}>+ {catLabel(name)}</button>)}
       {groups && (
         <select autoFocus className={`crit-pick ${categoryOf([...groups.values()][0]?.[0]?.key).kind}`} value="" onChange={(e) => { const f = FIELD[e.target.value]; if (!f) return; onAdd({ field: f.key, op: OPS[f.type][0], value: f.values?.[0] ?? "" }); setOpen(null); }}>
-          <option value="">{open}: choose…</option>
+          <option value="">{catLabel(open)}: choose…</option>
           {[...groups].map(([g, fs]) => <optgroup key={g} label={g}>{fs.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}</optgroup>)}
         </select>)}
       <span className="small muted crit-legend"><span className="crit-sw fa" /> fundamental <span className="crit-sw ta" /> technical</span>
@@ -33,6 +34,8 @@ function AddCriterion({ onAdd }) {
   );
 }
 
+/** "Relative strength & GLOCOM" reads "Relative strength" for outside members (GLOCOM is in-house only). */
+const catLabel = (n) => (glocomHidden() ? n.replace(" & GLOCOM", "") : n);
 export const PRESETS = [
   { name: "New 52-week highs on volume", conditions: [{ field: "atHigh52", op: "is true" }, { field: "volRatio", op: ">=", value: 1.5 }] },
   { name: "All-time high breaks", conditions: [{ field: "athBreak", op: "is true" }] },
@@ -90,13 +93,13 @@ export default function Screener({ route }) {
   // starting columns: identity, the fields in use, a few fundamentals and technicals; every one can be removed, reordered, resized or added from "⚙ Columns"
   const base = ["pe", "roe", "revenueGrowthYoY", "netMargin", "debtToEquity", "ret3M", "score"];
   const columns = [...idColumns(["country", "sector", "cap"]), ...condFields.map((k) => fieldColumn(k)), ...(sort && !condFields.includes(sort.field) && FIELD[sort.field] ? [fieldColumn(sort.field)] : []), ...base.filter((k) => !condFields.includes(k) && FIELD[k]).map((k) => fieldColumn(k))];
-  const addable = FIELDS.filter((f) => !["symbol", "name"].includes(f.key)).map((f) => ({ key: f.key, label: f.label, group: f.group }));
+  const addable = FIELDS.filter((f) => !["symbol", "name"].includes(f.key) && !isGlocomRestricted(f)).map((f) => ({ key: f.key, label: f.label, group: f.group }));
   const load = (s) => { setConds(s.conditions || []); setScope(s.scope || {}); setMatch(s.match || "all"); setSort(s.sort || null); setLimit(s.limit || null); setUnderstood(null); };
 
   return (
     <div className="stack">
       <PageHead title="Build Your Own Screens" sub="Build a screen from any combination of technical, relative-strength, volume, fundamental and Weight Watcher fields. Missing data never passes a condition.">
-        <Select label="Preset" value="" options={PRESETS.map((p, i) => ({ value: String(i), label: p.name }))} onChange={(v) => v != null && load(PRESETS[+v])} allowEmpty="—" />
+        <Select label="Preset" value="" options={PRESETS.map((p, i) => [p, i]).filter(([p]) => !p.conditions.some((c) => isGlocomRestricted(c.field))).map(([p, i]) => ({ value: String(i), label: p.name }))} onChange={(v) => v != null && load(PRESETS[+v])} allowEmpty="—" />
         <Select label="India market cap in" value={d.settings.inrUnit || "cr"} options={INR_UNITS} onChange={(v) => d.setSetting("inrUnit", v)} />
         <Select label="Saved" value="" options={saved.map((s) => ({ value: s.id, label: s.name }))} onChange={(v) => { const s = saved.find((x) => x.id === v); if (s) load(s); }} allowEmpty="—" />
       </PageHead>
@@ -116,10 +119,10 @@ export default function Screener({ route }) {
         {conds.map((c, i) => <ConditionRow key={i} c={c} onChange={(nc) => setConds(conds.map((x, k) => (k === i ? nc : x)))} onRemove={() => setConds(conds.filter((_, k) => k !== i))} />)}
         <div className="row">
           <Seg value={match} options={[{ value: "all", label: "Match all" }, { value: "any", label: "Match any" }]} onChange={setMatch} />
-          <Select label="Sort" value={sort?.field || ""} options={FIELDS.filter((f) => ["num", "pct", "money"].includes(f.type)).map((f) => ({ value: f.key, label: f.label }))} onChange={(v) => setSort(v ? { field: v, dir: sort?.dir || "desc" } : null)} allowEmpty="—" />
+          <Select label="Sort" value={sort?.field || ""} options={FIELDS.filter((f) => ["num", "pct", "money"].includes(f.type) && !isGlocomRestricted(f)).map((f) => ({ value: f.key, label: f.label }))} onChange={(v) => setSort(v ? { field: v, dir: sort?.dir || "desc" } : null)} allowEmpty="—" />
           {sort && <Seg value={sort.dir} options={[{ value: "desc", label: "High→low" }, { value: "asc", label: "Low→high" }]} onChange={(dir) => setSort({ ...sort, dir })} />}
           <label className="lbl-ctl">Limit <input type="number" style={{ width: 70 }} value={limit || ""} onChange={(e) => setLimit(e.target.value ? +e.target.value : null)} /></label>
-          <Select label="+ Column" value="" options={FIELDS.filter((f) => !["symbol", "name"].includes(f.key)).map((f) => ({ value: f.key, label: `${f.group}: ${f.label}` }))} onChange={(v) => v && setExtraCols([...extraCols, v])} allowEmpty="—" />
+          <Select label="+ Column" value="" options={FIELDS.filter((f) => !["symbol", "name"].includes(f.key) && !isGlocomRestricted(f)).map((f) => ({ value: f.key, label: `${f.group}: ${f.label}` }))} onChange={(v) => v && setExtraCols([...extraCols, v])} allowEmpty="—" />
           <span className="grow" style={{ flex: 1 }} />
           <input placeholder="Screen name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 160 }} />
           <button className="btn sm primary" disabled={!name} onClick={() => { setSaved([...saved, { id: uid(), name, conditions: conds, scope, match, sort, limit }]); setName(""); }}>Save screen</button>
@@ -152,7 +155,7 @@ export function ConditionRow({ c, onChange, onRemove }) {
     <div className={`row cond-row ${cat.kind}`}>
       <span className="cond-cat" title={cat.kind === "fa" ? "Fundamental criterion" : cat.kind === "ta" ? "Technical criterion" : "Classification"}>{cat.name}</span>
       <select value={c.field} onChange={(e) => { const nf = FIELD[e.target.value]; onChange({ field: e.target.value, op: OPS[nf.type][0], value: nf.values?.[0] ?? "" }); }} style={{ maxWidth: 340 }}>
-        {SCREEN_CATEGORIES.map(([name]) => <optgroup key={name} label={name}>{[...fieldsIn(name).values()].flat().map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</optgroup>)}
+        {SCREEN_CATEGORIES.map(([name]) => <optgroup key={name} label={catLabel(name)}>{[...fieldsIn(name).values()].flat().map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</optgroup>)}
       </select>
       <select value={c.op} onChange={(e) => onChange({ ...c, op: e.target.value })}>{ops.map((o) => <option key={o}>{o}</option>)}</select>
       {!["is true", "is false", "is set"].includes(c.op) && (f?.values && (c.op === "is" || c.op === "is not")

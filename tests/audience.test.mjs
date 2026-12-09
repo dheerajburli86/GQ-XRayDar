@@ -45,3 +45,15 @@ test("an older server without audience: outside by the listed emails only", asyn
   assert.equal(fallbackAudience("Dheeraj.Burli86@gmail.com"), "outside");
   assert.equal(fallbackAudience("dheeraj.burli@gquants.com"), "inhouse");
 });
+
+test("GLOCOM / LOCOM fields, columns and categories are hidden from outside members only", async () => {
+  const { isGlocomRestricted, glocomHidden } = await import("../src/lib/audience.js");
+  const { FIELDS } = await import("../engine/fields.js");
+  resolveAudience({ serverOn: true, me: { audience: "outside" } });
+  assert.equal(glocomHidden(), true);
+  for (const k of ["glocom", "glocomCode", "locom", "industryGlocom", "sectorGlocomCode", "industryRankJump1W", "band"]) assert.equal(isGlocomRestricted(k), true, k);
+  for (const k of ["ret1W", "rsiD", "score", "capUsd", "sector"]) assert.equal(isGlocomRestricted(k), false, k);
+  assert.ok(FIELDS.filter((f) => f.group === "GLOCOM").every((f) => isGlocomRestricted(f)));
+  resolveAudience({ serverOn: true, me: { audience: "inhouse" } });
+  assert.equal(isGlocomRestricted("glocom"), false);
+});

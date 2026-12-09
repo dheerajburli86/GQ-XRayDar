@@ -61,3 +61,16 @@ export function restrictedLinkCss() {
   for (const k of INHOUSE_ONLY) for (const pre of ["#/", "/#/"]) sel.push(`html[data-audience="outside"] a[href="${pre}${k}"]`, `html[data-audience="outside"] a[href^="${pre}${k}?"]`, `html[data-audience="outside"] a[href^="${pre}${k}/"]`);
   return `${sel.join(",\n")} { display: none !important; }`;
 }
+
+/**
+ * GLOCOM / LOCOM is in-house only (owner, 9 Dec 2026): for an outside member every band, rank, rank move and column
+ * of it disappears from every page, not only the GLOCOM page. One test for fields, columns and badges alike.
+ */
+export const glocomHidden = () => !isInhouse();
+const GLOCOM_KEY = /glocom|locom|industryRankJump|sectorRankJump|^band$|bandCode|bandMove/i;
+/** A screen field, table column key or field object that belongs to GLOCOM / LOCOM, while it is hidden. */
+export function isGlocomRestricted(f) {
+  if (!glocomHidden() || f == null) return false;
+  if (typeof f === "object") return f.group === "GLOCOM" || GLOCOM_KEY.test(String(f.key || ""));
+  return GLOCOM_KEY.test(String(f));
+}

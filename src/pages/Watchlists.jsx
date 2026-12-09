@@ -1,6 +1,7 @@
 // Watchlists, rebuilt 2026-11-29 (Shankar Sir: "best in class"). Live prices for India (Zerodha Kite) and US
 // (Massive) stocks, the price and date each stock was added, notes, targets and stops, sections, any screen
 // field as a column, a tiles view, the exposure overlay, CSV import / export and "open in BRP".
+import { isGlocomRestricted } from "../lib/audience.js";
 // A list is still {name, ids, weights} underneath (alerts, backtests and the agent read that); rules: engine/watchlist.js.
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
@@ -127,7 +128,7 @@ export default function Watchlists() {
       { key: "toT", label: "To target", num: true, value: (r) => readOf(r).toTarget, render: (r) => { const x = readOf(r); return x.targetHit ? <Badge kind="g">reached</Badge> : <F v={x.toTarget} />; } },
       { key: "stop", label: "Stop", num: true, value: (r) => wl.meta[r.id]?.stop ?? null, render: (r) => <Cell value={wl.meta[r.id]?.stop} onSave={(v) => put(setMeta(wl, r.id, { stop: v }))} /> },
       { key: "toS", label: "To stop", num: true, value: (r) => readOf(r).toStop, render: (r) => { const x = readOf(r); return x.stopHit ? <Badge kind="r">hit</Badge> : <F v={x.toStop} />; } },
-      ...wl.cols.filter((k) => FIELDS.some((f) => f.key === k)).map((k) => fieldColumn(k)),
+      ...wl.cols.filter((k) => FIELDS.some((f) => f.key === k) && !isGlocomRestricted(k)).map((k) => fieldColumn(k)),
       { key: "note", label: "Note", value: (r) => wl.meta[r.id]?.note || "", render: (r) => <Cell type="text" width={150} placeholder="add a note" value={wl.meta[r.id]?.note} onSave={(v) => put(setMeta(wl, r.id, { note: v.trim() || undefined }))} /> },
       ...(sections ? [{ key: "sec", label: "Section", value: (r) => wl.meta[r.id]?.section || sections[0], export: false, render: (r) => <select className="input sm" value={wl.meta[r.id]?.section && sections.includes(wl.meta[r.id].section) ? wl.meta[r.id].section : sections[0]} onChange={(e) => put(setMeta(wl, r.id, { section: e.target.value }))}>{sections.map((s) => <option key={s}>{s}</option>)}</select> }] : []),
       { key: "act", label: "", value: () => null, export: false, render: (r) => (
@@ -214,7 +215,7 @@ export default function Watchlists() {
 
           {tab === "cols" && (
             <div className="card stack">
-              <div className="row wrap"><Select label="Group" value={colGroup} options={FIELD_GROUPS} onChange={setColGroup} /><button className="btn sm" onClick={() => put({ ...wl, cols: DEFAULT_COLS })}>Reset to default</button><span className="small muted">{wl.cols.length} extra columns shown</span></div>
+              <div className="row wrap"><Select label="Group" value={colGroup} options={FIELD_GROUPS.filter((g) => !isGlocomRestricted({ group: g }))} onChange={setColGroup} /><button className="btn sm" onClick={() => put({ ...wl, cols: DEFAULT_COLS })}>Reset to default</button><span className="small muted">{wl.cols.length} extra columns shown</span></div>
               <div className="wl-cols">
                 {FIELDS.filter((f) => f.group === colGroup).map((f) => <Check key={f.key} checked={wl.cols.includes(f.key)} onChange={(on) => toggleCol(f.key, on)}>{f.label}</Check>)}
               </div>

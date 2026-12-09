@@ -239,7 +239,7 @@ export const PAGE_HELP = {
     "So you can trust what you see, or know when not to.",
     "Check 'Latest calculation run' and 'Data health'. Red items are problems; each says what is wrong."),
   stock: P("Stock page",
-    "Everything about one stock or ETF on one page: price chart, key figures, technical signals, relative strength, GLOCOM band, financial statements and more.",
+    "Everything about one stock or ETF on one page: price chart, key figures, technical signals, relative strength, financial statements and more.",
     "To study one company properly before deciding anything.",
     "Read the top figures, then scroll: chart, signals, timeframe table, fundamentals. Every heading has its own ⓘ."),
 };

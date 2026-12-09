@@ -1,6 +1,7 @@
 // Screener criteria grouped the way TradingView's "+" menu groups them (Shankar Sir, Dec 2026), with every criterion
 // tagged fundamental or technical so the two can be told apart at a glance (light green vs light blue).
 import { FIELDS } from "../../engine/fields.js";
+import { isGlocomRestricted } from "./audience.js";
 
 const F = (keys) => new Set(keys);
 const FUND = {
@@ -37,7 +38,7 @@ export function fieldsIn(category) {
   const c = SCREEN_CATEGORIES.find(([n]) => n === category);
   const out = new Map();
   for (const f of FIELDS) {
-    if (SKIP.has(f.key)) continue;
+    if (SKIP.has(f.key) || isGlocomRestricted(f)) continue;
     if (c ? !c[2](f) : categoryOf(f.key).name !== "Other") continue;
     if (!out.has(f.group)) out.set(f.group, []);
     out.get(f.group).push(f);

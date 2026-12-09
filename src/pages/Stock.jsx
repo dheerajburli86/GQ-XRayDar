@@ -1,4 +1,5 @@
 import { FundPerformancePanel } from "../components/FundPerformance.jsx";
+import { glocomHidden } from "../lib/audience.js";
 import { isHidden } from "../lib/features.js";
 import { TechnicalRatingPanel } from "../components/TechnicalRating.jsx";
 import { CHART_TFS } from "../../engine/calendar.js";
@@ -226,7 +227,7 @@ export default function Stock({ route }) {
                 <TvChart height={180} series={[{ type: "line", data: data.ww.dates.map((t, i) => ({ time: t, value: wwChild.weights[i] })).filter((x) => x.value != null), options: { color: "#14a44d", lineWidth: 2, pointMarkersVisible: true } }]} /></div>}
               <div className="card"><h3>Fundamentals</h3>
                 {data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}
-                {data.snap.glocom && <GlocomLine g={data.snap.glocom} />}
+                {data.snap.glocom && !glocomHidden() && <GlocomLine g={data.snap.glocom} />}
                 {!isHidden("imbeti") && <EtiLine id={id} />}
               </div>
             </div>

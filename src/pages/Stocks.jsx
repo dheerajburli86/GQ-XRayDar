@@ -41,7 +41,7 @@ export default function Stocks({ route }) {
             <b>{l}</b><span className="small muted">{what}</span>
           </button>
         ))}
-        <a className="ac-mode" href={href("sectors")}><b>Sector analysis</b><span className="small muted">Every sector of India, the US or the world: returns, trend breadth, GLOCOM band and leaders.</span></a>
+        <a className="ac-mode" href={href("sectors")}><b>Market Cap Weighted Sector Performance</b><span className="small muted">Every sector of India, the US or the world: market-cap weighted returns, trend breadth and the leading stocks.</span></a>
       </div>
       <div className="card" style={{ maxWidth: 760 }}>
         <h3>Recently Opened</h3>

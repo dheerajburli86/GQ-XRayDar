@@ -3,6 +3,7 @@
 // "⚙ Columns", drag a header's right edge to change its width, and, where the page passes `addable`, add any screen
 // field as a column. The arrangement is saved to the user's account per table (tables.<id>).
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isGlocomRestricted } from "../lib/audience.js";
 import { titleCase } from "../lib/titleCase.js";
 import { exportCsv, exportXlsx } from "../lib/exporters.js";
 import { usePersistent } from "../lib/storage.js";
@@ -34,7 +35,10 @@ function hasHeadingAbove(el) {
   return false;
 }
 
-export function DataTable({ title, columns, rows, pageSize = 50, initialSort = null, exportName = "export", onRowClick, selectedId, rowKey = (r) => r.id, maxHeight = 620, compact, toolbar, tableId, addable = null, makeColumn = null }) {
+export function DataTable({ title, columns: columnsIn, rows, pageSize = 50, initialSort = null, exportName = "export", onRowClick, selectedId, rowKey = (r) => r.id, maxHeight = 620, compact, toolbar, tableId, addable = null, makeColumn = null }) {
+  // GLOCOM / LOCOM columns are in-house only: they disappear for outside members (src/lib/audience.js)
+  const columns = (columnsIn || []).filter((c) => c && !isGlocomRestricted(c.key));
+  if (addable) addable = addable.filter((f) => !isGlocomRestricted(f));
   const id = String(tableId || exportName || "table").replace(/[^A-Za-z0-9_]+/g, "_").slice(0, 60);
   const [cfg0, setCfg] = usePersistent(`tables.${id}`, EMPTY);
   const cfg = { ...EMPTY, ...(cfg0 || {}) };
@@ -43,7 +47,7 @@ export function DataTable({ title, columns, rows, pageSize = 50, initialSort = n
 
   const allCols = useMemo(() => {
     const have = new Set(columns.map((c) => c.key));
-    const extra = makeColumn ? (cfg.added || []).filter((k) => !have.has(k)).map((k) => ({ ...makeColumn(k), added: true })).filter((c) => c && c.key) : [];
+    const extra = makeColumn ? (cfg.added || []).filter((k) => !have.has(k)).map((k) => ({ ...makeColumn(k), added: true })).filter((c) => c && c.key && !isGlocomRestricted(c.key)) : [];
     return [...columns, ...extra];
   }, [columns, cfg.added, makeColumn]); // eslint-disable-line react-hooks/exhaustive-deps
   const ordered = useMemo(() => {

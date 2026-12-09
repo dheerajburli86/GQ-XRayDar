@@ -1,6 +1,6 @@
 // Market Cap Weighted Sector Performance (Analysis Centre; renamed and switched from the median stock to market-cap
 // weights at the Dec 9 2026 meeting): every sector of India, the US or the world on one table: its cap-weighted return,
-// how many of its stocks are in an uptrend, its GLOCOM / LOCOM band and its leaders.
+// how many of its stocks are in an uptrend, its GLOCOM / LOCOM band (in-house members only) and its leaders.
 // India and US use the sectors the dashboard publishes for them; Global uses GICS, as every cross-market view does.
 import { useMemo } from "react";
 import { useData } from "../data/store.jsx";

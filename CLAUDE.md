@@ -833,3 +833,10 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
 - **GLOCOM groups are market-cap weighted** (engine `GroupAccumulator.add(group, rets, capUsd)`, versions.glocom 1.4):
   stored industry / sector / country bands change at the next engine run. The heatmap dashboard's sector / industry
   tiles were switched the same day (its `src/explorer/core.js` avgRet).
+- **GLOCOM / LOCOM is in-house only everywhere** (owner, 9 Dec 2026, later the same day): for outside members
+  `glocomHidden()` / `isGlocomRestricted()` (src/lib/audience.js) remove every band, rank and rank move: `GBadge` and
+  `BandChange` render nothing, `DataTable` drops GLOCOM columns (key matches glocom / locom / rank jumps / `band`, also
+  saved extra columns and the "add a field" list), the Screener and Watchlists drop the GLOCOM field group and presets
+  that use it ("Relative strength & GLOCOM" reads "Relative strength"), the Heatmap loses "Colour: GLOCOM", Command
+  Centre loses the band columns, the "What is LOCOM?" box and the Industry Strength card, the stock page loses its
+  GLOCOM lines, and ⓘ cards drop every sentence that names GLOCOM / LOCOM. The data APIs and the GQ Agent are not gated.

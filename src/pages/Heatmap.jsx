@@ -6,6 +6,7 @@
 // coloured from their CW or EW INDEX, not from an average of tiles; stock tiles
 // from each stock's own stored metrics. Size by market cap, index weight or equal.
 import { useDeferredValue, useMemo } from "react";
+import { glocomHidden } from "../lib/audience.js";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate } from "../lib/router.js";
@@ -49,7 +50,7 @@ function DrillHeatmap({ q, cat }) {
   const d = useData();
   const s = d.settings;
   const level = q.level || (q.sector || q.ig ? "stocks" : q.country ? "sectors" : q.region ? "countries" : "regions");
-  const colorBy = q.color || "ret";
+  const colorBy = q.color === "glocom" && glocomHidden() ? "ret" : q.color || "ret"; // GLOCOM colouring is in-house only
   const sizeBy = q.size || "cap";
   const h = q.h || (s.horizon === "YTD" ? "3M" : s.horizon);
   const ccy = q.country && s.ccy === "LCL" ? "LCL" : "USD";
@@ -184,7 +185,7 @@ function DrillHeatmap({ q, cat }) {
         <Seg value={s.relative ? "rel" : "abs"} options={[{ value: "abs", label: "Absolute" }, { value: "rel", label: "Relative" }]} onChange={(v) => d.setSetting("relative", v === "rel")} />
         <Seg value={h} options={level === "stocks" ? ["1D", "1W", "1M", "3M", "6M", "12M"] : ["1W", "1M", "3M", "6M", "12M"]} onChange={(v) => (v === "1D" ? set({ h: "1D" }) : (d.setSetting("horizon", v), set({ h: undefined })))} />
         <Seg value={s.capFilter} options={["All", ...CAPS]} onChange={(v) => d.setSetting("capFilter", v)} title="Cap segment (stock level)" />
-        <Select label="Colour" value={colorBy} options={COLOR_BY} onChange={(v) => set({ color: v })} />
+        <Select label="Colour" value={colorBy} options={COLOR_BY.filter((c) => c.value !== "glocom" || !glocomHidden())} onChange={(v) => set({ color: v })} />
         <Select label="Size" value={sizeBy} options={[{ value: "cap", label: "Market cap" }, { value: "weight", label: "Index weight" }, { value: "equal", label: "Equal" }]} onChange={(v) => set({ size: v })} />
         {(q.region || q.country || q.sector) && <button className="btn sm" onClick={() => navigate("heatmap", { cat: "global", level: "regions", color: q.color, size: q.size })}>↑ Back to global</button>}
         <span className="small muted">{[q.region, q.country, q.sector, q.cap].filter(Boolean).join(" › ")}</span>

@@ -11,6 +11,7 @@ import { load, save } from "../lib/storage.js";
 import { parseHash } from "../lib/router.js";
 import { openAgent } from "./AgentPanel.jsx";
 import { titleCase } from "../lib/titleCase.js";
+import { glocomHidden } from "../lib/audience.js";
 
 const ALL_TERMS = [...TERMS, ...UI_TERMS]; // finance meanings first, everyday labels after
 const TERM = new Map(ALL_TERMS.map((t) => [t.key, t]));
@@ -35,7 +36,7 @@ export function normalise(t) {
 export function termFor(text) {
   const t = normalise(text);
   if (!t || t.length > 60) return null;
-  for (const term of ALL_TERMS) if (term.m.some((r) => r.test(t))) return term;
+  for (const term of ALL_TERMS) if (term.m.some((r) => r.test(t))) return glocomHidden() && /glocom|locom/.test(term.key) ? null : term;
   return null;
 }
 const pageKey = () => { const r = parseHash(); return r.page === "screens" && r.args[0] ? `screens/${r.args[0]}` : r.page; };
@@ -87,7 +88,17 @@ function onIcon(el, x, y) {
   return x >= last.right - 2 && x <= last.right + 24 && y >= last.top - 6 && y <= last.bottom + 6;
 }
 
+/** For outside members, sentences about GLOCOM / LOCOM (in-house only) are left out of every explainer. */
+const GLOCOM_RX = /\b(GLOCOM|LOCOM)\b/i;
+function dropGlocom(e) {
+  if (!e || !glocomHidden()) return e;
+  const clean = (t) => (typeof t === "string" ? t.split(/(?<=[.!?])\s+/).filter((x) => !GLOCOM_RX.test(x)).join(" ") : t);
+  return { ...e, what: clean(e.what), why: clean(e.why), how: clean(e.how), full: GLOCOM_RX.test(e.full || "") ? null : e.full };
+}
 export function helpEntry(id, label = "") {
+  return dropGlocom(helpEntryRaw(id, label));
+}
+function helpEntryRaw(id, label = "") {
   if (!id) return null;
   const [kind, key] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
   if (kind === "page") return PAGE_HELP[key] || null;

@@ -2,6 +2,7 @@
 // classification or a country (US and India one click away). Index strength, breadth, sector and
 // industry strength with their GLOCOM / LOCOM bands, rotation, a setup report and a PDF of it all.
 import { sizeText } from "../lib/etfAum.js";
+import { glocomHidden } from "../lib/audience.js";
 import { isHidden } from "../lib/features.js";
 import { useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
@@ -53,6 +54,7 @@ export default function CommandCentre({ route }) {
   const ccy = isCountry ? "LCL" : "USD";
   const scopeName = m === "G" ? "Global" : m.slice(2);
   const sheet = comName(m);
+  const showBands = !glocomHidden(); // GLOCOM / LOCOM bands are in-house only (9 Dec 2026)
   const shotRef = useRef(null);
   const [busy, setBusy] = useState(false);
 
@@ -114,7 +116,7 @@ export default function CommandCentre({ route }) {
     <div className="stack" ref={shotRef}>
       <MarketBar value={["G", "C:United States", "C:India"].includes(m) ? m : null} options={[{ value: "C:India", label: "India" }, { value: "C:United States", label: "US" }, { value: "G", label: "Global" }]} onChange={(v) => { set(v); d.setSetting("market", { "C:India": "India", "C:United States": "US", G: "Global" }[v]); }}
         extra={!["G", "C:United States", "C:India"].includes(m) && <span className="mb-now">{scopeName}</span>} />
-      <PageHead title={`${scopeName} command centre`} sub={`${idxName} index, breadth, sector and industry strength with ${sheet} bands, rotation and a setup report · latest session ${d.info.asOf}`}>
+      <PageHead title={`${scopeName} command centre`} sub={`${idxName} index, breadth, ${showBands ? `sector and industry strength with ${sheet} bands` : "sector strength"}, rotation and a setup report · latest session ${d.info.asOf}`}>
         <span data-html2canvas-ignore><Select label="Other market" value={m} options={scopeOptions} onChange={(v) => set(v || "G")} /></span>
         <button className="btn sm primary" data-html2canvas-ignore disabled={busy} onClick={downloadPdf}>{busy ? "Preparing…" : "Download PDF"}</button>
       </PageHead>
@@ -142,10 +144,10 @@ export default function CommandCentre({ route }) {
         ]} /> : <div className="small muted">No breadth series for this market.</div>}
       </div>
 
-      <div className="grid g2">
+      <div className={showBands ? "grid g2" : "grid"}>
         <div className="card">
           <div className="row between"><h3>Sector strength ({fam}, {ccy === "LCL" ? "local" : "USD"})</h3><a className="small" href={href("glocom", { m, lv: "sector" })}>{sheet} →</a></div>
-          <details className="small" style={{ margin: "2px 0 8px", lineHeight: 1.5 }} open>
+          {showBands && <details className="small" style={{ margin: "2px 0 8px", lineHeight: 1.5 }} open>
             <summary style={{ cursor: "pointer" }}><b>What is {sheet}?</b></summary>
             <div className="muted">
               {sheet === "LOCOM" ? "LOCOM (local comparison) is what GLOCOM is called for Indian sectors and industries. " : "GLOCOM (global comparison) is the house strength rating. "}
@@ -161,16 +163,16 @@ export default function CommandCentre({ route }) {
               "US" / "UW" rows need the 1-week move to agree with the longer trend; "LTS" / "LTW" rows are the longer-term reading when this week disagrees.
               Rows are checked in that order and the first that fits wins. The band is set by the 1W, 6M and 1Y returns (percentile among the market's sectors); the Change column shows a sector that moved band in the last week.
             </div>
-          </details>
-          <table className="tbl"><thead><tr><th>Sector</th><th className="num">1W</th><th className="num">1M</th><th className="num">3M</th><th className="num" title="Band input">6M</th><th className="num" title="Band input">1Y</th><th>{sheet}</th><th>Change (1W)</th></tr></thead><tbody>
+          </details>}
+          <table className="tbl"><thead><tr><th>Sector</th><th className="num">1W</th><th className="num">1M</th><th className="num">3M</th><th className="num" title="Band input">6M</th><th className="num" title="Band input">1Y</th>{showBands && <><th>{sheet}</th><th>Change (1W)</th></>}</tr></thead><tbody>
             {secSeries.map((s) => ({ ...s, v: changeOver(s.series, 21) })).sort((a, b) => (b.v ?? -9) - (a.v ?? -9)).map((s) => {
               const g = bandOf.get(s.name);
               return <tr key={s.name}><td><a href={href("explorer", { ...(country ? { country } : {}), sector: s.name })}>{s.name}</a></td>
                 <td className="num"><Pct v={changeOver(s.series, 5)} /></td><td className="num"><Pct v={s.v} /></td><td className="num"><Pct v={changeOver(s.series, 63)} /></td><td className="num"><Pct v={changeOver(s.series, 126)} /></td><td className="num"><Pct v={changeOver(s.series, 252)} /></td>
-                <td>{g ? <GBadge small code={g.code} label={g.label} /> : <span className="muted">—</span>}</td>
-                <td>{g?.bandMove ? <BandChange small prevCode={g.prevCode} prevLabel={g.prevLabel} code={g.code} label={g.label} /> : <span className="muted small">{g ? "same" : ""}</span>}</td></tr>;
+                {showBands && <><td>{g ? <GBadge small code={g.code} label={g.label} /> : <span className="muted">—</span>}</td>
+                <td>{g?.bandMove ? <BandChange small prevCode={g.prevCode} prevLabel={g.prevLabel} code={g.code} label={g.label} /> : <span className="muted small">{g ? "same" : ""}</span>}</td></>}</tr>;
             })}
-            {!secSeries.length && <tr><td colSpan={8} className="muted small">No sector indices for this market.</td></tr>}
+            {!secSeries.length && <tr><td colSpan={showBands ? 8 : 6} className="muted small">No sector indices for this market.</td></tr>}
           </tbody></table>
           {subSeries.length > 0 && <>
             <h3 style={{ marginTop: 12 }}>{m === "G" ? "Regions" : "Countries"} (CW, USD)</h3>
@@ -179,7 +181,7 @@ export default function CommandCentre({ route }) {
                 <tr key={s.name}><td><a onClick={() => set(s.go)} style={{ cursor: "pointer" }}>{s.name} ›</a></td><td className="num"><Pct v={changeOver(s.series, 5)} /></td><td className="num"><Pct v={s.v} /></td><td className="num"><Pct v={changeOver(s.series, 63)} /></td></tr>))}
             </tbody></table></>}
         </div>
-        <div className="card">
+        {showBands && <div className="card">
           <div className="row between"><h3>Industry Strength ({sheet}, Market Cap Weighted)</h3><a className="small" href={href("glocom", { m, lv: "industry" })}>{sheet} →</a></div>
           {indMoves.length ? (
             <div style={{ maxHeight: 520, overflow: "auto" }}><table className="tbl"><thead><tr><th>#</th><th>Industry group</th><th className="num">1W</th><th className="num">6M</th><th className="num">1Y</th><th>{sheet} (change 1W)</th></tr></thead><tbody>
@@ -189,7 +191,7 @@ export default function CommandCentre({ route }) {
                   <td><BandChange small prevCode={x.prevCode} prevLabel={x.prevLabel} code={x.code} label={x.label} /></td></tr>))}
             </tbody></table></div>
           ) : <div className="small muted">{sheet} industry ranks are kept for Global and for each country; pick one of those to see them.</div>}
-        </div>
+        </div>}
       </div>
 
       <div className="card">

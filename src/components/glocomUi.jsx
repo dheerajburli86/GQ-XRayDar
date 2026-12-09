@@ -1,9 +1,11 @@
 // GLOCOM band badge and rank-move marker, shared by the GLOCOM page, stock page and screens.
 import { glocomBand } from "../../engine/glocom.js";
+import { glocomHidden } from "../lib/audience.js";
 
 export const UP = "#16a34a", DOWN = "#dc2626";
 
 export function GBadge({ code, label, small }) {
+  if (glocomHidden()) return null; // in-house only (9 Dec 2026)
   if (!label) return <span className="muted">—</span>;
   const b = glocomBand(code);
   return <span style={{ background: b.bg, color: b.fg, borderRadius: 4, padding: small ? "0 5px" : "1px 7px", fontSize: small ? 10 : 11, fontWeight: 700, whiteSpace: "nowrap" }}>{label}</span>;
@@ -27,6 +29,7 @@ export const comName = (market) => (market === "C:India" ? "LOCOM" : "GLOCOM");
  * plainly (#5 → #1) without a "places" count and without colour.
  */
 export function BandChange({ prevCode, prevLabel, code, label, small }) {
+  if (glocomHidden()) return null;
   const mv = prevCode == null || code == null ? 0 : prevCode - code;
   if (!mv) return <GBadge small={small} code={code} label={label} />;
   const c = mv > 0 ? UP : DOWN;
