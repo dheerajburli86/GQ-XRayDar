@@ -551,7 +551,7 @@ export function HomeBoard() {
     const help = WIDGET_HELP[w.type] || { title: meta.label, what: `${meta.desc}.`, why: "It keeps this in front of you on your home page.", how: "Drag the header to move it; drag any edge or corner to resize it." };
     return (
       <div key={w.id} data-hw={w.id} className={`card home-w type-${w.type} ${edit ? "editing" : ""} ${w.g.w < 8 || phone ? "narrow" : ""}`}>
-        <div className="home-w-head" title={locked ? "" : "Drag to move; drag any edge or corner to resize"}>
+        <div className="home-w-head" title={locked ? "" : "Drag anywhere on the widget to move it; drag any edge or corner to resize"}>
           <span className="home-w-title"><span className="hw-grip" aria-hidden>⋮⋮</span><span className="hw-ic">{meta.icon}</span>
             {edit ? <input className="hw-title-in" value={w.title ?? titleOf(w)} onChange={(e) => setW(w.id, { title: e.target.value })} aria-label="Widget title" /> : <span className="hw-t">{titleOf(w)}</span>}
             <button {...helpIconProps({ ...help, title: titleOf(w) })}>ⓘ</button></span>
@@ -600,7 +600,7 @@ export function HomeBoard() {
               width={width}
               layout={gridLayout}
               gridConfig={{ cols: GRID_COLS, rowHeight: ROW_H, margin: [GAP, GAP], containerPadding: [0, 0] }}
-              dragConfig={{ enabled: !locked, handle: ".home-w-head", cancel: "button, input, select, textarea, a, .nav-i", threshold: 4 }}
+              dragConfig={{ enabled: !locked, handle: ".home-w", cancel: "button, input, select, textarea, a, .nav-i, .react-resizable-handle, canvas, .tv-lightweight-charts", threshold: 5 }}
               resizeConfig={{ enabled: !locked, handles: HANDLES }}
               compactor={pack === "free" ? getCompactor(null, false, true) : verticalCompactor}
               onDragStart={() => { busy.current = true; }} onResizeStart={() => { busy.current = true; }}

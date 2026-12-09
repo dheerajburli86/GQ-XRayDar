@@ -19,7 +19,7 @@ import { onUnread } from "./lib/community.js";
 import { NAV, NAV_TREE, searchPages, WHAT, MENU_MINIMISED, ADMIN_ONLY, NOT_IN_MENU, NO_HEADING, navMatches } from "./lib/nav.js";
 import { resolveAudience, isRestricted, audiencePending, isInhouse, restrictedLinkCss } from "./lib/audience.js";
 import { useHeatmapCats, catOfRoute, CAT_BY_KEY, moveKey } from "./lib/heatmapCats.js";
-import { applyMenuPrefs, EMPTY_MENU_PREFS, moveBefore, moveToGroup, toggleHidden } from "./lib/menuPrefs.js";
+import { applyMenuPrefs, EMPTY_MENU_PREFS, moveBefore, moveToGroup, moveLeaf, toggleHidden } from "./lib/menuPrefs.js";
 import { openHelp } from "./lib/helpOpen.js";
 import { menuHelp } from "./lib/help/menuHelp.js";
 import { playSound, DEFAULT_SOUNDS, inQuietHours } from "./lib/sound.js";
@@ -385,6 +385,12 @@ function Shell() {
     else setMenuPrefs({ ...EMPTY_MENU_PREFS, ...menuPrefs, items: { ...(menuPrefs.items || {}), [g]: moveBefore(all, key, before) } });
     setDragNav(null);
   };
+  // drag a page into a dropdown (before `before`, or at its end) or out to the top level of a section (Dec 2026: 10.1 can go under 2.2)
+  const menuNow = () => applyMenuPrefs(NAV_TREE.filter(([x]) => x !== "Settings"), menuPrefs, { keepHidden: true });
+  const moveInto = (key, parent, before) => { setMenuPrefs(moveLeaf(menuPrefs, menuNow(), key, { parent }, before)); setDragNav(null); };
+  const moveOut = (key, group, before) => { setMenuPrefs(moveLeaf(menuPrefs, menuNow(), key, { group }, before)); setDragNav(null); };
+  const dragsPage = !!(dragNav?.kid || dragNav?.leaf) && dragNav?.parent !== "heatmap";
+  const canTop = !!dragNav?.kid && dragsPage && !String(dragNav.id).startsWith("self:"); // an option that is its dropdown's own page cannot become a second top-level entry
   const dropGroup = (group, before) => {
     const all = applyMenuPrefs(NAV_TREE.filter(([x]) => x !== "Settings"), menuPrefs, { keepHidden: true }).map(([x]) => x);
     setMenuPrefs({ ...EMPTY_MENU_PREFS, ...menuPrefs, groups: moveBefore(all, group, before) });
@@ -428,21 +434,27 @@ function Shell() {
           const items = allItems.filter(([p]) => !hiddenSet.has(p)), gone = allItems.filter(([p]) => hiddenSet.has(p));
           return (
           <div className={`navgroup ${NO_HEADING.has(g) ? "no-head" : ""}`} key={g}
-            onDragOver={(e) => { if ((dragNav?.group && dragNav.group !== g) || (dragNav?.p && dragNav.g !== g)) e.preventDefault(); }}
-            onDrop={(e) => { if (dragNav?.p && dragNav.g !== g) { e.preventDefault(); dropItem(g, dragNav.p, null, [], dragNav.g); return; } if (!dragNav?.group) return; e.preventDefault(); dropGroup(dragNav.group, g); }}>
+            onDragOver={(e) => { if ((dragNav?.group && dragNav.group !== g) || (dragNav?.p && dragNav.g !== g) || canTop) e.preventDefault(); }}
+            onDrop={(e) => { if (canTop) { e.preventDefault(); moveOut(dragNav.id, g); return; } if (dragNav?.p && dragNav.g !== g) { e.preventDefault(); dropItem(g, dragNav.p, null, [], dragNav.g); return; } if (!dragNav?.group) return; e.preventDefault(); dropGroup(dragNav.group, g); }}>
             {!NO_HEADING.has(g) && <div className="g" draggable={!collapsed} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDragNav({ group: g }); }} onDragEnd={() => setDragNav(null)} title="Drag to move this section">{g}</div>}
             {items.map(([p, ic, l, kids]) => {
               const no = ++navNo; // every menu entry is numbered (owner, 9 Dec 2026): 1, 2, 3 ... and 3.1, 3.2 inside a dropdown
               const allKs = kids || p === "heatmap" ? kidsOf(p, kids) : [];
               const ks = allKs.filter((k) => !k.off), offKs = allKs.filter((k) => k.off);
               const hideMe = () => hideKey(p, true);
-              const dnd = collapsed ? {} : { draggable: true, onDragStart: (e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ g, p }); },
-                onDragEnd: () => setDragNav(null), onDragOver: (e) => { if (dragNav?.p && dragNav.p !== p) { e.preventDefault(); e.stopPropagation(); } },
-                onDrop: (e) => { if (!dragNav?.p) return; e.preventDefault(); e.stopPropagation(); dropItem(g, dragNav.p, p, items.map(([k]) => k), dragNav.g); },
+              const isOpen = !collapsed && openNav[p] === true;
+              const isDrop = allKs.length > 0 && p !== "heatmap"; // a dropdown that can take pages
+              const dnd = collapsed ? {} : { draggable: true, onDragStart: (e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ g, p, leaf: !allKs.length && p !== "heatmap" }); },
+                onDragEnd: () => setDragNav(null),
+                onDragOver: (e) => {
+                  if (dragsPage && dragNav.kid) { e.preventDefault(); e.stopPropagation(); if (isDrop && !isOpen && dragNav.parent !== p) setOpenNav({ ...openNav, [p]: true }); return; }
+                  if (dragNav?.p && dragNav.p !== p) { e.preventDefault(); e.stopPropagation(); } },
+                onDrop: (e) => {
+                  if (dragsPage && dragNav.kid) { e.preventDefault(); e.stopPropagation(); if (isDrop && dragNav.parent !== p) moveInto(dragNav.id, p); else if (!isDrop && canTop) moveOut(dragNav.id, g, p); else setDragNav(null); return; }
+                  if (!dragNav?.p) return; e.preventDefault(); e.stopPropagation(); dropItem(g, dragNav.p, p, items.map(([k]) => k), dragNav.g); },
                 className: dragNav?.g === g && dragNav.p === p ? "dragging" : undefined };
               if (!allKs.length) return <div key={p} {...dnd}>{navItem(p, ic, l, null, undefined, undefined, navTools(p, l, p === "home" ? null : hideMe), no)}</div>;
               const anyOn = ks.some((k) => k.on);
-              const isOpen = !collapsed && openNav[p] === true;
               const showOff = openNav[`${p}:off`];
               const agentRow = p === "market" && feat.agentTab && !collapsed ? (
                 <button key="agent-nav" type="button" className="navitem nav-agent" onClick={() => openAgent()} title="Ask the GQ Agent">
@@ -459,9 +471,12 @@ function Shell() {
                   {isOpen && <div className="navkids">
                     {ks.map((k, ki) => (
                       <a key={k.k} href={k.to} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""} ${dragNav?.kid === k.k ? "dragging" : ""}`} onClick={() => setMenuQ("")}
-                        draggable onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ parent: p, kid: k.k }); }} onDragEnd={() => setDragNav(null)}
-                        onDragOver={(e) => { if (dragNav?.parent === p && dragNav.kid !== k.k) { e.preventDefault(); e.stopPropagation(); } }}
-                        onDrop={(e) => { if (dragNav?.parent !== p) return; e.preventDefault(); e.stopPropagation(); dropKid(p, dragNav.kid, k.k, allKs.map((x) => x.k)); }}>
+                        draggable onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ parent: p, kid: k.k, id: k.k === p ? `self:${k.k}` : k.k }); }} onDragEnd={() => setDragNav(null)}
+                        onDragOver={(e) => { if (!dragNav || dragNav.kid === k.k || dragNav.p === k.k) return; if (dragNav.parent === p || (dragsPage && p !== "heatmap")) { e.preventDefault(); e.stopPropagation(); } }}
+                        onDrop={(e) => {
+                          if (!dragNav || dragNav.kid === k.k) return;
+                          if (dragNav.parent === p) { e.preventDefault(); e.stopPropagation(); dropKid(p, dragNav.kid, k.k, allKs.map((x) => x.k)); return; }
+                          if (dragsPage && p !== "heatmap") { e.preventDefault(); e.stopPropagation(); moveInto(dragNav.id || dragNav.p, p, k.k); } }}>
                         <span className="nav-no">{no}.{ki + 1}</span><span className="ic">{k.k === "telegram" ? <TelegramIcon size={14} /> : k.ic}</span><span className="lbl">{k.l}</span>
                         {k.k === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
                         {navTools(k.k, k.l, p === "heatmap" && ks.length <= 1 ? null : () => hideKid(p, k, true))}
