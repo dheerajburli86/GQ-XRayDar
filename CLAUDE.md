@@ -839,4 +839,10 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
   saved extra columns and the "add a field" list), the Screener and Watchlists drop the GLOCOM field group and presets
   that use it ("Relative strength & GLOCOM" reads "Relative strength"), the Heatmap loses "Colour: GLOCOM", Command
   Centre loses the band columns, the "What is LOCOM?" box and the Industry Strength card, the stock page loses its
-  GLOCOM lines, and ⓘ cards drop every sentence that names GLOCOM / LOCOM. The data APIs and the GQ Agent are not gated.
+  GLOCOM lines, and ⓘ cards drop every sentence that names GLOCOM / LOCOM. In-house members see everything as before.
+- **The same for the server and the GQ Agent**: every `/api` answer to an outside member (`req.gqAudience`, set by
+  `auth.web` / `auth.agent` for a linked Telegram user, or the agent's `x-xraydar-audience: outside` header, which can
+  only restrict) goes through `stripGlocom` (`engine/audienceFilter.js`: GLOCOM keys and sentences removed). The agent
+  payload carries `user.audience` (guests and GQ Bot in chats count as outside); `/api/agent/access` returns `audience`
+  for Telegram. The GQ agent repo (`src/audience.js`) adds a system-prompt rule, sends the header, strips every tool
+  result and the final answer for outside members.

@@ -11,7 +11,7 @@ export function createAgentProxy({ cfg, data, fetchImpl = fetch, log = console.l
       method: "POST",
       headers: { "content-type": "application/json", "x-ta-secret": cfg.agentSecret },
       // access = what an admin allowed this person's agent to read (XRayDar decides; the agent obeys it)
-      body: JSON.stringify({ message, history: (history || []).slice(-10), context, user: user.guest ? { guest: true, guestId: user.guestId } : { email: user.email, name: user.displayName || user.name, telegramUserId: user.telegramUserId || null, access: { sources: user.agentAccess?.sources || [] } } }),
+      body: JSON.stringify({ message, history: (history || []).slice(-10), context, user: user.guest ? { guest: true, guestId: user.guestId, audience: "outside" } : { email: user.email, name: user.displayName || user.name, telegramUserId: user.telegramUserId || null, audience: user.audience === "inhouse" ? "inhouse" : "outside", access: { sources: user.agentAccess?.sources || [] } } }),
       signal: AbortSignal.timeout(170_000),
     });
     const j = await r.json().catch(() => ({}));

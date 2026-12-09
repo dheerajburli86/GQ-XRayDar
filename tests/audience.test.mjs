@@ -57,3 +57,10 @@ test("GLOCOM / LOCOM fields, columns and categories are hidden from outside memb
   resolveAudience({ serverOn: true, me: { audience: "inhouse" } });
   assert.equal(isGlocomRestricted("glocom"), false);
 });
+
+test("API answers for outside members carry no GLOCOM / LOCOM (server filter)", async () => {
+  const { stripGlocom, stripGlocomText } = await import("../engine/audienceFilter.js");
+  const out = stripGlocom({ ok: true, rows: [{ symbol: "INFY", glocom: "US 80 80", glocomCode: 1, locom: "LTS 80", industryRankJump1W: 2, rsiD: 55 }], groups: { sectorGlocom: [1] }, text: "Bullish weekly trend. GLOCOM is UW 30 30. Volume is rising." });
+  assert.deepEqual(out, { ok: true, rows: [{ symbol: "INFY", rsiD: 55 }], groups: {}, text: "Bullish weekly trend. Volume is rising." });
+  assert.equal(stripGlocomText("No band words here."), "No band words here.");
+});

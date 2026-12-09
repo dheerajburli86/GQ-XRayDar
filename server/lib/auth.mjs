@@ -35,7 +35,13 @@ export function createAuth(cfg, pool, fetchImpl = fetch) {
       audience: u.audience === "inhouse" ? "inhouse" : "outside" };
   };
 
+  /** A signed-in person; marks the request when they are an outside member (no GLOCOM in any answer to them). */
   async function web(req) {
+    const u = await webUser(req);
+    if (u?.audience === "outside") req.gqAudience = "outside";
+    return u;
+  }
+  async function webUser(req) {
     if (cfg.authMode === "dev") {
       const email = req.headers["x-dev-email"];
       if (!email) throw new HttpError(401, "sign in required");
@@ -68,7 +74,9 @@ export function createAuth(cfg, pool, fetchImpl = fetch) {
     const tg = req.headers["x-telegram-user"] ? String(req.headers["x-telegram-user"]) : null;
     if (!tg) return { agent: true, user: null, telegramUserId: null };
     const { rows } = await pool.query(`select * from tas_user where telegram_user_id = $1`, [tg]);
-    return { agent: true, user: rows[0] ? shape(rows[0]) : null, telegramUserId: tg };
+    const user = rows[0] ? shape(rows[0]) : null;
+    if (user?.audience === "outside") req.gqAudience = "outside"; // a linked outside member: no GLOCOM in the answer
+    return { agent: true, user, telegramUserId: tg };
   }
 
   /** Either caller. Returns {user, agent, telegramUserId}. */

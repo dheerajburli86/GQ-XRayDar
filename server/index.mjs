@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { stripGlocom } from "../engine/audienceFilter.js";
 // GQ Technical Analysis server (Railway, ONE replica is enough; two are safe).
 //
 //   Web app      /api/*  with a Supabase login (gquants.com allow-list)
@@ -56,6 +57,11 @@ import { MODEL_VERSIONS, ENGINE_VERSION } from "../engine/versions.js";
 import { glocomHistoryRows, toCsv, scopeParts, GLOCOM_EXPORT_COLUMNS, GLOCOM_WEEKLY_COLUMNS } from "../engine/glocomExport.js";
 
 const log = (m) => console.log(`${new Date().toISOString().slice(0, 19)} ${m}`);
+/**
+ * Is this request for an outside member? Set by auth (req.gqAudience) for a signed-in person or a linked Telegram
+ * user, or by the GQ agent's x-xraydar-audience header when it answers one. The header can only ever restrict.
+ */
+const outside = (req) => req.gqAudience === "outside" || String(req.headers["x-xraydar-audience"] || "").toLowerCase() === "outside";
 
 export async function createServer(cfg = loadConfig(), deps = {}) {
   if (!cfg.databaseUrl && !deps.pool) throw new Error("DATABASE_URL is not set (Supabase -> Project settings -> Database -> connection string, Session pooler).");
@@ -536,7 +542,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // the GQ agent asks what a Telegram user's linked XRayDar account may read (null = not linked: team rules apply)
   r.get("/api/agent/access", async (req) => {
     const a = await auth.agent(req);
-    return { linked: !!a.user, access: a.user ? a.user.agentAccess : null };
+    return { linked: !!a.user, access: a.user ? a.user.agentAccess : null, audience: a.user ? a.user.audience : null };
   });
   r.post("/api/agent/chat", async (req) => {
     // No login needed when agentPublic is on and no token was sent; a token that IS sent must still be valid.
@@ -782,7 +788,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // GLOCOM / LOCOM group band history as CSV (all stored sessions). ?scope=G|industry limits it to one scope; ?market=India limits by market name.
   r.get("/api/glocom-history", async (req, _, url) => {
     const who = await auth.any(req);
-    if (who?.audience === "outside") throw new HttpError(403, "GLOCOM history is available to in-house members only");
+    if (who?.user?.audience === "outside" || outside(req)) throw new HttpError(403, "GLOCOM history is available to in-house members only");
     const scope = q(url, "scope"), market = q(url, "market");
     // weekly=1: one row per week since methodology.glocom.weeklyFrom (tas_glocom_weekly), plus the market-cap weighted return level;
     // about a million rows across every market, so it is served one market (or scope) at a time
@@ -832,7 +838,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
         const out = await withTimeout(Promise.resolve().then(() => m.handler(req, m.params, url)), slow);
         st.n++; st.ms.push(Date.now() - t0); if (st.ms.length > 500) st.ms.shift();
         if (out && out.__raw) { if (!res.headersSent) { res.writeHead(out.__raw.status, out.__raw.headers); res.end(out.__raw.body); } }
-        else send(res, 200, out ?? { ok: true }, req);
+        // outside members (and the GQ Agent answering one) never receive GLOCOM / LOCOM (engine/audienceFilter.js)
+        else send(res, 200, outside(req) ? stripGlocom(out ?? { ok: true }) : out ?? { ok: true }, req);
       } catch (e) { st.n++; st.errors++; throw e; }
     } catch (e) {
       const status = Number.isInteger(e?.status) && e.status >= 400 && e.status < 600 ? e.status : 500;
