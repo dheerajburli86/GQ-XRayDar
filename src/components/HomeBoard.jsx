@@ -21,7 +21,7 @@ import { api, SERVER_ON } from "../lib/server.js";
 import { onUnread } from "../lib/community.js";
 import { loadSeries as loadXasset } from "../lib/xasset.js";
 import { xReturns } from "../../engine/crossAsset.js";
-import { runLedger, holdings } from "../../engine/portfolio.js";
+import { runLedger, holdings, valueHistory, xirr, flowsFromHistory } from "../../engine/portfolio.js";
 import { navigate } from "../lib/router.js";
 import { NEWS_TOPICS } from "../../engine/news.js";
 
@@ -195,7 +195,7 @@ function WatchlistWidget({ w, set, edit }) {
     <>
       {(edit || keys.length > 1) && <div style={{ marginBottom: 6 }}><select value={key || ""} onChange={(e) => set({ wl: e.target.value })}>{keys.map((k) => <option key={k} value={k}>{wls[k].name}</option>)}</select></div>}
       {!list ? <div className="small muted">No watchlists yet. <a href={href("watchlists")}>Make one</a>.</div> : (
-        <table className="mini-tbl"><tbody>
+        <table className="mini-tbl"><thead><tr><th>Stock</th><th className="num">Price</th><th className="num">Day %</th></tr></thead><tbody>
           {ids.map((id) => {
             const sec = d.secById.get(id), row = d.rowById.get(id), q = live[id];
             const px = q?.price ?? (row ? fieldValue("close", row) : null), ch = q?.changePct ?? (row ? fieldValue("ret1D", row) : null);
@@ -219,8 +219,8 @@ function MoversWidget({ w, set }) {
     <>
       <div style={{ marginBottom: 6 }}><select value={country} onChange={(e) => set({ country: e.target.value })}>{d.countries.map((c) => <option key={c}>{c}</option>)}</select> <span className="small muted">last session, local currency</span></div>
       <div className="grid g2" style={{ gap: 10 }}>
-        <div><div className="small pos" style={{ fontWeight: 600 }}>Gainers</div><table className="mini-tbl"><tbody>{up.map(line)}</tbody></table></div>
-        <div><div className="small neg" style={{ fontWeight: 600 }}>Losers</div><table className="mini-tbl"><tbody>{dn.map(line)}</tbody></table></div>
+        <div><div className="small pos" style={{ fontWeight: 600 }}>Gainers</div><table className="mini-tbl"><thead><tr><th>Stock</th><th className="num">Day %</th></tr></thead><tbody>{up.map(line)}</tbody></table></div>
+        <div><div className="small neg" style={{ fontWeight: 600 }}>Losers</div><table className="mini-tbl"><thead><tr><th>Stock</th><th className="num">Day %</th></tr></thead><tbody>{dn.map(line)}</tbody></table></div>
       </div>
     </>
   );
@@ -242,6 +242,58 @@ function ShortcutsWidget({ w, set, edit }) {
         <option value="">+ Add a Page…</option>{pagesNow().filter(([p]) => !pages.includes(p)).map(([p, , l]) => <option key={p} value={p}>{l}</option>)}
       </select>}
     </>
+  );
+}
+
+// Today / since inception (time-weighted) / XIRR of the portfolio next to its benchmark (Shankar Sir, Dec 2026).
+// One currency per portfolio here (no FX on the home page); the Portfolio Manager converts properly.
+function PerfTable({ pf, t, ccy }) {
+  const d = useData();
+  const bench = useMemo(() => (pf.benchmark ? decodeRef(pf.benchmark, d) : (() => { const x = findSec(d, "NIFTY 500", "India") || findSec(d, "^GSPC", "United States"); return x ? { kind: "sec", id: x.id, label: x.name } : null; })()), [pf.benchmark, d]);
+  const refs = useMemo(() => [...new Set((pf.txs || []).filter((x) => x.ref).map((x) => x.ref))].sort(), [pf.txs]);
+  const [px, setPx] = useState(null);
+  useEffect(() => {
+    let off = false;
+    (async () => {
+      const series = new Map();
+      await Promise.all(refs.map(async (r) => { const x = await loadInstrument(d.api, decodeRef(r, d), d).catch(() => null); if (x?.time?.length) series.set(r, { time: x.time, close: x.close, currency: x.currency || ccy }); }));
+      const b = bench ? await loadInstrument(d.api, bench, d).catch(() => null) : null;
+      if (!off) setPx({ series, bench: b });
+    })();
+    return () => { off = true; };
+  }, [refs.join(","), bench?.id, d]); // eslint-disable-line react-hooks/exhaustive-deps
+  const perf = useMemo(() => {
+    if (!px || !px.series.size) return null;
+    const hist = valueHistory(pf.txs || [], px.series, {});
+    if (!hist?.dates?.length) return null;
+    const start = hist.dates[0], end = hist.dates.at(-1);
+    const twr = hist.twr.at(-1) - 1, days = (Date.parse(end) - Date.parse(start)) / 86400_000;
+    const x = days >= 365 ? xirr(flowsFromHistory(hist)) : null;
+    let b = null;
+    if (px.bench?.time?.length) {
+      const ix = px.bench.time.findIndex((tm) => tm >= start), cl = px.bench.close, n = cl.length;
+      if (ix >= 0 && cl[ix]) {
+        const bx = days >= 365 ? (cl[n - 1] / cl[ix]) ** (365 / days) - 1 : null;
+        b = { today: n > 1 && cl[n - 2] ? cl[n - 1] / cl[n - 2] - 1 : null, since: cl[n - 1] / cl[ix] - 1, xirr: bx };
+      }
+    }
+    return { twr, xirr: x, bench: b, start };
+  }, [px, pf.txs]);
+  const P = (v, dp = 2) => (v == null || !Number.isFinite(v) ? "—" : fmtPct(v * 100, dp));
+  return (
+    <table className="mini-tbl perf-tbl">
+      <thead><tr><th></th><th className="num">Today</th><th className="num" title="Time-weighted return since your first trade">Since Inception (TWR)</th><th className="num" title="Money-weighted, per year; shown after a year of history">XIRR</th></tr></thead>
+      <tbody>
+        <tr><td><b>Portfolio</b></td>
+          <td className={`num mono ${signClass(t.day)}`}>{ccy === "INR" ? "₹" : ""}{fmtNum(t.day, 0)} <small>({t.dayPct != null ? fmtPct(t.dayPct * 100, 2) : "—"})</small></td>
+          <td className={`num mono ${signClass(t.totalPnl)}`}>{ccy === "INR" ? "₹" : ""}{fmtNum(t.totalPnl, 0)} <small>({P(perf?.twr, 1)})</small></td>
+          <td className={`num mono ${signClass(perf?.xirr)}`}>{P(perf?.xirr, 1)}</td></tr>
+        <tr><td>{bench?.label ? `Benchmark (${String(bench.label).slice(0, 18)})` : "Benchmark"}</td>
+          <td className={`num mono ${signClass(perf?.bench?.today)}`}>{P(perf?.bench?.today)}</td>
+          <td className={`num mono ${signClass(perf?.bench?.since)}`}>{P(perf?.bench?.since, 1)}</td>
+          <td className={`num mono ${signClass(perf?.bench?.xirr)}`}>{P(perf?.bench?.xirr, 1)}</td></tr>
+      </tbody>
+    </table>
   );
 }
 
@@ -267,13 +319,9 @@ function PortfolioWidget({ w, set, edit }) {
   return (
     <>
       {(edit || list.length > 1) && <div style={{ marginBottom: 6 }}><select value={pf.id} onChange={(e) => set({ pf: e.target.value })}>{list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
-      <div className="pfw-kpis">
-        <div><span className="small muted">Value ({ccy})</span><b className="mono">{fmtNum(t.value, 0)}</b></div>
-        <div><span className="small muted">Today</span><b className={`mono ${signClass(t.day)}`}>{fmtNum(t.day, 0)} <small>{t.dayPct != null ? fmtPct(t.dayPct * 100, 2) : ""}</small></b></div>
-        <div><span className="small muted">Total P&L</span><b className={`mono ${signClass(t.totalPnl)}`}>{fmtNum(t.totalPnl, 0)}</b></div>
-      </div>
-      <table className="mini-tbl"><tbody>{top.map((r) => { const sec = d.secById.get(r.ref.slice(2)); const q = live[r.ref.slice(2)]; const ch = q?.changePct ?? (sec ? fieldValue("ret1D", d.rowById.get(sec.id)) : null);
-        return <tr key={r.ref}><td>{sec ? <a href={href(`stock/${sec.id}`)}><b>{sec.symbol}</b></a> : r.ref}</td><td className="num mono">{fmtNum(r.mvBase, 0)}</td><td className={`num mono ${signClass(ch)}`}>{fmtPct(ch, 2)}</td></tr>; })}</tbody></table>
+      <PerfTable pf={pf} t={t} ccy={ccy} />
+      <table className="mini-tbl"><thead><tr><th>Top Holdings</th><th className="num">Value ({ccy})</th><th className="num">Weight</th><th className="num">Day %</th></tr></thead><tbody>{top.map((r) => { const sec = d.secById.get(r.ref.slice(2)); const q = live[r.ref.slice(2)]; const ch = q?.changePct ?? (sec ? fieldValue("ret1D", d.rowById.get(sec.id)) : null);
+        return <tr key={r.ref}><td>{sec ? <a href={href(`stock/${sec.id}`)}><b>{sec.symbol}</b></a> : r.ref}</td><td className="num mono">{fmtNum(r.mvBase, 0)}</td><td className="num mono">{t.value ? fmtPct((r.mvBase / t.value) * 100, 1) : "—"}</td><td className={`num mono ${signClass(ch)}`}>{fmtPct(ch, 2)}</td></tr>; })}</tbody></table>
       <div className="small" style={{ marginTop: 4 }}><a href={href("portfolio")}>Open Your Portfolio Manager →</a> <span className="muted">(risk, XIRR, rolling returns)</span></div>
     </>
   );
@@ -400,7 +448,7 @@ function FundsWidget({ w, set }) {
     <>
       <div className="row between wrap" style={{ marginBottom: 6, gap: 6 }}><div className="seg">{["India", "US"].map((m) => <button key={m} className={mkt === m ? "on" : ""} onClick={() => set({ market: m })}>{m}</button>)}</div><span className="small muted">Top ETFs, 1-year price return</span><span className="badge" title="Mutual fund NAVs are not loaded yet">Mutual funds: coming soon</span></div>
       {!rows ? <div className="small muted">Loading…</div> : !top.length ? <div className="small muted">No fund performance stored yet. <a href={href("etfperf")}>ETF fund performance</a></div> : (
-        <table className="mini-tbl"><tbody>{top.map((r) => <tr key={r.id}><td><a href={href(`stock/${r.id}`)}><b>{r.symbol}</b></a> <span className="muted small">{String(d.secById.get(r.id)?.name || "").slice(0, 26)}</span></td><td className={`num mono ${signClass(r[k])}`}>{fmtPct(r[k], 1)}</td></tr>)}</tbody></table>)}
+        <table className="mini-tbl"><thead><tr><th>Fund</th><th className="num">1Y Return</th></tr></thead><tbody>{top.map((r) => <tr key={r.id}><td><a href={href(`stock/${r.id}`)}><b>{r.symbol}</b></a> <span className="muted small">{String(d.secById.get(r.id)?.name || "").slice(0, 26)}</span></td><td className={`num mono ${signClass(r[k])}`}>{fmtPct(r[k], 1)}</td></tr>)}</tbody></table>)}
       <div className="small" style={{ marginTop: 4 }}><a href={href("etfperf")}>All fund performance →</a></div>
     </>
   );
@@ -443,6 +491,8 @@ export function HomeBoard() {
   const save = (ws) => setLayout({ ...lay, widgets: ws });
   const setW = (id, patch) => save(widgets.map((w) => (w.id === id ? { ...w, ...patch } : w)));
   const density = lay.density || "comfortable";
+  const cols = [2, 3, 4].includes(lay.cols) ? lay.cols : 4; // columns across (Shankar Sir: 2, 3 or 4)
+  const spanIn = (w) => (cols === 4 ? spanOf(w) : w.span ? Math.min(w.span, cols) : w.w === "full" ? cols : 1);
   const move = (i, k) => { const ws = [...widgets]; const j = i + k; if (j < 0 || j >= ws.length) return; [ws[i], ws[j]] = [ws[j], ws[i]]; save(ws); };
   // drag a widget by its header onto another one: it takes that widget's place
   const dropOn = (targetId) => {
@@ -481,17 +531,18 @@ export function HomeBoard() {
               <option value="">Height…</option><option value="auto">Automatic</option><option value="220">Small</option><option value="360">Medium</option><option value="520">Large</option><option value="720">Extra large</option>
             </select>
           </div>
+          <div className="seg" title="How many widgets sit side by side">{[[2, "2 Columns"], [3, "3 Columns"], [4, "4 Columns"]].map(([k, l]) => <button key={k} className={cols === k ? "on" : ""} onClick={() => setLayout({ ...lay, cols: k })}>{l}</button>)}</div>
           <div className="seg" title="How tightly widgets are packed">{[["compact", "Compact"], ["comfortable", "Roomy"]].map(([k, l]) => <button key={k} className={density === k ? "on" : ""} onClick={() => setLayout({ ...lay, density: k })}>{l}</button>)}</div>
           <button className={`btn ${edit ? "primary" : ""}`} onClick={() => setEdit(!edit)}>{edit ? "✓ Done" : "✎ Customise"}</button>
         </div>
       </div>
       {!widgets.length && <div className="card empty">Your home is empty. Click <b>Customise</b> and add widgets, or start from a ready layout.</div>}
-      <div className="home-grid" ref={gridRef} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(null)}>
+      <div className="home-grid" ref={gridRef} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(null)}>
         {widgets.map((w, i) => {
           if (w.type === "funds" && isHidden("etfperf")) return null; // ETF fund performance is in-house only
           const Body = BODY[w.type]; const meta = WIDGETS[w.type];
           if (!Body) return null;
-          const span = live?.id === w.id ? live.span : spanOf(w), h = live?.id === w.id ? live.h : w.h;
+          const span = live?.id === w.id ? live.span : spanIn(w), h = live?.id === w.id ? live.h : w.h;
           return (
             <div key={w.id} className={`card home-w ${edit ? "editing" : ""} ${dragId === w.id ? "dragging" : ""} ${overId === w.id ? "drop-over" : ""}`}
               style={{ gridColumn: `span ${span}`, ...(h ? { height: h } : {}) }}

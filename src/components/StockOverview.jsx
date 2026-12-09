@@ -12,7 +12,7 @@ import { Seg } from "./ui.jsx";
 const ok = (v) => v != null && Number.isFinite(+v);
 const median = (xs) => { const a = xs.filter((x) => ok(x) && x > 0).sort((p, q) => p - q); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
 
-export function StockOverview({ sec, inst, snap }) {
+export function StockOverview({ sec, inst, snap, variant = "full" }) {
   const d = useData();
   const india = sec.country === "India";
   const loc = india ? "en-IN" : "en-US";
@@ -22,6 +22,7 @@ export function StockOverview({ sec, inst, snap }) {
   const { data: ex } = useAsync(() => (d.api.stockExtras ? d.api.stockExtras(sec).catch(() => null) : null), [sec.id]);
   const [more, setMore] = useState(false);
   const [per, setPer] = useState("quarter");
+  const [heroTab, setHeroTab] = useState("overview");
 
   const k = useMemo(() => {
     const t = inst?.time || [], n = t.length;
@@ -68,8 +69,7 @@ export function StockOverview({ sec, inst, snap }) {
   const about = [["Sector", sec.sector], ["Industry", sec.industryGroup], ["Sub-industry", sec.subIndustry], ["CEO / MD", p.ceo], ["Employees", ok(p.fullTimeEmployees) ? n0(p.fullTimeEmployees) : null], ["Listed since", p.ipoDate], ["ISIN", sec.isin || p.isin], ["Exchange", p.exchangeFullName || sec.exchange], ["Website", p.website ? <a href={p.website} target="_blank" rel="noreferrer">{p.website.replace(/^https?:\/\//, "")}</a> : null], ["Headquarters", [p.city, p.state].filter(Boolean).join(", ") || null]].filter(([, v]) => v);
   const desc = p.description || "";
 
-  return (
-    <div className="stack" style={{ gap: 12 }}>
+  const ovCard = (
       <div className="card">
         <div className="row between wrap" style={{ marginBottom: 8 }}><h3 style={{ margin: 0 }}>Overview</h3><span className="small muted">Last session {k?.date || snap?.asOf || "—"} · prices in {sec.currency || "local currency"}{india ? " · NSE / BSE" : ""}</span></div>
         <div className="ov-grid">
@@ -82,14 +82,16 @@ export function StockOverview({ sec, inst, snap }) {
         {val && !val.comparable && val.notes?.length ? <div className="small muted" style={{ marginTop: 6 }}>{val.notes[0]}</div> : null}
         <div className="small muted" style={{ marginTop: 6 }}>TTM = last four reported quarters ({val?.basis || fs.basis || "statements not stored"}{val?.asOf ? `, to ${val.asOf}` : ""}). Market cap = shares × last close (estimate). Sector PE = median P/E of {sec.country} {sec.sector} stocks with a positive P/E.</div>
       </div>
-
-      <div className="grid g2">
+  );
+  const aboutCard = (
         <div className="card">
           <h3>About {sec.name}</h3>
           {desc ? <div style={{ lineHeight: 1.55 }}>{more || desc.length < 600 ? desc : `${desc.slice(0, 600).replace(/\s+\S*$/, "")}… `}{desc.length >= 600 && <a href="#" onClick={(e) => { e.preventDefault(); setMore(!more); }}>{more ? " Show less" : "Read more"}</a>}</div>
             : <div className="small muted">No company description is stored for {sec.symbol}.</div>}
           {about.length > 0 && <table className="tbl" style={{ marginTop: 8 }}><tbody>{about.map(([a, b]) => <tr key={a}><td className="muted" style={{ width: 140 }}>{a}</td><td>{b}</td></tr>)}</tbody></table>}
         </div>
+  );
+  const resultsCard = (
         <div className="card">
           <div className="row between"><h3 style={{ margin: 0 }}>Financial results</h3><Seg value={per} options={[{ value: "quarter", label: "Quarterly" }, { value: "annual", label: "Annual" }]} onChange={setPer} /></div>
           {!fin?.periods?.length ? <div className="small muted" style={{ marginTop: 8 }}>No financial statements are stored for {sec.symbol}.</div> : (
@@ -107,6 +109,30 @@ export function StockOverview({ sec, inst, snap }) {
           </div>
           <div className="small muted" style={{ marginTop: 6 }}>Source: company filings via FMP{f?.updated_at ? `, updated ${String(f.updated_at).slice(0, 10)}` : ""}.</div>
         </div>
+  );
+  // Top-right of the stock page (Shankar Sir, Dec 2026): About company and the key overview figures instead of the P&L box
+  if (variant === "hero") {
+    const keys = [["52 Week High", n2(k?.h52 ?? snap?.day?.high52)], ["52 Week Low", n2(k?.l52 ?? snap?.day?.low52)], ["All Time High", n2(k?.ath), k?.athD], ["All Time Low", n2(k?.atl), k?.atlD],
+      ["PE (TTM)", ok(pe) ? n2(pe) : "—"], ["EPS (TTM)", sameCcy && ok(val?.eps) ? n2(val.eps) : "—"], ["P/B", ok(val?.pb) ? n2(val.pb) : "—"], ["Sector PE", ok(sectorPe) ? n2(sectorPe) : "—"], ["ROE (%)", ok(fs.roe ?? val?.roe) ? n2(fs.roe ?? val?.roe) : "—"]];
+    return (
+      <div className="hero-ov" data-nohelp>
+        <div className="seg">{[["overview", "Overview"], ["about", "About Company"]].map(([k2, l]) => <button key={k2} className={heroTab === k2 ? "on" : ""} onClick={() => setHeroTab(k2)}>{l}</button>)}</div>
+        {heroTab === "overview" ? (
+          <div className="hero-ov-grid">{keys.map(([l, v, note]) => <div key={l} className="ov-row"><span className="ov-l">{l}{note ? <span className="ov-note">{note}</span> : null}</span><span className="ov-v">{v}</span></div>)}</div>
+        ) : (
+          <div className="hero-ov-about">{desc ? <>{more || desc.length < 420 ? desc : `${desc.slice(0, 420).replace(/\s+\S*$/, "")}… `}{desc.length >= 420 && <a href="#" onClick={(e) => { e.preventDefault(); setMore(!more); }}>{more ? " Show less" : "Read more"}</a>}</> : <span className="muted">No company description is stored for {sec.symbol}.</span>}</div>
+        )}
+      </div>
+    );
+  }
+  // Where the Overview box used to sit beside the chart: the financial results (Shankar Sir, Dec 2026)
+  if (variant === "results") return resultsCard;
+  return (
+    <div className="stack" style={{ gap: 12 }}>
+      {ovCard}
+      <div className="grid g2">
+        {aboutCard}
+        {resultsCard}
       </div>
     </div>
   );

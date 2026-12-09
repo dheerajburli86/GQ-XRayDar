@@ -1,6 +1,6 @@
 import HelpLayer from "./components/HelpLayer.jsx";
 import { FontSizer } from "./components/FontSizer.jsx";
-import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { isHidden, HIDE_VOICE } from "./lib/features.js";
 import { DataWindow } from "./components/DataWindow.jsx";
 import { NewsTicker } from "./components/News.jsx";
@@ -25,7 +25,8 @@ import { menuHelp } from "./lib/help/menuHelp.js";
 import { playSound, DEFAULT_SOUNDS, inQuietHours } from "./lib/sound.js";
 import { useFeatures } from "./lib/uiPrefs.js";
 import { useExtras, searchInstruments } from "./lib/instruments.js";
-import { AgentPanel } from "./components/AgentPanel.jsx";
+import { titleCase } from "./lib/titleCase.js";
+import { AgentPanel, openAgent } from "./components/AgentPanel.jsx";
 import { resolveTheme, watchSystemTheme } from "./lib/theme.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { downloadPage } from "./lib/pagePicture.js";
@@ -441,8 +442,14 @@ function Shell() {
               const anyOn = ks.some((k) => k.on);
               const isOpen = !collapsed && openNav[p] === true;
               const showOff = openNav[`${p}:off`];
+              const agentRow = p === "market" && feat.agentTab && !collapsed ? (
+                <button key="agent-nav" type="button" className="navitem nav-agent" onClick={() => openAgent()} title="Ask the GQ Agent">
+                  <span className="nav-no">{++navNo}.</span><span className="ic">✦</span><span className="lbl">{titleCase("GQ Agent")}</span>
+                  <span className="navtools"><button className="nav-i" type="button" aria-label="What is the GQ Agent?" onMouseEnter={(e) => navHelp(e, "assistant", "GQ Agent", true)} onClick={(e) => { e.stopPropagation(); navHelp(e, "assistant", "GQ Agent", false); }}>ⓘ</button></span>
+                </button>) : null;
               return (
-                <div key={p} {...dnd} className={`navparent ${isOpen ? "open" : ""} ${dnd.className || ""}`}>
+                <Fragment key={p}>
+                <div {...dnd} className={`navparent ${isOpen ? "open" : ""} ${dnd.className || ""}`}>
                   <div className="navrow">
                     {navItem(p, ic, l, null, parentOn(p) || anyOn, isHidden(p) && ks[0] ? ks[0].to : undefined, navTools(p, l, hideMe), no)}
                     {!collapsed && <button className="navcaret" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${l} options`} title={isOpen ? "Hide options" : "Show options"} onClick={() => setOpenNav({ ...openNav, [p]: !isOpen })}>{isOpen ? "▾" : "▸"}</button>}
@@ -463,6 +470,8 @@ function Shell() {
                         <button className="nav-add" title={`Bring ${k.l} back`} onClick={() => hideKid(p, k, false)}>＋ Add</button></div>))}
                   </div>}
                 </div>
+                {agentRow}
+                </Fragment>
               );
             })}
             {!collapsed && gone.length > 0 && <>
@@ -486,6 +495,7 @@ function Shell() {
           <CommandBar />
           {acct.me && feat.chatButton && <a className={`gqchat-btn ${route.page === "community" ? "on" : ""} ${unread > 0 ? "has-unread" : ""}`} href={href("community")} title={unread > 0 ? `GQ Chat: ${unread} unread message${unread > 1 ? "s" : ""}` : "GQ Chat: your chats, groups and rooms"}>
             <span className="gqchat-ic" aria-hidden>💬</span><span className="gqchat-t">GQ Chat</span>{unread > 0 && <span key={unread} className="gqchat-badge">{unread > 99 ? "99+" : unread}</span>}</a>}
+          {feat.agentTab && <button type="button" className="gqagent-btn" onClick={() => openAgent()} title="Ask the GQ Agent: questions about any stock, chart or market"><span className="gqchat-ic" aria-hidden>✦</span><span className="gqchat-t">GQ Agent</span></button>}
           <div className="grow" />
           <span className="small muted m-hide" title="Latest session in the data">As of <b className="mono">{d.info?.asOf}</b></span>
           <button className="btn sm" onClick={() => d.reload()} title="Reload the latest calculation run without reloading the page">↻</button>

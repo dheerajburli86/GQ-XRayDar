@@ -862,3 +862,11 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
 - Watchlists / portfolios: no count limit; "＋ New watchlist / portfolio" works with a blank name (numbered). `PUT /api/docs/:key` accepts up to 25 MB.
 - Second account of the owner: dheerajburli86@gmail.com ("Dheeraj public", audience outside), created 2026-12-09 through `/api/auth/signup`.
 - (night of 9 Dec) **Every word starts with a capital** (owner): `titleCase` raises every word except "vs" / "via", both halves of a hyphen ("Pre-Built"); HelpLayer's `TITLE_SEL` also covers widget titles, shortcut chips, buttons, labels, chips and the left menu. **Left menu is numbered** (1, 2, 3 ... and 3.1, 3.2 inside a dropdown, `nav-no`), roomier, 300 px wide by default (`navWidth.v2`), dropdowns CLOSED by default (`nav.open.v2`, open only when the person opens one), and the Settings block has a large ⚙️.
+
+## GQ Agent button, Screener names, home and stock page changes (added 2026-12-09, Shankar Sir's Home Page review)
+
+- The GQ Agent no longer floats on the right edge: it is a green button beside GQ Chat in the top bar and a numbered entry right under Command Centre in the left menu (both call `openAgent()`; `feat.agentTab` shows / hides both). `AgentPanel` renders nothing while closed.
+- Menu: "Screener" (was Pre-Built Screens) holds "Pre-Built Screener" (`scanners`), "Create Your Own Screener" (`screener`), Early-Stage Scanner (in-house only, `INHOUSE_ONLY`), Relative Strength, IMB / ETI.
+- Home: widget tables have headers; the Portfolio widget shows Today / Since Inception (TWR) / XIRR against a benchmark (the portfolio's, else Nifty 500 / S&P 500; one currency, no FX; XIRR only after a year) and top holdings with weight; 2 / 3 / 4 columns (`home.layout.cols`).
+- Stock page: the Close / Returns / Stage / Weight Watcher ribbon is gone; top right is Overview / About Company (`StockOverview variant="hero"`), returns, stage and Weight Watcher sit under the chart (`ReturnsStrip`), and the box beside the chart is Financial results (`variant="results"`).
+- NOT yet done from that document: the Technical-tab multi-tile point (unclear), RSI averages not adding, user-saved Technical screens, and items 12-15 (blank in the document).

@@ -259,7 +259,7 @@ export function AgentPanel() {
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [hist, open, busy]);
   useEffect(() => { document.body.classList.toggle("agent-open", open); }, [open]);
 
-  if (!open) return <button className="agent-fab" onClick={() => { setHist([]); setQ(""); setOpen(true); }} title="Ask the GQ Agent">✦ GQ Agent</button>;
+  if (!open) return null; // opened from the top-bar and left-menu "GQ Agent" buttons (the edge tab was too easy to miss)
   return (
     <aside className="agent-panel card">
       <div className="row" style={{ justifyContent: "space-between" }}>

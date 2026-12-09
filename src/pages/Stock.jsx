@@ -132,7 +132,7 @@ export default function Stock({ route }) {
         <span className="sep">›</span><a href={href("explorer", { region: sec.region, country: sec.country, sector: sec.sector })}>{sec.sector}</a><span className="sep">›</span>
         <a href={href("explorer", { region: sec.region, country: sec.country, sector: sec.sector, ig: sec.industryGroup })}>{sec.industryGroup}</a></span></div>
         </div>
-        <HeroFundamentals sec={sec} />
+        {isStock && data?.inst ? <StockOverview variant="hero" sec={sec} inst={data.inst} snap={sn} /> : <HeroFundamentals sec={sec} />}
         <div className="sh-actions">
           <a className="btn primary" href={href(`chart/${id}`)} title="Open the chart lab for this stock">📈 Chart</a>
           <a className="btn" href={href(`tiles?inst=${encodeURIComponent(`s:${id}`)}`)} title="Charts of this stock and its peers in 2, 3 or 4 columns">▦ Peers' charts</a>
@@ -146,13 +146,6 @@ export default function Stock({ route }) {
       {sec.dormant && <div className="note warn">No trade in the last 5 sessions (exchange data). Figures are as of the last trade; this stock is not counted in house indices, breadth or back-tests until it trades again.</div>}
       {loading ? <Loading /> : !sn ? <div className="note">No stored analysis for this security (too little history, or not in the latest run).</div> : (
         <>
-          <div className="grid g4">
-            <div className="card"><Kpi label={`Close (${sec.currency}) · ${sn.asOf}`} value={fmtNum(sn.close)} sub={<>USD {fmtNum(sn.closeUsd)}<br /><CapLine sec={sec} /></>} /></div>
-            <div className="card"><div className="kpi"><span className="l">Returns (local)</span>
-              <div className="retgrid">{[["1W", "1W"], ["1M", "1M"], ["3M", "3M"], ["6M", "6M"], ["1Y", "12M"], ["YTD", "YTD"]].map(([lab, k]) => <div key={lab} className="retcell"><span className="retlab">{lab}</span><b className="retval"><Pct v={sn.ret[k]} /></b></div>)}</div></div></div>
-            <div className="card"><Kpi label="Stage" value={<Badge kind={STAGE_BADGE[sn.stage.id]}>{sn.stage.label}</Badge>} sub={sn.stage.evidence.join("; ")} /></div>
-            <div className="card"><Kpi label="Weight Watcher" value={data.snap.ww ? <Badge kind={TREND_BADGE[data.snap.ww.trend]}>{WW_TREND_LABEL[data.snap.ww.trend]}</Badge> : "—"} sub={data.snap.ww?.last != null ? `${data.snap.ww.last.toFixed(3)}% of ${sec.country} ${sec.sector}` : ""} /></div>
-          </div>
           {sec.assetClass === "ETF" && <EtfDetails sec={sec} />}
           {sec.assetClass === "ETF" && <FundPerformancePanel sec={sec} />}
           <div className="sv-bar" role="tablist" aria-label="Analysis view">
@@ -176,8 +169,9 @@ export default function Stock({ route }) {
             {charts.panes.map((pn) => <StudyPane key={pn.key} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>)}
+                <ReturnsStrip sn={sn} sec={sec} ww={data.snap.ww} />
               </div>
-              {isStock && <div className="tf-right"><StockOverview sec={sec} inst={data.inst} snap={sn} /></div>}
+              {isStock && <div className="tf-right"><StockOverview variant="results" sec={sec} inst={data.inst} snap={sn} /></div>}
             </div>)}
           {curView === "ta" && (!charts ? <div className="note">No price history is stored for this security.</div> : mode === "intraday" ? <><div className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} /></div><IntradayChart sec={sec} /></> : (
           <div className="card tight">
@@ -192,6 +186,7 @@ export default function Stock({ route }) {
             {charts.panes.map((pn) => <StudyPane key={pn.key} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>))}
+          {curView === "ta" && <ReturnsStrip sn={sn} sec={sec} ww={data.snap.ww} />}
           {curView === "fa" && curTab === "desc" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
           <Tabs value={curTab} onChange={setTab} tabs={tabs.map(([k, l, soon]) => ({ value: k, label: l, soon }))} />
           {curTab === "fin" && (sec.country === "India" ? <CompanyFinancials sec={sec} /> : <div className="card"><h3>Fundamentals</h3>{data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}</div>)}
@@ -241,6 +236,20 @@ export default function Stock({ route }) {
           {curTab === "consensus" && <div className="card"><h3>Earnings Consensus Estimates</h3><div className="note">Coming soon. Analysts' consensus forecasts (revenue, EPS, target price, number of estimates and revisions) need a licensed estimates feed; this tab will fill once one is connected. Nothing is estimated in-house here.</div></div>}
         </>
       )}
+    </div>
+  );
+}
+
+/** Returns, stage and Weight Watcher, under the chart (Shankar Sir, Dec 2026: the numbers come below the chart, not in a ribbon above it). */
+function ReturnsStrip({ sn, sec, ww }) {
+  return (
+    <div className="card returns-strip">
+      <div className="kpi"><span className="l">Returns (local)</span>
+        <div className="retgrid">{[["1W", "1W"], ["1M", "1M"], ["3M", "3M"], ["6M", "6M"], ["1Y", "12M"], ["YTD", "YTD"]].map(([lab, k]) => <div key={lab} className="retcell"><span className="retlab">{lab}</span><b className="retval"><Pct v={sn.ret[k]} /></b></div>)}</div></div>
+      <div className="row wrap small" style={{ gap: 16, marginTop: 8 }}>
+        <span><span className="muted">Stage</span> <Badge kind={STAGE_BADGE[sn.stage.id]}>{sn.stage.label}</Badge></span>
+        <span><span className="muted">Weight Watcher</span> {ww ? <Badge kind={TREND_BADGE[ww.trend]}>{WW_TREND_LABEL[ww.trend]}</Badge> : "—"}{ww?.last != null ? <span className="muted"> {ww.last.toFixed(3)}% of {sec.country} {sec.sector}</span> : null}</span>
+      </div>
     </div>
   );
 }

@@ -1044,3 +1044,21 @@ body.help-off .nav-i { display: none; }
 .nav-no { min-width: 20px; }
 .navtools { gap: 4px; padding-left: 4px; }
 .side .navitem .lbl { overflow: visible; }
+
+/* GQ Agent button: beside GQ Chat in the top bar and under Command Centre in the left menu (9 Dec 2026) */
+.gqagent-btn { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border: 2.5px solid var(--gq); border-radius: 999px; background: var(--gq); color: #fff; font-weight: 700; cursor: pointer; }
+.gqagent-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(22,163,74,.35); }
+@media (max-width: 760px) { .gqagent-btn { padding: 7px 10px; } }
+.nav-agent { width: 100%; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.nav-agent .ic { color: var(--gq); font-weight: 700; }
+
+.mini-tbl th { text-align: left; font-weight: 600; font-size: calc(11.5px * var(--fs, 1)); color: var(--muted); padding: 4px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.mini-tbl th.num { text-align: right; }
+.perf-tbl { margin-bottom: 8px; }
+.perf-tbl td small { color: var(--muted); }
+
+.hero-ov { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hero-ov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 18px; }
+.hero-ov-about { line-height: 1.5; max-height: 190px; overflow: auto; font-size: calc(13px * var(--fs, 1)); }
+.returns-strip { margin-top: 10px; }
+@media (max-width: 900px) { .hero-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

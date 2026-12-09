@@ -157,7 +157,7 @@ function Features() {
     <div className="stack">
       <div className="card stack">
         <Row label="ⓘ explainers" help="The small ⓘ next to headings and labels that explain what things mean."><Seg value={help ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => flipHelp(v === "on")} /></Row>
-        <Row label="GQ Agent button" help="The ✦ GQ Agent tab on the right edge."><Seg value={f.agentTab ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, agentTab: v === "on" })} /></Row>
+        <Row label="GQ Agent button" help="The ✦ GQ Agent button in the top bar and under Command Centre in the left menu."><Seg value={f.agentTab ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, agentTab: v === "on" })} /></Row>
         <Row label="GQ Chat button in the top bar"><Seg value={f.chatButton ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, chatButton: v === "on" })} /></Row>
         <Row label="Download and share buttons" help="PNG / PDF and Share in the top bar."><Seg value={f.topTools ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, topTools: v === "on" })} /></Row>
         <Row label="Back button" help="The big ← Back at the top of every page."><Seg value={f.backBar ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, backBar: v === "on" })} /></Row>

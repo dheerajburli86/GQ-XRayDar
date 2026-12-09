@@ -11,7 +11,7 @@ import { positionSize, riskReward, atrStop, kelly, expectancy, recoveryGain } fr
 import { FIELD } from "../../engine/fields.js";
 
 const PRI = { Essential: "g", High: "b", Medium: "", Low: "" };
-const PAGE_NAME = { chart: "Chart Lab", backtest: "Backtest & Patterns", breadth: "Market Breadth", screener: "Build Your Own Screens", scanners: "Pre-Built Screens", workspace: "Workspace", tiles: "Multi-Tile", alerts: "Alerts", rotation: "Sector Rotation (RRG)", rs: "Relative Strength", glocom: "GLOCOM / LOCOM" };
+const PAGE_NAME = { chart: "Chart Lab", backtest: "Backtest & Patterns", breadth: "Market Breadth", screener: "Create Your Own Screener", scanners: "Pre-Built Screens", workspace: "Workspace", tiles: "Multi-Tile", alerts: "Alerts", rotation: "Sector Rotation (RRG)", rs: "Relative Strength", glocom: "GLOCOM / LOCOM" };
 
 const f2 = (x) => (x == null || !Number.isFinite(x) ? "-" : Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(2));
 function RiskTools() {
