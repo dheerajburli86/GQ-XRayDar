@@ -35,7 +35,7 @@ export default function CrossAsset() {
     <div className="stack">
       <PageHead title="Cross-asset context" sub="Equities, REITs, commodities, crypto, currencies and fixed income side by side, in USD." />
       <div className="card">
-        <div className="row between"><div className="h3">Returns</div><Seg value={h} onChange={setH} options={["1W", "1M", "3M", "6M", "12M", "YTD"]} /></div>
+        <div className="row between"><div className="h3">Returns</div><Seg value={h} onChange={setH} options={["1D", "1W", "1M", "3M", "6M", "12M", "YTD"]} /></div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 6 }}>
           {rows.map((r) => <div key={r.key} className="card tight" style={{ background: heat(r.ret[h]) }} title={`${r.label} · ${r.source} · last ${r.last}`}><div className="small">{r.label}</div><div style={{ fontWeight: 700 }}>{strongTile(r.ret[h]) ? <span style={{ color: "#fff" }}>{r.ret[h] > 0 ? "+" : ""}{(r.ret[h] * 100).toFixed(1)}%</span> : <Pct v={r.ret[h] == null ? null : r.ret[h] * 100} />}</div><div className="small muted">{r.cls}</div></div>)}
         </div>
@@ -43,7 +43,7 @@ export default function CrossAsset() {
       <div className="card">
         <DataTable rows={rows} exportName="cross-asset" columns={[
           { key: "c", label: "Class", value: (r) => r.cls }, { key: "l", label: "Asset", value: (r) => r.label },
-          ...["1W", "1M", "3M", "6M", "12M", "YTD"].map((k) => ({ key: k, label: k, num: true, value: (r) => r.ret[k], render: (r) => <Pct v={r.ret[k] == null ? null : r.ret[k] * 100} /> })),
+          ...["1D", "1W", "1M", "3M", "6M", "12M", "YTD"].map((k) => ({ key: k, label: k, num: true, value: (r) => r.ret[k], render: (r) => <Pct v={r.ret[k] == null ? null : r.ret[k] * 100} /> })),
           { key: "v", label: `Volatility (${weeks}w)`, num: true, value: (r) => r.vol, render: (r) => (r.vol == null ? "—" : `${(r.vol * 100).toFixed(1)}%`) },
           { key: "d", label: "Last", value: (r) => r.last }, { key: "s", label: "Source", value: (r) => r.source },
         ]} />

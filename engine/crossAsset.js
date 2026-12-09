@@ -37,7 +37,7 @@ export const XASSETS = [
 export const XASSET_CLASSES = [...new Set(XASSETS.map((a) => a.cls))];
 
 /** Price-return over trading-day horizons from a {dates, close} series. */
-export function xReturns(s, horizons = { "1W": 5, "1M": 21, "3M": 63, "6M": 126, "12M": 252 }) {
+export function xReturns(s, horizons = { "1D": 1, "1W": 5, "1M": 21, "3M": 63, "6M": 126, "12M": 252 }) {
   const c = s.close, i = c.length - 1, out = {};
   for (const [k, n] of Object.entries(horizons)) out[k] = i - n >= 0 && c[i - n] > 0 ? c[i] / c[i - n] - 1 : null;
   const y = s.dates[i]?.slice(0, 4), j = s.dates.findIndex((d) => d.slice(0, 4) === y);

@@ -133,7 +133,7 @@ function LevelTile({ refStr, show, edit, onRemove }) {
     <a className={`lvl-tile ${signClass(chg)}`} href={edit ? undefined : link} title={`${name}${fresh ? " · live" : " · last price"}`}>
       {edit && <button className="lvl-x" onClick={(e) => { e.preventDefault(); onRemove(); }} title="Remove">✕</button>}
       <div className="lvl-name">{name}{fresh && <span className="live-dot" title="Live price" />}</div>
-      <div className="lvl-val mono">{level != null ? fmtNum(level) : "—"}</div>
+      <div className="lvl-val mono">{level != null ? fmtNum(level, Math.abs(level) >= 100 ? 0 : 2) : "—"}</div>
       {show !== "level" && <div className={`lvl-chg mono ${signClass(chg)}`}>{chg != null ? `${chg > 0 ? "▲" : chg < 0 ? "▼" : ""} ${fmtPct(chg, 2)}` : "—"}</div>}
       {show === "spark" && <Spark values={closes.slice(-90)} up={(chg ?? 0) >= 0} />}
     </a>
@@ -312,7 +312,7 @@ function XassetWidget({ w, set }) {
   const h = w.h || "1W";
   return (
     <>
-      <div className="seg" style={{ marginBottom: 6 }}>{["1W", "1M", "3M", "6M", "12M", "YTD"].map((k) => <button key={k} className={h === k ? "on" : ""} onClick={() => set({ h: k })}>{k}</button>)}</div>
+      <div className="seg" style={{ marginBottom: 6 }}>{["1D", "1W", "1M", "3M", "6M", "12M", "YTD"].map((k) => <button key={k} className={h === k ? "on" : ""} onClick={() => set({ h: k })}>{k}</button>)}</div>
       {err ? <div className="small muted">Could not load ({err}).</div> : !data ? <div className="small muted">Loading…</div> : (
         <div className="xw-grid">{data.map((s) => { const r = xReturns(s)[h]; return (
           <a key={s.key} className="xw-tile" href={href("xasset")} style={{ background: xheat(r), color: r != null && Math.abs(r) > 0.045 ? "#fff" : undefined }} title={`${s.label} · last ${s.dates.at(-1)}`}>
