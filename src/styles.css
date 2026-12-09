@@ -1027,3 +1027,20 @@ body.help-off .nav-i { display: none; }
 .side .navitem .lbl { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
 .side .navitem .lbl { overflow-wrap: normal; word-break: normal; }
 /* the ✕ keeps its place while hidden, so the ⓘ never moves under the pointer */
+
+/* Dec 9 2026 (night): numbered, airy left menu with a clear Settings gear */
+.side .navitem { padding: 10px 12px; margin: 4px 4px; gap: 10px; font-size: calc(14px * var(--fs, 1)); border-radius: 8px; }
+.side .navkids { margin: 4px 0 8px 14px; padding-left: 10px; border-left: 2px solid var(--line); }
+.side .navkids .navitem { padding: 8px 10px; margin: 3px 4px; font-size: calc(13.5px * var(--fs, 1)); }
+.side .navgroup { margin-bottom: 14px; }
+.side .navgroup .g { margin: 18px 12px 8px; letter-spacing: .1em; }
+.nav-no { flex: none; min-width: 26px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: .86em; font-weight: 600; }
+.navkid .nav-no { min-width: 30px; }
+.navitem.active .nav-no { color: var(--gq); }
+.side-settings { padding: 11px 14px !important; margin: 8px 4px 12px !important; font-size: calc(15px * var(--fs, 1)) !important; font-weight: 700; }
+.side-settings .side-gear { font-size: 1.35em; width: 26px; opacity: 1; }
+.collapsed .nav-no { display: none; }
+.side .navitem { gap: 7px; padding: 10px 8px; }
+.nav-no { min-width: 20px; }
+.navtools { gap: 4px; padding-left: 4px; }
+.side .navitem .lbl { overflow: visible; }

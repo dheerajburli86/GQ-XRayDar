@@ -21,7 +21,7 @@ test("outside members do not see in-house pages; in-house members and the local 
 
 test("menu names and order from the Dec 9 2026 meeting", () => {
   const flat = new Map(NAV_TREE.flatMap(([, it]) => it.flatMap(([k, , l, kids]) => [[k, l], ...(kids || []).map(([c, , l2]) => [`${k}>${c}`, l2])])));
-  assert.equal(flat.get("scanners"), "Pre-built Screens");
+  assert.equal(flat.get("scanners"), "Pre-Built Screens");
   assert.equal(flat.get("scanners>screener"), "Build Your Own Screens");
   assert.equal(flat.get("funnel"), "Global Sky Eye");
   assert.equal(flat.get("portfolio>portfolio"), "Your Portfolio Manager");

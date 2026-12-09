@@ -2,7 +2,7 @@ import { titleCase } from "./titleCase.js";
 
 // Left-menu structure: [group, [[page key, icon, label, children?], ...]]. Shared by the menu and the Start page.
 // A child is [key, icon, label]; its key may carry a query ("analysis?view=fa"), so it opens that page in a given mode.
-// The main group follows the order Shankar Sir set (Dec 2026): Analysis Centre, Derivatives, Pre-built Screens, Global Sky Eye,
+// The main group follows the order Shankar Sir set (Dec 2026): Analysis Centre, Derivatives, Pre-Built Screens, Global Sky Eye,
 // Macro, Heatmaps, Your Portfolio Manager & Watchlist. Heatmaps' children are the user's own order (src/lib/heatmapCats.js), not listed here.
 const NAV_RAW = [
   // "Start" and "Main" are drawn without a heading (Dec 9 2026 meeting): the items speak for themselves
@@ -10,7 +10,7 @@ const NAV_RAW = [
   ["Main", [
     ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectors", "▤", "Market Cap Weighted Sector Performance"]]],
     ["dhome", "⧉", "Derivatives", [["dhome", "⧉", "Derivatives Dashboard"], ["dchain", "⋮", "Option Chain"], ["dfut", "⇉", "Futures & Rollover"], ["dvol", "≈", "Volatility Lab"], ["dstrat", "⟁", "Strategy Builder"], ["drisk", "⚖", "Portfolio Risk"], ["dexpiry", "⏱", "Expiry & Events"], ["dunusual", "⚡", "Unusual Activity"], ["dscreen", "⚲", "Derivatives Screener"], ["dresearch", "⟲", "Derivatives Research"]]],
-    ["scanners", "⌖", "Pre-built Screens", [["scanners", "⌖", "Pre-built Screens"], ["screener", "⚲", "Build Your Own Screens"], ["early", "◷", "Early-Stage Scanner"], ["rs", "↗", "Relative Strength"], ["imbeti", "◈", "IMB / ETI Characteristics"]]],
+    ["scanners", "⌖", "Pre-Built Screens", [["scanners", "⌖", "Pre-Built Screens"], ["screener", "⚲", "Build Your Own Screens"], ["early", "◷", "Early-Stage Scanner"], ["rs", "↗", "Relative Strength"], ["imbeti", "◈", "IMB / ETI Characteristics"]]],
     ["funnel", "▽", "Global Sky Eye"],
     ["macro", "🌐", "Macro", [["macro?m=India", "🇮🇳", "India"], ["macro?m=Global", "🌐", "Global"]]],
     ["heatmap", "▦", "Heatmaps"],
@@ -132,7 +132,7 @@ export const WHAT = {
   tiles: "Type a command such as \"top 8 US semiconductor companies\" to see a grid of their charts.",
   workspace: "Several charts on one screen, linked together.",
   indicators: "Every indicator from the technical-analysis list: what it measures, how important it is, and where to chart or screen it.",
-  scanners: "Pre-built Screens: ready-made lists such as breakouts, new highs and turning trends, checked against the latest data.",
+  scanners: "Pre-Built Screens: ready-made lists such as breakouts, new highs and turning trends, checked against the latest data.",
   rs: "Which stocks are outperforming their market, their sector or the world.",
   screener: "Build Your Own Screens: combine any technical, fundamental or relative-strength conditions, or describe what you want in plain English, for example \"strongest weekly IT stocks\".",
   early: "Stocks that appear to be at the start of a new move.",

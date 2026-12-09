@@ -59,9 +59,9 @@ function Look() {
 
 function Menu() {
   const [prefs, setPrefs] = usePersistent("menu.prefs", EMPTY_MENU_PREFS);
-  const [w, setW] = usePersistent("navWidth", 228);
+  const [w, setW] = usePersistent("navWidth.v2", 300);
   const [collapsed, setCollapsed] = usePersistent("navCollapsed", false);
-  const [, setOpen] = usePersistent("nav.open", { portfolio: true });
+  const [, setOpen] = usePersistent("nav.open.v2", {});
   const p = { ...EMPTY_MENU_PREFS, ...(prefs || {}) };
   const hidden = new Set(p.hidden || []);
   const tree = applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings").map(([g, items]) => [g, items.filter(([k, , , kids]) => !NOT_IN_MENU.has(k) && (!isHidden(k) || (kids || []).some(([c]) => !isHidden(c.split("?")[0])))).map(([k, ic, l, kids]) => [k, ic, l, kids ? kids.filter(([c]) => !isHidden(c.split("?")[0])) : kids])]).filter(([, it]) => it.length), p, { keepHidden: true });
@@ -172,7 +172,7 @@ function Features() {
 }
 
 function Reset() {
-  const defaults = { "menu.prefs": EMPTY_MENU_PREFS, "nav.open": { portfolio: true }, navWidth: 228, navCollapsed: false, "ui.sounds": DEFAULT_SOUNDS, "ui.features": DEFAULT_FEATURES,
+  const defaults = { "menu.prefs": EMPTY_MENU_PREFS, "nav.open.v2": {}, "navWidth.v2": 300, navCollapsed: false, "ui.sounds": DEFAULT_SOUNDS, "ui.features": DEFAULT_FEATURES,
     "home.launch": DEFAULT_LAUNCH, "home.guide": true, "home.cols": "auto", "news.ticker": true, "heatmaps.order.v2": HEATMAP_CATS.map((c) => c.key), "heatmaps.hidden": [] };
   const [done, setDone] = useState(false);
   return (

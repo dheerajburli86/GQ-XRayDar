@@ -271,8 +271,8 @@ function Shell() {
   const route = useRoute();
   const [collapsed, setCollapsed] = usePersistent("navCollapsed", typeof window !== "undefined" && window.innerWidth < 760);
   const acct = useAccount();
-  const [sideWRaw, setSideW] = usePersistent("navWidth", 256);
-  const sideW = Number.isFinite(+sideWRaw) && +sideWRaw >= 160 && +sideWRaw <= 520 ? Math.round(+sideWRaw) : 256; // a bad saved width must never hide the menu
+  const [sideWRaw, setSideW] = usePersistent("navWidth.v2", 300);
+  const sideW = Number.isFinite(+sideWRaw) && +sideWRaw >= 160 && +sideWRaw <= 520 ? Math.round(+sideWRaw) : 300; // a bad saved width must never hide the menu
   const [unread, setUnread] = useState(0);
   useEffect(() => (acct.me ? onUnread(setUnread) : undefined), [acct.me]);
   // a sound (and, if chosen, a browser pop-up) when the unread count goes UP, per the person's Settings → Notifications
@@ -339,7 +339,7 @@ function Shell() {
   const Page = restricted ? (audiencePending() ? Loading : NotAvailable) : (!isHidden(route.page) && pages[route.page]) || pages.home;
   const menuHits = searchPages(menuQ, (p) => isHidden(p.split("?")[0]) || (ADMIN_ONLY.has(p) && !acct.me?.isAdmin)).slice(0, 14);
   const hm = useHeatmapCats();
-  const [openNav, setOpenNav] = usePersistent("nav.open", { portfolio: true });
+  const [openNav, setOpenNav] = usePersistent("nav.open.v2", {}); // dropdowns start closed (owner, 9 Dec 2026); .v2 drops the old open state
   // children of a menu item: the static list, or for Heatmaps the person's own order of heatmaps
   const hiddenSet = new Set(menuPrefs.hidden || []);
   // children of a menu item, hidden ones included (flag `off`): the static list, or for Heatmaps the person's own order
@@ -367,11 +367,11 @@ function Shell() {
     </span>);
   const parentOn = (p) => navMatches(p, route) || (p === "analysis" && route.page === "stock") || (p === "heatmap" && route.page === "xasset");
   // menu item with a hover bubble saying what the page is for (first-time users, Shankar Sir Dec 2026)
-  const navItem = (p, ic, l, group, on, to, tools) => (
+  const navItem = (p, ic, l, group, on, to, tools, no) => (
     <a key={p} href={to || href(p)} draggable={false} data-nav={p} className={`navitem ${on ?? (activeKey === p || navMatches(p, route)) ? "active" : ""}`} aria-label={l}
       onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); clearTimeout(tipT.current); tipT.current = setTimeout(() => setTip({ p, l, top: r.top + r.height / 2, left: r.right }), 380); }}
       onMouseLeave={() => { clearTimeout(tipT.current); setTip(null); }} onClick={() => { setTip(null); setMenuQ(""); }}>
-      <span className="ic">{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span><span className="lbl">{l}{group && <span className="muted small"> · {group}</span>}</span>
+      {no != null && <span className="nav-no">{no}.</span>}<span className="ic">{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span><span className="lbl">{l}{group && <span className="muted small"> · {group}</span>}</span>
       {p === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
       {tools}
     </a>);
@@ -407,21 +407,21 @@ function Shell() {
   return (
     <div className={`shell ${collapsed ? "collapsed" : ""} ${drawer ? "drawer-open" : ""}`} style={collapsed ? undefined : { "--side-w": `${sideW}px` }}>
       <nav className="side">
-        {!collapsed && <div className={`side-grip ${drag ? "on" : ""}`} onPointerDown={startDrag} onDoubleClick={() => setSideW(256)} title="Drag to resize · double-click to reset" />}
+        {!collapsed && <div className={`side-grip ${drag ? "on" : ""}`} onPointerDown={startDrag} onDoubleClick={() => setSideW(300)} title="Drag to resize · double-click to reset" />}
         <div className="brand" onClick={() => setCollapsed(!collapsed)} style={{ cursor: "pointer" }} title="Collapse / expand">
           <div className="logo">GQ</div>
           <div className="bt"><div className="t1">GQ XRayDar</div><div className="t2">Global market intelligence · {d.mode === "demo" ? "demo data" : "live data"}</div></div>
         </div>
         {!collapsed && <MenuSearch q={menuQ} setQ={setMenuQ} />}
         <a href={href("settings")} className={`navitem side-settings ${route.page === "settings" ? "active" : ""}`} title="Settings: look, left menu, sounds, home page and features" aria-label="Settings">
-          <span className="ic">⚙</span><span className="lbl">Settings</span>
+          <span className="ic side-gear" aria-hidden>⚙️</span><span className="lbl">Settings</span>
         </a>
         {menuQ.trim() ? (
           <div className="navgroup">
             <div className="g">Matches</div>
             {menuHits.length ? menuHits.map(({ page: p, label: l, group }) => navItem(p, NAV.flatMap(([, it]) => it).find(([k]) => k === p)?.[1], l, group)) : <div className="small muted" style={{ padding: "4px 14px" }}>No menu item matches.</div>}
           </div>
-        ) : applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings"), menuPrefs, { keepHidden: true }).map(([g, all]) => [g, all.filter(([p, , , kids]) => (!isHidden(p) || (kids || []).some(([k]) => !isHidden(k.split("?")[0]))) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, allItems]) => {
+        ) : (() => { let navNo = 0; return applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings"), menuPrefs, { keepHidden: true }).map(([g, all]) => [g, all.filter(([p, , , kids]) => (!isHidden(p) || (kids || []).some(([k]) => !isHidden(k.split("?")[0]))) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, allItems]) => {
           const items = allItems.filter(([p]) => !hiddenSet.has(p)), gone = allItems.filter(([p]) => hiddenSet.has(p));
           return (
           <div className={`navgroup ${NO_HEADING.has(g) ? "no-head" : ""}`} key={g}
@@ -429,6 +429,7 @@ function Shell() {
             onDrop={(e) => { if (!dragNav?.group) return; e.preventDefault(); dropGroup(dragNav.group, g); }}>
             {!NO_HEADING.has(g) && <div className="g" draggable={!collapsed} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDragNav({ group: g }); }} onDragEnd={() => setDragNav(null)} title="Drag to move this section">{g}</div>}
             {items.map(([p, ic, l, kids]) => {
+              const no = ++navNo; // every menu entry is numbered (owner, 9 Dec 2026): 1, 2, 3 ... and 3.1, 3.2 inside a dropdown
               const allKs = kids || p === "heatmap" ? kidsOf(p, kids) : [];
               const ks = allKs.filter((k) => !k.off), offKs = allKs.filter((k) => k.off);
               const hideMe = () => hideKey(p, true);
@@ -436,23 +437,23 @@ function Shell() {
                 onDragEnd: () => setDragNav(null), onDragOver: (e) => { if (dragNav?.g === g && dragNav.p !== p) { e.preventDefault(); e.stopPropagation(); } },
                 onDrop: (e) => { if (dragNav?.g !== g) return; e.preventDefault(); e.stopPropagation(); dropItem(g, dragNav.p, p, items.map(([k]) => k)); },
                 className: dragNav?.g === g && dragNav.p === p ? "dragging" : undefined };
-              if (!allKs.length) return <div key={p} {...dnd}>{navItem(p, ic, l, null, undefined, undefined, navTools(p, l, p === "home" ? null : hideMe))}</div>;
+              if (!allKs.length) return <div key={p} {...dnd}>{navItem(p, ic, l, null, undefined, undefined, navTools(p, l, p === "home" ? null : hideMe), no)}</div>;
               const anyOn = ks.some((k) => k.on);
-              const isOpen = !collapsed && (openNav[p] ?? anyOn);
+              const isOpen = !collapsed && openNav[p] === true;
               const showOff = openNav[`${p}:off`];
               return (
                 <div key={p} {...dnd} className={`navparent ${isOpen ? "open" : ""} ${dnd.className || ""}`}>
                   <div className="navrow">
-                    {navItem(p, ic, l, null, parentOn(p) || anyOn, isHidden(p) && ks[0] ? ks[0].to : undefined, navTools(p, l, hideMe))}
+                    {navItem(p, ic, l, null, parentOn(p) || anyOn, isHidden(p) && ks[0] ? ks[0].to : undefined, navTools(p, l, hideMe), no)}
                     {!collapsed && <button className="navcaret" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${l} options`} title={isOpen ? "Hide options" : "Show options"} onClick={() => setOpenNav({ ...openNav, [p]: !isOpen })}>{isOpen ? "▾" : "▸"}</button>}
                   </div>
                   {isOpen && <div className="navkids">
-                    {ks.map((k) => (
+                    {ks.map((k, ki) => (
                       <a key={k.k} href={k.to} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""} ${dragNav?.kid === k.k ? "dragging" : ""}`} onClick={() => setMenuQ("")}
                         draggable onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ parent: p, kid: k.k }); }} onDragEnd={() => setDragNav(null)}
                         onDragOver={(e) => { if (dragNav?.parent === p && dragNav.kid !== k.k) { e.preventDefault(); e.stopPropagation(); } }}
                         onDrop={(e) => { if (dragNav?.parent !== p) return; e.preventDefault(); e.stopPropagation(); dropKid(p, dragNav.kid, k.k, allKs.map((x) => x.k)); }}>
-                        <span className="ic">{k.k === "telegram" ? <TelegramIcon size={14} /> : k.ic}</span><span className="lbl">{k.l}</span>
+                        <span className="nav-no">{no}.{ki + 1}</span><span className="ic">{k.k === "telegram" ? <TelegramIcon size={14} /> : k.ic}</span><span className="lbl">{k.l}</span>
                         {k.k === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
                         {navTools(k.k, k.l, p === "heatmap" && ks.length <= 1 ? null : () => hideKid(p, k, true))}
                       </a>))}
@@ -471,7 +472,7 @@ function Shell() {
                   <button className="nav-add" title={`Bring ${l} back`} onClick={() => hideKey(p, false)}>＋ Add</button></div>))}
             </>}
           </div>);
-        })}
+        }); })()}
       </nav>
       {tip && WHAT[tip.p] && <div className="nav-tip" style={{ top: tip.top, left: tip.left + 10 }} role="tooltip"><b>{tip.l}</b><div>{WHAT[tip.p]}</div></div>}
       <div className="drawer-back" onClick={() => setDrawer(false)} />

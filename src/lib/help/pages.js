@@ -111,7 +111,7 @@ export const PAGE_HELP = {
     "A dictionary of every indicator the dashboard has: what it measures, how important it is, and where you can chart it or screen with it.",
     "Indicators are maths on price and volume that help read a chart. This page is where you learn them.",
     "Search or browse. Each row tells you the page and the screen field to use it with."),
-  scanners: P("Pre-built Screens",
+  scanners: P("Pre-Built Screens",
     "Ready-made screens that find stocks matching a pattern: breakouts, new highs, trends turning up and others.",
     "There are thousands of stocks. A pre-built screen finds the few that match what you are looking for in seconds.",
     "Choose a screen from the list, then the market and the timeframe. Select a stock to open it."),

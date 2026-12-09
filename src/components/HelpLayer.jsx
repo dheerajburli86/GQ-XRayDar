@@ -45,7 +45,7 @@ const pageKey = () => { const r = parseHash(); return r.page === "screens" && r.
 // Names start with a capital letter everywhere (Dec 9 2026 meeting): headings, table columns, figure labels, tabs and
 // option buttons are put in Title Case as they appear, so no page has to remember to. Only the element's own text
 // nodes change, and only their first letters: React keeps owning the nodes and rewrites them when the text changes.
-const TITLE_SEL = ".main h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main legend, .main .tbl-title";
+const TITLE_SEL = ".main h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main legend, .main .tbl-title, .main .home-w-title, .main .launch-head, .main .launch-card b, .main .btn, .main label, .main label > span, .main .chip, .main .start-row b, .side .lbl, .side .g, .main .home-w-body .btn";
 const TITLE_SKIP = ".agent-panel, .help-pop, [data-notitle], .md, .msg, .chat-msg, tbody, .brief p";
 function titleText(root = document) {
   for (const el of root.querySelectorAll(TITLE_SEL)) {
