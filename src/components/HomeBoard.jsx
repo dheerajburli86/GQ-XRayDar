@@ -443,7 +443,7 @@ export function HomeBoard() {
   return (
     <section className={`home-board density-${density}`}>
       <div className="row between wrap home-head">
-        <div><h2 className="home-title">My Home</h2><div className="small muted">Yours alone. Drag a widget by its header to move it, drag its bottom-right corner to resize it. It follows you to every device when you are signed in.</div></div>
+        <div><h2 className="home-title">My Home</h2><div className="small muted">Yours alone. Drag a widget by its header to move it, drag its bottom-right corner to resize it, or size them all at once with “All widgets”. It follows you to every device when you are signed in.</div></div>
         <div className="row" style={{ gap: 6 }}>
           {edit && <select value="" onChange={(e) => { if (e.target.value && confirm("Replace your home with this layout?")) setLayout(presetLayout(d, e.target.value)); }}>
             <option value="">Start from a layout…</option><option value="minimal">Only Nifty 50 + Bank Nifty levels</option><option value="india">India trader</option><option value="global">Global markets</option><option value="charts">Charts and heatmaps, no news</option><option value="blank">Empty</option>
@@ -451,6 +451,15 @@ export function HomeBoard() {
           {edit && <select value="" onChange={(e) => { const t = e.target.value; if (!t) return; save([...widgets, { id: uid(), type: t, w: t === "levels" || t === "shortcuts" ? "full" : "half", ...(t === "levels" ? (() => { const { id: _i, ...rest } = presetLayout(d, "india").widgets.find((x) => x.type === "levels") || { refs: [] }; return { ...rest, w: "full" }; })() : t === "shortcuts" ? { pages: [] } : {}) }]); }}>
             <option value="">+ Add a widget…</option>{Object.entries(WIDGETS).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
           </select>}
+          <div className="row hw-all" style={{ gap: 4 }} title="Resize every widget at once; each one can still be changed on its own afterwards">
+            <span className="small muted">All widgets:</span>
+            <select value="" onChange={(e) => { const v = +e.target.value; if (v) save(widgets.map((w) => ({ ...w, span: v, w: v >= 4 ? "full" : "half" }))); }} aria-label="Width of every widget">
+              <option value="">Width…</option><option value="1">¼ width (4 a row)</option><option value="2">½ width (2 a row)</option><option value="3">¾ width</option><option value="4">Full width</option>
+            </select>
+            <select value="" onChange={(e) => { const v = e.target.value; if (!v) return; save(widgets.map((w) => ({ ...w, h: v === "auto" ? null : +v }))); }} aria-label="Height of every widget">
+              <option value="">Height…</option><option value="auto">Automatic</option><option value="220">Small</option><option value="360">Medium</option><option value="520">Large</option><option value="720">Extra large</option>
+            </select>
+          </div>
           <div className="seg" title="How tightly widgets are packed">{[["compact", "Compact"], ["comfortable", "Roomy"]].map(([k, l]) => <button key={k} className={density === k ? "on" : ""} onClick={() => setLayout({ ...lay, density: k })}>{l}</button>)}</div>
           <button className={`btn ${edit ? "primary" : ""}`} onClick={() => setEdit(!edit)}>{edit ? "✓ Done" : "✎ Customise"}</button>
         </div>

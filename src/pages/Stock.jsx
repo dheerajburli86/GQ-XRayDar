@@ -20,6 +20,7 @@ import { StudiesPanel } from "../components/ChartLabPanels.jsx";
 import { StudyPane } from "../components/AnalystPane.jsx";
 import { StudySets } from "../components/StudySets.jsx";
 import { StockOverview } from "../components/StockOverview.jsx";
+import { HeroFundamentals } from "../components/HeroFundamentals.jsx";
 import { CompanyFinancials } from "../components/CompanyFinancials.jsx";
 import { PeerComparison } from "../components/HoldingPanel.jsx";
 import { EVENT_LABEL } from "../../engine/signals.js";
@@ -129,6 +130,7 @@ export default function Stock({ route }) {
         <span className="sep">›</span><a href={href("explorer", { region: sec.region, country: sec.country, sector: sec.sector })}>{sec.sector}</a><span className="sep">›</span>
         <a href={href("explorer", { region: sec.region, country: sec.country, sector: sec.sector, ig: sec.industryGroup })}>{sec.industryGroup}</a></span></div>
         </div>
+        <HeroFundamentals sec={sec} />
         <div className="sh-actions">
           <a className="btn primary" href={href(`chart/${id}`)} title="Open the chart lab for this stock">📈 Chart</a>
           <a className="btn" href={href(`tiles?inst=${encodeURIComponent(`s:${id}`)}`)} title="Charts of this stock and its peers in 2, 3 or 4 columns">▦ Peers' charts</a>

@@ -917,3 +917,15 @@ body.help-off .help-toggle { opacity: .5; }
 .coming-soon h1 { margin: 0; }
 .coming-soon p { max-width: 560px; }
 .cs-badge { display: inline-block; padding: 6px 16px; border-radius: 999px; background: var(--gq-soft); color: var(--gq); border: 2px solid var(--gq); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; font-size: calc(13px * var(--fs, 1)); }
+/* fundamentals beside the stock's name, in the hero card (owner, Dec 2026) */
+.stock-hero .sh-main { flex: 0 1 440px; }
+.stock-hero .sh-actions { flex: 0 1 300px; }
+.hero-fin { flex: 1 1 460px; min-width: 0; border-left: 1px solid var(--line); padding-left: 16px; display: flex; flex-direction: column; gap: 6px; }
+.hero-fin-head { display: flex; gap: 6px; flex-wrap: wrap; justify-content: space-between; }
+.hero-fin-tbl { width: 100%; border-collapse: collapse; font-size: calc(12px * var(--fs, 1)); }
+.hero-fin-tbl th { font-weight: 600; color: var(--muted); text-align: left; padding: 2px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.hero-fin-tbl th.num, .hero-fin-tbl td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.hero-fin-tbl td { padding: 2px 6px; white-space: nowrap; }
+.hero-fin-tbl tbody tr:nth-child(odd) td { background: var(--hover); }
+.hero-fin-tbl td:first-child { color: var(--muted); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+@media (max-width: 1100px) { .hero-fin { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 8px; } }

@@ -791,3 +791,6 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
   it). Home headings are "Analysis Centre" and "User Essentials". GQ Chat in the top bar is a big green pill with a red
   count bubble that pops on change; the unread count polls every 3 s while the tab is visible (30 s hidden, at once on
   focus) and the tab title shows "(n)".
+- Stock page hero now carries P&L / Balance sheet / Cash flow (annual or quarterly, last 4 periods) beside the name
+  (`components/HeroFundamentals.jsx`): India = the same CMIE Prowess tables as the Financial analysis tab
+  (`/api/financials`), else FMP `fundamentals` via `statementTable`. My Home has "All widgets" width / height selects.
