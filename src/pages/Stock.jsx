@@ -15,7 +15,10 @@ import { CompanyNews } from "../components/CompanyNews.jsx";
 import { TvChart, ChartSync } from "../components/TvChart.jsx";
 import { LiveQuote, IntradayChart } from "../components/Live.jsx";
 import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
-import { aggregate, rsc } from "../../engine/indicators.js";
+import { aggregate, rsc, rsi as rsiCalc } from "../../engine/indicators.js";
+import { movingAverage } from "../../engine/studies.js";
+import { ChartLayoutToggle } from "../components/ChartLayoutToggle.jsx";
+import { isInhouse } from "../lib/audience.js";
 import { useIndSettings } from "../lib/indSettings.js";
 import { studyOverlays } from "../lib/chartOverlays.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
@@ -81,6 +84,14 @@ export default function Stock({ route }) {
     const markers = [];
     const so = studyOverlays(b, studies, tf);
     markers.push(...(so.markers || []));
+    // averages of RSI / RSC (Alok Sir, Dec 2026): the Stock page has no RSI pane of its own, so each source gets one, with its averages on it
+    const mk = (t, base, ma) => ({ key: `avg-${t}`, title: `${t === "rsi" ? "RSI (14)" : "RSC"} with averages`, specs: [
+      { type: "line", data: b.time.map((x, i) => ({ time: x, value: base[i] })).filter((x) => Number.isFinite(x.value)), options: { color: "#64748b", lineWidth: 1, lastValueVisible: false, priceLineVisible: false, title: t.toUpperCase() } },
+      ...ma.map((m) => ({ type: "line", data: movingAverage(m.kind, base, m.n).map((v, i) => ({ time: b.time[i], value: v })).filter((x) => Number.isFinite(x.value)), options: { color: m.color, lineWidth: m.width || 2, lastValueVisible: false, priceLineVisible: false, title: `${m.kind} ${m.n}` } })) ] });
+    const avgPanes = [];
+    const pm = so.paneMas || [];
+    if (pm.some((m) => m.src === "rsi")) avgPanes.push(mk("rsi", rsiCalc(b.close, 14), pm.filter((m) => m.src === "rsi")));
+    if (pm.some((m) => m.src === "rsc") && Array.isArray(b.rsc)) avgPanes.push(mk("rsc", b.rsc, pm.filter((m) => m.src === "rsc")));
     markers.sort((x, y) => (x.time < y.time ? -1 : 1));
     return {
       bars: b,
@@ -88,7 +99,7 @@ export default function Stock({ route }) {
         { type: "candles", data: b.time.map((t, i) => ({ time: t, open: b.open[i], high: b.high[i], low: b.low[i], close: b.close[i] })), options: { upColor: ind.colors.up, downColor: ind.colors.down, borderVisible: false, wickUpColor: ind.colors.up, wickDownColor: ind.colors.down }, markers, ...(so.levels.length ? { priceLines: so.levels.map((l) => ({ price: l.price, color: l.color, title: l.title || "" })) } : {}) },
         ...so.price,
       ],
-      panes: so.panes, notes: so.notes,
+      panes: [...so.panes, ...avgPanes], notes: so.notes,
       vol: [{ type: "histogram", data: b.time.map((t, i) => ({ time: t, value: b.volume[i], color: (i && b.close[i] >= b.close[i - 1] ? ind.colors.up : ind.colors.down) + "99" })), options: { priceFormat: { type: "volume" } } }],
     };
   }, [data, tf, ind, studies]);
@@ -160,7 +171,8 @@ export default function Stock({ route }) {
           <div className="card tight">
             <div className="row between wrap" style={{ padding: "0 4px 6px", gap: 6 }}>
               <span className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} />
-                <button className={`btn sm ${showInd ? "primary" : ""}`} onClick={() => setShowInd((v) => !v)}>📈 Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""}</button></span>
+                <button className={`btn sm ${showInd ? "primary" : ""}`} onClick={() => setShowInd((v) => !v)}>📈 Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""}</button>
+                <ChartLayoutToggle value={1} onChange={(n) => n > 1 && navigate("tiles", { inst: `s:${id}`, cols: n, tf })} /></span>
               <Seg value={tf} options={CHART_TFS} onChange={setTf} />
             </div>
             {showInd && <div className="stack" style={{ gap: 6, padding: "0 4px 8px" }}><div className="row"><StudySets kind="studies" value={studies} onLoad={setStudies} /></div><StudiesPanel studies={studies} onChange={setStudies} /></div>}
@@ -177,7 +189,8 @@ export default function Stock({ route }) {
           <div className="card tight">
             <div className="row between wrap" style={{ padding: "0 4px 6px", gap: 6 }}>
               <span className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} />
-                <button className={`btn sm ${showInd ? "primary" : ""}`} onClick={() => setShowInd((v) => !v)}>📈 Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""}</button></span>
+                <button className={`btn sm ${showInd ? "primary" : ""}`} onClick={() => setShowInd((v) => !v)}>📈 Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""}</button>
+                <ChartLayoutToggle value={1} onChange={(n) => n > 1 && navigate("tiles", { inst: `s:${id}`, cols: n, tf })} /></span>
               <Seg value={tf} options={CHART_TFS} onChange={setTf} />
             </div>
             {showInd && <div className="stack" style={{ gap: 6, padding: "0 4px 8px" }}><div className="row"><StudySets kind="studies" value={studies} onLoad={setStudies} /></div><StudiesPanel studies={studies} onChange={setStudies} /></div>}
@@ -246,10 +259,10 @@ function ReturnsStrip({ sn, sec, ww }) {
     <div className="card returns-strip">
       <div className="kpi"><span className="l">Returns (local)</span>
         <div className="retgrid">{[["1W", "1W"], ["1M", "1M"], ["3M", "3M"], ["6M", "6M"], ["1Y", "12M"], ["YTD", "YTD"]].map(([lab, k]) => <div key={lab} className="retcell"><span className="retlab">{lab}</span><b className="retval"><Pct v={sn.ret[k]} /></b></div>)}</div></div>
-      <div className="row wrap small" style={{ gap: 16, marginTop: 8 }}>
+      {isInhouse() && <div className="row wrap small" style={{ gap: 16, marginTop: 8 }}>
         <span><span className="muted">Stage</span> <Badge kind={STAGE_BADGE[sn.stage.id]}>{sn.stage.label}</Badge></span>
         <span><span className="muted">Weight Watcher</span> {ww ? <Badge kind={TREND_BADGE[ww.trend]}>{WW_TREND_LABEL[ww.trend]}</Badge> : "—"}{ww?.last != null ? <span className="muted"> {ww.last.toFixed(3)}% of {sec.country} {sec.sector}</span> : null}</span>
-      </div>
+      </div>}
     </div>
   );
 }
