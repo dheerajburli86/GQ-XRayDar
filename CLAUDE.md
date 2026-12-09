@@ -794,3 +794,10 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
 - Stock page hero now carries P&L / Balance sheet / Cash flow (annual or quarterly, last 4 periods) beside the name
   (`components/HeroFundamentals.jsx`): India = the same CMIE Prowess tables as the Financial analysis tab
   (`/api/financials`), else FMP `fundamentals` via `statementTable`. My Home has "All widgets" width / height selects.
+- **Settings** (`settings` page, ⚙ pinned at the bottom of the left menu; nav group "Settings" is never drawn as a
+  section): Appearance (theme, text size, default market, ₹ unit, currency, period), Left menu (width, icons-only,
+  dropdowns open / closed, section and item order + hide per item: `menu.prefs`, applied by `src/lib/menuPrefs.js`
+  `applyMenuPrefs` in App), Notifications & sounds (`ui.sounds`; WebAudio tones in `src/lib/sound.js`, played when the
+  chat unread count rises and when an alert fires on the Alerts page; browser pop-ups; quiet hours), Home page
+  (`home.launch` sections, guide, news strip), Features (`ui.features`: ⓘ, agent tab, chat button, top-bar tools, Back
+  bar; visible heatmaps), Charts & indicators (IndicatorSettingsPanel), Reset. New keys are in SYNC_KEYS / DOC_KEYS.

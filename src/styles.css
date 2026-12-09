@@ -929,3 +929,16 @@ body.help-off .help-toggle { opacity: .5; }
 .hero-fin-tbl tbody tr:nth-child(odd) td { background: var(--hover); }
 .hero-fin-tbl td:first-child { color: var(--muted); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
 @media (max-width: 1100px) { .hero-fin { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 8px; } }
+/* Settings button pinned to the bottom of the left menu, and the Settings page */
+.side-foot { margin-top: auto; position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 6px 8px; z-index: 2; }
+.side-settings { font-weight: 700; }
+.side-settings .ic { font-size: 1.15em; }
+.set-row { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.set-row:last-child { border-bottom: 0; }
+.set-l { flex: 1 1 260px; min-width: 0; }
+.set-c { flex: 0 1 auto; display: flex; align-items: center; }
+.menu-ed-group { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.menu-ed-g { display: flex; justify-content: space-between; align-items: center; padding-bottom: 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .06em; font-size: calc(12px * var(--fs, 1)); }
+.menu-ed-item { padding: 2px 0; }
+.menu-ed-item.off { opacity: .5; }
+.menu-ed-kids { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 2px 0 6px 28px; }

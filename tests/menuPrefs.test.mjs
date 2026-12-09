@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyMenuPrefs, moveIn } from "../src/lib/menuPrefs.js";
+import { inQuietHours } from "../src/lib/sound.js";
+
+const tree = [["A", [["a1", "", "A1"], ["a2", "", "A2", [["c1", "", "C1"], ["c2", "", "C2"]]]]], ["B", [["b1", "", "B1"]]]];
+test("menu order, hidden items and new items", () => {
+  const out = applyMenuPrefs(tree, { groups: ["B"], items: { A: ["a2"] }, hidden: ["c1", "b1"] });
+  assert.deepEqual(out.map(([g]) => g), ["B", "A"]);
+  assert.deepEqual(out[0][1], []);
+  assert.deepEqual(out[1][1].map(([k]) => k), ["a2", "a1"]);
+  assert.deepEqual(out[1][1][0][3].map(([k]) => k), ["c2"]);
+  assert.deepEqual(applyMenuPrefs(tree, null).map(([g]) => g), ["A", "B"]);
+  assert.equal(applyMenuPrefs(tree, { hidden: ["b1"] }, { keepHidden: true })[1][1].length, 1);
+  assert.deepEqual(moveIn(["x", "y", "z"], 2, -1), ["x", "z", "y"]);
+});
+test("quiet hours wrap past midnight", () => {
+  const p = { quietHours: true, quietFrom: "22:00", quietTo: "07:00" };
+  assert.equal(inQuietHours(p, new Date(2026, 0, 1, 23, 0)), true);
+  assert.equal(inQuietHours(p, new Date(2026, 0, 1, 6, 59)), true);
+  assert.equal(inQuietHours(p, new Date(2026, 0, 1, 12, 0)), false);
+  assert.equal(inQuietHours({ quietHours: false }, new Date()), false);
+});

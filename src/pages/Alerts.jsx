@@ -15,7 +15,8 @@ import { DataTable } from "../components/DataTable.jsx";
 import { InstrumentPicker } from "../components/pickers.jsx";
 import { ALERT_TEMPLATES, evaluateAlerts, templateById } from "../../engine/alerts.js";
 import { RULES, describeRule, evaluateRule, normalizeParams } from "../../engine/rules.js";
-import { usePersistent, uid } from "../lib/storage.js";
+import { usePersistent, uid, load } from "../lib/storage.js";
+import { playSound, DEFAULT_SOUNDS, inQuietHours } from "../lib/sound.js";
 import { ConditionRow } from "./Screener.jsx";
 import { RuleEditor, ReportCard } from "../components/RuleCard.jsx";
 import { useAccount } from "../components/Account.jsx";
@@ -67,7 +68,11 @@ export default function Alerts({ route }) {
     const fresh = matches.filter((m) => !seen.has(m.key)).map((m) => ({ ...m, firstSeen: new Date().toISOString(), read: false }));
     if (fresh.length) {
       setInbox([...fresh, ...inbox].slice(0, 2000));
-      if (typeof Notification !== "undefined" && Notification.permission === "granted" && fresh.length) new Notification("GQ XRayDar", { body: `${fresh.length} new alert${fresh.length > 1 ? "s" : ""}` });
+      const snd = { ...DEFAULT_SOUNDS, ...(load("ui.sounds", DEFAULT_SOUNDS) || {}) };
+      if (!inQuietHours(snd)) {
+        playSound(snd.alert, snd.volume);
+        if (snd.desktopAlert && typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("GQ XRayDar", { body: `${fresh.length} new alert${fresh.length > 1 ? "s" : ""}` });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matches]);

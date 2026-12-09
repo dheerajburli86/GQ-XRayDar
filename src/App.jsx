@@ -19,6 +19,9 @@ import { TelegramLinkWatcher } from "./components/TelegramLink.jsx";
 import { onUnread } from "./lib/community.js";
 import { NAV, NAV_TREE, searchPages, WHAT, MENU_MINIMISED, ADMIN_ONLY, NOT_IN_MENU, navMatches } from "./lib/nav.js";
 import { useHeatmapCats, catOfRoute } from "./lib/heatmapCats.js";
+import { applyMenuPrefs, EMPTY_MENU_PREFS } from "./lib/menuPrefs.js";
+import { playSound, DEFAULT_SOUNDS, inQuietHours } from "./lib/sound.js";
+import { useFeatures } from "./lib/uiPrefs.js";
 import { useExtras, searchInstruments } from "./lib/instruments.js";
 import { AgentPanel } from "./components/AgentPanel.jsx";
 import { resolveTheme, watchSystemTheme } from "./lib/theme.js";
@@ -92,6 +95,7 @@ const pages = {
   sectors: page("sectors", () => import("./pages/SectorAnalysis.jsx")),
   macro: page("macro", () => import("./pages/Macro.jsx")),
   idx: page("idx", () => import("./pages/IndicesHub.jsx")),
+  settings: page("settings", () => import("./pages/Settings.jsx")),
   chart: page("chart", () => import("./pages/ChartLab.jsx")),
   scanners: page("scanners", () => import("./pages/Scanners.jsx")),
   indicators: page("indicators", () => import("./pages/IndicatorLibrary.jsx")),
@@ -276,6 +280,21 @@ function Shell() {
   const sideW = Number.isFinite(+sideWRaw) && +sideWRaw >= 160 && +sideWRaw <= 520 ? Math.round(+sideWRaw) : 228; // a bad saved width must never hide the menu
   const [unread, setUnread] = useState(0);
   useEffect(() => (acct.me ? onUnread(setUnread) : undefined), [acct.me]);
+  // a sound (and, if chosen, a browser pop-up) when the unread count goes UP, per the person's Settings → Notifications
+  const [sounds] = usePersistent("ui.sounds", DEFAULT_SOUNDS);
+  const prevUnread = useRef(null);
+  useEffect(() => {
+    const before = prevUnread.current; prevUnread.current = unread;
+    if (before == null || unread <= before) return;
+    const p = { ...DEFAULT_SOUNDS, ...(sounds || {}) };
+    if (inQuietHours(p)) return;
+    playSound(p.chat, p.volume);
+    if (p.desktopChat && document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      try { new Notification("GQ Chat", { body: `${unread} unread message${unread > 1 ? "s" : ""}`, tag: "gq-chat" }); } catch { /* blocked */ }
+    }
+  }, [unread]); // eslint-disable-line react-hooks/exhaustive-deps
+  const feat = useFeatures();
+  const [menuPrefs] = usePersistent("menu.prefs", EMPTY_MENU_PREFS);
   // the browser tab says it too, so a new message is noticed even from another tab
   useEffect(() => { const base = document.title.replace(/^\(\d+\+?\) /, ""); document.title = unread > 0 ? `(${unread > 99 ? "99+" : unread}) ${base}` : base; }, [unread]);
   const [menuQ, setMenuQ] = useState("");
@@ -361,7 +380,7 @@ function Shell() {
             <div className="g">Matches</div>
             {menuHits.length ? menuHits.map(({ page: p, label: l, group }) => navItem(p, NAV.flatMap(([, it]) => it).find(([k]) => k === p)?.[1], l, group)) : <div className="small muted" style={{ padding: "4px 14px" }}>No menu item matches.</div>}
           </div>
-        ) : NAV_TREE.map(([g, all]) => [g, all.filter(([p]) => !isHidden(p) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, items]) => (
+        ) : applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings"), menuPrefs).map(([g, all]) => [g, all.filter(([p]) => !isHidden(p) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, items]) => (
           <div className="navgroup" key={g}>
             <div className="g">{g}</div>
             {items.map(([p, ic, l, kids]) => {
@@ -381,6 +400,11 @@ function Shell() {
             })}
           </div>
         ))}
+        <div className="side-foot">
+          <a href={href("settings")} className={`navitem side-settings ${route.page === "settings" ? "active" : ""}`} title="Settings: look, left menu, sounds, home page and features" aria-label="Settings">
+            <span className="ic">⚙</span><span className="lbl">Settings</span>
+          </a>
+        </div>
       </nav>
       {tip && WHAT[tip.p] && <div className="nav-tip" style={{ top: tip.top, left: tip.left + 10 }} role="tooltip"><b>{tip.l}</b><div>{WHAT[tip.p]}</div></div>}
       <div className="drawer-back" onClick={() => setDrawer(false)} />
@@ -392,24 +416,24 @@ function Shell() {
         <div className="topbar">
           <button className="btn sm hamb" onClick={() => setDrawer(true)} title="Menu" aria-label="Menu">☰</button>
           <CommandBar />
-          {acct.me && <a className={`gqchat-btn ${route.page === "community" ? "on" : ""} ${unread > 0 ? "has-unread" : ""}`} href={href("community")} title={unread > 0 ? `GQ Chat: ${unread} unread message${unread > 1 ? "s" : ""}` : "GQ Chat: your chats, groups and rooms"}>
+          {acct.me && feat.chatButton && <a className={`gqchat-btn ${route.page === "community" ? "on" : ""} ${unread > 0 ? "has-unread" : ""}`} href={href("community")} title={unread > 0 ? `GQ Chat: ${unread} unread message${unread > 1 ? "s" : ""}` : "GQ Chat: your chats, groups and rooms"}>
             <span className="gqchat-ic" aria-hidden>💬</span><span className="gqchat-t">GQ Chat</span>{unread > 0 && <span key={unread} className="gqchat-badge">{unread > 99 ? "99+" : unread}</span>}</a>}
           <div className="grow" />
           <span className="small muted m-hide" title="Latest session in the data">As of <b className="mono">{d.info?.asOf}</b></span>
           <button className="btn sm" onClick={() => d.reload()} title="Reload the latest calculation run without reloading the page">↻</button>
-          <span className="m-hide"><PageDownload route={route} asOf={d.info?.asOf} /></span>
+          {feat.topTools && <span className="m-hide"><PageDownload route={route} asOf={d.info?.asOf} /></span>}
           <div className="seg theme-seg" title="Appearance">
             {[["light", "☀", "Light"], ["dark", "☾", "Dark"], ["system", "Auto", "Same as device"]].map(([k, ic, l]) => <button key={k} className={d.settings.theme === k ? "on" : ""} onClick={() => d.setSetting("theme", k)} title={l}>{ic}</button>)}
           </div>
           <span className="m-hide"><FontSizer /></span>
           <button className="btn sm help-toggle" onClick={() => window.dispatchEvent(new Event("gqta-help-toggle"))} title="Show or hide the ⓘ explainers (tap any ⓘ to learn what a section means)">ⓘ</button>
-          <SendToChatButton title={pageTitle(route)} />
+          {feat.topTools && <SendToChatButton title={pageTitle(route)} />}
           <AccountMenu />
         </div>
         <ErrorBoundary silent><NewsTicker /></ErrorBoundary>
         <DataWindow />
         <div className="content">
-          {route.page !== "home" && <BackBar compact={["screens", "tiles", "workspace", "chart"].includes(route.page)} />}
+          {route.page !== "home" && feat.backBar && <BackBar compact={["screens", "tiles", "workspace", "chart"].includes(route.page)} />}
           {loadErr && (
             <div className="note warn row between" role="alert" style={{ marginBottom: 8 }}>
               <span>Some data on this page could not be loaded ({String(loadErr).slice(0, 160)}). Check the connection and try again.</span>
@@ -423,7 +447,7 @@ function Shell() {
           </ErrorBoundary>
         </div>
       </div>
-      <ErrorBoundary silent><AgentPanel /></ErrorBoundary>
+      {feat.agentTab && <ErrorBoundary silent><AgentPanel /></ErrorBoundary>}
       <ErrorBoundary silent><HelpLayer /></ErrorBoundary>
       <ErrorBoundary silent><QuickLookHost /></ErrorBoundary>
       <ErrorBoundary silent><TelegramLinkWatcher /></ErrorBoundary>

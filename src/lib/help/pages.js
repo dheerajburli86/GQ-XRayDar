@@ -3,6 +3,10 @@
 const P = (title, what, why, how, full) => ({ title, full, what, why, how });
 
 export const PAGE_HELP = {
+  settings: P("Settings",
+    "Where you set up the dashboard the way you like it: colours and text size, the order of the left menu and what it shows, sounds for new messages and alerts, what the home page shows, and which buttons you see.",
+    "Everyone works differently. Hiding what you never use and putting what you use most on top saves clicks every day.",
+    "Pick a tab at the top. Changes save at once and follow you to every device you sign in on. 'Reset' puts everything back as it came."),
   analysis: P("Analysis Centre",
     "One place to study any stock, ETF or index. Pick how you want to read it: Fundamental (the company's accounts, no chart), Technical (charts and indicators) or Techno-Fundamental (both side by side).",
     "Some people only care about the business, some only about the price chart. Choosing the mode up front shows you only what you need.",

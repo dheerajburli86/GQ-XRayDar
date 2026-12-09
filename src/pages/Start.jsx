@@ -9,6 +9,7 @@ import { useAccount } from "../components/Account.jsx";
 import { isHidden } from "../lib/features.js";
 import { usePersistent } from "../lib/storage.js";
 import { HomeBoard } from "../components/HomeBoard.jsx";
+import { DEFAULT_LAUNCH } from "../lib/uiPrefs.js";
 
 
 const setBodyPoint = (p) => {
@@ -39,9 +40,13 @@ const LAUNCH = [
 ];
 
 function HomeLaunch() {
+  const [l0] = usePersistent("home.launch", DEFAULT_LAUNCH);
+  const l = { ...DEFAULT_LAUNCH, ...(l0 || {}) };
+  const show = [l.cc, l.ac, l.ue];
+  if (!show.some(Boolean)) return null;
   return (
     <section className="stack" style={{ gap: 8 }}>
-      {LAUNCH.map(([head, cards]) => (
+      {LAUNCH.filter((_, i) => show[i]).map(([head, cards]) => (
         <div key={head} className="stack" style={{ gap: 6 }}>
           <div className="launch-head">{head}</div>
           <div className="home-launch">

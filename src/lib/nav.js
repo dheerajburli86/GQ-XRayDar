@@ -25,6 +25,8 @@ const NAV_RAW = [
   ]],
   // internal tools: never in the sidebar (owner, Dec 2026); admins open them from the account menu
   ["Admin", [["data", "⛁", "Data centre"], ["admin", "⚿", "People & access"]]],
+  // pinned to the bottom of the sidebar as a button, not drawn as a section
+  ["Settings", [["settings", "⚙", "Settings"]]],
 ];
 /** Menu labels are shown in Title Case everywhere (menu, Start page, search, shortcuts). */
 export const NAV_TREE = NAV_RAW.map(([g, items]) => [titleCase(g), items.map(([p, ic, l, kids]) => [p, ic, titleCase(l), kids ? kids.map(([k, i2, l2]) => [k, i2, titleCase(l2)]) : null])]);
@@ -62,6 +64,7 @@ export const NOT_IN_MENU = new Set(["admin", "data"]);
 
 // Words that should also find a page from the top search box (the menu label and the page key are always searched).
 const PAGE_WORDS = {
+  settings: "settings preferences customise customize theme sound notifications menu order hide features sidebar",
   analysis: "analysis centre center stock analysis stocks stock search find look up symbol company name etf index", sectors: "sector analysis sectors industries india us global", macro: "macro india global economy rates yields fx currency rupee dollar oil gold", idx: "indices index exchange nifty sensex s&p gq indices methodology weights", home: "start home welcome", market: "market brief command centre center dashboard summary", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
   xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", indices: "indices cw ew house index",
   ewcw: "ewcw ew cw equal weight cap weight participation", ww: "ww weight watcher weights", myindex: "my indices custom index",
@@ -96,6 +99,7 @@ export function searchPages(q, hidden = () => false) {
 /** One line per menu item: what it is for (Start page rows and the menu's hover bubbles). */
 export const WHAT = {
   home: "This page. Nothing opens until you choose.",
+  settings: "Your dashboard settings: look, left menu order and what it shows, sounds and notifications, home page and features.",
   analysis: "Analysis Centre: search any stock, ETF or index and read it Fundamental, Technical or Techno-Fundamental (both together).",
   "analysis?view=fa": "Fundamental only: company, financial statements (P&L, balance sheet, cash flow), valuation and peers. No chart.",
   "analysis?view=ta": "Technical only: charts, indicators, technical rating and relative strength.",
