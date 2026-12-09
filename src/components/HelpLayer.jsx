@@ -3,7 +3,7 @@
 // figure labels, chosen tabs / buttons and picker labels whose text matches the glossary (src/lib/help/terms.js) or,
 // for the page title, the page's entry (src/lib/help/pages.js). CSS draws the ⓘ after the element; a click on that
 // ⓘ (found from where the element's own text ends) opens a plain-English card instead of the element's own action.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TERMS } from "../lib/help/terms.js";
 import { UI_TERMS } from "../lib/help/uiTerms.js";
 import { PAGE_HELP } from "../lib/help/pages.js";
@@ -16,10 +16,11 @@ import { glocomHidden } from "../lib/audience.js";
 const ALL_TERMS = [...TERMS, ...UI_TERMS]; // finance meanings first, everyday labels after
 const TERM = new Map(ALL_TERMS.map((t) => [t.key, t]));
 // Every heading, column, figure label, tab, option button and labelled control (owner: "literally each and every thing").
-const SEL = ".page-head h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main label, .main legend, .main .btn";
+const SEL = ".page-head h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main label, .main legend, .main .btn, .main .chip, .main .badge, .main .pill, .main .tbl-title, .main .sub-head, .main summary";
 // these always get an ⓘ, with a card built from the page's own explanation when the label is not in the glossary
-const ALWAYS = ".page-head h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main label, .main legend";
-const SKIP = ".topbar, .nav, .agent-panel, .help-pop, .navitem, [data-nohelp], tbody, .backbar";
+// (owner, 9 Dec 2026: "every member of the dashboard, however small", so buttons, chips and badges are in it too)
+const ALWAYS = ".page-head h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main label, .main legend, .main .btn, .main .chip, .main .badge, .main .pill, .main .tbl-title, .main .sub-head, .main summary";
+const SKIP = ".topbar, .nav, .agent-panel, .help-pop, .navitem, [data-nohelp], tbody, .backbar, .launch-card, .home-w-title, .start-row .grow, .nav-i";
 const SKIP_TAGS = new Set(["SELECT", "OPTION", "INPUT", "TEXTAREA", "SCRIPT", "STYLE", "svg", "SVG", "BUTTON"]);
 
 /** The element's own words (not the options of a select inside a label, not a nested button). */
@@ -119,7 +120,7 @@ export default function HelpLayer() {
   useEffect(() => { document.body.classList.toggle("help-off", !on); save("help.icons", on); }, [on]);
   useEffect(() => {
     const t = () => setOn((v) => !v);
-    const o = (ev) => { const d = ev.detail || {}; setPop({ id: d.id || "entry:x", entry: d.entry || null, label: d.label || "", x: d.x ?? 200, y: d.y ?? 200 }); };
+    const o = (ev) => { const d = ev.detail || {}; setPop({ id: d.id || "entry:x", entry: d.entry || null, label: d.label || "", x: d.x ?? 200, y: d.y ?? 200, hover: !!d.hover, side: d.side || null }); };
     window.addEventListener("gqta-help-toggle", t);
     window.addEventListener("gqta-help-open", o);
     return () => { window.removeEventListener("gqta-help-toggle", t); window.removeEventListener("gqta-help-open", o); };
@@ -145,10 +146,36 @@ export default function HelpLayer() {
     return () => { clearTimeout(timer); mo.disconnect(); window.removeEventListener("hashchange", soon); document.removeEventListener("change", soon, true); window.removeEventListener("click", click, true); };
   }, []);
 
+  // Hovering an ⓘ is enough to open its card (owner, 9 Dec 2026); a card opened by hover closes when the pointer leaves
+  // both the ⓘ and the card. A click still opens it and keeps it open.
+  const popRef = useRef(null);
+  useEffect(() => { popRef.current = pop; }, [pop]);
+  useEffect(() => {
+    let openT = null, closeT = null, last = null;
+    const move = (e) => {
+      if (document.body.classList.contains("help-off")) return;
+      const t = e.target;
+      if (t?.closest?.(".help-pop, .nav-i")) { clearTimeout(closeT); closeT = null; clearTimeout(openT); return; }
+      const el = t?.closest?.("[data-help]");
+      if (el && !el.closest(SKIP) && onIcon(el, e.clientX, e.clientY)) {
+        clearTimeout(closeT); closeT = null;
+        if (last === el && popRef.current) return;
+        clearTimeout(openT);
+        const x = e.clientX, y = e.clientY;
+        openT = setTimeout(() => { last = el; setPop({ id: el.dataset.help, label: el.dataset.helpLabel || "", x, y, hover: true }); }, 150);
+        return;
+      }
+      clearTimeout(openT);
+      if (popRef.current?.hover && !closeT) closeT = setTimeout(() => { closeT = null; last = null; if (popRef.current?.hover) setPop(null); }, 350);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => { window.removeEventListener("pointermove", move); clearTimeout(openT); clearTimeout(closeT); };
+  }, []);
+
   useEffect(() => {
     if (!pop) return;
     const esc = (e) => { if (e.key === "Escape") setPop(null); };
-    const away = (e) => { if (!e.target.closest?.(".help-pop")) setPop(null); };
+    const away = (e) => { if (!e.target.closest?.(".help-pop, .nav-i")) setPop(null); };
     window.addEventListener("keydown", esc);
     const t = setTimeout(() => window.addEventListener("pointerdown", away), 0);
     return () => { window.removeEventListener("keydown", esc); window.removeEventListener("pointerdown", away); clearTimeout(t); };
@@ -160,6 +187,7 @@ export default function HelpLayer() {
   const w = 380, left = Math.max(8, Math.min(pop.x - 20, window.innerWidth - w - 8));
   const below = pop.y < window.innerHeight * 0.55;
   const style = phone ? { left: 8, right: 8, bottom: 8, maxHeight: "70vh" }
+    : pop.side === "right" ? { left: Math.min(pop.x + 10, window.innerWidth - w - 8), width: w, maxHeight: "70vh", top: Math.max(8, Math.min(pop.y - 30, window.innerHeight * 0.3)) }
     : { left, width: w, maxHeight: "70vh", ...(below ? { top: pop.y + 14 } : { bottom: window.innerHeight - pop.y + 14 }) };
   return (
     <div className="help-pop card" role="dialog" aria-label={e.title} style={style}>

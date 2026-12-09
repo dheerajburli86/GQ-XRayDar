@@ -21,7 +21,7 @@ import { resolveAudience, isRestricted, audiencePending, isInhouse, restrictedLi
 import { useHeatmapCats, catOfRoute, CAT_BY_KEY, moveKey } from "./lib/heatmapCats.js";
 import { applyMenuPrefs, EMPTY_MENU_PREFS, moveBefore, toggleHidden } from "./lib/menuPrefs.js";
 import { openHelp } from "./lib/helpOpen.js";
-import { PAGE_HELP } from "./lib/help/pages.js";
+import { menuHelp } from "./lib/help/menuHelp.js";
 import { playSound, DEFAULT_SOUNDS, inQuietHours } from "./lib/sound.js";
 import { useFeatures } from "./lib/uiPrefs.js";
 import { useExtras, searchInstruments } from "./lib/instruments.js";
@@ -271,8 +271,8 @@ function Shell() {
   const route = useRoute();
   const [collapsed, setCollapsed] = usePersistent("navCollapsed", typeof window !== "undefined" && window.innerWidth < 760);
   const acct = useAccount();
-  const [sideWRaw, setSideW] = usePersistent("navWidth", 228);
-  const sideW = Number.isFinite(+sideWRaw) && +sideWRaw >= 160 && +sideWRaw <= 520 ? Math.round(+sideWRaw) : 228; // a bad saved width must never hide the menu
+  const [sideWRaw, setSideW] = usePersistent("navWidth", 256);
+  const sideW = Number.isFinite(+sideWRaw) && +sideWRaw >= 160 && +sideWRaw <= 520 ? Math.round(+sideWRaw) : 256; // a bad saved width must never hide the menu
   const [unread, setUnread] = useState(0);
   useEffect(() => (acct.me ? onUnread(setUnread) : undefined), [acct.me]);
   // a sound (and, if chosen, a browser pop-up) when the unread count goes UP, per the person's Settings → Notifications
@@ -357,16 +357,12 @@ function Shell() {
     else setMenuPrefs({ ...EMPTY_MENU_PREFS, ...menuPrefs, kids: { ...(menuPrefs.kids || {}), [parent]: moveBefore(all, key, before) } });
     setDragNav(null);
   };
-  // the ⓘ card for a menu entry: the page's own help when it has one, else the menu's one-line description
-  const navHelp = (e, key, label) => {
-    const page = key.split("?")[0].replace(/^heatmap:.*/, "heatmap");
-    if (PAGE_HELP[key]) return openHelp(e, { id: `page:${key}` });
-    if (WHAT[key] || !PAGE_HELP[page]) return openHelp(e, { entry: { title: label, what: WHAT[key] || WHAT[page] || `${label} is one of the pages of XRayDar.`, why: PAGE_HELP[page]?.why || "It is one of the tools in the left menu.", how: "Click the name to open it. Drag it to move it in the menu; ✕ hides it, and you can bring it back from the same place (or from Settings → Left menu)." } });
-    return openHelp(e, { id: `page:${page}` });
-  };
+  // the ⓘ card for a menu entry: What it means / Why people use it / How to use it here (src/lib/help/menuHelp.js)
+  const navCard = (key, label) => menuHelp(key, label) || { title: label, what: WHAT[key] || `${label} is one of the pages of XRayDar.`, why: "It is one of the tools of the dashboard.", how: "Click the name to open it." };
+  const navHelp = (e, key, label, hover) => { if (hover) { clearTimeout(tipT.current); setTip(null); } openHelp(e, { entry: navCard(key, label), hover, side: "right" }); };
   const navTools = (key, label, onHide) => !collapsed && (
     <span className="navtools">
-      <button className="nav-i" title={`What is ${label}?`} aria-label={`What is ${label}?`} onClick={(e) => navHelp(e, key, label)}>ⓘ</button>
+      <button className="nav-i" type="button" aria-label={`What is ${label}?`} onMouseEnter={(e) => navHelp(e, key, label, true)} onClick={(e) => navHelp(e, key, label, false)}>ⓘ</button>
       {onHide && <button className="nav-x" title={`Hide ${label} from the menu`} aria-label={`Hide ${label}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onHide(); }}>✕</button>}
     </span>);
   const parentOn = (p) => navMatches(p, route) || (p === "analysis" && route.page === "stock") || (p === "heatmap" && route.page === "xasset");
@@ -411,7 +407,7 @@ function Shell() {
   return (
     <div className={`shell ${collapsed ? "collapsed" : ""} ${drawer ? "drawer-open" : ""}`} style={collapsed ? undefined : { "--side-w": `${sideW}px` }}>
       <nav className="side">
-        {!collapsed && <div className={`side-grip ${drag ? "on" : ""}`} onPointerDown={startDrag} onDoubleClick={() => setSideW(228)} title="Drag to resize · double-click to reset" />}
+        {!collapsed && <div className={`side-grip ${drag ? "on" : ""}`} onPointerDown={startDrag} onDoubleClick={() => setSideW(256)} title="Drag to resize · double-click to reset" />}
         <div className="brand" onClick={() => setCollapsed(!collapsed)} style={{ cursor: "pointer" }} title="Collapse / expand">
           <div className="logo">GQ</div>
           <div className="bt"><div className="t1">GQ XRayDar</div><div className="t2">Global market intelligence · {d.mode === "demo" ? "demo data" : "live data"}</div></div>

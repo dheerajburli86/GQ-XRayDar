@@ -67,8 +67,7 @@ export default function Watchlists() {
 
   // ---- list actions
   const create = () => {
-    const nm = newName.trim();
-    if (!nm) return;
+    const nm = newName.trim() || `Watchlist ${keys.length + 1}`; // as many lists as anyone wants: a blank name gets a numbered one
     const id = uid();
     setWls({ ...(wls || {}), [id]: normaliseList({ name: nm, ids: [], weights: {} }) });
     pick(id); setNewName("");
@@ -158,7 +157,7 @@ export default function Watchlists() {
       <PageHead title="Watchlists" sub="Live prices for India and US stocks during market hours (Zerodha Kite / Massive), the price each stock was added at, targets, stops, notes and any screen field as a column. Lists also feed alerts, backtests and the GQ Agent.">
         <Select label="List" value={cur} options={keys.map((k) => ({ value: k, label: `${wls[k].name} (${(wls[k].ids || []).length})` }))} onChange={pick} />
         <input placeholder="New list name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ width: 140 }} />
-        <button className="btn sm primary" disabled={!newName.trim()} onClick={create}>Create</button>
+        <button className="btn sm primary" onClick={create} title="Add another watchlist: there is no limit on how many you keep">＋ New watchlist</button>
         {wl && <ShareButton sourceKey="watchlists" item={cur} title={wl.name} />}
         {wl && <button className="btn sm" onClick={rename}>Rename</button>}
         {wl && <button className="btn sm ghost" onClick={del} title="Delete this list">🗑</button>}

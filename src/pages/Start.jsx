@@ -10,7 +10,8 @@ import { isHidden } from "../lib/features.js";
 import { usePersistent } from "../lib/storage.js";
 import { HomeBoard } from "../components/HomeBoard.jsx";
 import { DEFAULT_LAUNCH } from "../lib/uiPrefs.js";
-import { openHelp } from "../lib/helpOpen.js";
+import { helpIconProps } from "../lib/helpOpen.js";
+import { menuHelp } from "../lib/help/menuHelp.js";
 
 
 const setBodyPoint = (p) => {
@@ -54,8 +55,7 @@ function HomeLaunch() {
             {cards.map(([to, label, what, cls]) => (
               <a key={to} className={`launch-card ${cls || ""}`} href={href(to)} title={what}>
                 <b>{label}</b>
-                <button className="nav-i" aria-label={`What is ${label}?`} title={`What is ${label}?`}
-                  onClick={(e) => openHelp(e, { entry: { title: label, what, why: "It is a shortcut on your home page, so you reach this screen in one click.", how: "Click the name to open it. Settings → Home page chooses which shortcut rows are shown." } })}>ⓘ</button>
+                <button {...helpIconProps(menuHelp(to, label.replace(/^\S+\s/, "")) || { title: label, what, why: "It is a shortcut on your home page.", how: "Click the name to open it." })}>ⓘ</button>
               </a>))}
           </div>
         </div>
@@ -89,7 +89,7 @@ export default function Start() {
               <div key={p} className={`start-row ${pointed === p ? "on" : ""}`} onMouseEnter={() => point(p)} onMouseLeave={() => point(null)} onFocus={() => point(p)} onBlur={() => point(null)}>
                 <span className="ic" style={{ width: 20, textAlign: "center" }}>{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span>
                 <div className="grow">
-                  <a href={href(p)}><b>{label}</b></a>
+                  <a href={href(p)}><b>{label}</b></a> <button {...helpIconProps(menuHelp(p, label) || { title: label, what: WHAT[p] || label, why: "It is one of the pages of XRayDar.", how: "Select Open to go to the page." })}>ⓘ</button>
                   <div className="small muted">{WHAT[p] || ""}</div>
                 </div>
                 <button className="btn sm ghost start-show" onClick={() => { point(p); setTimeout(() => point(null), 5000); }} title="Show where it sits in the menu">◀ Show Me</button>

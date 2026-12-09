@@ -139,7 +139,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.put("/api/docs/:key", async (req, { key }) => {
     const u = await auth.web(req);
     if (!DOC_KEYS.test(key)) throw new HttpError(400, `unknown document ${key}`);
-    const body = await readJson(req, 2_000_000);
+    const body = await readJson(req, 25_000_000); // no cap on how many watchlists / portfolios a person keeps (owner, 9 Dec 2026)
     const value = await userdata.putDoc(u.id, key, body.value);
     // what this person shares from this document follows the saved version (an item they deleted stops being shared)
     try { await community.refreshFromDoc(u.id, key, body.value); } catch (e) { log(`[share] refresh ${key}: ${e.message}`); }

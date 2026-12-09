@@ -98,7 +98,7 @@ export default function Portfolio() {
   const [newName, setNewName] = useState("");
   const put = (patch) => setPfs((all) => (Array.isArray(all) ? all : []).map((p) => (p.id === curId ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p)));
 
-  const create = () => { const nm = newName.trim(); if (!nm) return; const p = newPortfolio(nm, "INR"); /* the first import switches it to the trades' own currency */ setPfs([...pfs, p]); pick(p.id); setNewName(""); };
+  const create = () => { const nm = newName.trim() || `Portfolio ${pfs.length + 1}`; /* as many portfolios as anyone wants: a blank name gets a numbered one */ const p = newPortfolio(nm, "INR"); /* the first import switches it to the trades' own currency */ setPfs([...pfs, p]); pick(p.id); setNewName(""); };
   const hasImb = pfs.some((p) => p.name === IMB_V7_NAME);
   const createImb = () => {
     const parts = IMB_V7_FILES.map((f) => parseTradesCsv(f.csv, tradeResolver(d), { defaultDate: f.date }));
@@ -117,7 +117,7 @@ export default function Portfolio() {
         <Select label="Portfolio" value={curId || ""} options={pfs.map((p) => ({ value: p.id, label: `${p.name} (${(p.txs || []).length} trades)` }))} onChange={pick} />
         {pf && <Select label="Show values in" value={pf.base || "INR"} options={BASES} onChange={(v) => put({ base: v })} />}
         <input placeholder="New portfolio name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ width: 160 }} />
-        <button className="btn sm primary" disabled={!newName.trim()} onClick={create}>Create</button>
+        <button className="btn sm primary" onClick={create} title="Add another portfolio: there is no limit on how many you keep">＋ New portfolio</button>
         {!hasImb && <button className="btn sm" onClick={createImb} title="Creates the portfolio from the desk's two trade files (27 and 30 Nov 2026)">＋ {IMB_V7_NAME} (from the 2 trade files)</button>}
         {pf && <ShareButton sourceKey="portfolios" item={pf.id} title={pf.name} />}
         {pf && <button className="btn sm" onClick={rename}>Rename</button>}

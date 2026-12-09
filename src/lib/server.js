@@ -64,9 +64,15 @@ function push(key, value) {
 }
 
 /** After sign-in: the account's copy wins; keys only this browser has are uploaded. */
-export async function startSync() {
+export async function startSync(owner) {
   if (!SERVER_ON || syncing) return;
   syncing = true;
+  // Lists kept in this browser belong to whoever was signed in when they were saved. After a switch to another account
+  // they must not be uploaded into it: drop them and take the new account's own copy from the server.
+  const who = String(owner || "").toLowerCase();
+  let prev = null; try { prev = localStorage.getItem("gq.syncOwner"); } catch { /* blocked */ }
+  if (who && prev && prev !== who) for (const k of localKeys()) if (SYNC_KEYS.test(k)) { try { localStorage.removeItem(`gqta.v1.${k}`); } catch { /* blocked */ } }
+  if (who) { try { localStorage.setItem("gq.syncOwner", who); } catch { /* blocked */ } }
   const remote = await api("GET", "/api/docs");
   for (const [k, v] of Object.entries(remote)) if (SYNC_KEYS.test(k)) save(k, v, { fromServer: true });
   for (const k of localKeys()) if (SYNC_KEYS.test(k) && !(k in remote)) { const v = load(k, undefined); if (v !== undefined) push(k, v); }

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { CHAT_ONLY } from "../lib/chatOnly.js";
 import { readRecoveryLink, resetErrorText } from "../lib/authLink.js";
 import { auth, LOGIN_REQUIRED, SERVER_ON, api, startSync } from "../lib/server.js";
+import { rememberSession, savedAccounts, switchTo, addAnotherAccount, forgetAccount, takePrefillEmail, setAccountName } from "../lib/accounts.js";
 
 const Ctx = createContext({ session: null, me: null, serverOn: false });
 
@@ -28,8 +29,8 @@ export function AccountProvider({ children }) {
 
   useEffect(() => {
     if (!auth) { setSession(null); return; }
-    auth.getSession().then(({ data }) => setSession(data.session || null));
-    const { data } = auth.onAuthStateChange((e, s) => { if (e === "PASSWORD_RECOVERY") { flagRecovery(true); setRecovering(true); } setSession(s || null); });
+    auth.getSession().then(({ data }) => { setSession(data.session || null); if (data.session) rememberSession(data.session); });
+    const { data } = auth.onAuthStateChange((e, s) => { if (e === "PASSWORD_RECOVERY") { flagRecovery(true); setRecovering(true); } if (s) rememberSession(s); setSession(s || null); });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -42,10 +43,10 @@ export function AccountProvider({ children }) {
   useEffect(() => {
     if (!SERVER_ON) return;
     if (LOGIN_REQUIRED && !session) { setMe(null); return; }
-    refreshMe().then((m) => { if (m) startSync().catch((e) => console.warn(`[sync] ${e.message}`)); });
+    refreshMe().then((m) => { if (m) { if (m.email && m.displayName) setAccountName(m.email, m.displayName); startSync(m.email || session?.user?.email).catch((e) => console.warn(`[sync] ${e.message}`)); } });
   }, [session, refreshMe]);
 
-  const signOut = async () => { await auth?.signOut(); setMe(null); };
+  const signOut = async () => { forgetAccount(session?.user?.email); await auth?.signOut(); setMe(null); };
   const value = { session, me, meError, serverOn: SERVER_ON, refreshMe, signOut, email: session?.user?.email || me?.email || null };
 
   if (LOGIN_REQUIRED) {
@@ -115,9 +116,10 @@ function NewPassword({ onDone }) {
 /** Sign in / create account / forgot password. */
 export function SignIn() {
   const [mode, setMode] = useState("in"); // in | up | forgot
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => takePrefillEmail());
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
+  const [saved, setSaved] = useState(() => savedAccounts());
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -182,9 +184,21 @@ export function SignIn() {
           <button type="button" className={mode === "up" ? "on" : ""} onClick={() => go("up")}>Create account</button>
         </div>
       )}
+      {mode === "in" && saved.length > 0 && (
+        <div className="stack saved-accts" style={{ gap: 6 }}>
+          <span className="small muted">Accounts on this device: one click, no password</span>
+          {saved.map((a) => (
+            <div key={a.email} className="row between saved-acct">
+              <button type="button" className="btn" style={{ flex: 1, justifyContent: "flex-start" }} disabled={busy}
+                onClick={async () => { setBusy(true); setErr(null); const ok = await switchTo(auth, a.email); if (!ok) { setBusy(false); setSaved(savedAccounts()); setEmail(a.email); setErr(`The saved session for ${a.email} has ended. Enter its password once to sign in again.`); } }}>
+                👤 <b>{a.name || a.email.split("@")[0]}</b> <span className="small muted">{a.email}</span></button>
+              <button type="button" className="btn sm ghost" title="Remove this account from this device" onClick={() => { forgetAccount(a.email); setSaved(savedAccounts()); }}>✕</button>
+            </div>))}
+          <span className="small muted">Or sign in with another account:</span>
+        </div>)}
       {mode === "up" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Your name (shown to other people)</span><input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>}
-      <label className="stack" style={{ gap: 4 }}><span className="small muted">Email</span><input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-      {mode !== "forgot" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password{mode === "up" ? " (at least 8 characters)" : ""}</span><input type="password" autoComplete={mode === "up" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
+      <label className="stack" style={{ gap: 4 }}><span className="small muted">Email</span><input type="email" name="email" autoComplete="username email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      {mode !== "forgot" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password{mode === "up" ? " (at least 8 characters)" : ""}</span><input type="password" name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
       {mode === "up" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password again</span><input type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} /></label>}
       <button className="btn primary" type="submit" disabled={busy || (mode === "forgot" && wait > 0)}>{busy ? "Please wait…" : mode === "in" ? "Sign in" : mode === "up" ? "Create account" : wait > 0 ? `Send again in ${wait}s` : sentTo ? "Send again" : "Send reset link"}</button>
       {err && <div className="note warn" role="alert">{err}</div>}
@@ -228,9 +242,28 @@ export function AccountMenu() {
           <div className="small muted">GQ Agent: {acct.me?.agentAccess?.enabled ? "on" : "off (an admin can switch it on)"}</div>
           {msg && <div className="small">{msg}</div>}
           {acct.me?.isAdmin && <div className="row" style={{ gap: 6 }} title="Internal tools, kept out of the menu"><span className="small muted">Admin:</span><a className="btn sm" href="#/data" onClick={() => setOpen(false)}>⛁ Data centre</a><a className="btn sm" href="#/admin" onClick={() => setOpen(false)}>⚿ People & access</a></div>}
-          {acct.session && <button className="btn sm" onClick={acct.signOut}>Sign out</button>}
+          {acct.session && <SwitchAccounts current={acct.email} />}
+          {acct.session && <button className="btn sm" onClick={acct.signOut} title="Signs this account out everywhere on this device; the other remembered accounts stay">Sign out</button>}
         </div>
       )}
     </span>
+  );
+}
+
+/** Remembered accounts in the account menu: switch with one click, or add another (owner, 9 Dec 2026). */
+function SwitchAccounts({ current }) {
+  const [busy, setBusy] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const others = savedAccounts().filter((a) => a.email !== String(current || "").toLowerCase());
+  return (
+    <div className="stack" style={{ gap: 4, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+      <span className="small muted">Switch account</span>
+      {others.map((a) => (
+        <button key={a.email} className="btn sm" style={{ justifyContent: "flex-start" }} disabled={!!busy}
+          onClick={async () => { setBusy(a.email); setMsg(null); const ok = await switchTo(auth, a.email); if (!ok) { setBusy(null); setMsg(`${a.email} needs its password again.`); addAnotherAccount(a.email); } }}>
+          {busy === a.email ? "Switching…" : <>👤 {a.name || a.email.split("@")[0]} <span className="small muted">{a.email}</span></>}</button>))}
+      <button className="btn sm ghost" style={{ justifyContent: "flex-start" }} onClick={() => addAnotherAccount("")}>＋ Add another account</button>
+      {msg && <div className="small">{msg}</div>}
+    </div>
   );
 }

@@ -1007,3 +1007,23 @@ body.help-off .nav-i { display: none; }
 .launch-rows .launch-card { flex-direction: row; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border-radius: 999px; }
 .launch-rows .launch-card b { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; white-space: nowrap; }
 @media (max-width: 760px) { .launch-row { flex-direction: column; align-items: flex-start; gap: 4px; } .launch-row .launch-head { flex: none; } }
+
+/* Dec 9 2026 (evening): roomier left menu, space between ⓘ and ✕, home shortcuts side by side */
+.side .navitem { padding: 9px 10px; margin: 3px 0; line-height: 1.3; }
+.side .navkids .navitem { padding: 7px 10px; margin: 2px 0; }
+.side .navgroup { margin-bottom: 10px; }
+.side .navgroup .g { margin: 12px 0 6px; }
+.navtools { gap: 10px; padding-left: 8px; }
+.nav-i, .nav-x { padding: 2px 4px; }
+.launch-rows { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 10px 36px; max-width: none; }
+.launch-row { flex-direction: column; align-items: flex-start; gap: 6px; }
+.launch-row .launch-head { flex: none; }
+.launch-rows .home-launch { flex-wrap: nowrap; }
+@media (max-width: 1100px) { .launch-rows .home-launch { flex-wrap: wrap; } }
+.start-row .grow .nav-i { vertical-align: middle; }
+.saved-acct .btn { gap: 6px; }
+.launch-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px 28px; }
+.launch-rows .home-launch { flex-wrap: wrap; }
+.side .navitem .lbl { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
+.side .navitem .lbl { overflow-wrap: normal; word-break: normal; }
+/* the ✕ keeps its place while hidden, so the ⓘ never moves under the pointer */

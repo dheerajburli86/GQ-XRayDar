@@ -46,7 +46,7 @@ export const PAGE_HELP = {
   heatmap: P("Heatmaps",
     "A picture made of coloured boxes. Each box is a stock or group. Green means it went up, red means it went down, and a bigger box means a bigger company.",
     "Your eye can take in hundreds of stocks in one second and spot where the money is moving.",
-    "Pick a Heatmap from the bar at the top (India, US, Global, sectors, your watchlist or portfolio, ETFs, indices, crypto, currencies, commodities, cross-asset comparison). Drag the buttons to put your favourite first. Darker green or red = bigger move; hover a box for its numbers, click to open it."),
+    "Pick a Heatmap from the bar at the top (India, US or Global Equities, Cross Asset Comparison, your portfolio, ETFs, indices, crypto, currencies, commodities). Drag the buttons to put your favourite first. Darker green or red = bigger move; hover a box for its numbers, click to open it."),
   xasset: P("Cross Asset Comparison",
     "Shows the other big things that move money around the world next to shares: currencies (like dollar vs rupee), commodities (gold, oil), and bonds (government loans).",
     "Share prices are often pushed by these. If oil jumps or the dollar gets strong, many stocks react.",

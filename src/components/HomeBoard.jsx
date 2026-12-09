@@ -2,7 +2,8 @@
 // movers, page shortcuts). Saved as the synced doc `home.layout`, so it follows the person to every device.
 // Someone who only wants Nifty 50 and Bank Nifty levels keeps exactly that; nothing here opens a page by itself.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { openHelp } from "../lib/helpOpen.js";
+import { helpIconProps } from "../lib/helpOpen.js";
+import { WIDGET_HELP } from "../lib/help/menuHelp.js";
 import { useData } from "../data/store.jsx";
 import { usePersistent, uid } from "../lib/storage.js";
 import { href } from "../lib/router.js";
@@ -410,6 +411,23 @@ const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidge
 // width of a widget in grid columns (4 across): saved as `span`; older layouts saved w: "full" | "half"
 const spanOf = (w) => Math.max(1, Math.min(4, Math.round(w.span || (w.w === "full" ? 4 : 2))));
 
+// Picking a widget and adding it are two steps: a select that added on every change turned each arrow-key press over
+// it into another widget (one account had six identical "Index & stock levels" widgets).
+function AddWidget({ onAdd }) {
+  const [t, setT] = useState("");
+  return (
+    <span className="row" style={{ gap: 4 }}>
+      <select value={t} onChange={(e) => setT(e.target.value)} aria-label="Widget to add">
+        <option value="">Choose a widget…</option>{Object.entries(WIDGETS).filter(([k]) => !(k === "funds" && isHidden("etfperf"))).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
+      </select>
+      <button className="btn sm primary" disabled={!t} onClick={() => { onAdd(t); setT(""); }}>＋ Add</button>
+    </span>
+  );
+}
+
+/** Widgets that are exact copies of an earlier one (same type and settings), kept once. */
+const dedupe = (ws) => { const seen = new Set(); return ws.filter((w) => { const { id: _id, title: _t, ...rest } = w; const k = JSON.stringify(rest); if (seen.has(k)) return false; seen.add(k); return true; }); };
+
 export function HomeBoard() {
   const d = useData();
   const [layout, setLayout] = usePersistent("home.layout", null);
@@ -420,6 +438,8 @@ export function HomeBoard() {
   const gridRef = useRef(null);
   const lay = useMemo(() => layout || presetLayout(d, "india"), [layout, d]);
   const widgets = lay.widgets || [];
+  // one-time clean-up of the copies the old add-widget picker made (each saved layout is cleaned once, then left alone)
+  useEffect(() => { if (layout && !layout.deduped) { const ws = dedupe(layout.widgets || []); setLayout({ ...layout, widgets: ws, deduped: true }); } }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = (ws) => setLayout({ ...lay, widgets: ws });
   const setW = (id, patch) => save(widgets.map((w) => (w.id === id ? { ...w, ...patch } : w)));
   const density = lay.density || "comfortable";
@@ -451,9 +471,7 @@ export function HomeBoard() {
           {edit && <select value="" onChange={(e) => { if (e.target.value && confirm("Replace your home with this layout?")) setLayout(presetLayout(d, e.target.value)); }}>
             <option value="">Start from a Layout…</option><option value="minimal">Only Nifty 50 + Bank Nifty levels</option><option value="india">India trader</option><option value="global">Global markets</option><option value="charts">Charts and heatmaps, no news</option><option value="blank">Empty</option>
           </select>}
-          {edit && <select value="" onChange={(e) => { const t = e.target.value; if (!t) return; save([...widgets, { id: uid(), type: t, w: t === "levels" || t === "shortcuts" ? "full" : "half", ...(t === "levels" ? (() => { const { id: _i, ...rest } = presetLayout(d, "india").widgets.find((x) => x.type === "levels") || { refs: [] }; return { ...rest, w: "full" }; })() : t === "shortcuts" ? { pages: [] } : {}) }]); }}>
-            <option value="">+ Add a Widget…</option>{Object.entries(WIDGETS).filter(([k]) => !(k === "funds" && isHidden("etfperf"))).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
-          </select>}
+          {edit && <AddWidget onAdd={(t) => save([...widgets, { id: uid(), type: t, w: t === "levels" || t === "shortcuts" ? "full" : "half", ...(t === "levels" ? (() => { const { id: _i, ...rest } = presetLayout(d, "india").widgets.find((x) => x.type === "levels") || { refs: [] }; return { ...rest, w: "full" }; })() : t === "shortcuts" ? { pages: [] } : {}) }])} />}
           <div className="row hw-all" style={{ gap: 4 }} title="Resize every widget at once; each one can still be changed on its own afterwards">
             <span className="small muted">All widgets:</span>
             <select value="" onChange={(e) => { const v = +e.target.value; if (v) save(widgets.map((w) => ({ ...w, span: v, w: v >= 4 ? "full" : "half" }))); }} aria-label="Width of every widget">
@@ -482,8 +500,7 @@ export function HomeBoard() {
               <div className="home-w-head" draggable onDragStart={(e) => { setDragId(w.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", w.id); }} onDragEnd={() => { setDragId(null); setOverId(null); }} title="Drag to move this widget">
                 <span className="home-w-title"><span className="hw-grip" aria-hidden>⋮⋮</span><span className="hw-ic">{meta.icon}</span>
                   {edit ? <input className="hw-title-in" value={w.title ?? meta.label} onChange={(e) => setW(w.id, { title: e.target.value })} onMouseDown={(e) => e.stopPropagation()} aria-label="Widget title" /> : (w.title || meta.label)}
-                  <button className="nav-i" draggable={false} onMouseDown={(e) => e.stopPropagation()} aria-label={`What is ${meta.label}?`} title={`What is ${meta.label}?`}
-                    onClick={(e) => openHelp(e, { entry: { title: w.title || meta.label, what: `${meta.desc}.`, why: "It keeps this in front of you as soon as you open XRayDar, without going to another page.", how: "Drag the header to move it and the bottom-right corner to resize it. Customise adds, removes or renames widgets." } })}>ⓘ</button></span>
+                  <button {...helpIconProps({ ...(WIDGET_HELP[w.type] || { title: meta.label, what: `${meta.desc}.`, why: "It keeps this in front of you on your home page.", how: "Drag the header to move it; Customise changes it." }), title: w.title || meta.label })}>ⓘ</button></span>
                 <span className="row" style={{ gap: 2 }}>
                   {edit && <>
                     <button className="btn sm ghost" onClick={() => move(i, -1)} disabled={i === 0} title="Move earlier">↑</button>
