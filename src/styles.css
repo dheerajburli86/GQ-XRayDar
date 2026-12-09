@@ -931,8 +931,17 @@ body.help-off .help-toggle { opacity: .5; }
 @media (max-width: 1100px) { .hero-fin { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 8px; } }
 /* Settings button pinned to the bottom of the left menu, and the Settings page */
 .side-foot { margin-top: auto; position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 6px 8px; z-index: 2; }
-.side-settings { font-weight: 700; }
-.side-settings .ic { font-size: 1.15em; }
+/* big, green and always at the bottom of the menu (owner, Dec 2026: "bigger and easier to locate") */
+.side-foot { padding: 8px 10px 10px; }
+.side-settings { font-weight: 800; font-size: calc(15px * var(--fs, 1)); padding: 10px 12px !important; border: 2px solid var(--gq); border-radius: 10px; background: var(--gq-soft); color: var(--gq) !important; }
+.side-settings:hover { background: var(--gq); color: #fff !important; }
+.side-settings.active { background: var(--gq); color: #fff !important; }
+.side-settings.active::before { display: none; }
+.side-settings .ic { font-size: 1.45em; width: 24px; }
+.side-settings .lbl { display: flex; flex-direction: column; line-height: 1.15; }
+.side-settings-sub { font-weight: 500; font-size: calc(11px * var(--fs, 1)); opacity: .8; }
+.collapsed .side-settings { justify-content: center; padding: 10px 0 !important; }
+.top-settings { font-weight: 700; }
 .set-row { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .set-row:last-child { border-bottom: 0; }
 .set-l { flex: 1 1 260px; min-width: 0; }

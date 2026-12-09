@@ -801,3 +801,6 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
   chat unread count rises and when an alert fires on the Alerts page; browser pop-ups; quiet hours), Home page
   (`home.launch` sections, guide, news strip), Features (`ui.features`: ⓘ, agent tab, chat button, top-bar tools, Back
   bar; visible heatmaps), Charts & indicators (IndicatorSettingsPanel), Reset. New keys are in SYNC_KEYS / DOC_KEYS.
+- The top bar's "Share" (page-wide Send to chat) was removed (owner, 9 Dec); charts keep their own 💬 and the chart
+  screens their "Send to chat". The top bar has "⚙ Settings" instead, and the menu's Settings button is a large green
+  block pinned at the bottom.

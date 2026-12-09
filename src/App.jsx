@@ -11,7 +11,6 @@ import { isTilesCommand } from "../engine/tiles.js";
 import { Loading } from "./components/ui.jsx";
 import { usePersistent } from "./lib/storage.js";
 import { AccountProvider, useAccount, AccountMenu } from "./components/Account.jsx";
-import { SendToChatButton } from "./components/SendToChat.jsx";
 import { QuickLookHost } from "./components/QuickLook.jsx";
 import { setInrUnit } from "../engine/format.js";
 import { TelegramIcon } from "./components/TelegramIcon.jsx";
@@ -264,13 +263,6 @@ function PageDownload({ route, asOf }) {
   );
 }
 
-// The menu label of the page on screen (used as the title of what is sent to a chat).
-function pageTitle(route) {
-  const key = route.page === "screens" ? `screens/${route.args[0] || "RSIMMA"}` : route.page;
-  for (const [, items] of NAV) for (const [p, , l] of items) if (p === key) return l;
-  return route.page === "stock" || route.page === "chart" ? `${route.page === "chart" ? "Chart" : "Stock"} ${route.args[0] || ""}`.trim() : "GQ XRayDar";
-}
-
 function Shell() {
   const d = useData();
   const route = useRoute();
@@ -402,7 +394,7 @@ function Shell() {
         ))}
         <div className="side-foot">
           <a href={href("settings")} className={`navitem side-settings ${route.page === "settings" ? "active" : ""}`} title="Settings: look, left menu, sounds, home page and features" aria-label="Settings">
-            <span className="ic">⚙</span><span className="lbl">Settings</span>
+            <span className="ic">⚙</span><span className="lbl">Settings<span className="side-settings-sub">Menu, sounds, look</span></span>
           </a>
         </div>
       </nav>
@@ -427,7 +419,7 @@ function Shell() {
           </div>
           <span className="m-hide"><FontSizer /></span>
           <button className="btn sm help-toggle" onClick={() => window.dispatchEvent(new Event("gqta-help-toggle"))} title="Show or hide the ⓘ explainers (tap any ⓘ to learn what a section means)">ⓘ</button>
-          {feat.topTools && <SendToChatButton title={pageTitle(route)} />}
+          <a className={`btn sm top-settings ${route.page === "settings" ? "primary" : ""}`} href={href("settings")} title="Settings: look, left menu, sounds, home page and features">⚙ Settings</a>
           <AccountMenu />
         </div>
         <ErrorBoundary silent><NewsTicker /></ErrorBoundary>
