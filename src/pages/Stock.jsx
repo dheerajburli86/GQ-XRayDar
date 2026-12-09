@@ -1,4 +1,5 @@
 import { FundPerformancePanel } from "../components/FundPerformance.jsx";
+import { isHidden } from "../lib/features.js";
 import { TechnicalRatingPanel } from "../components/TechnicalRating.jsx";
 import { CHART_TFS } from "../../engine/calendar.js";
 // Security page: bottom-up entry point. Every parent (sector, cap segment,
@@ -226,7 +227,7 @@ export default function Stock({ route }) {
               <div className="card"><h3>Fundamentals</h3>
                 {data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}
                 {data.snap.glocom && <GlocomLine g={data.snap.glocom} />}
-                <EtiLine id={id} />
+                {!isHidden("imbeti") && <EtiLine id={id} />}
               </div>
             </div>
           </div>}

@@ -16,9 +16,10 @@ import { setInrUnit } from "../engine/format.js";
 import { TelegramIcon } from "./components/TelegramIcon.jsx";
 import { TelegramLinkWatcher } from "./components/TelegramLink.jsx";
 import { onUnread } from "./lib/community.js";
-import { NAV, NAV_TREE, searchPages, WHAT, MENU_MINIMISED, ADMIN_ONLY, NOT_IN_MENU, navMatches } from "./lib/nav.js";
+import { NAV, NAV_TREE, searchPages, WHAT, MENU_MINIMISED, ADMIN_ONLY, NOT_IN_MENU, NO_HEADING, navMatches } from "./lib/nav.js";
+import { resolveAudience, isRestricted, audiencePending, isInhouse, restrictedLinkCss } from "./lib/audience.js";
 import { useHeatmapCats, catOfRoute } from "./lib/heatmapCats.js";
-import { applyMenuPrefs, EMPTY_MENU_PREFS } from "./lib/menuPrefs.js";
+import { applyMenuPrefs, EMPTY_MENU_PREFS, moveBefore } from "./lib/menuPrefs.js";
 import { playSound, DEFAULT_SOUNDS, inQuietHours } from "./lib/sound.js";
 import { useFeatures } from "./lib/uiPrefs.js";
 import { useExtras, searchInstruments } from "./lib/instruments.js";
@@ -126,7 +127,7 @@ function BackBar({ compact = false }) {
   return (
     <div className={`backbar${compact ? " compact" : ""}`}>
       <button className="backbtn" onClick={goBack} title="Go back one step (Alt+←)"><span className="backarrow">←</span> Back</button>
-      <a className="backhome" href={href("home")} title="Start page">⌂ Start</a>
+      <a className="backhome" href={href("home")} title="Home page">⌂ Home</a>
     </div>
   );
 }
@@ -174,8 +175,8 @@ function CommandBar() {
     const inst = [];
     for (const r of searchInstruments(d, extras, s, "All", { limit: short ? 60 : 25 }).slice(0, short ? 60 : 25)) {
       if (r.kind === "sec") inst.push({ label: r.label, sub: `${r.sub || ""} · stock page`, go: () => navigate(`stock/${r.id}`) });
-      else if (r.kind === "index") inst.push({ label: r.label, sub: "GQ index · chart", go: () => navigate(`screens/RSIMMA/i:${r.key}`) });
-      else if (r.kind === "x") inst.push({ label: r.label, sub: `${r.sub || "Index"} · chart`, go: () => navigate(`screens/RSIMMA/x:${r.key}`) });
+      else if (r.kind === "index") inst.push({ label: r.label, sub: "GQ index · chart", go: () => (isHidden("screens") ? navigate("idx", { t: "gq", id: `h:${r.key}` }) : navigate(`screens/RSIMMA/i:${r.key}`)) });
+      else if (r.kind === "x") inst.push({ label: r.label, sub: `${r.sub || "Index"} · chart`, go: () => (isHidden("screens") ? navigate("idx", { t: "ex" }) : navigate(`screens/RSIMMA/x:${r.key}`)) });
     }
     const low = s.toLowerCase();
     const ctry = (d.countries || []).filter((c) => c.toLowerCase().startsWith(low)).map((c) => ({ label: c, sub: "Country", go: () => navigate("explorer", { country: c }) }));
@@ -286,7 +287,8 @@ function Shell() {
     }
   }, [unread]); // eslint-disable-line react-hooks/exhaustive-deps
   const feat = useFeatures();
-  const [menuPrefs] = usePersistent("menu.prefs", EMPTY_MENU_PREFS);
+  const [menuPrefs, setMenuPrefs] = usePersistent("menu.prefs", EMPTY_MENU_PREFS);
+  const [dragNav, setDragNav] = useState(null); // {g, p} of the menu item being dragged, or {group} for a section
   // the browser tab says it too, so a new message is noticed even from another tab
   useEffect(() => { const base = document.title.replace(/^\(\d+\+?\) /, ""); document.title = unread > 0 ? `(${unread > 99 ? "99+" : unread}) ${base}` : base; }, [unread]);
   const [menuQ, setMenuQ] = useState("");
@@ -307,6 +309,13 @@ function Shell() {
     return d.settings.theme === "system" ? watchSystemTheme(apply) : undefined;
   }, [d.settings.theme]);
   setInrUnit(d.settings.inrUnit); // module-level unit for Indian market caps; set before children render
+  // in-house vs outside member (src/lib/audience.js): module-level, so isHidden() works in every component this render
+  resolveAudience({ serverOn: acct.serverOn, me: acct.me, meError: acct.meError, session: acct.session });
+  const outside = !isInhouse();
+  useEffect(() => {
+    document.documentElement.dataset.audience = outside ? "outside" : "inhouse";
+    if (!document.getElementById("gq-audience-css")) { const st = document.createElement("style"); st.id = "gq-audience-css"; st.textContent = restrictedLinkCss(); document.head.appendChild(st); }
+  }, [outside]);
   const ready = d.state.phase === "ready";
   useEffect(() => { if (ready) prefetchPages(); }, [ready]);
   const [offline, setOffline] = useState(typeof navigator !== "undefined" && navigator.onLine === false);
@@ -323,7 +332,9 @@ function Shell() {
     return () => window.removeEventListener("gqta-load-error", h);
   }, []);
   useEffect(() => { setLoadErr(null); }, [route.path]);
-  const Page = (!isHidden(route.page) && pages[route.page]) || pages.home;
+  const pageKey = route.page === "screens" ? `screens/${route.args[0] || "RSIMMA"}` : route.page;
+  const restricted = isRestricted(pageKey);
+  const Page = restricted ? (audiencePending() ? Loading : NotAvailable) : (!isHidden(route.page) && pages[route.page]) || pages.home;
   const menuHits = searchPages(menuQ, (p) => isHidden(p.split("?")[0]) || (ADMIN_ONLY.has(p) && !acct.me?.isAdmin)).slice(0, 14);
   const hm = useHeatmapCats();
   const [openNav, setOpenNav] = usePersistent("nav.open", { portfolio: true });
@@ -333,14 +344,25 @@ function Shell() {
     : (kids || []).filter(([k]) => !isHidden(k.split("?")[0]) && !MENU_MINIMISED.has(k) && !NOT_IN_MENU.has(k)).map(([k, ic, l]) => ({ k, ic, l, to: href(k), on: navMatches(k, route) })));
   const parentOn = (p) => navMatches(p, route) || (p === "analysis" && route.page === "stock") || (p === "heatmap" && route.page === "xasset");
   // menu item with a hover bubble saying what the page is for (first-time users, Shankar Sir Dec 2026)
-  const navItem = (p, ic, l, group, on) => (
-    <a key={p} href={href(p)} data-nav={p} className={`navitem ${on ?? (activeKey === p || navMatches(p, route)) ? "active" : ""}`} aria-label={l}
+  const navItem = (p, ic, l, group, on, to) => (
+    <a key={p} href={to || href(p)} draggable={false} data-nav={p} className={`navitem ${on ?? (activeKey === p || navMatches(p, route)) ? "active" : ""}`} aria-label={l}
       onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); clearTimeout(tipT.current); tipT.current = setTimeout(() => setTip({ p, l, top: r.top + r.height / 2, left: r.right }), 380); }}
       onMouseLeave={() => { clearTimeout(tipT.current); setTip(null); }} onClick={() => { setTip(null); setMenuQ(""); }}>
       <span className="ic">{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span><span className="lbl">{l}{group && <span className="muted small"> · {group}</span>}</span>
       {p === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
     </a>);
   const activeKey = route.page === "screens" ? `screens/${route.args[0] || "RSIMMA"}` : route.page;
+  // drag and drop in the left menu (Dec 9 2026): items within their section, and sections; saved like Settings → Left menu
+  const dropItem = (g, key, before, shown) => {
+    const all = applyMenuPrefs(NAV_TREE.filter(([x]) => x !== "Settings"), menuPrefs, { keepHidden: true }).find(([x]) => x === g)?.[1].map(([k]) => k) || shown;
+    setMenuPrefs({ ...EMPTY_MENU_PREFS, ...menuPrefs, items: { ...(menuPrefs.items || {}), [g]: moveBefore(all, key, before) } });
+    setDragNav(null);
+  };
+  const dropGroup = (group, before) => {
+    const all = applyMenuPrefs(NAV_TREE.filter(([x]) => x !== "Settings"), menuPrefs, { keepHidden: true }).map(([x]) => x);
+    setMenuPrefs({ ...EMPTY_MENU_PREFS, ...menuPrefs, groups: moveBefore(all, group, before) });
+    setDragNav(null);
+  };
 
   if (d.state.phase === "loading") {
     const p = d.state.progress;
@@ -367,36 +389,40 @@ function Shell() {
           <div className="bt"><div className="t1">GQ XRayDar</div><div className="t2">Global market intelligence · {d.mode === "demo" ? "demo data" : "live data"}</div></div>
         </div>
         {!collapsed && <MenuSearch q={menuQ} setQ={setMenuQ} />}
+        <a href={href("settings")} className={`navitem side-settings ${route.page === "settings" ? "active" : ""}`} title="Settings: look, left menu, sounds, home page and features" aria-label="Settings">
+          <span className="ic">⚙</span><span className="lbl">Settings</span>
+        </a>
         {menuQ.trim() ? (
           <div className="navgroup">
             <div className="g">Matches</div>
             {menuHits.length ? menuHits.map(({ page: p, label: l, group }) => navItem(p, NAV.flatMap(([, it]) => it).find(([k]) => k === p)?.[1], l, group)) : <div className="small muted" style={{ padding: "4px 14px" }}>No menu item matches.</div>}
           </div>
-        ) : applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings"), menuPrefs).map(([g, all]) => [g, all.filter(([p]) => !isHidden(p) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, items]) => (
-          <div className="navgroup" key={g}>
-            <div className="g">{g}</div>
+        ) : applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings"), menuPrefs).map(([g, all]) => [g, all.filter(([p, , , kids]) => (!isHidden(p) || (kids || []).some(([k]) => !isHidden(k.split("?")[0]))) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, items]) => (
+          <div className={`navgroup ${NO_HEADING.has(g) ? "no-head" : ""}`} key={g}
+            onDragOver={(e) => { if (dragNav?.group && dragNav.group !== g) e.preventDefault(); }}
+            onDrop={(e) => { if (!dragNav?.group) return; e.preventDefault(); dropGroup(dragNav.group, g); }}>
+            {!NO_HEADING.has(g) && <div className="g" draggable={!collapsed} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDragNav({ group: g }); }} onDragEnd={() => setDragNav(null)} title="Drag to move this section">{g}</div>}
             {items.map(([p, ic, l, kids]) => {
               const ks = kids || p === "heatmap" ? kidsOf(p, kids) : [];
-              if (!ks.length) return navItem(p, ic, l);
+              const dnd = collapsed ? {} : { draggable: true, onDragStart: (e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ g, p }); },
+                onDragEnd: () => setDragNav(null), onDragOver: (e) => { if (dragNav?.g === g && dragNav.p !== p) { e.preventDefault(); e.stopPropagation(); } },
+                onDrop: (e) => { if (dragNav?.g !== g) return; e.preventDefault(); e.stopPropagation(); dropItem(g, dragNav.p, p, items.map(([k]) => k)); },
+                className: dragNav?.g === g && dragNav.p === p ? "dragging" : undefined };
+              if (!ks.length) return <div key={p} {...dnd}>{navItem(p, ic, l)}</div>;
               const anyOn = ks.some((k) => k.on);
               const isOpen = !collapsed && (openNav[p] ?? anyOn);
               return (
-                <div key={p} className={`navparent ${isOpen ? "open" : ""}`}>
+                <div key={p} {...dnd} className={`navparent ${isOpen ? "open" : ""} ${dnd.className || ""}`}>
                   <div className="navrow">
-                    {navItem(p, ic, l, null, parentOn(p) || anyOn)}
+                    {navItem(p, ic, l, null, parentOn(p) || anyOn, isHidden(p) ? ks[0].to : undefined)}
                     {!collapsed && <button className="navcaret" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${l} options`} title={isOpen ? "Hide options" : "Show options"} onClick={() => setOpenNav({ ...openNav, [p]: !isOpen })}>{isOpen ? "▾" : "▸"}</button>}
                   </div>
-                  {isOpen && <div className="navkids">{ks.map((k) => <a key={k.k} href={k.to} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""}`} onClick={() => setMenuQ("")}><span className="ic">{k.k === "telegram" ? <TelegramIcon size={14} /> : k.ic}</span><span className="lbl">{k.l}</span>{k.k === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}</a>)}</div>}
+                  {isOpen && <div className="navkids">{ks.map((k) => <a key={k.k} href={k.to} draggable={false} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""}`} onClick={() => setMenuQ("")}><span className="ic">{k.k === "telegram" ? <TelegramIcon size={14} /> : k.ic}</span><span className="lbl">{k.l}</span>{k.k === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}</a>)}</div>}
                 </div>
               );
             })}
           </div>
         ))}
-        <div className="side-foot">
-          <a href={href("settings")} className={`navitem side-settings ${route.page === "settings" ? "active" : ""}`} title="Settings: look, left menu, sounds, home page and features" aria-label="Settings">
-            <span className="ic">⚙</span><span className="lbl">Settings<span className="side-settings-sub">Menu, sounds, look</span></span>
-          </a>
-        </div>
       </nav>
       {tip && WHAT[tip.p] && <div className="nav-tip" style={{ top: tip.top, left: tip.left + 10 }} role="tooltip"><b>{tip.l}</b><div>{WHAT[tip.p]}</div></div>}
       <div className="drawer-back" onClick={() => setDrawer(false)} />
@@ -443,6 +469,17 @@ function Shell() {
       <ErrorBoundary silent><HelpLayer /></ErrorBoundary>
       <ErrorBoundary silent><QuickLookHost /></ErrorBoundary>
       <ErrorBoundary silent><TelegramLinkWatcher /></ErrorBoundary>
+    </div>
+  );
+}
+
+/** An in-house page opened by an outside member (by link or bookmark). */
+function NotAvailable() {
+  return (
+    <div className="card stack" style={{ maxWidth: 560 }}>
+      <h2 style={{ margin: 0 }}>This Page Is Not Available</h2>
+      <div className="muted">This page is not part of your plan. Use the left menu, or return to the home page.</div>
+      <div><a className="btn primary" href={href("home")}>Go to Home</a></div>
     </div>
   );
 }

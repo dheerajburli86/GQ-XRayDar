@@ -95,7 +95,7 @@ export default function Screener({ route }) {
 
   return (
     <div className="stack">
-      <PageHead title="Screener" sub="Build a screen from any combination of technical, relative-strength, volume, fundamental and Weight Watcher fields. Missing data never passes a condition.">
+      <PageHead title="Build Your Own Screens" sub="Build a screen from any combination of technical, relative-strength, volume, fundamental and Weight Watcher fields. Missing data never passes a condition.">
         <Select label="Preset" value="" options={PRESETS.map((p, i) => ({ value: String(i), label: p.name }))} onChange={(v) => v != null && load(PRESETS[+v])} allowEmpty="—" />
         <Select label="India market cap in" value={d.settings.inrUnit || "cr"} options={INR_UNITS} onChange={(v) => d.setSetting("inrUnit", v)} />
         <Select label="Saved" value="" options={saved.map((s) => ({ value: s.id, label: s.name }))} onChange={(v) => { const s = saved.find((x) => x.id === v); if (s) load(s); }} allowEmpty="—" />

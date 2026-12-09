@@ -21,8 +21,8 @@
 //   GLOCOM  a stock against every stock in its market, or a group against the
 //           other groups of the same level in that market;
 //   LOCOM   a stock against the other stocks of its own industry group.
-// A group's returns are the equal-weighted average of its constituents' returns,
-// as on the heatmap's sector / industry tiles. A missing percentile counts as 0.5.
+// A group's returns are the market-cap weighted average (USD cap) of its constituents' returns,
+// (equal weight only when no stock in the group has a cap). A missing percentile counts as 0.5.
 
 export const GLOCOM_RULES = [
   { label: "US 80 80", code: 1, test: (w, m, y) => w > 0.8 && m > 0.4 && y > 0.8 },
@@ -126,18 +126,27 @@ export function checkpointReturns(time, close, checkpoints, { maxStaleDays = 10 
 
 // ---- group history ----------------------------------------------------------------
 
-/** Accumulates constituent returns per group at each checkpoint (equal-weighted). */
+/** Accumulates constituent returns per group at each checkpoint (market-cap weighted). */
 export class GroupAccumulator {
+  // Group returns are MARKET-CAP WEIGHTED (owner, 9 Dec 2026): each stock's 1W / 6M / 1Y return counts in proportion to
+  // its market cap (USD). A stock with no known cap does not move the weighted average; a group in which no stock has a
+  // cap falls back to the equal-weighted average, so it is still rated rather than dropped.
   constructor(checkpoints) { this.dates = checkpoints; this.K = checkpoints.length; this.groups = new Map(); }
-  add(group, rets) {
+  add(group, rets, cap = null) {
     if (!group || !rets) return;
     let g = this.groups.get(group);
-    if (!g) { g = { sum: new Float64Array(this.K * 3), cnt: new Int32Array(this.K * 3), n: new Int32Array(this.K) }; this.groups.set(group, g); }
+    if (!g) { g = { sum: new Float64Array(this.K * 3), wt: new Float64Array(this.K * 3), eq: new Float64Array(this.K * 3), cnt: new Int32Array(this.K * 3), n: new Int32Array(this.K) }; this.groups.set(group, g); }
+    const w = Number.isFinite(cap) && cap > 0 ? cap : 0;
     for (let t = 0; t < this.K; t++) {
       const r = rets[t];
       if (!r) continue;
       g.n[t]++;
-      ["w", "m6", "y"].forEach((p, j) => { if (r[p] != null && Number.isFinite(r[p])) { g.sum[t * 3 + j] += r[p]; g.cnt[t * 3 + j]++; } });
+      ["w", "m6", "y"].forEach((p, j) => {
+        if (r[p] == null || !Number.isFinite(r[p])) return;
+        const i = t * 3 + j;
+        g.eq[i] += r[p]; g.cnt[i]++;
+        if (w) { g.sum[i] += w * r[p]; g.wt[i] += w; }
+      });
     }
   }
   /**
@@ -155,7 +164,7 @@ export class GroupAccumulator {
       for (const name of names) {
         const g = this.groups.get(name);
         if (!g.n[t]) continue;
-        const avg = (j) => (g.cnt[t * 3 + j] ? g.sum[t * 3 + j] / g.cnt[t * 3 + j] : null);
+        const avg = (j) => { const i = t * 3 + j; return g.wt[i] > 0 ? g.sum[i] / g.wt[i] : g.cnt[i] ? g.eq[i] / g.cnt[i] : null; };
         items.push({ key: name, w: avg(0), m6: avg(1), y: avg(2), n: g.n[t] });
       }
       // a group below minN stocks keeps its count and returns but is not rated: 1-3 stocks are noise, not an industry
@@ -256,7 +265,7 @@ export function weekEnds(dates, from = null) {
   return out;
 }
 
-/** Equal-weight return level per group from its weekly 1-week averages (base 100 at the first week with stocks). */
+/** Return level per group from its weekly 1-week averages (base 100 at the first week with stocks). */
 export function ewLevel(w) {
   const out = new Array(w.length).fill(null);
   let lvl = null;

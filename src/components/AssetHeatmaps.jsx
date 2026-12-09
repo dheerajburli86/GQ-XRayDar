@@ -74,7 +74,7 @@ function RowsHeat({ d, cat, q, h, set, hSeg, label }) {
   const hasSize = rows.some((r) => etfAumOf(r.sec) || capOf(r.sec));
   return (
     <div className="stack">
-      <PageHead title={`${label}${/heatmap/i.test(label) ? "" : " heatmap"}`} sub={`Colour = return over ${h} (local currency, latest close). ${hasSize ? "Tile size = market cap or fund size (AUM)." : "Tiles are equal size."} Click a tile to open it.`} />
+      <PageHead title={`${label}${/heatmap/i.test(label) ? "" : " Heatmap"}`} sub={`Colour = return over ${h} (local currency, latest close). ${hasSize ? "Tile size = market cap or fund size (AUM)." : "Tiles are equal size."} Click a tile to open it.`} />
       <div className="row wrap">
         {hSeg}
         {(cat === "etfs" || cat === "indices") && <Seg value={mkt} options={["India", "US", "Global"]} onChange={(v) => set({ mkt: v })} />}
@@ -108,13 +108,13 @@ function PortfolioHeat({ q, h, set, hSeg }) {
   }), [m.openRows, h, color, d.rowById, m.base]);
   return (
     <div className="stack">
-      <PageHead title="Portfolio heatmap" sub={`Your open holdings. Tile size = what each holding is worth (${m.base}); colour = ${color === "gain" ? "gain or loss since you bought" : `return over ${h}`}. End-of-day prices.`} />
+      <PageHead title="Portfolio Heatmap" sub={`Your open holdings. Tile size = what each holding is worth (${m.base}); colour = ${color === "gain" ? "gain or loss since you bought" : `return over ${h}`}. End-of-day prices.`} />
       <div className="row wrap">
         {list.length > 0 && <Select label="Portfolio" value={pf?.id} options={list.map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => set({ pf: v })} />}
         <Seg value={color} options={[{ value: "ret", label: "Return over period" }, { value: "gain", label: "Gain since bought" }]} onChange={(v) => set({ color: v })} />
         {color === "ret" && hSeg}
       </div>
-      {!pf ? <Empty>No portfolio yet. <a href={href("portfolio")}>Add your holdings</a> in the Portfolio manager and they show here.</Empty>
+      {!pf ? <Empty>No portfolio yet. <a href={href("portfolio")}>Add your holdings</a> in Your Portfolio Manager and they appear here.</Empty>
         : m.loading ? <Loading what="prices" /> : !items.length ? <Empty>This portfolio has no open holdings.</Empty>
         : <Treemap items={items} height={Math.max(420, Math.min(680, window.innerHeight - 260))} />}
     </div>
@@ -129,7 +129,7 @@ function CryptoHeat({ h, hSeg }) {
   }), [data, h]);
   return (
     <div className="stack">
-      <PageHead title="Crypto heatmap" sub={`Bitcoin and ether, through the US-listed funds that hold them (prices in USD). Colour = return over ${h}.`} />
+      <PageHead title="Crypto Heatmap" sub={`Bitcoin and ether, through the US-listed funds that hold them (prices in USD). Colour = return over ${h}.`} />
       <div className="row">{hSeg}</div>
       {loading ? <Loading /> : !items.length ? <Empty>No crypto series yet (the server builds them once a day).</Empty> : <Treemap items={items} height={360} />}
       <div className="small muted">Single coins are not carried in XRayDar for now; the two funds stand in for bitcoin and ether.</div>

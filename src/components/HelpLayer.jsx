@@ -10,6 +10,7 @@ import { PAGE_HELP } from "../lib/help/pages.js";
 import { load, save } from "../lib/storage.js";
 import { parseHash } from "../lib/router.js";
 import { openAgent } from "./AgentPanel.jsx";
+import { titleCase } from "../lib/titleCase.js";
 
 const ALL_TERMS = [...TERMS, ...UI_TERMS]; // finance meanings first, everyday labels after
 const TERM = new Map(ALL_TERMS.map((t) => [t.key, t]));
@@ -39,7 +40,27 @@ export function termFor(text) {
 }
 const pageKey = () => { const r = parseHash(); return r.page === "screens" && r.args[0] ? `screens/${r.args[0]}` : r.page; };
 
+// Names start with a capital letter everywhere (Dec 9 2026 meeting): headings, table columns, figure labels, tabs and
+// option buttons are put in Title Case as they appear, so no page has to remember to. Only the element's own text
+// nodes change, and only their first letters: React keeps owning the nodes and rewrites them when the text changes.
+const TITLE_SEL = ".main h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main legend, .main .tbl-title";
+const TITLE_SKIP = ".agent-panel, .help-pop, [data-notitle], .md, .msg, .chat-msg, tbody, .brief p";
+function titleText(root = document) {
+  for (const el of root.querySelectorAll(TITLE_SEL)) {
+    if (el.closest(TITLE_SKIP)) continue;
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3 || !/[a-z]/.test(n.nodeValue)) continue;
+      const lead = n.nodeValue.match(/^\s*/)[0];
+      const body = n.nodeValue.slice(lead.length);
+      if (!body || body.length > 80) continue; // a sentence, not a name
+      const t = titleCase(body);
+      if (t !== body) n.nodeValue = lead + t;
+    }
+  }
+}
+
 function tag(root = document) {
+  titleText(root);
   for (const el of root.querySelectorAll(SEL)) {
     if (el.closest(SKIP)) continue;
     let help = null, text;

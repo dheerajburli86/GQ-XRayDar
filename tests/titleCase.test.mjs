@@ -11,3 +11,8 @@ test("title case keeps acronyms and small words", () => {
   assert.equal(titleCase("iShares and 1D"), "iShares and 1D");
   assert.equal(titleCase("Cross-asset"), "Cross-Asset");
 });
+
+test("owner's spelling of hyphenated names is kept (9 Dec 2026)", () => {
+  assert.equal(titleCase("Pre-built Screens"), "Pre-built Screens");
+  assert.equal(titleCase("pre-built screens"), "Pre-built Screens");
+});

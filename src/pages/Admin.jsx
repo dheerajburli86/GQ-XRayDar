@@ -35,10 +35,13 @@ export default function Admin() {
   const setRole = async (u, role) => {
     try { await api("PATCH", `/api/admin/users/${u.id}`, { role }); reload(); } catch (e) { setMsg(e.message); }
   };
+  const setAudience = async (u, audience) => {
+    try { await api("PATCH", `/api/admin/users/${u.id}`, { audience }); reload(); } catch (e) { setMsg(e.message); }
+  };
   const isAdminRow = (u) => u.role === "admin";
   return (
     <>
-      <PageHead title="People & access" sub="Everyone with an XRayDar account. The GQ Agent is off for a new account: switch it on per person and choose exactly what it may read." />
+      <PageHead title="People & Access" sub="Everyone with an XRayDar account. In-house members see every page; outside members see the public product only (new accounts start as outside members). The GQ Agent is off for a new account: switch it on per person and choose exactly what it may read." />
       {msg && <div className="note warn" role="alert">{msg} <button className="btn sm ghost" onClick={() => setMsg(null)}>✕</button></div>}
       <div className="row wrap" style={{ gap: 8, marginBottom: 8 }}>
         <input placeholder="Search name or email…" value={q} onChange={(e) => setQ(e.target.value)} style={{ minWidth: 240 }} />
@@ -47,7 +50,7 @@ export default function Admin() {
       {!users ? <Empty>Loading…</Empty> : (
         <div className="tbl-wrap">
           <table className="tbl admin-tbl">
-            <thead><tr><th>Person</th><th>Joined</th><th>Last seen</th><th>Role</th><th>GQ Agent</th><th>What the agent may read</th><th /></tr></thead>
+            <thead><tr><th>Person</th><th>Joined</th><th>Last Seen</th><th>Role</th><th title="In-house members see every page; outside members see the public product only.">Member Type</th><th>GQ Agent</th><th>What the agent may read</th><th /></tr></thead>
             <tbody>
               {shown.map((u) => {
                 const a = u.agent_access || { enabled: false, sources: [] };
@@ -57,6 +60,7 @@ export default function Admin() {
                     <td className="small">{new Date(u.created_at).toLocaleDateString()}{u.created_via === "signup" ? <div className="muted">signed up</div> : null}</td>
                     <td className="small">{u.last_seen_at ? new Date(u.last_seen_at).toLocaleString() : "—"}</td>
                     <td><select value={u.role} onChange={(e) => setRole(u, e.target.value)} disabled={u.id === acct.me.id}>{["admin", "analyst", "viewer", "disabled"].map((r) => <option key={r}>{r}</option>)}</select></td>
+                    <td><select value={u.audience === "inhouse" ? "inhouse" : "outside"} onChange={(e) => setAudience(u, e.target.value)}><option value="inhouse">In-house</option><option value="outside">Outside</option></select></td>
                     <td>{isAdminRow(u) ? <Badge kind="g">always on</Badge> : (
                       <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={!!a.enabled} onChange={(e) => setAccess(u, { enabled: e.target.checked, sources: e.target.checked && !a.sources.length ? ["xraydar"] : a.sources })} />{a.enabled ? "on" : "off"}</label>
                     )}</td>

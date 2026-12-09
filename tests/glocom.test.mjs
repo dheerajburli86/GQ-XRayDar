@@ -98,3 +98,16 @@ test("groups below the minimum stock count are shown but not ranked (Alok Sir, 2
   assert.deepEqual([re.groups["Big A"].rank[0], re.groups["Big B"].rank[0]], [h5.groups["Big A"].rank[0], h5.groups["Big B"].rank[0]]);
   assert.equal(rerateHistory(h5, 5), h5);
 });
+
+test("group returns are market-cap weighted; a group with no caps falls back to equal weight", async () => {
+  const { GroupAccumulator } = await import("../engine/glocom.js");
+  const acc = new GroupAccumulator(["d"]);
+  const r = (v) => [{ w: v, m6: v, y: v }];
+  acc.add("Weighted", r(0.10), 900); acc.add("Weighted", r(-0.10), 100); // cap-weighted 0.08, equal weight would be 0
+  acc.add("Weighted", r(0.50), null); // no cap: does not move the weighted average
+  acc.add("NoCaps", r(0.2)); acc.add("NoCaps", r(0.4));
+  const h = acc.history(1);
+  assert.equal(h.groups.Weighted.w[0], 0.08);
+  assert.equal(h.groups.Weighted.n[0], 3);
+  assert.equal(h.groups.NoCaps.w[0], 0.3);
+});

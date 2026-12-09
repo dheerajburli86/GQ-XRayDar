@@ -34,7 +34,7 @@ export const TEMPLATE_HELP = {
 export const DERIV_HELP = {
   fut_price_above: "The futures contract's price closes above your level.",
   fut_price_below: "The futures contract's price closes below your level.",
-  oi_spike: "Open interest (contracts still open) jumped in one session: lots of new positions were taken.",
+  oi_spike: "Open interest (contracts still open) jumped in one session: many new positions were opened.",
   oi_drop: "Open interest fell sharply in one session: many traders closed their positions.",
   oi_flip: "The day's reading of who is adding positions switched between buyers (long build-up) and sellers (short build-up).",
   pcr_high: "Put-call ratio: open puts divided by open calls. A high value means many traders hold downside protection.",

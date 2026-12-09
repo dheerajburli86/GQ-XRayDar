@@ -62,7 +62,7 @@ export default function Glocom({ route }) {
         <Seg value={String(back)} options={BACK} onChange={(v) => set({ back: v })} />
         {SERVER_ON && <button className="btn" title="Every stored session, one row per date and group: band, rank, score, 1W / 6M / 1Y returns and percentiles, stock count" onClick={() => download(false)}>⬇ History (this market)</button>}
         {SERVER_ON && <button className="btn" title="The same for every market and level" onClick={() => download(true)}>⬇ History (all)</button>}
-        {SERVER_ON && <button className="btn" title="One row per week since 2010 for this market: bands, ranks, returns, percentiles and each group's equal-weight return level. Each week uses only prices up to that week; industries are today's." onClick={() => download(false, true)}>⬇ Weekly since 2010 (this market)</button>}
+        {SERVER_ON && <button className="btn" title="One row per week since 2010 for this market: bands, ranks, returns, percentiles and each group's market-cap weighted return level. Each week uses only prices up to that week; industries are today's." onClick={() => download(false, true)}>⬇ Weekly since 2010 (this market)</button>}
       </PageHead>
       {dl && <div className="note small">{dl}</div>}
       {loading ? <Loading /> : !hist ? <Empty>No GLOCOM history yet for this market. It is written by the nightly engine run.</Empty> : (

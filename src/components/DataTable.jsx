@@ -2,7 +2,8 @@
 // Every table can be arranged by its user (owner 2026-12-08, "as TradingView"): show / hide and reorder columns in
 // "⚙ Columns", drag a header's right edge to change its width, and, where the page passes `addable`, add any screen
 // field as a column. The arrangement is saved to the user's account per table (tables.<id>).
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { titleCase } from "../lib/titleCase.js";
 import { exportCsv, exportXlsx } from "../lib/exporters.js";
 import { usePersistent } from "../lib/storage.js";
 
@@ -13,7 +14,27 @@ const EMPTY = { order: [], hidden: [], widths: {}, added: [] };
  * tableId: key the arrangement is saved under (default: exportName)
  * addable: [{ key, label, group }] fields the user may add; makeColumn(key) builds one
  */
-export function DataTable({ columns, rows, pageSize = 50, initialSort = null, exportName = "export", onRowClick, selectedId, rowKey = (r) => r.id, maxHeight = 620, compact, toolbar, tableId, addable = null, makeColumn = null }) {
+// Every table has a heading (Dec 9 2026 meeting). Pass title= to name it; otherwise it is named from exportName, and
+// the automatic heading is left out when the table already sits under its own heading in the same card.
+const TITLE_FIX = { screen: "Matching Stocks", stocks: "Stocks", boxes: "Boxes", fx: "Exchange Rates", runs: "Calculation Runs", tape: "Trade Tape", gq_indices: "GQ Indices", ewcw: "EW vs CW", brp: "Basket Relative Performance", rs_ranking: "Relative Strength Ranking", rsc_signals: "Relative Strength Signals", group_rs: "Group Relative Strength", ai_audit: "AI Audit Log", data_issues: "Data Issues", imb_eti_characteristics: "IMB / ETI Characteristics", portfolio_xray: "Portfolio X-Ray", mwpl: "Market-Wide Position Limits", parity: "Put-Call Parity", sweeps: "Sweeps", confluence: "Signal Confluence" };
+export function tableTitle(name) {
+  const k = String(name || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  if (TITLE_FIX[k]) return TITLE_FIX[k];
+  const t = String(name || "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  return t ? titleCase(t.charAt(0).toUpperCase() + t.slice(1)).replace(/\bFo\b/g, "F&O").replace(/\bIv\b/g, "IV").replace(/\bOi\b/g, "OI").replace(/\bApi\b/g, "API").replace(/\bRs\b/g, "RS").replace(/\bPnl\b/g, "P&L") : "";
+}
+/** Is there already a heading above this table inside its card (or its own parent)? */
+function hasHeadingAbove(el) {
+  const box = el.closest(".card") || el.parentElement;
+  if (!box) return false;
+  for (const h of box.querySelectorAll("h1, h2, h3, h4, h5, .tbl-title, .card-title, .section-title")) {
+    if (h.closest(".dt-auto-title")) continue;
+    if (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) return true;
+  }
+  return false;
+}
+
+export function DataTable({ title, columns, rows, pageSize = 50, initialSort = null, exportName = "export", onRowClick, selectedId, rowKey = (r) => r.id, maxHeight = 620, compact, toolbar, tableId, addable = null, makeColumn = null }) {
   const id = String(tableId || exportName || "table").replace(/[^A-Za-z0-9_]+/g, "_").slice(0, 60);
   const [cfg0, setCfg] = usePersistent(`tables.${id}`, EMPTY);
   const cfg = { ...EMPTY, ...(cfg0 || {}) };
@@ -81,8 +102,13 @@ export function DataTable({ columns, rows, pageSize = 50, initialSort = null, ex
   const groups = addable ? [...new Set(addable.map((a) => a.group || "Other"))] : [];
   const customised = (cfg.order?.length || cfg.hidden?.length || Object.keys(cfg.widths || {}).length || cfg.added?.length) > 0;
 
+  const rootRef = useRef(null);
+  const [autoTitle, setAutoTitle] = useState(title === undefined);
+  useLayoutEffect(() => { if (title === undefined && rootRef.current) setAutoTitle(!hasHeadingAbove(rootRef.current)); }, [title]);
+  const heading = title || (title === undefined && autoTitle ? tableTitle(exportName) : null);
   return (
-    <div>
+    <div ref={rootRef}>
+      {heading && <h3 className={`tbl-title ${title ? "" : "dt-auto-title"}`}>{heading}</h3>}
       <div className="tbl-foot">
         <div className="row">{toolbar}<span>{rows.length.toLocaleString()} rows</span></div>
         <div className="row">

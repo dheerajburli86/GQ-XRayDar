@@ -804,3 +804,32 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
 - The top bar's "Share" (page-wide Send to chat) was removed (owner, 9 Dec); charts keep their own 💬 and the chart
   screens their "Send to chat". The top bar has "⚙ Settings" instead, and the menu's Settings button is a large green
   block pinned at the bottom.
+
+## Dec 9 2026 meeting (Alok Sir, Shankar Sir): names, menu, in-house vs outside members, cap-weighted groups
+
+- **In-house vs outside members** (`src/lib/audience.js`, migration `20261209000200_tas_user_audience.sql`): `tas_user.audience`
+  is `inhouse` or `outside`, returned by `/api/me`. Accounts that existed on 9 Dec 2026 are in-house; new accounts are
+  outside unless their email is pre-registered in `tas_audience_email` (Gmail dots ignored via `tas_norm_email`).
+  alok.4677@gmail.com and dheerajburli86@gmail.com are outside. Admins change it in People & Access ("Member Type").
+  `INHOUSE_ONLY` is the one list of in-house pages; `isHidden()` (features.js) consults it, so menu, search, Start
+  page, shortcuts and Settings drop them; a direct link shows "This Page Is Not Available"; a style sheet hides every
+  `<a href="#/<page>">` for outsiders. Signed out with a server = outside; no server (local demo) = in-house
+  (localStorage `gq.audience.preview = "outside"` previews the outside view). Data APIs are NOT gated except
+  `/api/glocom-history`.
+- **Names**: Pre-built Screens = the `scanners` page (ready-made lists); Build Your Own Screens = the `screener` page
+  (conditions). This maps the owner's list by what each page does (the list said Screener -> Pre-built, Scanners ->
+  Build Your Own, which would have labelled the condition builder "pre-built"). Global Sky Eye = `funnel`, a top-level
+  item. Your Portfolio Manager. India / US / Global Equities. `sectors` = Market Cap Weighted Sector Performance
+  (now cap-weighted, was the median stock). "Start" / "Main" sections have no heading (`NO_HEADING`); "Start here" is
+  "Home"; no "My Home" heading.
+- **Heatmaps**: Sector and Watchlist Heatmaps removed; order India, US, Global Equities, Cross Asset Comparison, ...
+  The saved order key is `heatmaps.order.v2` so everyone starts from the new order once.
+- **Left menu**: drag items within a section and drag section headings (saved in `menu.prefs`); Settings sits right
+  under the menu search; top bar and back bar are compact.
+- **Title Case** is applied in the browser to headings, table columns, KPI labels, tabs and option buttons
+  (`titleText` in HelpLayer.jsx); "Pre-built" keeps its lower-case b (`HYPHEN_KEEP` in titleCase.js).
+- **Every DataTable has a heading**: `title=` or one derived from `exportName`, left out when the card already has a
+  heading above the table.
+- **GLOCOM groups are market-cap weighted** (engine `GroupAccumulator.add(group, rets, capUsd)`, versions.glocom 1.4):
+  stored industry / sector / country bands change at the next engine run. The heatmap dashboard's sector / industry
+  tiles were switched the same day (its `src/explorer/core.js` avgRet).

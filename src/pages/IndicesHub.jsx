@@ -3,6 +3,7 @@
 // holds its point-in-time constituents. Exchange-index weights and rulebooks belong to their providers and are not
 // held here; the info card says so rather than inventing them.
 import { useMemo, useState } from "react";
+import { isHidden } from "../lib/features.js";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate, href } from "../lib/router.js";
@@ -96,7 +97,7 @@ function GqIndices({ d, q }) {
   return (
     <>
       <div className="row"><input className="input" placeholder="Filter: India, Financials, EW, Large ..." value={txt} onChange={(e) => setTxt(e.target.value)} style={{ width: 280 }} /><span className="small muted">{rows.length} GQ indices with stored analysis · every level, sector and size: <a href={href("indices")}>CW / EW hierarchy</a></span></div>
-      {sel && <ChartCard title={sel.sec.name} loadKey={sel.id} info={info(sel)} links={<a className="btn sm" href={href("indices", { key: keyOf(sel) })} title="Members and their CW / EW weights">Weights & members</a>}
+      {sel && <ChartCard title={sel.sec.name} loadKey={sel.id} info={info(sel)} links={isHidden("indices") ? null : <a className="btn sm" href={href("indices", { key: keyOf(sel) })} title="Members and their CW / EW weights">Weights & members</a>}
         load={async () => { const s = await d.api.indexSeries(keyOf(sel)); return s ? { time: s.dates, close: s.level } : null; }} />}
       <div className="card">
         <DataTable rows={rows} exportName="GQ indices" selectedId={sel?.id} onRowClick={(r) => navigate("idx", { t: "gq", id: r.id })} pageSize={100} columns={[

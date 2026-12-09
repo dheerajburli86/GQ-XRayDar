@@ -30,7 +30,7 @@ export function HeatmapBar({ active, extra }) {
       </div>
       <div className="row" style={{ gap: 6 }}>
         {extra}
-        <button className={`btn sm ${edit ? "primary" : ""}`} onClick={() => setEdit(!edit)} title="Choose which heatmaps you see and in what order">{edit ? "Done" : "⚙ Customise"}</button>
+        <button className={`btn sm ${edit ? "primary" : ""}`} onClick={() => setEdit(!edit)} title="Choose which Heatmaps you see and in what order">{edit ? "Done" : "⚙ Customise"}</button>
       </div>
       {edit && <div className="small muted hm-help">Drag a button (or use ◀ ▶) to change the order; untick to hide it. The first one opens when you click Heatmaps in the menu, and the menu's list follows this order.</div>}
     </div>

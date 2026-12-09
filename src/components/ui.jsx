@@ -1,4 +1,5 @@
 import { titleCase } from "../lib/titleCase.js";
+import { isHidden } from "../lib/features.js";
 import { useEffect, useState } from "react";
 import { href } from "../lib/router.js";
 import { fmtPct, signClass } from "../lib/format.js";
@@ -85,7 +86,7 @@ export function PageHead({ title, sub, children }) {
 
 // A stock's name opens its page as before; the small arrow (or a right-click) offers every other screen for it
 // (owner, improvement 20: "if I click any stock there should be an option to load its screen").
-const STOCK_SCREENS = [["Stock page", (id) => `stock/${id}`], ["Chart lab", (id) => `chart/${id}`], ["RSIMMA", (id) => `screens/RSIMMA/${encodeURIComponent(`s:${id}`)}`], ["RSIACC", (id) => `screens/RSIACC/${encodeURIComponent(`s:${id}`)}`], ["RSCMMA", (id) => `screens/RSCMMA/${encodeURIComponent(`s:${id}`)}`], ["RSCACC", (id) => `screens/RSCACC/${encodeURIComponent(`s:${id}`)}`], ["Multi-tile: peers", (id) => `tiles?inst=${encodeURIComponent(`s:${id}`)}`]];
+const STOCK_SCREENS = [["Stock Page", (id) => `stock/${id}`], ["Chart Lab", (id) => `chart/${id}`], ["RSIMMA", (id) => `screens/RSIMMA/${encodeURIComponent(`s:${id}`)}`], ["RSIACC", (id) => `screens/RSIACC/${encodeURIComponent(`s:${id}`)}`], ["RSCMMA", (id) => `screens/RSCMMA/${encodeURIComponent(`s:${id}`)}`], ["RSCACC", (id) => `screens/RSCACC/${encodeURIComponent(`s:${id}`)}`], ["Multi-Tile: Peers", (id) => `tiles?inst=${encodeURIComponent(`s:${id}`)}`]];
 export function StockLink({ sec, children }) {
   const [m, setM] = useState(null);
   useEffect(() => {
@@ -104,7 +105,7 @@ export function StockLink({ sec, children }) {
         <div className="sl-menu" style={{ left: Math.min(m.x, window.innerWidth - 170), top: Math.min(m.y, window.innerHeight - 250) }} onClick={(e) => e.stopPropagation()}>
           <div className="sl-head">{sec.symbol}</div>
           <a href="#" onClick={(e) => { e.preventDefault(); setM(null); window.dispatchEvent(new CustomEvent("gqta-quicklook", { detail: { id: String(sec.id), tab: "tech" } })); }}>🔍 Quick look (stay here)</a>
-          {STOCK_SCREENS.map(([label, path]) => <a key={label} href={href(path(sec.id))} onClick={() => setM(null)}>{label}</a>)}
+          {STOCK_SCREENS.filter(([, path]) => !isHidden(path("x").split("/").slice(0, 2).join("/"))).map(([label, path]) => <a key={label} href={href(path(sec.id))} onClick={() => setM(null)}>{label}</a>)}
         </div>
       )}
     </span>

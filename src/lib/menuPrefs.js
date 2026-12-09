@@ -23,3 +23,11 @@ export function applyMenuPrefs(tree, prefs, { keepHidden = false } = {}) {
   });
 }
 export const moveIn = (list, i, dir) => { const j = i + dir; if (j < 0 || j >= list.length) return list; const o = [...list]; [o[i], o[j]] = [o[j], o[i]]; return o; };
+/** Move `key` to just before `before` (drag and drop in the left menu). */
+export const moveBefore = (list, key, before) => {
+  if (key === before) return list;
+  const rest = list.filter((k) => k !== key);
+  const i = rest.indexOf(before);
+  rest.splice(i < 0 ? rest.length : i, 0, key);
+  return rest;
+};

@@ -1,0 +1,40 @@
+// In-house vs outside members and the Dec 9 2026 menu changes.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { resolveAudience, isRestricted, INHOUSE_ONLY, restrictedLinkCss } from "../src/lib/audience.js";
+import { NAV_TREE, NO_HEADING } from "../src/lib/nav.js";
+import { HEATMAP_CATS } from "../src/lib/heatmapCats.js";
+
+test("outside members do not see in-house pages; in-house members and the local demo see everything", () => {
+  resolveAudience({ serverOn: true, me: { audience: "outside" } });
+  for (const k of ["indexsets", "imbeti", "pms", "paper", "ww", "etfperf", "indices", "glocom", "gport", "breadthan", "scores", "early", "rs", "screens/RSIMMA", "screens/RSCMMA", "screens/RSIACC", "screens/RSCACC", "glocom?m=G"]) assert.equal(isRestricted(k), true, k);
+  for (const k of ["home", "market", "analysis", "scanners", "screener", "funnel", "heatmap", "portfolio", "watchlists", "chart", "idx"]) assert.equal(isRestricted(k), false, k);
+  resolveAudience({ serverOn: true, me: { audience: "inhouse" } });
+  assert.equal(isRestricted("glocom"), false);
+  resolveAudience({ serverOn: false });
+  assert.equal(isRestricted("pms"), false);
+  resolveAudience({ serverOn: true, me: null, session: null }); // signed out with a server: public view
+  assert.equal(isRestricted("pms"), true);
+  assert.match(restrictedLinkCss(), /a\[href="#\/glocom"\]/);
+  assert.ok(INHOUSE_ONLY.has("indexsets"));
+});
+
+test("menu names and order from the Dec 9 2026 meeting", () => {
+  const flat = new Map(NAV_TREE.flatMap(([, it]) => it.flatMap(([k, , l, kids]) => [[k, l], ...(kids || []).map(([c, , l2]) => [`${k}>${c}`, l2])])));
+  assert.equal(flat.get("scanners"), "Pre-built Screens");
+  assert.equal(flat.get("scanners>screener"), "Build Your Own Screens");
+  assert.equal(flat.get("funnel"), "Global Sky Eye");
+  assert.equal(flat.get("portfolio>portfolio"), "Your Portfolio Manager");
+  assert.equal(flat.get("market>market?m=C:India"), "India Equities");
+  assert.equal(flat.get("analysis>sectors"), "Market Cap Weighted Sector Performance");
+  assert.ok(NO_HEADING.has("Start") && NO_HEADING.has("Main"));
+  const main = NAV_TREE.find(([g]) => g === "Main")[1].map(([k]) => k);
+  assert.deepEqual(main, ["analysis", "dhome", "scanners", "funnel", "macro", "heatmap", "portfolio"]);
+});
+
+test("Heatmaps: no Sector or Watchlist Heatmap, Cross Asset Comparison right after Global", () => {
+  const keys = HEATMAP_CATS.map((c) => c.key);
+  assert.ok(!keys.includes("sector") && !keys.includes("watchlist"));
+  assert.equal(keys.indexOf("xasset"), keys.indexOf("global") + 1);
+  assert.deepEqual(keys.slice(0, 3), ["india", "us", "global"]);
+});

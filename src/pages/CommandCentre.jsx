@@ -2,6 +2,7 @@
 // classification or a country (US and India one click away). Index strength, breadth, sector and
 // industry strength with their GLOCOM / LOCOM bands, rotation, a setup report and a PDF of it all.
 import { sizeText } from "../lib/etfAum.js";
+import { isHidden } from "../lib/features.js";
 import { useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -179,7 +180,7 @@ export default function CommandCentre({ route }) {
             </tbody></table></>}
         </div>
         <div className="card">
-          <div className="row between"><h3>Industry strength ({sheet}, equal-weighted)</h3><a className="small" href={href("glocom", { m, lv: "industry" })}>{sheet} →</a></div>
+          <div className="row between"><h3>Industry Strength ({sheet}, Market Cap Weighted)</h3><a className="small" href={href("glocom", { m, lv: "industry" })}>{sheet} →</a></div>
           {indMoves.length ? (
             <div style={{ maxHeight: 520, overflow: "auto" }}><table className="tbl"><thead><tr><th>#</th><th>Industry group</th><th className="num">1W</th><th className="num">6M</th><th className="num">1Y</th><th>{sheet} (change 1W)</th></tr></thead><tbody>
               {[...indMoves].sort((a, b) => a.rank - b.rank).map((x) => (
@@ -216,7 +217,7 @@ export default function CommandCentre({ route }) {
               </div>);
           })}
         </div>
-        <a href={href("early")} className="small">Early-stage scanner →</a>
+        {!isHidden("early") && <a href={href("early")} className="small">Early-Stage Scanner →</a>}
       </div>
 
       <div className="grid g3">
@@ -228,15 +229,15 @@ export default function CommandCentre({ route }) {
               <div className="row" style={{ flexWrap: "wrap" }}>{rot.filter((s) => s.quadrant === qd).map((s) => <Badge key={s.name}>{s.name}</Badge>)}{!rot.some((s) => s.quadrant === qd) && <span className="small muted">none</span>}</div>
             </div>)) : <div className="small muted">No rotation data for this market.</div>}
         </div>
-        <div className="card">
+        {!isHidden("scores") && <div className="card">
           <div className="row between"><h3>Top AI Setup Scores</h3><a href={href("scores")} className="small">Scores →</a></div>
           {top.map((r) => <div key={r.id} className="row between small"><span><StockLink sec={r.sec} /> <span className="muted">{isCountry ? r.sec.sector : r.sec.country} · {sizeText(r.sec)}</span></span><ScoreBar v={r.flat.score} /></div>)}
           {!top.length && <div className="small muted">No scored stocks in this market.</div>}
-        </div>
-        <div className="card">
+        </div>}
+        {!isHidden("ww") && <div className="card">
           <h3>Weight Watcher: Turning Up from a Low</h3>
           {wwUp.length ? wwUp.map((r) => <div key={r.id} className="row between small"><StockLink sec={r.sec} /><span className="muted">{r.sec.sector} · {r.sec.country} · {sizeText(r.sec)}</span></div>) : <div className="small muted">None this quarter</div>}
-        </div>
+        </div>}
       </div>
 
       {brief && (

@@ -69,7 +69,7 @@ export default function Funnel({ route }) {
   if (loading || !steps) return <Loading what="funnel" />;
   return (
     <div className="stack">
-      <PageHead title="Global opportunity funnel" sub={`Each step keeps the strongest by relative strength vs its parent over ${h}. Click any item to fix that step by hand; click again to return to automatic.`}>
+      <PageHead title="Global Sky Eye" sub={`Each step keeps the strongest by relative strength against its parent over ${h}. Select any item to fix that step by hand; select it again to return to automatic.`}>
         <Seg value={h} options={["1M", "3M", "6M", "12M"]} onChange={setH} />
         <Seg value={topN} options={[1, 2, 3].map((n) => ({ value: n, label: `top ${n}` }))} onChange={setTopN} />
         <Seg value={pick.country === "United States" ? "us" : pick.country === "India" ? "in" : pick.country ? "other" : "g"} options={[{ value: "g", label: "Global" }, { value: "us", label: "US" }, { value: "in", label: "India" }]}

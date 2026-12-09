@@ -18,6 +18,6 @@ test("the category of a heatmap route", () => {
   assert.equal(catOfRoute("xasset", {}), "xasset");
   assert.equal(catOfRoute("heatmap", { cat: "crypto" }), "crypto");
   assert.equal(catOfRoute("heatmap", { level: "stocks", country: "India" }), "india");
-  assert.equal(catOfRoute("heatmap", { level: "sectors" }), "sector");
+  assert.equal(catOfRoute("heatmap", { level: "sectors" }), "global"); // the Sector Heatmap was removed (9 Dec 2026): world sectors live under Global
   assert.equal(catOfRoute("heatmap", {}), null);
 });

@@ -55,7 +55,7 @@ export default function Pms() {
         <label className="lbl-ctl">Valuation date<input type="date" value={asOf} max={today()} onChange={(e) => setAsOf(e.target.value)} /></label>
       </PageHead>
       {!merged ? (
-        <Empty>No portfolios yet. Create one in the Portfolio manager (from trades or a broker file) and it appears here.</Empty>
+        <Empty>No portfolios yet. Create one in Your Portfolio Manager (from trades or a broker file) and it appears here.</Empty>
       ) : (
         <>
           <Tabs value={tab} onChange={(v) => set({ tab: v })} tabs={TABS.map(([value, label]) => ({ value, label }))} />
@@ -80,7 +80,7 @@ function Body({ pf, d, asOf, tab }) {
   const m = usePmsData(pf, d, { asOf });
   const { hist, loading, error } = m;
   if (error) return <ErrorBox error={error} />;
-  if (!pf.txs.length) return <Empty>This portfolio has no trades yet. Add them in the Portfolio manager.</Empty>;
+  if (!pf.txs.length) return <Empty>This portfolio has no trades yet. Add them in Your Portfolio Manager.</Empty>;
   if (!hist || loading) return <Loading what="prices" />;
   if (!hist.dates.length) return <Empty>No history to show on this valuation date.</Empty>;
   const s = summaryOf(m);

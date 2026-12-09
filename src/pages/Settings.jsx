@@ -1,6 +1,7 @@
 // Dashboard settings (owner, Dec 2026): one place for how the app looks and behaves for this person. Everything here is
 // a saved preference (synced to the account where the key is in SYNC_KEYS); nothing changes market data or calculations.
 import { useEffect, useState } from "react";
+import { isHidden } from "../lib/features.js";
 import { useData } from "../data/store.jsx";
 import { usePersistent, load, save } from "../lib/storage.js";
 import { PageHead, Tabs, Seg, Check, Select } from "../components/ui.jsx";
@@ -48,7 +49,7 @@ function Look() {
     <div className="card stack">
       <Row label="Theme" help="Light, dark, or follow your device."><Seg value={s.theme} options={[{ value: "light", label: "☀ Light" }, { value: "dark", label: "☾ Dark" }, { value: "system", label: "Same as device" }]} onChange={(v) => d.setSetting("theme", v)} /></Row>
       <Row label="Text size" help="Every page and chart follows it."><FontSizer /></Row>
-      <Row label="Default market" help="Which market pages open on (Command centre, heatmaps, briefs ...)."><Seg value={s.market} options={["India", "US", "Global"]} onChange={(v) => d.setSetting("market", v)} /></Row>
+      <Row label="Default market" help="Which market pages open on (Command Centre, Heatmaps, market briefs and others)."><Seg value={s.market} options={["India", "US", "Global"]} onChange={(v) => d.setSetting("market", v)} /></Row>
       <Row label="Indian market caps in" help="How rupee market caps are written."><Seg value={s.inrUnit || "cr"} options={[{ value: "cr", label: "₹ Crore" }, { value: "mn", label: "₹ Million" }, { value: "full", label: "Full rupees" }]} onChange={(v) => d.setSetting("inrUnit", v)} /></Row>
       <Row label="Returns shown in" help="Local currency of each market, or everything in US dollars."><Seg value={s.ccy} options={[{ value: "LCL", label: "Local currency" }, { value: "USD", label: "US dollars" }]} onChange={(v) => d.setSetting("ccy", v)} /></Row>
       <Row label="Default period" help="The return period pages start on."><Seg value={s.horizon} options={["1W", "1M", "3M", "6M", "12M"]} onChange={(v) => d.setSetting("horizon", v)} /></Row>
@@ -63,7 +64,7 @@ function Menu() {
   const [, setOpen] = usePersistent("nav.open", { portfolio: true });
   const p = { ...EMPTY_MENU_PREFS, ...(prefs || {}) };
   const hidden = new Set(p.hidden || []);
-  const tree = applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings").map(([g, items]) => [g, items.filter(([k]) => !NOT_IN_MENU.has(k))]).filter(([, it]) => it.length), p, { keepHidden: true });
+  const tree = applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings").map(([g, items]) => [g, items.filter(([k, , , kids]) => !NOT_IN_MENU.has(k) && (!isHidden(k) || (kids || []).some(([c]) => !isHidden(c.split("?")[0])))).map(([k, ic, l, kids]) => [k, ic, l, kids ? kids.filter(([c]) => !isHidden(c.split("?")[0])) : kids])]).filter(([, it]) => it.length), p, { keepHidden: true });
   const set = (patch) => setPrefs({ ...p, ...patch });
   const toggle = (k, show) => { const h = new Set(hidden); if (show) h.delete(k); else h.add(k); set({ hidden: [...h] }); };
   const moveGroup = (i, dir) => set({ groups: moveIn(tree.map(([g]) => g), i, dir) });
@@ -77,11 +78,11 @@ function Menu() {
         <Row label="Dropdowns" help="Whether each section's list starts open."><span className="row" style={{ gap: 6 }}><button className="btn sm" onClick={() => setOpen(Object.fromEntries(parents.map((k) => [k, true])))}>Open all</button><button className="btn sm" onClick={() => setOpen(Object.fromEntries(parents.map((k) => [k, false])))}>Close all</button><button className="btn sm ghost" onClick={() => setOpen({ portfolio: true })}>As it came</button></span></Row>
       </div>
       <div className="card stack">
-        <div className="row between"><h3 style={{ margin: 0 }}>Order and visibility</h3><button className="btn sm ghost" onClick={() => setPrefs(EMPTY_MENU_PREFS)}>Reset menu</button></div>
-        <div className="small muted">Use ▲ ▼ to move a section or an item; untick to hide it from your menu. Hidden pages still open from links and search. Heatmaps' own list is ordered on the Heatmaps page (⚙ Customise).</div>
+        <div className="row between"><h3 style={{ margin: 0 }}>Order and Visibility</h3><button className="btn sm ghost" onClick={() => setPrefs(EMPTY_MENU_PREFS)}>Reset menu</button></div>
+        <div className="small muted">Use ▲ ▼ to move a section or an item, or drag items and section headings directly in the left menu; untick an item to hide it from your menu. Hidden pages still open from links and search. The Heatmaps list is ordered on the Heatmaps page (⚙ Customise).</div>
         {tree.map(([g, items], gi) => (
           <div key={g} className="menu-ed-group">
-            <div className="menu-ed-g"><b>{g}</b><span className="row" style={{ gap: 2 }}><button className="btn sm ghost" disabled={gi === 0} onClick={() => moveGroup(gi, -1)} aria-label={`Move ${g} up`}>▲</button><button className="btn sm ghost" disabled={gi === tree.length - 1} onClick={() => moveGroup(gi, 1)} aria-label={`Move ${g} down`}>▼</button></span></div>
+            <div className="menu-ed-g"><b>{g === "Start" ? "Top (no heading)" : g === "Main" ? "Main tools (no heading)" : g}</b><span className="row" style={{ gap: 2 }}><button className="btn sm ghost" disabled={gi === 0} onClick={() => moveGroup(gi, -1)} aria-label={`Move ${g} up`}>▲</button><button className="btn sm ghost" disabled={gi === tree.length - 1} onClick={() => moveGroup(gi, 1)} aria-label={`Move ${g} down`}>▼</button></span></div>
             {items.map(([k, ic, l, kids], i) => (
               <div key={k} className={`menu-ed-item ${hidden.has(k) ? "off" : ""}`}>
                 <div className="row between">
@@ -128,17 +129,19 @@ function Home() {
   const [launch, setLaunch] = usePersistent("home.launch", DEFAULT_LAUNCH);
   const [guide, setGuide] = usePersistent("home.guide", true);
   const [ticker, setTicker] = usePersistent("news.ticker", true);
+  const [cols, setCols] = usePersistent("home.cols", "auto");
   const l = { ...DEFAULT_LAUNCH, ...(launch || {}) };
   return (
     <div className="card stack">
       <Row label="Sections at the top of the home page"><div className="stack" style={{ gap: 4 }}>
-        <Check checked={l.cc} onChange={(v) => setLaunch({ ...l, cc: v })}>Command centre (India / US / Global)</Check>
+        <Check checked={l.cc} onChange={(v) => setLaunch({ ...l, cc: v })}>Command Centre (India / US / Global Equities)</Check>
         <Check checked={l.ac} onChange={(v) => setLaunch({ ...l, ac: v })}>Analysis Centre shortcuts</Check>
         <Check checked={l.ue} onChange={(v) => setLaunch({ ...l, ue: v })}>User Essentials (GQ Chat, Portfolio, Watchlists)</Check>
       </div></Row>
-      <Row label="Guide to every page" help="The list of every menu item below My Home."><Seg value={guide ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setGuide(v === "on")} /></Row>
+      <Row label="Guide to Every Page" help="The list of every menu item, shown below the home widgets."><Seg value={guide ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setGuide(v === "on")} /></Row>
       <Row label="News strip" help="The scrolling headlines under the top bar."><Seg value={ticker ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setTicker(v === "on")} /></Row>
-      <Row label="My Home widgets" help="Add, remove, move and resize them on the home page itself."><a className="btn sm" href={href("home")}>Open My Home → Customise</a></Row>
+      <Row label="Guide columns" help="How many columns the guide uses on the home page. Automatic fits as many as the screen width allows."><Seg value={String(cols)} options={[{ value: "auto", label: "Automatic" }, "1", "2", "3", "4"]} onChange={setCols} /></Row>
+      <Row label="Home widgets" help="Add, remove, move and resize them on the home page itself."><a className="btn sm" href={href("home")}>Open Home → Customise</a></Row>
     </div>
   );
 }
@@ -170,11 +173,11 @@ function Features() {
 
 function Reset() {
   const defaults = { "menu.prefs": EMPTY_MENU_PREFS, "nav.open": { portfolio: true }, navWidth: 228, navCollapsed: false, "ui.sounds": DEFAULT_SOUNDS, "ui.features": DEFAULT_FEATURES,
-    "home.launch": DEFAULT_LAUNCH, "home.guide": true, "news.ticker": true, "heatmaps.order": HEATMAP_CATS.map((c) => c.key), "heatmaps.hidden": [] };
+    "home.launch": DEFAULT_LAUNCH, "home.guide": true, "home.cols": "auto", "news.ticker": true, "heatmaps.order.v2": HEATMAP_CATS.map((c) => c.key), "heatmaps.hidden": [] };
   const [done, setDone] = useState(false);
   return (
     <div className="card stack">
-      <div>Put the menu, sounds, home page sections, features and heatmap order back as they came. Your watchlists, portfolios, alerts, notes, My Home widgets and chart settings are <b>not</b> touched.</div>
+      <div>Put the menu, sounds, home page sections, features and Heatmap order back as they came. Your watchlists, portfolios, alerts, notes, My Home widgets and chart settings are <b>not</b> touched.</div>
       <div><button className="btn" onClick={() => { if (!confirm("Reset these dashboard settings?")) return; for (const [k, v] of Object.entries(defaults)) save(k, v); if (load("help.icons", true) === false) window.dispatchEvent(new Event("gqta-help-toggle")); setDone(true); }}>Reset dashboard settings</button>{done && <span className="small pos" style={{ marginLeft: 8 }}>Done. Everything is back as it came.</span>}</div>
     </div>
   );

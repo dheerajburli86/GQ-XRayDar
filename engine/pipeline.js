@@ -31,7 +31,7 @@ import { BacktestAccumulator } from "./backtest.js";
 import { GroupAccumulator, checkpointReturns, rateGlocom, groupMoves, weekEnds } from "./glocom.js";
 import { UNCLASSIFIED } from "./classification.js";
 import { houseSymbol } from "./houseSymbol.js";
-import { turnoverUsd } from "./turnover.js";
+import { turnoverUsd, capOf } from "./turnover.js";
 
 /**
  * source: see docs/ARCHITECTURE.md ("Source interface")
@@ -287,20 +287,21 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
       if (s.shareBreaks?.length && isStock(sec)) issues.push({ id: sec.id, symbol: sec.symbol, country: sec.country, severity: "warn", rule: "share_count_break",
         detail: `Price stepped x${s.shareBreaks.map((x) => `${x.ratio} on ${x.date}`).join(", x")} and stayed there: likely a split, reverse split or restructuring. Market caps before ${s.capFromDate} cannot be estimated, so the stock joins CW / EW indices and Weight Watcher only from then.` });
       if (!an) continue;
-      if (isStock(sec) && sec.industryGroup && sec.industryGroup !== UNCLASSIFIED) {
-        const rc = checkpointReturns(b.time, cc, ckC), rg = checkpointReturns(b.time, usd, ckG);
-        accC.industry.add(sec.industryGroup, rc); accC.sector.add(sec.sector, rc);
-        // one vocabulary across markets: the US workbook's own groups stay inside the US
-        accG.industry.add(sec.gicsIndustryGroup && sec.gicsIndustryGroup !== UNCLASSIFIED ? sec.gicsIndustryGroup : sec.industryGroup, rg);
-        accG.sector.add(sec.gicsSector || sec.sector, rg); accG.country.add(country, rg);
-        const rcW = checkpointReturns(b.time, cc, ckW), rgW = checkpointReturns(b.time, usd, ckW);
-        accCW.industry.add(sec.industryGroup, rcW); accCW.sector.add(sec.sector, rcW);
-        accGW.industry.add(sec.gicsIndustryGroup && sec.gicsIndustryGroup !== UNCLASSIFIED ? sec.gicsIndustryGroup : sec.industryGroup, rgW);
-        accGW.sector.add(sec.gicsSector || sec.sector, rgW); accGW.country.add(country, rgW);
-        if (rc[rc.length - 1]) latestRet.set(sec.id, rc[rc.length - 1]);
-      }
       const shares = estimateSharesFromRow(sec, b, fx, T);
       const capNow = shares ? shares * b.close[b.time.length - 1] * fxo[T - 1] : null;
+      if (isStock(sec) && sec.industryGroup && sec.industryGroup !== UNCLASSIFIED) {
+        const gw = capNow || capOf(sec) || null; // market-cap weight of this stock in its sector / industry / country (USD)
+        const rc = checkpointReturns(b.time, cc, ckC), rg = checkpointReturns(b.time, usd, ckG);
+        accC.industry.add(sec.industryGroup, rc, gw); accC.sector.add(sec.sector, rc, gw);
+        // one vocabulary across markets: the US workbook's own groups stay inside the US
+        accG.industry.add(sec.gicsIndustryGroup && sec.gicsIndustryGroup !== UNCLASSIFIED ? sec.gicsIndustryGroup : sec.industryGroup, rg, gw);
+        accG.sector.add(sec.gicsSector || sec.sector, rg, gw); accG.country.add(country, rg, gw);
+        const rcW = checkpointReturns(b.time, cc, ckW), rgW = checkpointReturns(b.time, usd, ckW);
+        accCW.industry.add(sec.industryGroup, rcW, gw); accCW.sector.add(sec.sector, rcW, gw);
+        accGW.industry.add(sec.gicsIndustryGroup && sec.gicsIndustryGroup !== UNCLASSIFIED ? sec.gicsIndustryGroup : sec.industryGroup, rgW, gw);
+        accGW.sector.add(sec.gicsSector || sec.sector, rgW, gw); accGW.country.add(country, rgW, gw);
+        if (rc[rc.length - 1]) latestRet.set(sec.id, rc[rc.length - 1]);
+      }
       const f = funds.get(sec.id);
       const fm = f ? fundamentalMetrics(f, b.close[b.time.length - 1] / sec.currencyDivisor, fxToReported(fx, sec, f, T)) : null;
       const wws = stockWW.get(sec.id);

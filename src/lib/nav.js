@@ -2,32 +2,36 @@ import { titleCase } from "./titleCase.js";
 
 // Left-menu structure: [group, [[page key, icon, label, children?], ...]]. Shared by the menu and the Start page.
 // A child is [key, icon, label]; its key may carry a query ("analysis?view=fa"), so it opens that page in a given mode.
-// The main group follows the order Shankar Sir set (Dec 2026): Analysis Centre, Derivatives, Screener, Macro, Heatmaps,
-// Portfolio Manager & Watchlist. Heatmaps' children are the user's own order (src/lib/heatmapCats.js), not listed here.
+// The main group follows the order Shankar Sir set (Dec 2026): Analysis Centre, Derivatives, Pre-built Screens, Global Sky Eye,
+// Macro, Heatmaps, Your Portfolio Manager & Watchlist. Heatmaps' children are the user's own order (src/lib/heatmapCats.js), not listed here.
 const NAV_RAW = [
-  ["Start", [["home", "★", "Start here"], ["market", "◎", "Command centre", [["market?m=C:India", "🇮🇳", "India"], ["market?m=C:United States", "🇺🇸", "US"], ["market?m=G", "🌐", "Global"]]]]],
+  // "Start" and "Main" are drawn without a heading (Dec 9 2026 meeting): the items speak for themselves
+  ["Start", [["home", "⌂", "Home"], ["market", "◎", "Command Centre", [["market?m=C:India", "🇮🇳", "India Equities"], ["market?m=C:United States", "🇺🇸", "US Equities"], ["market?m=G", "🌐", "Global Equities"]]]]],
   ["Main", [
-    ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectors", "▤", "Sector analysis"]]],
-    ["dhome", "⧉", "Derivatives", [["dhome", "⧉", "Derivatives dashboard"], ["dchain", "⋮", "Option chain"], ["dfut", "⇉", "Futures & rollover"], ["dvol", "≈", "Volatility lab"], ["dstrat", "⟁", "Strategy builder"], ["drisk", "⚖", "Portfolio risk"], ["dexpiry", "⏱", "Expiry & events"], ["dunusual", "⚡", "Unusual activity"], ["dscreen", "⚲", "Derivatives screener"], ["dresearch", "⟲", "Derivatives research"]]],
-    ["screener", "⚲", "Screener", [["screener", "⚲", "Screener"], ["scanners", "⌖", "Scanners"], ["early", "◷", "Early-stage scanner"], ["rs", "↗", "Relative strength"], ["funnel", "▽", "Opportunity funnel"], ["imbeti", "◈", "IMB / ETI characteristics"]]],
+    ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectors", "▤", "Market Cap Weighted Sector Performance"]]],
+    ["dhome", "⧉", "Derivatives", [["dhome", "⧉", "Derivatives Dashboard"], ["dchain", "⋮", "Option Chain"], ["dfut", "⇉", "Futures & Rollover"], ["dvol", "≈", "Volatility Lab"], ["dstrat", "⟁", "Strategy Builder"], ["drisk", "⚖", "Portfolio Risk"], ["dexpiry", "⏱", "Expiry & Events"], ["dunusual", "⚡", "Unusual Activity"], ["dscreen", "⚲", "Derivatives Screener"], ["dresearch", "⟲", "Derivatives Research"]]],
+    ["scanners", "⌖", "Pre-built Screens", [["scanners", "⌖", "Pre-built Screens"], ["screener", "⚲", "Build Your Own Screens"], ["early", "◷", "Early-Stage Scanner"], ["rs", "↗", "Relative Strength"], ["imbeti", "◈", "IMB / ETI Characteristics"]]],
+    ["funnel", "▽", "Global Sky Eye"],
     ["macro", "🌐", "Macro", [["macro?m=India", "🇮🇳", "India"], ["macro?m=Global", "🌐", "Global"]]],
     ["heatmap", "▦", "Heatmaps"],
-    ["portfolio", "₹", "Portfolio Manager & Watchlist", [["portfolio", "₹", "Portfolio manager"], ["watchlists", "☰", "Watchlists"], ["pms", "▣", "PMS"], ["paper", "◈", "Practice portfolio"]]],
+    ["portfolio", "₹", "Your Portfolio Manager & Watchlist", [["portfolio", "₹", "Your Portfolio Manager"], ["watchlists", "☰", "Watchlists"], ["pms", "▣", "PMS"], ["paper", "◈", "Practice Portfolio"]]],
   ]],
-  ["Indices", [["idx", "≋", "Indices", [["idx?t=ex", "🏛", "Exchange indices"], ["idx?t=gq", "≋", "GQ indices"], ["indices", "⌗", "CW / EW hierarchy & weights"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["etfperf", "◴", "ETF fund performance"], ["myindex", "✚", "My indices"]]]]],
+  ["Indices", [["idx", "≋", "Indices", [["idx?t=ex", "🏛", "Exchange Indices"], ["idx?t=gq", "≋", "GQ Indices"], ["indices", "⌗", "CW / EW Hierarchy & Weights"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["etfperf", "◴", "ETF Fund Performance"], ["myindex", "✚", "My Indices"]]]]],
   // the remaining sections, each one dropdown (Shankar Sir, Dec 2026); clicking the parent opens its first page
   ["More", [
-    ["briefs", "◫", "Markets", [["briefs", "✎", "Market briefs"], ["explorer", "⇣", "Top down explorer"], ["rotation", "↻", "Sector rotation"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM category portfolios"], ["breadth", "▥", "Market breadth"], ["breadthan", "▤", "Breadth analyser (CCR)"], ["newstv", "📺", "News TV"]]],
-    ["chart", "📈", "Charts", [["chart", "📈", "Chart lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket relative (BRP)"], ["tiles", "▦", "Multi-tile screen"], ["orb", "◐", "Opening range and sessions"], ["workspace", "⊞", "Multi-chart workspace"], ["indicators", "ƒ", "Indicator library"]]],
-    ["scores", "✦", "Research", [["scores", "★", "AI setup scores"], ["assistant", "✦", "GQ Agent (full page)"], ["backtest", "⟲", "Backtest & patterns"]]],
-    ["alerts", "◉", "My work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research notes"]]],
+    ["briefs", "◫", "Markets", [["briefs", "✎", "Market Briefs"], ["explorer", "⇣", "Top Down Explorer"], ["rotation", "↻", "Sector Rotation"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM Category Portfolios"], ["breadth", "▥", "Market Breadth"], ["breadthan", "▤", "Breadth Analyser (CCR)"], ["newstv", "📺", "News TV"]]],
+    ["chart", "📈", "Charts", [["chart", "📈", "Chart Lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket Relative (BRP)"], ["tiles", "▦", "Multi-Tile Screen"], ["orb", "◐", "Opening Range and Sessions"], ["workspace", "⊞", "Multi-Chart Workspace"], ["indicators", "ƒ", "Indicator Library"]]],
+    ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"]]],
+    ["alerts", "◉", "My Work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research Notes"]]],
     ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"]]],
   ]],
   // internal tools: never in the sidebar (owner, Dec 2026); admins open them from the account menu
-  ["Admin", [["data", "⛁", "Data centre"], ["admin", "⚿", "People & access"]]],
-  // pinned to the bottom of the sidebar as a button, not drawn as a section
+  ["Admin", [["data", "⛁", "Data Centre"], ["admin", "⚿", "People & Access"]]],
+  // drawn as a button near the top of the sidebar, not as a section
   ["Settings", [["settings", "⚙", "Settings"]]],
 ];
+/** Sections drawn without a heading in the left menu (Dec 9 2026 meeting: no "Start" / "Main" labels). */
+export const NO_HEADING = new Set(["Start", "Main"]);
 /** Menu labels are shown in Title Case everywhere (menu, Start page, search, shortcuts). */
 export const NAV_TREE = NAV_RAW.map(([g, items]) => [titleCase(g), items.map(([p, ic, l, kids]) => [p, ic, titleCase(l), kids ? kids.map(([k, i2, l2]) => [k, i2, titleCase(l2)]) : null])]);
 /** Every reachable menu entry, parents and children, as [group, [[key, icon, label], ...]] (a child key that repeats its parent's is listed once). */
@@ -65,16 +69,16 @@ export const NOT_IN_MENU = new Set(["admin", "data"]);
 // Words that should also find a page from the top search box (the menu label and the page key are always searched).
 const PAGE_WORDS = {
   settings: "settings preferences customise customize theme sound notifications menu order hide features sidebar",
-  analysis: "analysis centre center stock analysis stocks stock search find look up symbol company name etf index", sectors: "sector analysis sectors industries india us global", macro: "macro india global economy rates yields fx currency rupee dollar oil gold", idx: "indices index exchange nifty sensex s&p gq indices methodology weights", home: "start home welcome", market: "market brief command centre center dashboard summary", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
+  analysis: "analysis centre center stock analysis stocks stock search find look up symbol company name etf index", sectors: "sector analysis sectors industries india us global market cap weighted sector performance", macro: "macro india global economy rates yields fx currency rupee dollar oil gold", idx: "indices index exchange nifty sensex s&p gq indices methodology weights", home: "start home welcome", market: "market brief command centre center dashboard summary", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
   xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", indices: "indices cw ew house index",
   ewcw: "ewcw ew cw equal weight cap weight participation", ww: "ww weight watcher weights", myindex: "my indices custom index",
   chart: "chart lab charts", "screens/RSIACC": "rsiacc rsi acc", "screens/RSCACC": "rscacc rsc acc", "screens/RSIMMA": "rsimma rsi mma", "screens/RSCMMA": "rscmma rsc mma",
   orb: "opening range orb breakout market sessions hours open close world markets", brp: "brp basket relative", tiles: "tiles multi tile multitile", workspace: "workspace multi chart multichart", indicators: "indicator library indicators",
-  scanners: "scanners scanner scan", rs: "relative strength rs rsc", screener: "screener screen filter", early: "early stage scanner", imbeti: "imb eti characteristics", funnel: "funnel opportunity",
+  scanners: "scanners scanner scan pre-built screens prebuilt ready made", rs: "relative strength rs rsc", screener: "screener screen filter build your own screens custom screen", early: "early stage scanner", imbeti: "imb eti characteristics", funnel: "funnel opportunity global sky eye skyeye",
   rotation: "rotation sector rotation", glocom: "glocom locom", gport: "glocom portfolios category portfolios", breadth: "breadth market breadth advance decline", breadthan: "breadth analyser ccr reverse ccr",
   scores: "scores ai setup setups", assistant: "agent gq agent assistant ai chat", briefs: "briefs market briefs brief", backtest: "backtest patterns pattern library",
   dhome: "derivatives dashboard fno f&o", dchain: "option chain options", dfut: "futures rollover", dvol: "volatility lab iv", dstrat: "strategy builder", drisk: "portfolio risk", dexpiry: "expiry events", dunusual: "unusual activity", dscreen: "derivatives screener", dresearch: "derivatives research",
-  alerts: "alerts alert notifications", tasks: "tasks todo", portfolio: "portfolio manager holdings", pms: "pms portfolio management system performance attribution risk factsheet nav", watchlists: "watchlists watchlist", paper: "practice portfolio paper trading", notes: "research notes notes",
+  alerts: "alerts alert notifications", tasks: "tasks todo", portfolio: "portfolio manager holdings your portfolio manager", pms: "pms portfolio management system performance attribution risk factsheet nav", watchlists: "watchlists watchlist", paper: "practice portfolio paper trading", notes: "research notes notes",
   community: "community chat messages rooms gq chat whatsapp groups direct", data: "data centre data center health", admin: "people access admin users",
 };
 const norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9& ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -98,24 +102,24 @@ export function searchPages(q, hidden = () => false) {
 
 /** One line per menu item: what it is for (Start page rows and the menu's hover bubbles). */
 export const WHAT = {
-  home: "This page. Nothing opens until you choose.",
+  home: "The home page: shortcuts to every part of the dashboard. Nothing opens until you choose.",
   settings: "Your dashboard settings: look, left menu order and what it shows, sounds and notifications, home page and features.",
   analysis: "Analysis Centre: search any stock, ETF or index and read it Fundamental, Technical or Techno-Fundamental (both together).",
   "analysis?view=fa": "Fundamental only: company, financial statements (P&L, balance sheet, cash flow), valuation and peers. No chart.",
   "analysis?view=ta": "Technical only: charts, indicators, technical rating and relative strength.",
   "analysis?view=tf": "Chart and financial results side by side.",
-  sectors: "Every sector of India, the US or the world: returns, GLOCOM band, breadth and its leaders.",
+  sectors: "Every sector of India, the US or the world, with returns weighted by market cap, so larger companies count for more; also breadth and the leading stocks.",
   macro: "Coming soon: rates, currencies, commodities and the main indices, for India and the world.",
   "macro?m=India": "India macro: coming soon.",
   "macro?m=Global": "Global macro: coming soon.",
   idx: "Exchange indices (Nifty, Sensex, S&P 500 ...) and our GQ indices: levels, charts, weights and how each is built.",
   "idx?t=ex": "Indices published by the exchanges and index providers: level, returns and chart.",
   "idx?t=gq": "Our own GQ house indices: level, returns, chart, methodology and weights.",
-  "market?m=C:India": "Command centre for India.", "market?m=C:United States": "Command centre for the US.", "market?m=G": "Command centre for the whole world.",
-  market: "One-screen summary of the world today: strength, breadth, sector rotation and the best setups.",
-  explorer: "Start at a country, drill to sector, industry, sub-industry, then single stocks.",
-  heatmap: "Heatmaps: India, US, Global, sectors, your watchlist and portfolio, ETFs, indices, crypto, currencies, commodities and the cross-asset comparison. Drag to put your favourite first.",
-  xasset: "Currencies, commodities, bonds and equities side by side.",
+  "market?m=C:India": "Command Centre for India Equities.", "market?m=C:United States": "Command Centre for US Equities.", "market?m=G": "Command Centre for Global Equities.",
+  market: "A one-screen summary of the markets today: strength, breadth, sector rotation and the strongest setups.",
+  explorer: "Start at a country, then open its sectors, industries and sub-industries, down to single stocks.",
+  heatmap: "Heatmaps of India Equities, US Equities and Global Equities, the Cross Asset Comparison, your portfolio, ETFs, indices, currencies and commodities. Drag them into the order you prefer.",
+  xasset: "Equities, bonds, commodities and currencies compared side by side.",
   indices: "Our own cap-weighted (CW) and equal-weighted (EW) indices for every country, sector and region.",
   ewcw: "Is the average stock (EW) beating the biggest stocks (CW)? Shows the gap over time.",
   ww: "Which stocks are gaining or losing weight inside their country-sector index.",
@@ -125,15 +129,15 @@ export const WHAT = {
   "screens/RSCACC": "The same with relative strength: how a stock does against a benchmark.",
   "screens/RSIMMA": "Analyst-style charts with the moving-average ribbon: price and RSI rows.",
   "screens/RSCMMA": "The ribbon charts on relative strength against a benchmark.",
-  tiles: "Type a command such as top 8 US semiconductor companies and get a wall of charts.",
+  tiles: "Type a command such as \"top 8 US semiconductor companies\" to see a grid of their charts.",
   workspace: "Several charts on one screen, linked together.",
   indicators: "Every indicator from the technical-analysis list: what it measures, how important it is, and where to chart or screen it.",
-  scanners: "Ready-made lists: breakouts, new highs, turning trends.",
-  rs: "Who is beating its market, sector or the world.",
-  screener: "Type what you want in plain English, e.g. strongest weekly IT stocks.",
-  early: "Stocks that are just starting a move.",
+  scanners: "Pre-built Screens: ready-made lists such as breakouts, new highs and turning trends, checked against the latest data.",
+  rs: "Which stocks are outperforming their market, their sector or the world.",
+  screener: "Build Your Own Screens: combine any technical, fundamental or relative-strength conditions, or describe what you want in plain English, for example \"strongest weekly IT stocks\".",
+  early: "Stocks that appear to be at the start of a new move.",
   imbeti: "The ten yes / no / unknown characteristics from the ETI project. Shown and filtered, never scored.",
-  funnel: "Narrows the whole universe step by step down to a short list.",
+  funnel: "Global Sky Eye: narrows the whole global universe, step by step, down to a short list of stocks.",
   rotation: "Which sectors are leading, improving, weakening or lagging.",
   glocom: "Colour bands comparing a stock, industry or sector with its peers over 1 week, 6 months and 1 year.",
   breadth: "How many stocks sit above their averages; new highs and lows over time.",
@@ -144,9 +148,9 @@ export const WHAT = {
   gport: "Back-test strong, weak and neutral GLOCOM baskets of indices / ETFs, rebalanced weekly or monthly, with editable weights.",
   breadthan: "CCR, OUP, RR, RRM, RRMK, TR and TRMK for an index and its parts over chosen periods.",
   scores: "AI setup scores: a 0-100 summary of the stored signals, not advice.",
-  assistant: "Ask in plain English; it explains what the stored data shows.",
+  assistant: "Ask a question in plain English; the GQ Agent explains what the stored data shows.",
   briefs: "Daily and weekly written market summaries.",
-  backtest: "How past signals and chart patterns actually played out.",
+  backtest: "How past signals and chart patterns performed in practice.",
   dhome: "India futures and options at end of day: open interest, participants, rollover.",
   dchain: "Strikes, open interest and implied volatility for an expiry.",
   dfut: "Futures prices, rollover and open interest.",
@@ -157,12 +161,12 @@ export const WHAT = {
   dscreen: "Filter futures and options by your own rules.",
   dresearch: "Studies of how derivatives signals behaved in the past.",
   alerts: "Telegram and phone alerts on price moves and technical signals.",
-  tasks: "Your to-do list inside the dashboard.",
+  tasks: "Your task list inside the dashboard.",
   watchlists: "Your own stock lists with live prices, notes, targets and stops, sections and any column you like. Alerts and views can follow them.",
   pms: "Fund-style view of your portfolios: NAV, performance against a benchmark, risk, exposure, attribution, limits, factsheet and comparison.",
-  portfolio: "Your real holdings: buys, sells and dividends, profit and loss, returns over time, risk, allocation and rebalancing.",
+  portfolio: "Your Portfolio Manager: your holdings, buys, sells and dividends, profit and loss, returns over time, risk, allocation and rebalancing.",
   brp: "Up to 30 stocks, ETFs or indices on one chart, all starting at 0% on the date you pick (Basket Relative Performance).",
-  paper: "Practice trading with no real money.",
+  paper: "Practice trading without real money.",
   notes: "Your private research notes.",
   admin: "Admins only: every account, its role, and whether its GQ Agent is on and what it may read.",
   telegram: "Link your Telegram once, then get charts and messages from XRayDar there and send them to other people.",

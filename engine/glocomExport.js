@@ -3,7 +3,7 @@
 import { ewLevel } from "./glocom.js";
 // Fractions everywhere (0.052 = 5.2%); percentiles are 0-1 among the groups rated that day.
 export const GLOCOM_EXPORT_COLUMNS = ["date", "market", "level", "group", "band", "band_code", "rank", "rated_groups", "score", "stocks", "ret_1w", "ret_6m", "ret_1y", "pctile_1w", "pctile_6m", "pctile_1y"];
-/** Weekly history (tas_glocom_weekly): the same columns plus the group's equal-weight return level (100 at its first week). */
+/** Weekly history (tas_glocom_weekly): the same columns plus the group's market-cap weighted return level (100 at its first week). */
 export const GLOCOM_WEEKLY_COLUMNS = [...GLOCOM_EXPORT_COLUMNS, "ew_level"];
 
 export function scopeParts(key) {

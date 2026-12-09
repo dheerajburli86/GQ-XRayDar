@@ -1,4 +1,4 @@
-// "My home": each person builds their own start screen from widgets (index / stock levels, news, a watchlist, top
+// Home widgets: each person builds their own start screen from widgets (index / stock levels, news, a watchlist, top
 // movers, page shortcuts). Saved as the synced doc `home.layout`, so it follows the person to every device.
 // Someone who only wants Nifty 50 and Bank Nifty levels keeps exactly that; nothing here opens a page by itself.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -44,8 +44,10 @@ const inMarket = (d, r, market, extras = []) => {
   return false;
 };
 
-const PAGES = NAV.flatMap(([, items]) => items).filter(([p]) => !isHidden(p) && p !== "home" && !MENU_MINIMISED.has(p) && !ADMIN_ONLY.has(p));
-const pageLabel = (p) => PAGES.find(([k]) => k === p)?.[2] || p;
+const ALL_PAGES = NAV.flatMap(([, items]) => items).filter(([p]) => p !== "home" && !MENU_MINIMISED.has(p) && !ADMIN_ONLY.has(p));
+// read at render time: what an outside member may open is known only once their account has loaded
+const pagesNow = () => ALL_PAGES.filter(([p]) => !isHidden(p.split("?")[0]));
+const pageLabel = (p) => ALL_PAGES.find(([k]) => k === p)?.[2] || p;
 
 function findSec(d, symbol, country) {
   return d.secs.find((s) => s.symbol === symbol && s.assetClass === "Index" && (!country || s.country === country));
@@ -60,9 +62,9 @@ export const WIDGETS = {
   shortcuts: { label: "Shortcuts", icon: "★", desc: "Your favourite pages, one click away" },
   portfolio: { label: "Portfolio", icon: "₹", desc: "Value, today's change and the biggest holdings of one portfolio" },
   chat: { label: "GQ Chat", icon: "💬", desc: "Unread messages and your latest conversations" },
-  xasset: { label: "Cross-asset", icon: "⊕", desc: "Equities, bonds, commodities, currencies and crypto as coloured tiles" },
-  heatmap: { label: "Sector heatmap", icon: "▦", desc: "A market's sectors as coloured tiles for today or a longer period" },
-  charts: { label: "Price charts", icon: "📈", desc: "One to four small price charts side by side" },
+  xasset: { label: "Cross Asset Comparison", icon: "⊕", desc: "Equities, bonds, commodities, currencies and crypto as coloured tiles" },
+  heatmap: { label: "Market Heatmap", icon: "▦", desc: "The sectors of one market as coloured tiles, for today or a longer period" },
+  charts: { label: "Price Charts", icon: "📈", desc: "One to four small price charts side by side" },
   funds: { label: "Funds", icon: "◴", desc: "Best-performing ETFs; mutual funds coming soon" },
 };
 
@@ -224,18 +226,18 @@ function MoversWidget({ w, set }) {
 
 function ShortcutsWidget({ w, set, edit }) {
   const pages = w.pages || [];
-  const icon = (p) => PAGES.find(([k]) => k === p)?.[1];
+  const icon = (p) => ALL_PAGES.find(([k]) => k === p)?.[1];
   return (
     <>
       <div className="shortcut-grid">
-        {pages.map((p) => (
+        {pages.filter((p) => !isHidden(String(p).split("?")[0])).map((p) => (
           <a key={p} className="shortcut" href={edit ? undefined : href(p)}>
             <span className="sc-ic">{icon(p)}</span><span>{pageLabel(p)}</span>
             {edit && <button className="lvl-x" onClick={(e) => { e.preventDefault(); set({ pages: pages.filter((x) => x !== p) }); }}>✕</button>}
           </a>))}
       </div>
       {edit && <select value="" onChange={(e) => e.target.value && set({ pages: [...pages, e.target.value] })} style={{ marginTop: 8 }}>
-        <option value="">+ Add a page…</option>{PAGES.filter(([p]) => !pages.includes(p)).map(([p, , l]) => <option key={p} value={p}>{l}</option>)}
+        <option value="">+ Add a Page…</option>{pagesNow().filter(([p]) => !pages.includes(p)).map(([p, , l]) => <option key={p} value={p}>{l}</option>)}
       </select>}
     </>
   );
@@ -270,7 +272,7 @@ function PortfolioWidget({ w, set, edit }) {
       </div>
       <table className="mini-tbl"><tbody>{top.map((r) => { const sec = d.secById.get(r.ref.slice(2)); const q = live[r.ref.slice(2)]; const ch = q?.changePct ?? (sec ? fieldValue("ret1D", d.rowById.get(sec.id)) : null);
         return <tr key={r.ref}><td>{sec ? <a href={href(`stock/${sec.id}`)}><b>{sec.symbol}</b></a> : r.ref}</td><td className="num mono">{fmtNum(r.mvBase, 0)}</td><td className={`num mono ${signClass(ch)}`}>{fmtPct(ch, 2)}</td></tr>; })}</tbody></table>
-      <div className="small" style={{ marginTop: 4 }}><a href={href("portfolio")}>Open the portfolio manager →</a> <span className="muted">(risk, XIRR, rolling returns)</span></div>
+      <div className="small" style={{ marginTop: 4 }}><a href={href("portfolio")}>Open Your Portfolio Manager →</a> <span className="muted">(risk, XIRR, rolling returns)</span></div>
     </>
   );
 }
@@ -443,13 +445,13 @@ export function HomeBoard() {
   return (
     <section className={`home-board density-${density}`}>
       <div className="row between wrap home-head">
-        <div><h2 className="home-title">My Home</h2><div className="small muted">Yours alone. Drag a widget by its header to move it, drag its bottom-right corner to resize it, or size them all at once with “All widgets”. It follows you to every device when you are signed in.</div></div>
+        <div className="small muted">Your own widgets. Drag a widget by its header to move it, drag its bottom-right corner to resize it, or resize them all at once with “All Widgets”. Your layout follows you to every device when you are signed in.</div>
         <div className="row" style={{ gap: 6 }}>
           {edit && <select value="" onChange={(e) => { if (e.target.value && confirm("Replace your home with this layout?")) setLayout(presetLayout(d, e.target.value)); }}>
-            <option value="">Start from a layout…</option><option value="minimal">Only Nifty 50 + Bank Nifty levels</option><option value="india">India trader</option><option value="global">Global markets</option><option value="charts">Charts and heatmaps, no news</option><option value="blank">Empty</option>
+            <option value="">Start from a Layout…</option><option value="minimal">Only Nifty 50 + Bank Nifty levels</option><option value="india">India trader</option><option value="global">Global markets</option><option value="charts">Charts and heatmaps, no news</option><option value="blank">Empty</option>
           </select>}
           {edit && <select value="" onChange={(e) => { const t = e.target.value; if (!t) return; save([...widgets, { id: uid(), type: t, w: t === "levels" || t === "shortcuts" ? "full" : "half", ...(t === "levels" ? (() => { const { id: _i, ...rest } = presetLayout(d, "india").widgets.find((x) => x.type === "levels") || { refs: [] }; return { ...rest, w: "full" }; })() : t === "shortcuts" ? { pages: [] } : {}) }]); }}>
-            <option value="">+ Add a widget…</option>{Object.entries(WIDGETS).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
+            <option value="">+ Add a Widget…</option>{Object.entries(WIDGETS).filter(([k]) => !(k === "funds" && isHidden("etfperf"))).map(([k, v]) => <option key={k} value={k}>{v.icon} {v.label}</option>)}
           </select>}
           <div className="row hw-all" style={{ gap: 4 }} title="Resize every widget at once; each one can still be changed on its own afterwards">
             <span className="small muted">All widgets:</span>
@@ -467,6 +469,7 @@ export function HomeBoard() {
       {!widgets.length && <div className="card empty">Your home is empty. Click <b>Customise</b> and add widgets, or start from a ready layout.</div>}
       <div className="home-grid" ref={gridRef} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(null)}>
         {widgets.map((w, i) => {
+          if (w.type === "funds" && isHidden("etfperf")) return null; // ETF fund performance is in-house only
           const Body = BODY[w.type]; const meta = WIDGETS[w.type];
           if (!Body) return null;
           const span = live?.id === w.id ? live.span : spanOf(w), h = live?.id === w.id ? live.h : w.h;

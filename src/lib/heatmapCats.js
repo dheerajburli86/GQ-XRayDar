@@ -4,19 +4,19 @@
 import { usePersistent } from "./storage.js";
 
 /** key -> label, icon, the route that draws it, and one line of what it is. */
+// Order (Dec 9 2026 meeting): the three equity markets first, then the Cross Asset Comparison right after Global.
+// The Sector and Watchlist Heatmaps were removed at the same meeting.
 export const HEATMAP_CATS = [
-  { key: "xasset", label: "Cross Asset Comparison", icon: "⊕", route: ["heatmap", { cat: "xasset" }], what: "Equities, bonds, commodities, currencies and crypto side by side, with a 1-year chart." },
-  { key: "india", label: "India", icon: "🇮🇳", route: ["heatmap", { cat: "india", level: "sectors", country: "India" }], what: "Indian sectors; click one for its stocks." },
-  { key: "us", label: "US", icon: "🇺🇸", route: ["heatmap", { cat: "us", level: "sectors", country: "United States" }], what: "US sectors; click one for its stocks." },
-  { key: "global", label: "Global", icon: "🌐", route: ["heatmap", { cat: "global", level: "countries" }], what: "Every country; click one for its sectors." },
-  { key: "sector", label: "Sector heatmap", icon: "▤", route: ["heatmap", { cat: "sector", level: "sectors" }], what: "Sectors across the world (GICS), drill to stocks." },
-  { key: "watchlist", label: "Watchlist heatmap", icon: "☰", route: ["heatmap", { cat: "watchlist" }], what: "The stocks of one of your watchlists." },
-  { key: "portfolio", label: "Portfolio heatmap", icon: "₹", route: ["heatmap", { cat: "portfolio" }], what: "Your holdings, sized by what they are worth." },
+  { key: "india", label: "India Equities", icon: "🇮🇳", route: ["heatmap", { cat: "india", level: "sectors", country: "India" }], what: "Indian sectors; select one to see its stocks." },
+  { key: "us", label: "US Equities", icon: "🇺🇸", route: ["heatmap", { cat: "us", level: "sectors", country: "United States" }], what: "US sectors; select one to see its stocks." },
+  { key: "global", label: "Global Equities", icon: "🌐", route: ["heatmap", { cat: "global", level: "countries" }], what: "Every country; select one to see its sectors." },
+  { key: "xasset", label: "Cross Asset Comparison", icon: "⊕", route: ["heatmap", { cat: "xasset" }], what: "Equities, bonds, commodities and currencies side by side, with a one-year chart." },
+  { key: "portfolio", label: "Portfolio Heatmap", icon: "₹", route: ["heatmap", { cat: "portfolio" }], what: "Your holdings, sized by their value." },
   { key: "etfs", label: "ETFs", icon: "◴", route: ["heatmap", { cat: "etfs" }], what: "Exchange-traded funds of India, the US or the world." },
-  { key: "indices", label: "Indices", icon: "≋", route: ["heatmap", { cat: "indices" }], what: "Exchange indices (Nifty, Sensex, S&P 500 ...)." },
+  { key: "indices", label: "Indices", icon: "≋", route: ["heatmap", { cat: "indices" }], what: "Exchange indices such as the Nifty 50, Sensex and S&P 500." },
   { key: "crypto", label: "Crypto", icon: "₿", route: ["heatmap", { cat: "crypto" }], what: "Bitcoin and ether through their US-listed funds." },
-  { key: "currency", label: "Currency", icon: "¤", route: ["heatmap", { cat: "currency" }], what: "Currency funds: the dollar, euro, yen and more." },
-  { key: "commodities", label: "Commodities", icon: "⛏", route: ["heatmap", { cat: "commodities" }], what: "Gold, silver, oil, metals and farm goods." },
+  { key: "currency", label: "Currency", icon: "¤", route: ["heatmap", { cat: "currency" }], what: "Currency funds: the US dollar, euro, yen and others." },
+  { key: "commodities", label: "Commodities", icon: "⛏", route: ["heatmap", { cat: "commodities" }], what: "Gold, silver, oil, metals and agricultural commodities." },
 ];
 export const CAT_BY_KEY = new Map(HEATMAP_CATS.map((c) => [c.key, c]));
 export const DEFAULT_ORDER = HEATMAP_CATS.map((c) => c.key);
@@ -38,7 +38,8 @@ export function moveKey(order, key, beforeKey) {
 
 /** [visible categories in the user's order, full order, setOrder, hidden set, setHidden] */
 export function useHeatmapCats() {
-  const [saved, setOrder] = usePersistent("heatmaps.order", DEFAULT_ORDER);
+  // .v2: the order saved before the Dec 9 2026 change put Cross Asset first; everyone starts from the new default once
+  const [saved, setOrder] = usePersistent("heatmaps.order.v2", DEFAULT_ORDER);
   const [hiddenArr, setHiddenArr] = usePersistent("heatmaps.hidden", []);
   const order = normaliseOrder(saved);
   const hidden = new Set(Array.isArray(hiddenArr) ? hiddenArr : []);
@@ -52,6 +53,5 @@ export function catOfRoute(page, q) {
   if (q.cat && CAT_BY_KEY.has(q.cat)) return q.cat;
   if (q.country === "India") return "india";
   if (q.country === "United States") return "us";
-  if (q.level === "sectors" && !q.country) return "sector";
   return q.level || q.region || q.country ? "global" : null;
 }

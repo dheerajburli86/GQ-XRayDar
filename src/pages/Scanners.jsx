@@ -118,7 +118,7 @@ export default function Scanners({ route }) {
 
   return (
     <div className="stack">
-      <PageHead title="Scanners" sub="Each scanner checks every stock, ETF and index in scope against the latest stored data and lists the matches. Click a row to open its chart.">
+      <PageHead title="Pre-built Screens" sub="Each pre-built screen checks every stock, ETF and index in scope against the latest stored data and lists the matches. Select a row to open its chart.">
         <Seg value={s.market} options={MARKETS} onChange={(market) => set({ market })} />
       </PageHead>
       <div className="scanner-tabs">

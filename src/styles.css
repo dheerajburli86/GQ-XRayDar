@@ -951,3 +951,33 @@ body.help-off .help-toggle { opacity: .5; }
 .menu-ed-item { padding: 2px 0; }
 .menu-ed-item.off { opacity: .5; }
 .menu-ed-kids { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 2px 0 6px 28px; }
+
+/* table headings (Dec 9 2026 meeting: every table has a heading) */
+.tbl-title { margin: 0 0 6px; font-size: calc(14px * var(--fs, 1)); font-weight: 700; }
+
+/* Dec 9 2026 meeting: compact top area, Settings near the top of the menu, no "Start" / "Main" headings, tighter home page */
+.topbar { padding: 4px 12px; gap: 8px; min-height: 0; }
+.topbar .btn.sm { padding-top: 3px; padding-bottom: 3px; }
+.gqchat-btn { padding: 4px 12px 4px 10px; }
+.backbar { padding: 2px 0 6px; gap: 8px; }
+.backbtn { font-size: calc(15px * var(--fs, 1)); min-height: 34px; padding: 5px 16px; border-width: 2px; border-radius: 10px; }
+.backbtn .backarrow { font-size: calc(18px * var(--fs, 1)); }
+.backhome { padding: 4px 10px; }
+.side .brand { padding-top: 8px; padding-bottom: 8px; }
+.side > .side-settings { margin: 4px 10px 2px; padding: 6px 10px !important; font-size: calc(13.5px * var(--fs, 1)); font-weight: 700; border-width: 1.5px; }
+.side > .side-settings .ic { font-size: 1.2em; width: 20px; }
+.shell.collapsed .side > .side-settings { margin: 4px 6px; }
+.navgroup.no-head { padding-top: 2px; padding-bottom: 2px; }
+.navgroup + .navgroup.no-head { border-top: 1px solid var(--line); }
+.navgroup .g[draggable="true"] { cursor: grab; }
+.side [draggable="true"] { -webkit-user-drag: element; }
+.side .dragging { opacity: .45; }
+.start-page { gap: 10px; }
+.start-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.start-grid > .card { padding: 8px 10px; }
+.start-grid > .card h3 { margin-bottom: 4px; }
+.start-row { padding: 4px 4px; gap: 6px; }
+.home-launch { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.launch-card { padding: 8px 10px; gap: 2px; }
+.guide-head { margin-top: 4px; padding-top: 8px; }
+.home-grid { gap: 8px; }

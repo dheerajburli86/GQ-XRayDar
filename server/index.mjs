@@ -598,10 +598,18 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
 
   // ------------------------------------------------------------- admin: roles and operations
-  r.get("/api/admin/users", async (req) => { need(await auth.web(req), "admin"); const { rows } = await pool.query(`select id, email, name, display_name, role, created_at, created_via, last_seen_at, agent_access, telegram_chat_id is not null as telegram from tas_user order by created_at desc`); return rows.map((x) => { const role = cfg.adminEmails.includes(String(x.email).toLowerCase()) ? "admin" : x.role || "analyst"; return { ...x, role, agent_access: normaliseAccess(x.agent_access, { isAdmin: role === "admin" }) }; }); });
+  r.get("/api/admin/users", async (req) => { need(await auth.web(req), "admin"); const { rows } = await pool.query(`select id, email, name, display_name, role, audience, created_at, created_via, last_seen_at, agent_access, telegram_chat_id is not null as telegram from tas_user order by created_at desc`); return rows.map((x) => { const role = cfg.adminEmails.includes(String(x.email).toLowerCase()) ? "admin" : x.role || "analyst"; return { ...x, role, agent_access: normaliseAccess(x.agent_access, { isAdmin: role === "admin" }) }; }); });
   r.patch("/api/admin/users/:id", async (req, { id }) => {
     const u = need(await auth.web(req), "admin");
     const b = await readJson(req);
+    if (b.audience !== undefined && b.role === undefined) { // in-house / outside member (owner, 9 Dec 2026)
+      if (!["inhouse", "outside"].includes(b.audience)) throw new HttpError(400, "audience must be inhouse or outside");
+      const { rows } = await pool.query(`update tas_user set audience = $2 where id = $1 returning id, email, audience`, [id, b.audience]);
+      if (!rows[0]) throw new HttpError(404, "no such user");
+      auth.forgetUser(id);
+      audit.event({ userId: u.id, actor: u.email, category: "admin", action: "set_audience", detail: { target: rows[0].email, audience: b.audience } });
+      return rows[0];
+    }
     if (!ROLES.includes(b.role)) throw new HttpError(400, `role must be one of ${ROLES.join(", ")}`);
     if (id === u.id && b.role !== "admin") throw new HttpError(400, "you cannot remove your own admin role");
     const { rows } = await pool.query(`update tas_user set role = $2 where id = $1 returning id, email, role`, [id, b.role]);
@@ -773,9 +781,10 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
   // GLOCOM / LOCOM group band history as CSV (all stored sessions). ?scope=G|industry limits it to one scope; ?market=India limits by market name.
   r.get("/api/glocom-history", async (req, _, url) => {
-    await auth.any(req);
+    const who = await auth.any(req);
+    if (who?.audience === "outside") throw new HttpError(403, "GLOCOM history is available to in-house members only");
     const scope = q(url, "scope"), market = q(url, "market");
-    // weekly=1: one row per week since methodology.glocom.weeklyFrom (tas_glocom_weekly), plus the equal-weight level;
+    // weekly=1: one row per week since methodology.glocom.weeklyFrom (tas_glocom_weekly), plus the market-cap weighted return level;
     // about a million rows across every market, so it is served one market (or scope) at a time
     const weekly = q(url, "weekly") === "1";
     if (weekly && !scope && !market) { const e = new Error("the weekly history is served one market at a time: add market=Global, market=India, ..."); e.status = 400; throw e; }

@@ -43,7 +43,7 @@ export function NewsTicker() {
     <div className="ticker" role="region" aria-label="Economic news">
       <span className="tk-label">NEWS</span>
       <div className="tk-track"><div className="tk-run" style={{ animationDuration: `${dur}s` }}>{row}{row}</div></div>
-      <button className="tk-x" onClick={() => setOn(false)} title="Hide the news strip (turn it back on from the Start page)">✕</button>
+      <button className="tk-x" onClick={() => setOn(false)} title="Hide the news strip (turn it back on in Settings → Home)">✕</button>
     </div>
   );
 }
