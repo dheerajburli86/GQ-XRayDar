@@ -38,3 +38,10 @@ test("Heatmaps: no Sector or Watchlist Heatmap, Cross Asset Comparison right aft
   assert.equal(keys.indexOf("xasset"), keys.indexOf("global") + 1);
   assert.deepEqual(keys.slice(0, 3), ["india", "us", "global"]);
 });
+
+test("an older server without audience: outside by the listed emails only", async () => {
+  const { fallbackAudience } = await import("../src/lib/audience.js");
+  assert.equal(fallbackAudience("alok.4677@gmail.com"), "outside");
+  assert.equal(fallbackAudience("Dheeraj.Burli86@gmail.com"), "outside");
+  assert.equal(fallbackAudience("dheeraj.burli@gquants.com"), "inhouse");
+});

@@ -21,6 +21,14 @@ export const INHOUSE_ONLY = new Set([
   "screens", "screens/RSIMMA", "screens/RSCMMA", "screens/RSIACC", "screens/RSCACC", // Analyst-style stacked screens
 ]);
 
+/**
+ * A TA server older than this change sends no `audience`: then the same rule as the database applies, by email
+ * (the outside members listed on 9 Dec 2026 are outside, every other account that exists is in-house).
+ */
+const OUTSIDE_EMAILS = new Set(["alok4677@gmail.com", "dheerajburli86@gmail.com"]);
+const normEmail = (e) => { const [u = "", dom = ""] = String(e || "").toLowerCase().trim().split("@"); return /^(gmail|googlemail)\.com$/.test(dom) ? `${u.split("+")[0].replace(/\./g, "")}@gmail.com` : `${u}@${dom}`; };
+export const fallbackAudience = (email) => (OUTSIDE_EMAILS.has(normEmail(email)) ? "outside" : "inhouse");
+
 let current = "inhouse";
 const KEY = "gq.audience";
 /** Called by the app shell on every render (like setInrUnit), so isRestricted works in any module. */
@@ -28,7 +36,7 @@ export function resolveAudience({ serverOn, me, meError, session }) {
   let a;
   // local demo only: localStorage "gq.audience.preview" = "outside" previews the outside members' view
   if (!serverOn) { let pv = null; try { pv = localStorage.getItem("gq.audience.preview"); } catch { /* none */ } a = pv === "outside" ? "outside" : "inhouse"; }
-  else if (me) a = me.audience === "inhouse" ? "inhouse" : "outside";
+  else if (me) a = me.audience ? (me.audience === "inhouse" ? "inhouse" : "outside") : fallbackAudience(me.email);
   else if (meError || session === null) a = "outside";
   else { try { a = localStorage.getItem(KEY) === "inhouse" ? "pending-inhouse" : "pending"; } catch { a = "pending"; } }
   if (me) { try { localStorage.setItem(KEY, a); } catch { /* private mode */ } }
