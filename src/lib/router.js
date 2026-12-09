@@ -1,6 +1,6 @@
 // Minimal hash router: #/page/arg1/arg2?key=value. No dependency, works on any
 // static host (Vercel, Netlify, S3) without rewrite rules.
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 
 export function parseHash(h = window.location.hash) {
   const s = h.replace(/^#\/?/, "");
@@ -20,7 +20,9 @@ export function href(path, query) {
 export function useRoute() {
   const [r, setR] = useState(() => parseHash());
   useEffect(() => {
-    const h = () => setR(parseHash());
+    // a route change re-renders the whole page: as a transition the click that caused it (a toggle, a tab) paints at
+    // once and a heavy page (thousands of heatmap tiles) follows when ready, instead of freezing the screen
+    const h = () => startTransition(() => setR(parseHash()));
     window.addEventListener("hashchange", h);
     return () => window.removeEventListener("hashchange", h);
   }, []);

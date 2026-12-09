@@ -1,19 +1,49 @@
 import { titleCase } from "./titleCase.js";
 
-// Left-menu structure: [group, [[page key, icon, label], ...]]. Shared by the menu and the Start page.
+// Left-menu structure: [group, [[page key, icon, label, children?], ...]]. Shared by the menu and the Start page.
+// A child is [key, icon, label]; its key may carry a query ("analysis?view=fa"), so it opens that page in a given mode.
+// The main group follows the order Shankar Sir set (Dec 2026): Analysis Centre, Derivatives, Screener, Macro, Heatmaps,
+// Portfolio Manager & Watchlist. Heatmaps' children are the user's own order (src/lib/heatmapCats.js), not listed here.
 const NAV_RAW = [
-  ["Overview", [["home", "★", "Start here"], ["stocks", "⌕", "Stock analysis"], ["market", "◎", "Command centre"], ["briefs", "✎", "Market briefs"], ["explorer", "⇣", "Top down explorer"], ["heatmap", "▦", "Heatmap"], ["xasset", "⊕", "Cross-asset"], ["newstv", "📺", "News TV"], ["telegram", "✉", "Link Telegram"]]],
-  ["Indices", [["indices", "≋", "CW / EW indices"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["etfperf", "◴", "ETF fund performance"], ["myindex", "✚", "My indices"]]],
+  ["Start", [["home", "★", "Start here"], ["market", "◎", "Command centre", [["market?m=C:India", "🇮🇳", "India"], ["market?m=C:United States", "🇺🇸", "US"], ["market?m=G", "🌐", "Global"]]]]],
+  ["Main", [
+    ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectors", "▤", "Sector analysis"]]],
+    ["dhome", "⧉", "Derivatives", [["dhome", "⧉", "Derivatives dashboard"], ["dchain", "⋮", "Option chain"], ["dfut", "⇉", "Futures & rollover"], ["dvol", "≈", "Volatility lab"], ["dstrat", "⟁", "Strategy builder"], ["drisk", "⚖", "Portfolio risk"], ["dexpiry", "⏱", "Expiry & events"], ["dunusual", "⚡", "Unusual activity"], ["dscreen", "⚲", "Derivatives screener"], ["dresearch", "⟲", "Derivatives research"]]],
+    ["screener", "⚲", "Screener", [["screener", "⚲", "Screener"], ["scanners", "⌖", "Scanners"], ["early", "◷", "Early-stage scanner"], ["rs", "↗", "Relative strength"], ["funnel", "▽", "Opportunity funnel"], ["imbeti", "◈", "IMB / ETI characteristics"]]],
+    ["macro", "🌐", "Macro", [["macro?m=India", "🇮🇳", "India"], ["macro?m=Global", "🌐", "Global"]]],
+    ["heatmap", "▦", "Heatmaps"],
+    ["portfolio", "₹", "Portfolio Manager & Watchlist", [["portfolio", "₹", "Portfolio manager"], ["watchlists", "☰", "Watchlists"], ["pms", "▣", "PMS"], ["paper", "◈", "Practice portfolio"]]],
+  ]],
+  ["Indices", [["idx", "≋", "Indices", [["idx?t=ex", "🏛", "Exchange indices"], ["idx?t=gq", "≋", "GQ indices"], ["indices", "⌗", "CW / EW hierarchy & weights"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["etfperf", "◴", "ETF fund performance"], ["myindex", "✚", "My indices"]]]]],
+  ["Markets", [["briefs", "✎", "Market briefs"], ["explorer", "⇣", "Top down explorer"], ["rotation", "↻", "Sector rotation"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM category portfolios"], ["breadth", "▥", "Market breadth"], ["breadthan", "▤", "Breadth analyser (CCR)"], ["newstv", "📺", "News TV"]]],
   ["Charts", [["chart", "📈", "Chart lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket relative (BRP)"], ["tiles", "▦", "Multi-tile screen"], ["orb", "◐", "Opening range and sessions"], ["workspace", "⊞", "Multi-chart workspace"], ["indicators", "ƒ", "Indicator library"]]],
-  ["Discovery", [["scanners", "⌖", "Scanners"], ["rs", "↗", "Relative strength"], ["screener", "⚲", "Screener"], ["early", "◷", "Early-stage scanner"], ["imbeti", "◈", "IMB / ETI characteristics"], ["funnel", "▽", "Opportunity funnel"], ["rotation", "↻", "Sector rotation"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM category portfolios"], ["breadth", "▥", "Market breadth"], ["breadthan", "▤", "Breadth analyser (CCR)"]]],
   ["Research", [["scores", "★", "AI setup scores"], ["assistant", "✦", "GQ Agent (full page)"], ["backtest", "⟲", "Backtest & patterns"]]],
-  ["Derivatives", [["dhome", "⧉", "Derivatives dashboard"], ["dchain", "⋮", "Option chain"], ["dfut", "⇉", "Futures & rollover"], ["dvol", "≈", "Volatility lab"], ["dstrat", "⟁", "Strategy builder"], ["drisk", "⚖", "Portfolio risk"], ["dexpiry", "⏱", "Expiry & events"], ["dunusual", "⚡", "Unusual activity"], ["dscreen", "⚲", "Derivatives screener"], ["dresearch", "⟲", "Derivatives research"]]],
-  ["My work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["portfolio", "₹", "Portfolio manager"], ["pms", "▣", "PMS"], ["watchlists", "☰", "Watchlists"], ["paper", "◈", "Practice portfolio"], ["notes", "✐", "Research notes"]]],
-  ["Community", [["community", "💬", "GQ Chat"]]],
-  ["Data", [["data", "⛁", "Data centre"], ["admin", "⚿", "People & access"]]],
+  ["My work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research notes"]]],
+  ["Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"]]],
+  // internal tools: never in the sidebar (owner, Dec 2026); admins open them from the account menu
+  ["Admin", [["data", "⛁", "Data centre"], ["admin", "⚿", "People & access"]]],
 ];
 /** Menu labels are shown in Title Case everywhere (menu, Start page, search, shortcuts). */
-export const NAV = NAV_RAW.map(([g, items]) => [titleCase(g), items.map(([p, ic, l]) => [p, ic, titleCase(l)])]);
+export const NAV_TREE = NAV_RAW.map(([g, items]) => [titleCase(g), items.map(([p, ic, l, kids]) => [p, ic, titleCase(l), kids ? kids.map(([k, i2, l2]) => [k, i2, titleCase(l2)]) : null])]);
+/** Every reachable menu entry, parents and children, as [group, [[key, icon, label], ...]] (a child key that repeats its parent's is listed once). */
+export const NAV = NAV_TREE.map(([g, items]) => {
+  const seen = new Set(), out = [];
+  for (const [p, ic, l, kids] of items) {
+    if (!seen.has(p)) { seen.add(p); out.push([p, ic, l]); }
+    for (const [k, i2, l2] of kids || []) if (!seen.has(k)) { seen.add(k); out.push([k, i2, kids && k.includes("?") ? `${l} · ${l2}` : l2]); }
+  }
+  return [g, out];
+});
+/** Page key of a menu key ("analysis?view=fa" -> "analysis"). */
+export const navPage = (k) => String(k).split("?")[0];
+/** Does a menu key match the route on screen? A key with a query matches only when every query value matches. */
+export function navMatches(k, route) {
+  const [page, qs] = String(k).split("?");
+  const cur = route.page === "screens" ? `screens/${route.args[0] || "RSIMMA"}` : route.page;
+  if (page !== cur && !(page === "analysis" && cur === "stocks")) return false;
+  if (!qs) return true;
+  return [...new URLSearchParams(qs)].every(([a, v]) => (route.query[a] || "") === v);
+}
 
 /**
  * Pages kept out of the menu, the Start page and shortcuts but still reachable by link, search or the agent.
@@ -22,10 +52,12 @@ export const NAV = NAV_RAW.map(([g, items]) => [titleCase(g), items.map(([p, ic,
 export const MENU_MINIMISED = new Set(["newstv"]);
 /** Internal tools: in the menu for admins only (commercial users do not see them). */
 export const ADMIN_ONLY = new Set(["admin", "data"]);
+/** Never drawn in the sidebar or on the Start page, for anyone: admins reach them from the account menu. */
+export const NOT_IN_MENU = new Set(["admin", "data"]);
 
 // Words that should also find a page from the top search box (the menu label and the page key are always searched).
 const PAGE_WORDS = {
-  stocks: "stocks stock search find look up symbol company name", home: "start home welcome", market: "market brief command centre center dashboard summary", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
+  analysis: "analysis centre center stock analysis stocks stock search find look up symbol company name etf index", sectors: "sector analysis sectors industries india us global", macro: "macro india global economy rates yields fx currency rupee dollar oil gold", idx: "indices index exchange nifty sensex s&p gq indices methodology weights", home: "start home welcome", market: "market brief command centre center dashboard summary", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
   xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", indices: "indices cw ew house index",
   ewcw: "ewcw ew cw equal weight cap weight participation", ww: "ww weight watcher weights", myindex: "my indices custom index",
   chart: "chart lab charts", "screens/RSIACC": "rsiacc rsi acc", "screens/RSCACC": "rscacc rsc acc", "screens/RSIMMA": "rsimma rsi mma", "screens/RSCMMA": "rscmma rsc mma",
@@ -59,10 +91,21 @@ export function searchPages(q, hidden = () => false) {
 /** One line per menu item: what it is for (Start page rows and the menu's hover bubbles). */
 export const WHAT = {
   home: "This page. Nothing opens until you choose.",
-  stocks: "Search any stock and open its analysis: Fundamental, Technical and Techno-Fundamental tabs on one page.",
+  analysis: "Analysis Centre: search any stock, ETF or index and read it Fundamental, Technical or Techno-Fundamental (both together).",
+  "analysis?view=fa": "Fundamental only: company, financial statements (P&L, balance sheet, cash flow), valuation and peers. No chart.",
+  "analysis?view=ta": "Technical only: charts, indicators, technical rating and relative strength.",
+  "analysis?view=tf": "Chart and financial results side by side.",
+  sectors: "Every sector of India, the US or the world: returns, GLOCOM band, breadth and its leaders.",
+  macro: "The big picture: rates, currencies, commodities and the main indices, for India and the world.",
+  "macro?m=India": "Indian indices, rupee, crude, gold and the India house index, with 1-year charts.",
+  "macro?m=Global": "US yields, the dollar, commodities, bonds and world equities, with 1-year charts.",
+  idx: "Exchange indices (Nifty, Sensex, S&P 500 ...) and our GQ indices: levels, charts, weights and how each is built.",
+  "idx?t=ex": "Indices published by the exchanges and index providers: level, returns and chart.",
+  "idx?t=gq": "Our own GQ house indices: level, returns, chart, methodology and weights.",
+  "market?m=C:India": "Command centre for India.", "market?m=C:United States": "Command centre for the US.", "market?m=G": "Command centre for the whole world.",
   market: "One-screen summary of the world today: strength, breadth, sector rotation and the best setups.",
   explorer: "Start at a country, drill to sector, industry, sub-industry, then single stocks.",
-  heatmap: "Every market as coloured tiles: green up, red down, size shows how big.",
+  heatmap: "Heatmaps: India, US, Global, sectors, your watchlist and portfolio, ETFs, indices, crypto, currencies, commodities and the cross-asset comparison. Drag to put your favourite first.",
   xasset: "Currencies, commodities, bonds and equities side by side.",
   indices: "Our own cap-weighted (CW) and equal-weighted (EW) indices for every country, sector and region.",
   ewcw: "Is the average stock (EW) beating the biggest stocks (CW)? Shows the gap over time.",

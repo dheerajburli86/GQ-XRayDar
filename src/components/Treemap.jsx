@@ -42,6 +42,7 @@ export function Treemap({ items, height = 560 }) {
   const ref = useRef(null);
   const [w, setW] = useState(900);
   const [tip, setTip] = useState(null);
+  const raf = useRef(0);
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
     const ro = new ResizeObserver(() => setW(el.clientWidth));
@@ -49,15 +50,23 @@ export function Treemap({ items, height = 560 }) {
     return () => ro.disconnect();
   }, []);
   const cells = useMemo(() => squarify(items, 0, 0, w, height), [items, w, height]);
+  // The cells are built once per layout. The tooltip used to live in the same render, so every mouse move re-rendered
+  // thousands of cells (India all-stocks): hover and toggles froze the page. Now one delegated handler finds the cell.
+  const body = useMemo(() => cells.map((c, i) => (c.w < 0.6 || c.h < 0.6 ? null : (
+    <div key={c.key} data-i={i} className="tm-cell" style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: c.color, ...(c.fg ? { color: c.fg } : {}) }}>
+      {c.w > 46 && c.h > 22 && <div className="n" style={{ fontSize: Math.max(10, Math.min(16, c.w / 9)) }}>{c.label}</div>}
+      {c.w > 46 && c.h > 36 && <div className="v">{c.sub}</div>}
+    </div>))), [cells]);
+  const cellAt = (e) => { const el = e.target.closest?.(".tm-cell"); return el ? cells[+el.dataset.i] : null; };
+  const onMove = (e) => {
+    const c = cellAt(e), x = e.clientX, y = e.clientY;
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(() => setTip((t) => (!c ? null : t && t.c === c && Math.abs(t.x - x) < 3 && Math.abs(t.y - y) < 3 ? t : { x, y, c })));
+  };
+  useLayoutEffect(() => () => cancelAnimationFrame(raf.current), []);
   return (
-    <div ref={ref} className="treemap" style={{ height }} onMouseLeave={() => setTip(null)}>
-      {cells.map((c) => (
-        <div key={c.key} className="tm-cell" style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: c.color, ...(c.fg ? { color: c.fg } : {}) }}
-          onClick={c.onClick} onMouseMove={(e) => setTip({ x: e.clientX, y: e.clientY, c })}>
-          {c.w > 46 && c.h > 22 && <div className="n" style={{ fontSize: Math.max(10, Math.min(16, c.w / 9)) }}>{c.label}</div>}
-          {c.w > 46 && c.h > 36 && <div className="v">{c.sub}</div>}
-        </div>
-      ))}
+    <div ref={ref} className="treemap" style={{ height }} onMouseMove={onMove} onMouseLeave={() => { cancelAnimationFrame(raf.current); setTip(null); }} onClick={(e) => cellAt(e)?.onClick?.()}>
+      {body}
       {tip && (
         <div className="tooltip" style={{ left: Math.min(tip.x + 14, window.innerWidth - 330), top: Math.min(tip.y + 14, window.innerHeight - 200) }}>
           <b>{tip.c.title || tip.c.label}</b>

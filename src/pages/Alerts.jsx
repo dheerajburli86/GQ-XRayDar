@@ -25,6 +25,7 @@ import { DERIV_ALERT_RULES, DERIV_ALERT_GROUPS, describeDerivRule, evaluateDeriv
 import { getDerivApi } from "../data/derivApi.js";
 import { useAsync } from "../lib/useAsync.js";
 import { ShareButton } from "../components/Share.jsx";
+import { RULE_HELP, TEMPLATE_HELP, DERIV_HELP, ALERT_TAB_HELP } from "../lib/help/alertHelp.js";
 
 const TFL = { D: "daily", W: "weekly", M: "monthly" };
 
@@ -84,6 +85,7 @@ export default function Alerts({ route }) {
         {tab === "combo" && <button className="btn sm" onClick={() => setRules([...rules, { id: uid(), name: "Custom rule", template: "custom", conditions: [{ field: "rscTurnUp_country_W", op: "is true" }], universe: {}, enabled: true }])}>+ Custom rule</button>}
       </PageHead>
       <Tabs value={tab} onChange={setTab} tabs={[{ value: "indicator", label: `Indicator alerts (${indicatorRules.length})` }, { value: "combo", label: `Combination alerts (${comboRules.length})` }, { value: "deriv", label: "Derivatives alerts" }, { value: "inbox", label: `Inbox${unread ? ` (${unread})` : ""}` }, { value: "telegram", label: "Telegram & summaries" }, { value: "card", label: "Report card" }]} />
+      {ALERT_TAB_HELP[tab] && <div className="note alert-tab-help" role="note">ⓘ {ALERT_TAB_HELP[tab]} <span className="muted">Hover any alert to see what it means.</span></div>}
       {tab === "indicator" && <IndicatorAlerts rules={indicatorRules} all={rules} setRules={setRules} wls={wls} />}
       {tab === "telegram" && <TelegramPanel />}
       {tab === "deriv" && <DerivAlerts />}
@@ -99,7 +101,7 @@ export default function Alerts({ route }) {
                   <Check checked={r.enabled} onChange={(v) => update(r.id, { enabled: v })}><b>{r.name}</b></Check>
                   <div className="row"><Badge kind={n ? "g" : ""}>{n} matching now</Badge><button className="btn sm ghost" onClick={() => setRules(rules.filter((x) => x.id !== r.id))}>✕</button></div>
                 </div>
-                <div className="small muted">{t?.desc || "Custom conditions"}</div>
+                <div className="small muted" title={TEMPLATE_HELP[r.template] || ""}>{t?.desc || "Custom conditions"}{TEMPLATE_HELP[r.template] && <div className="alert-help">ⓘ {TEMPLATE_HELP[r.template]}</div>}</div>
                 {r.template === "custom" && <div className="stack" style={{ gap: 4, marginTop: 6 }}>
                   <input value={r.name} onChange={(e) => update(r.id, { name: e.target.value })} />
                   <div className="row small">
@@ -190,7 +192,7 @@ function IndicatorAlerts({ rules, all, setRules, wls }) {
               return (
                 <tr key={r.id} style={{ opacity: r.enabled === false ? 0.55 : 1 }}>
                   <td><Check checked={r.enabled !== false} onChange={(v) => toggle(r.id, v)} /></td>
-                  <td>{RULES[r.rule] ? describeRule(r.rule, r.params) : r.rule}{r.source === "telegram" && <Badge>from Telegram</Badge>}</td>
+                  <td title={RULE_HELP[r.rule] || ""}>{RULES[r.rule] ? describeRule(r.rule, r.params) : r.rule} {RULE_HELP[r.rule] && <span className="help-dot" aria-label={RULE_HELP[r.rule]}>ⓘ</span>}{r.source === "telegram" && <Badge>from Telegram</Badge>}</td>
                   <td>{r.target?.instrumentId ? <StockLink sec={d.secById.get(r.target.instrumentId)} /> : <span>☰ {wls[r.target?.watchlistId]?.name || r.target?.watchlistName || "deleted list"} ({ids(r).length})</span>}</td>
                   <td>{TFL[r.tf || "D"]}</td>
                   <td className="small">{!c ? <span className="muted">—</span> : fired.length ? <span className="pos">fired on the latest candle: {fired.map((x) => d.secById.get(x.id)?.symbol).join(", ")}</span> : holding.length ? <span>condition true for {holding.map((x) => d.secById.get(x.id)?.symbol).slice(0, 8).join(", ")}{holding.length > 8 ? "…" : ""}</span> : <span className="muted">not true now</span>}</td>
@@ -332,8 +334,9 @@ function DerivAlerts() {
         <div className="card stack">
           <h3 style={{ margin: 0 }}>New derivatives alert</h3>
           <select value={draft.rule} onChange={(e) => setDraft({ ...draft, rule: e.target.value, params: { ...DERIV_ALERT_RULES[e.target.value].params } })}>
-            {DERIV_ALERT_GROUPS.map((g) => <optgroup key={g} label={g}>{Object.entries(DERIV_ALERT_RULES).filter(([, x]) => x.group === g).map(([k, x]) => <option key={k} value={k}>{x.label(x.params)}</option>)}</optgroup>)}
+            {DERIV_ALERT_GROUPS.map((g) => <optgroup key={g} label={g}>{Object.entries(DERIV_ALERT_RULES).filter(([, x]) => x.group === g).map(([k, x]) => <option key={k} value={k} title={DERIV_HELP[k] || ""}>{x.label(x.params)}</option>)}</optgroup>)}
           </select>
+          {DERIV_HELP[draft.rule] && <div className="alert-help">ⓘ {DERIV_HELP[draft.rule]}</div>}
           <div className="row wrap" style={{ gap: 8 }}>
             {Object.keys(R.params).map((k) => <label key={k} className="small muted">{k} <input type="number" step="any" value={draft.params[k]} onChange={(e) => setDraft({ ...draft, params: { ...draft.params, [k]: +e.target.value } })} style={{ width: 90 }} /></label>)}
             <span className="small muted">{describeDerivRule(draft.rule, draft.params)}</span>
@@ -352,7 +355,7 @@ function DerivAlerts() {
         </div>
         {rules.map((r) => { const m = matching(r); return (
           <div key={r.id} className="card">
-            <div className="row between"><Check checked={r.enabled !== false} onChange={(v) => setRules(rules.map((x) => (x.id === r.id ? { ...x, enabled: v } : x)))}><b>{r.name}</b></Check>
+            <div className="row between" title={DERIV_HELP[r.rule] || ""}><Check checked={r.enabled !== false} onChange={(v) => setRules(rules.map((x) => (x.id === r.id ? { ...x, enabled: v } : x)))}><b>{r.name}</b> {DERIV_HELP[r.rule] && <span className="help-dot">ⓘ</span>}</Check>
               <div className="row"><Badge>{r.priority || "normal"}</Badge>{r.cooldownDays ? <Badge>cooldown {r.cooldownDays}d</Badge> : null}{m && <Badge kind={m.length ? "g" : ""}>{m.length} would fire on {ctx.data?.date}</Badge>}<button className="btn sm ghost" onClick={() => setRules(rules.filter((x) => x.id !== r.id))}>✕</button></div></div>
             {m?.length > 0 && <div className="small muted">{m.slice(0, 20).join(", ")}{m.length > 20 ? ` +${m.length - 20}` : ""}</div>}
           </div>); })}

@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { TERMS } from "../src/lib/help/terms.js";
 import { PAGE_HELP } from "../src/lib/help/pages.js";
-import { NAV } from "../src/lib/nav.js";
+import { NAV, navPage } from "../src/lib/nav.js";
 import { speakable, chunks } from "../src/lib/voice.js";
 
 const find = (x) => { const t = x.toLowerCase().trim(); return TERMS.find((e) => e.m.some((r) => r.test(t)))?.key || null; };
 
 test("every menu page has a plain-English explanation", () => {
-  for (const [, items] of NAV) for (const [k] of items) {
+  for (const [, items] of NAV) for (const [k0] of items) {
+    const k = navPage(k0);
     const e = PAGE_HELP[k];
     assert.ok(e, `no page help for ${k}`);
     for (const f of ["what", "why", "how"]) assert.ok(e[f] && e[f].length > 10, `${k}.${f}`);

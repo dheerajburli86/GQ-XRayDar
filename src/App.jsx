@@ -17,7 +17,8 @@ import { setInrUnit } from "../engine/format.js";
 import { TelegramIcon } from "./components/TelegramIcon.jsx";
 import { TelegramLinkWatcher } from "./components/TelegramLink.jsx";
 import { onUnread } from "./lib/community.js";
-import { NAV, searchPages, WHAT, MENU_MINIMISED, ADMIN_ONLY } from "./lib/nav.js";
+import { NAV, NAV_TREE, searchPages, WHAT, MENU_MINIMISED, ADMIN_ONLY, NOT_IN_MENU, navMatches } from "./lib/nav.js";
+import { useHeatmapCats, catOfRoute } from "./lib/heatmapCats.js";
 import { useExtras, searchInstruments } from "./lib/instruments.js";
 import { AgentPanel } from "./components/AgentPanel.jsx";
 import { resolveTheme, watchSystemTheme } from "./lib/theme.js";
@@ -87,6 +88,10 @@ const pages = {
   data: page("data", () => import("./pages/DataCentre.jsx")),
   stock: page("stock", () => import("./pages/Stock.jsx")),
   stocks: page("stocks", () => import("./pages/Stocks.jsx")),
+  analysis: page("analysis", () => import("./pages/Stocks.jsx")),
+  sectors: page("sectors", () => import("./pages/SectorAnalysis.jsx")),
+  macro: page("macro", () => import("./pages/Macro.jsx")),
+  idx: page("idx", () => import("./pages/IndicesHub.jsx")),
   chart: page("chart", () => import("./pages/ChartLab.jsx")),
   scanners: page("scanners", () => import("./pages/Scanners.jsx")),
   indicators: page("indicators", () => import("./pages/IndicatorLibrary.jsx")),
@@ -306,10 +311,17 @@ function Shell() {
   }, []);
   useEffect(() => { setLoadErr(null); }, [route.path]);
   const Page = (!isHidden(route.page) && pages[route.page]) || pages.home;
-  const menuHits = searchPages(menuQ, (p) => isHidden(p) || (ADMIN_ONLY.has(p) && !acct.me?.isAdmin)).slice(0, 14);
+  const menuHits = searchPages(menuQ, (p) => isHidden(p.split("?")[0]) || (ADMIN_ONLY.has(p) && !acct.me?.isAdmin)).slice(0, 14);
+  const hm = useHeatmapCats();
+  const [openNav, setOpenNav] = usePersistent("nav.open", { portfolio: true });
+  // children of a menu item: the static list, or for Heatmaps the person's own order of heatmaps
+  const kidsOf = (p, kids) => (p === "heatmap"
+    ? hm.visible.map((c) => ({ k: `heatmap:${c.key}`, ic: c.icon, l: c.label, to: href(...c.route), on: (route.page === "heatmap" || route.page === "xasset") && (catOfRoute(route.page, route.query) || hm.visible[0].key) === c.key }))
+    : (kids || []).filter(([k]) => !isHidden(k.split("?")[0])).map(([k, ic, l]) => ({ k, ic, l, to: href(k), on: navMatches(k, route) })));
+  const parentOn = (p) => navMatches(p, route) || (p === "analysis" && route.page === "stock") || (p === "heatmap" && route.page === "xasset");
   // menu item with a hover bubble saying what the page is for (first-time users, Shankar Sir Dec 2026)
-  const navItem = (p, ic, l, group) => (
-    <a key={p} href={href(p)} data-nav={p} className={`navitem ${activeKey === p ? "active" : ""}`} aria-label={l}
+  const navItem = (p, ic, l, group, on) => (
+    <a key={p} href={href(p)} data-nav={p} className={`navitem ${on ?? (activeKey === p || navMatches(p, route)) ? "active" : ""}`} aria-label={l}
       onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); clearTimeout(tipT.current); tipT.current = setTimeout(() => setTip({ p, l, top: r.top + r.height / 2, left: r.right }), 380); }}
       onMouseLeave={() => { clearTimeout(tipT.current); setTip(null); }} onClick={() => { setTip(null); setMenuQ(""); }}>
       <span className="ic">{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span><span className="lbl">{l}{group && <span className="muted small"> · {group}</span>}</span>
@@ -347,10 +359,24 @@ function Shell() {
             <div className="g">Matches</div>
             {menuHits.length ? menuHits.map(({ page: p, label: l, group }) => navItem(p, NAV.flatMap(([, it]) => it).find(([k]) => k === p)?.[1], l, group)) : <div className="small muted" style={{ padding: "4px 14px" }}>No menu item matches.</div>}
           </div>
-        ) : NAV.map(([g, all]) => [g, all.filter(([p]) => !isHidden(p) && !MENU_MINIMISED.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, items]) => (
+        ) : NAV_TREE.map(([g, all]) => [g, all.filter(([p]) => !isHidden(p) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, items]) => (
           <div className="navgroup" key={g}>
             <div className="g">{g}</div>
-            {items.map(([p, ic, l]) => navItem(p, ic, l))}
+            {items.map(([p, ic, l, kids]) => {
+              const ks = kids || p === "heatmap" ? kidsOf(p, kids) : [];
+              if (!ks.length) return navItem(p, ic, l);
+              const anyOn = ks.some((k) => k.on);
+              const isOpen = !collapsed && (openNav[p] ?? anyOn);
+              return (
+                <div key={p} className={`navparent ${isOpen ? "open" : ""}`}>
+                  <div className="navrow">
+                    {navItem(p, ic, l, null, parentOn(p) || anyOn)}
+                    {!collapsed && <button className="navcaret" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${l} options`} title={isOpen ? "Hide options" : "Show options"} onClick={() => setOpenNav({ ...openNav, [p]: !isOpen })}>{isOpen ? "▾" : "▸"}</button>}
+                  </div>
+                  {isOpen && <div className="navkids">{ks.map((k) => <a key={k.k} href={k.to} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""}`} onClick={() => setMenuQ("")}><span className="ic">{k.ic}</span><span className="lbl">{k.l}</span></a>)}</div>}
+                </div>
+              );
+            })}
           </div>
         ))}
       </nav>

@@ -8,6 +8,7 @@ import { DataTable } from "./DataTable.jsx";
 import { RULES, DEFAULT_PARAMS, describeRule, normalizeParams } from "../../engine/rules.js";
 import { ruleScorecard } from "../../engine/scorecard.js";
 import { rowRankCmp } from "../../engine/turnover.js";
+import { RULE_HELP } from "../lib/help/alertHelp.js";
 
 export const RULE_OPTIONS = Object.entries(RULES).map(([k, r]) => ({ value: k, label: `${r.group}: ${r.label({ ...(DEFAULT_PARAMS[k] || {}) })}` }));
 const PARAM_LABEL = { level: "RSI level", period: "Period (candles)", price: "Price", bars: "Look-back (candles)", pct: "Spread %" };
@@ -24,6 +25,7 @@ export function RuleEditor({ value, onChange }) {
         </label>
       ))}
       <Seg value={value.tf || "D"} options={[{ value: "D", label: "Daily" }, { value: "W", label: "Weekly" }, { value: "M", label: "Monthly" }]} onChange={(tf) => onChange({ ...value, tf })} />
+      {RULE_HELP[value.rule] && <div className="alert-help" style={{ flexBasis: "100%" }}>ⓘ <b>What this means:</b> {RULE_HELP[value.rule]}</div>}
     </div>
   );
 }

@@ -1,11 +1,19 @@
+// Heatmaps (plural, Shankar Sir Dec 2026): a bar of heatmaps in each person's own order (drag to reorder), then the
+// one chosen. India / US / Global / Sector are the multi-level drill heatmap below; watchlist, portfolio, ETFs, indices,
+// crypto, currency and commodities are flat tile maps (AssetHeatmaps.jsx); Cross Asset Comparison is CrossAsset.jsx.
+//
 // Multi-level heatmap. Group tiles (region / country / sector / cap segment) are
 // coloured from their CW or EW INDEX, not from an average of tiles; stock tiles
 // from each stock's own stored metrics. Size by market cap, index weight or equal.
-import { useMemo } from "react";
+import { useDeferredValue, useMemo } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate } from "../lib/router.js";
-import { PageHead, Seg, Select, Loading, MarketBar, Tabs } from "../components/ui.jsx";
+import { PageHead, Seg, Select, Loading, Tabs } from "../components/ui.jsx";
+import { HeatmapBar } from "../components/HeatmapBar.jsx";
+import { useHeatmapCats, catOfRoute, CAT_BY_KEY } from "../lib/heatmapCats.js";
+import { AssetHeatmap, ASSET_CATS } from "../components/AssetHeatmaps.jsx";
+import CrossAsset from "./CrossAsset.jsx";
 import { useLiveQuotes } from "../lib/live.js";
 import { Treemap, divergingColor, categoricalColor } from "../components/Treemap.jsx";
 import { applyScope } from "../components/pickers.jsx";
@@ -24,16 +32,28 @@ const MMA_COL = { bull: "#15803d", above: "#4d7c0f", mixed: "#4b5563", below: "#
 const GLOCOM_COL = (code) => glocomBand(code).bg;
 const GLOCOM_FG = (bg) => [1, 2, 3, 4, 5].map(glocomBand).find((b) => b.bg === bg)?.fg;
 
-export default function Heatmap({ route }) {
+export default function Heatmaps({ route }) {
+  const { visible } = useHeatmapCats();
+  // "Heatmaps" with nothing chosen opens the person's first heatmap (Shankar Sir: one click to what they want)
+  const q = Object.keys(route.query).length ? route.query : CAT_BY_KEY.get(visible[0].key).route[1];
+  const cat = catOfRoute("heatmap", q) || visible[0].key;
+  return (
+    <div className="stack">
+      <HeatmapBar active={cat} extra={<a className="btn sm" href="https://heatmap-dashboard-rho.vercel.app" target="_blank" rel="noopener noreferrer" title="The Global Equity Heatmap Dashboard (live tiles for India, US, global, ETFs, commodities)">Heatmap dashboard ↗</a>} />
+      {cat === "xasset" ? <CrossAsset embedded /> : ASSET_CATS.has(cat) ? <AssetHeatmap cat={cat} q={q} /> : <DrillHeatmap q={q} cat={cat} />}
+    </div>
+  );
+}
+
+function DrillHeatmap({ q, cat }) {
   const d = useData();
-  const q = route.query;
   const s = d.settings;
   const level = q.level || (q.sector || q.ig ? "stocks" : q.country ? "sectors" : q.region ? "countries" : "regions");
   const colorBy = q.color || "ret";
   const sizeBy = q.size || "cap";
   const h = q.h || (s.horizon === "YTD" ? "3M" : s.horizon);
   const ccy = q.country && s.ccy === "LCL" ? "LCL" : "USD";
-  const set = (p) => navigate("heatmap", { ...q, ...p });
+  const set = (p) => navigate("heatmap", { cat, ...q, ...p });
 
   const groups = useMemo(() => {
     if (level === "stocks") return [];
@@ -105,6 +125,14 @@ export default function Heatmap({ route }) {
       });
     }
     if (!data) return [];
+    // constituents of each group, found in ONE pass over the rows (it was one full pass per group per render)
+    const needRows = ["mma", "rsi", "rsc", "score", "fund", "ww", "glocom"].includes(colorBy);
+    const byScope = new Map(groups.map((g) => [g.scope, []]));
+    if (needRows) {
+      const parsed = groups.map((g) => [g.scope, parseScope(g.scope)]);
+      for (const r of d.rows) for (const [sc, ps] of parsed) if (matchParsed(r, ps)) byScope.get(sc).push(r);
+    }
+    const rowsOf = (sc) => byScope.get(sc) || [];
     const parentRet = changeOver(data.parent, HBARS[h]);
     const capTot = data.cap.reduce((a, c) => a + (c?.cap?.at(-1) || 0), 0);
     return groups.map((g, i) => {
@@ -117,7 +145,7 @@ export default function Heatmap({ route }) {
       if (colorBy === "ewcw" && data.other[i]) { const o = changeOver(data.other[i], HBARS[h]); const x = s.family === "CW" ? o - ret : ret - o; color = divergingColor(x, 6); sub = `EW-CW ${fmtPct(x)}`; }
       if (colorBy === "mma" || colorBy === "rsi" || colorBy === "rsc" || colorBy === "score" || colorBy === "fund" || colorBy === "ww" || colorBy === "glocom") {
         // aggregate the stock metric cap-weighted over the group's constituents
-        const rs = d.rows.filter((r) => matchScope(r, g.scope));
+        const rs = rowsOf(g.scope);
         const key = { rsc: `rscChg_country_${h === "1W" ? "1M" : h}`, rsi: "rsiW", score: "score", fund: "revenueGrowthYoY", ww: "wwChange4", glocom: "glocomCode" }[colorBy];
         if (colorBy === "mma") { const b = rs.filter((r) => r.flat.mmaW === "bull").length; const pct = rs.length ? (b / rs.length) * 100 : null; color = divergingColor(pct != null ? pct - 30 : null, 30); sub = `${pct?.toFixed(0) ?? "—"}% bullish MMA`; }
         else if (colorBy === "glocom" && g.scope.startsWith("C:") && g.scope.includes("|S:")) { const v = rs.find((r) => r.flat.sectorGlocomCode != null)?.flat; color = GLOCOM_COL(v?.sectorGlocomCode); sub = v?.sectorGlocom || "—"; }
@@ -130,26 +158,24 @@ export default function Heatmap({ route }) {
           ["Index weight", capTot ? `${((capNow / capTot) * 100).toFixed(2)}%` : "—"], ["Constituents", se.n?.at(-1) ?? "—"]],
       };
     }).filter(Boolean);
-  }, [level, stockRows, data, groups, colorBy, sizeBy, h, ccy, s.relative, s.family, d.rows, q, live]);
+  }, [level, stockRows, data, groups, colorBy, sizeBy, h, ccy, s.relative, s.family, d.rows, q.country, q.region, q.sector, q.cap, q.ig, q.level, q.color, q.size, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the controls repaint at once; the (possibly thousands of) tiles follow when the browser has time
+  const shown = useDeferredValue(items);
+  const stale = shown !== items;
   // the section tabs (Shankar Sir, Dec 2026): live market, sectoral, macro / country, regions, and the heatmap dashboard
   const view = level === "stocks" && q.country && !q.sector ? "live" : level === "sectors" ? "sectoral" : level === "countries" || level === "classes" ? "macro" : level === "regions" ? "regions" : "drill";
-  const mkt = q.country === "India" ? "India" : q.country === "United States" ? "US" : q.country ? q.country : "Global";
-  const ctryOf = (m) => (m === "India" ? "India" : m === "US" ? "United States" : null);
-  const goView = (v, m = mkt) => {
-    const c = ctryOf(m);
-    if (v === "live") return navigate("heatmap", { level: "stocks", country: c || ctryOf(d.settings.market) || "India", h: "1D", color: "ret" });
-    if (v === "sectoral") return navigate("heatmap", { level: "sectors", ...(c ? { country: c } : {}) });
-    if (v === "macro") return navigate("heatmap", { level: "countries" });
-    return navigate("heatmap", { level: "regions" });
+  const goView = (v) => {
+    const c = q.country || (cat === "us" ? "United States" : cat === "india" ? "India" : null);
+    if (v === "live") return navigate("heatmap", { cat: c === "United States" ? "us" : "india", level: "stocks", country: c || (d.settings.market === "US" ? "United States" : "India"), h: "1D", color: "ret" });
+    if (v === "sectoral") return navigate("heatmap", { cat: c ? cat : "sector", level: "sectors", ...(c ? { country: c } : {}) });
+    if (v === "macro") return navigate("heatmap", { cat: "global", level: "countries" });
+    return navigate("heatmap", { cat: "global", level: "regions" });
   };
 
   return (
     <div className="stack">
-      <MarketBar value={mkt} options={[{ value: "India", label: "India" }, { value: "US", label: "US" }, { value: "Global", label: "Global" }]}
-        onChange={(m) => { if (m !== "Global") d.setSetting("market", m); goView(m === "Global" ? (view === "live" || view === "sectoral" ? "macro" : view) : view === "macro" || view === "regions" ? "sectoral" : view, m); }}
-        extra={<a className="btn sm" href="https://heatmap-dashboard-rho.vercel.app" target="_blank" rel="noopener noreferrer" title="The Global Equity Heatmap Dashboard (live tiles for India, US, global, ETFs, commodities)">Heatmap dashboard ↗</a>} />
       <Tabs value={view} onChange={goView} tabs={[{ value: "live", label: "Live market" }, { value: "sectoral", label: "Sectoral" }, { value: "macro", label: "Macro / countries" }, { value: "regions", label: "Regions" }, ...(view === "drill" ? [{ value: "drill", label: "Drill-down" }] : [])]} />
-      <PageHead title="Heatmap" sub={`Tile size = ${sizeBy === "cap" ? "market cap" : sizeBy === "weight" ? "index weight" : "equal"}; colour = ${COLOR_BY.find((c) => c.value === colorBy)?.label}. Click a tile to drill down.`}>
+      <PageHead title={CAT_BY_KEY.get(cat)?.label ? `${CAT_BY_KEY.get(cat).label} heatmap`.replace("heatmap heatmap", "heatmap") : "Heatmap"} sub={`Tile size = ${sizeBy === "cap" ? "market cap" : sizeBy === "weight" ? "index weight" : "equal"}; colour = ${COLOR_BY.find((c) => c.value === colorBy)?.label}. Click a tile to drill down.`}>
         <Seg value={level} options={[{ value: "regions", label: "Regions" }, { value: "classes", label: "DM/EM" }, { value: "countries", label: "Countries" }, { value: "sectors", label: "Sectors" }, { value: "caps", label: "Caps" }, { value: "stocks", label: "Stocks" }]} onChange={(v) => set({ level: v })} />
       </PageHead>
       <div className="row">
@@ -160,25 +186,26 @@ export default function Heatmap({ route }) {
         <Seg value={s.capFilter} options={["All", ...CAPS]} onChange={(v) => d.setSetting("capFilter", v)} title="Cap segment (stock level)" />
         <Select label="Colour" value={colorBy} options={COLOR_BY} onChange={(v) => set({ color: v })} />
         <Select label="Size" value={sizeBy} options={[{ value: "cap", label: "Market cap" }, { value: "weight", label: "Index weight" }, { value: "equal", label: "Equal" }]} onChange={(v) => set({ size: v })} />
-        {(q.region || q.country || q.sector) && <button className="btn sm" onClick={() => navigate("heatmap", { level: "regions", color: q.color, size: q.size })}>↑ Back to global</button>}
+        {(q.region || q.country || q.sector) && <button className="btn sm" onClick={() => navigate("heatmap", { cat: "global", level: "regions", color: q.color, size: q.size })}>↑ Back to global</button>}
         <span className="small muted">{[q.region, q.country, q.sector, q.cap].filter(Boolean).join(" › ")}</span>
       </div>
-      {loading && level !== "stocks" ? <Loading /> : <Treemap items={items} height={Math.max(420, Math.min(760, window.innerHeight - 230))} />}
+      {loading && level !== "stocks" ? <Loading /> : <div style={{ opacity: stale ? 0.6 : 1, transition: "opacity .15s" }}><Treemap items={shown} height={Math.max(420, Math.min(760, window.innerHeight - 230))} /></div>}
       {level === "stocks" && !q.country && !q.region && !q.sector && <div className="small muted">Showing the 600 largest stocks; pick a region, country or sector to see all of its constituents.</div>}
     </div>
   );
 }
 
-function matchScope(r, scope) {
-  const crossMarket = !/(^|\|)C:/.test(scope); // global / region sector = GICS name
-  for (const p of scope.split("|")) {
-    const [t, v] = p.split(/:(.*)/s);
-    if (t === "G") continue;
-    if (t === "R" && r.sec.region !== v) return false;
-    if (t === "M" && r.sec.classification !== v) return false;
-    if (t === "C" && r.sec.country !== v) return false;
-    if (t === "S" && (crossMarket ? (r.sec.gicsSector || r.sec.sector) : r.sec.sector) !== v) return false;
-    if (t === "K" && r.sec.capSegment !== v) return false;
+function parseScope(scope) {
+  return { crossMarket: !/(^|\|)C:/.test(scope), parts: scope.split("|").map((p) => p.split(/:(.*)/s)).filter(([t]) => t !== "G") };
+}
+function matchParsed(r, { crossMarket, parts }) {
+  const x = r.sec;
+  for (const [t, v] of parts) {
+    if (t === "R" && x.region !== v) return false;
+    if (t === "M" && x.classification !== v) return false;
+    if (t === "C" && x.country !== v) return false;
+    if (t === "S" && (crossMarket ? (x.gicsSector || x.sector) : x.sector) !== v) return false;
+    if (t === "K" && x.capSegment !== v) return false;
   }
   return true;
 }

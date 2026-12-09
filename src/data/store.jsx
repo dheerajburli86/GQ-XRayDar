@@ -1,7 +1,7 @@
 // App-wide data: security master, screen rows, index catalogue and regimes,
 // loaded once from whichever data source is configured, plus user settings.
 import { setEtfAum } from "../lib/etfAum.js";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { labelIndexSecurity } from "../lib/currencyLabel.js";
 import { getApi, onProgress, DATA_SOURCE } from "./api.js";
 import { decodeFlat } from "../../engine/screenRow.js";
@@ -84,19 +84,21 @@ export function DataProvider({ children }) {
     return () => { alive = false; };
   }, [api, reloadKey]);
 
-  // composite score under the user's weights (components are stored per row)
+  // technical / fundamental / combined scores (engine/scoring.js splitFromParts) on every row: depends only on the
+  // loaded bundle, so it is computed once per run, not on every settings change (a toggle used to copy ~25k rows)
+  const splitRows = useMemo(() => (base ? base.rows.map((r) => {
+    const sp = splitFromParts(Object.fromEntries(["technical", "relative", "participation", "fundamentals", "timeframe"].map((k) => [k, r.flat[`score_${k}`] ?? null])));
+    return { ...r, flat: { ...r.flat, scoreTech: sp.technical, scoreFund: sp.fundamental, scoreCombined: sp.combined, scoreBasis: sp.combinedBasis } };
+  }) : []), [base]);
+  // composite score under the user's weights (components are stored per row). Keyed on the weights' VALUES: the
+  // settings object is re-read from storage on every change, so its identity changes even when the weights do not.
+  const swKey = JSON.stringify(s.scoreWeights || {});
   const rows = useMemo(() => {
-    if (!base) return [];
-    const w = s.scoreWeights;
+    const w = JSON.parse(swKey);
     const def = METHODOLOGY.scoring.weights;
     const same = Object.keys(def).every((k) => (w[k] ?? def[k]) === def[k]);
-    // technical / fundamental / combined scores (engine/scoring.js splitFromParts) on every row
-    const withSplit = (r) => {
-      const sp = splitFromParts(Object.fromEntries(["technical", "relative", "participation", "fundamentals", "timeframe"].map((k) => [k, r.flat[`score_${k}`] ?? null])));
-      return { ...r, flat: { ...r.flat, scoreTech: sp.technical, scoreFund: sp.fundamental, scoreCombined: sp.combined, scoreBasis: sp.combinedBasis } };
-    };
-    if (same) return base.rows.map(withSplit);
-    return base.rows.map(withSplit).map((r) => {
+    if (same) return splitRows;
+    return splitRows.map((r) => {
       let tot = 0, ws = 0;
       for (const k of ["technical", "relative", "participation", "fundamentals", "timeframe"]) {
         const v = r.flat[`score_${k}`];
@@ -105,7 +107,7 @@ export function DataProvider({ children }) {
       }
       return { ...r, flat: { ...r.flat, score: ws ? Math.round(tot / ws) : null } };
     });
-  }, [base, s.scoreWeights]);
+  }, [splitRows, swKey]);
 
   // ETF AUM, for the size column of every table (loaded after the main data, never blocks it)
   useEffect(() => {
@@ -115,10 +117,12 @@ export function DataProvider({ children }) {
     return () => { on = false; };
   }, [base, api]);
 
+  // a toggle must paint at once: the settings write is urgent, the re-render of every page that reads it is not
+  const setSetting = useCallback((k, v) => startTransition(() => setSettings((old) => ({ ...DEFAULT_SETTINGS, ...old, [k]: v }))), [setSettings]);
   const value = useMemo(() => ({
     api, mode: DATA_SOURCE, state, ...(base || {}), rows, settings: s,
     reload: () => setReloadKey((k) => k + 1),
-    setSetting: (k, v) => setSettings((old) => ({ ...DEFAULT_SETTINGS, ...old, [k]: v })),
-  }), [api, state, base, rows, s, setSettings, aumTick]); // eslint-disable-line react-hooks/exhaustive-deps
+    setSetting,
+  }), [api, state, base, rows, s, setSetting, aumTick]); // eslint-disable-line react-hooks/exhaustive-deps
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

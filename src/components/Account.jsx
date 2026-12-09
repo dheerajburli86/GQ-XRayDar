@@ -227,6 +227,7 @@ export function AccountMenu() {
             <div className="row"><input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} style={{ flex: 1 }} /><button className="btn sm" onClick={savePw}>Change</button></div></label>}
           <div className="small muted">GQ Agent: {acct.me?.agentAccess?.enabled ? "on" : "off (an admin can switch it on)"}</div>
           {msg && <div className="small">{msg}</div>}
+          {acct.me?.isAdmin && <div className="row" style={{ gap: 6 }} title="Internal tools, kept out of the menu"><span className="small muted">Admin:</span><a className="btn sm" href="#/data" onClick={() => setOpen(false)}>⛁ Data centre</a><a className="btn sm" href="#/admin" onClick={() => setOpen(false)}>⚿ People & access</a></div>}
           {acct.session && <button className="btn sm" onClick={acct.signOut}>Sign out</button>}
         </div>
       )}

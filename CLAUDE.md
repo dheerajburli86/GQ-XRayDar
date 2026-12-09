@@ -756,3 +756,33 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
 - Page `pms` (My work → PMS, `src/pages/Pms.jsx`, data hook `src/lib/pmsData.js`, maths `engine/pms.js`, tests `tests/pms.test.mjs`, `PMS_VERSION`). It is a READ-ONLY institutional view of the portfolios kept in the Portfolio manager (synced doc `portfolios`): one portfolio or all consolidated (trades merged), end-of-day closes (no live quotes), chosen currency / benchmark / valuation date. Trades are still entered only in the Portfolio manager.
 - Tabs: Dashboard, Performance (8 chart types, period table, calendar years + consistency, rolling 1/3/5Y), Risk (market-risk and drawdown tables, episodes, rolling vol / beta / TE, histogram, VaR + ES historical and parametric, simple stress), Holdings, Exposure & Liquidity (days to sell from `turnoverUsd`), Attribution (P&L contribution only), Limits & Alerts (`pms.limits`, user's own limits), Factsheet (print / CSV), Compare.
 - NOT built from the document: fund accounting (NAV approval / locking, fees, subscriptions and redemptions), trading and execution management, audit-trailed corrections, gross vs net of management fees, local-currency returns, total-return benchmarks, Brinson by sector (`brinson()` exists and is tested but needs the benchmark's sector weights, which are not held), alert delivery for limit breaches. Do not label any of these as present.
+
+## Navigation, Heatmaps and home rework (added 2026-12-09, Shankar Sir's meeting)
+
+- **Menu** (`src/lib/nav.js`): items may carry children (`[key, icon, label, children]`); a child key may hold a query
+  (`analysis?view=fa`) and `navMatches` decides which is active. `NAV_TREE` draws the sidebar dropdowns (caret toggles,
+  open state in `nav.open`); `NAV` is the flat list for search / Start page / titles. Main order: Analysis Centre,
+  Derivatives, Screener, Macro, Heatmaps, Portfolio Manager & Watchlist. Data centre / People & access are in
+  `NOT_IN_MENU`: admins reach them from the account menu only.
+- **Analysis Centre** = route `analysis` (old `stocks` kept as alias); `?view=fa|ta|tf` sets `stock.view`. Sector
+  analysis = `sectors` (median-stock returns per sector / industry, India / US / Global).
+- **Macro** (`macro?m=India|Global`) reads only stored series (exchange indices, tas_xasset, tas_extra_series yields
+  and DXY, tas_fx INR); anything not held is listed as missing. No India G-sec yield is held.
+- **Indices** = `idx?t=ex|gq`: exchange indices (level, returns, chart; provider named, their weights not held) and
+  GQ house indices (methodology from `indexDescription`, Weights → `indices?key=`).
+- **Heatmaps**: categories and each person's drag-and-drop order / hidden set are `src/lib/heatmapCats.js`
+  (`heatmaps.order`, `heatmaps.hidden`); the sidebar dropdown and "Heatmaps" itself (opens the first) follow it.
+  Drill heatmaps (India / US / Global / Sector) stay in `Heatmap.jsx`; flat ones (watchlist, portfolio, ETFs, indices,
+  crypto, currency, commodities) are `components/AssetHeatmaps.jsx`. Cross Asset Comparison (was Cross-asset context)
+  is the first category and has a 1Y / 3Y / 5Y rebased chart. Crypto = the IBIT / ETHA cross-asset series only
+  (HIDE_CRYPTO still hides crypto securities).
+- **Heatmap speed**: toggles froze the page because (1) every settings change re-copied ~25k rows in `store.jsx`
+  (rows memo keyed on the scoreWeights object identity: now on its JSON, and the score split is computed once per
+  bundle), (2) the Treemap re-rendered every cell on every mouse move (cells now memoised, one delegated handler),
+  (3) group colouring did a full row scan per group. Route changes and `setSetting` run as React transitions; the
+  heatmap renders a deferred copy of the tiles. Keep these when touching the store or the Treemap.
+- **My Home** widgets: drag a widget by its header to move it, drag the corner handle to resize (`span` 1-4 columns,
+  `h` px); old `w: full|half` layouts still read. Titles are editable in Customise. Home also opens with Command
+  centre India / US / Global, Technical-only / Fundamental-only shortcuts and GQ Chat / Portfolio / Watchlists.
+- **Alerts** explain every rule, template and derivatives rule (`src/lib/help/alertHelp.js`, pinned by
+  `tests/alertHelp.test.mjs`): hover text, a line under the picker and one per tab.

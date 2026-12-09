@@ -1,7 +1,7 @@
 // "My home": each person builds their own start screen from widgets (index / stock levels, news, a watchlist, top
 // movers, page shortcuts). Saved as the synced doc `home.layout`, so it follows the person to every device.
 // Someone who only wants Nifty 50 and Bank Nifty levels keeps exactly that; nothing here opens a page by itself.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { usePersistent, uid } from "../lib/storage.js";
 import { href } from "../lib/router.js";
@@ -404,20 +404,46 @@ function FundsWidget({ w, set }) {
 
 const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget };
 
+// width of a widget in grid columns (4 across): saved as `span`; older layouts saved w: "full" | "half"
+const spanOf = (w) => Math.max(1, Math.min(4, Math.round(w.span || (w.w === "full" ? 4 : 2))));
+
 export function HomeBoard() {
   const d = useData();
   const [layout, setLayout] = usePersistent("home.layout", null);
   const [edit, setEdit] = useState(false);
+  const [dragId, setDragId] = useState(null);
+  const [overId, setOverId] = useState(null);
+  const [live, setLive] = useState(null); // {id, span, h} while a resize handle is being dragged
+  const gridRef = useRef(null);
   const lay = useMemo(() => layout || presetLayout(d, "india"), [layout, d]);
   const widgets = lay.widgets || [];
   const save = (ws) => setLayout({ ...lay, widgets: ws });
   const setW = (id, patch) => save(widgets.map((w) => (w.id === id ? { ...w, ...patch } : w)));
   const density = lay.density || "comfortable";
   const move = (i, k) => { const ws = [...widgets]; const j = i + k; if (j < 0 || j >= ws.length) return; [ws[i], ws[j]] = [ws[j], ws[i]]; save(ws); };
+  // drag a widget by its header onto another one: it takes that widget's place
+  const dropOn = (targetId) => {
+    if (!dragId || dragId === targetId) { setDragId(null); setOverId(null); return; }
+    const ws = widgets.filter((x) => x.id !== dragId), moving = widgets.find((x) => x.id === dragId);
+    const j = targetId == null ? ws.length : ws.findIndex((x) => x.id === targetId);
+    ws.splice(j < 0 ? ws.length : j, 0, moving);
+    save(ws); setDragId(null); setOverId(null);
+  };
+  // the corner handle: drag sideways for width (1 to 4 columns), down for height
+  const startResize = (e, w, el) => {
+    e.preventDefault(); e.stopPropagation();
+    const grid = gridRef.current; if (!grid) return;
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length || 4;
+    const colW = grid.clientWidth / cols, x0 = e.clientX, y0 = e.clientY, s0 = Math.min(spanOf(w), cols), h0 = el.getBoundingClientRect().height;
+    let cur = { id: w.id, span: s0, h: w.h || null };
+    const moveH = (ev) => { cur = { id: w.id, span: Math.max(1, Math.min(cols, Math.round(s0 + (ev.clientX - x0) / colW))), h: Math.max(160, Math.min(1200, Math.round(h0 + ev.clientY - y0))) }; setLive(cur); };
+    const up = () => { window.removeEventListener("pointermove", moveH); window.removeEventListener("pointerup", up); setLive(null); setW(w.id, { span: cur.span, h: cur.h, w: cur.span >= 4 ? "full" : "half" }); };
+    window.addEventListener("pointermove", moveH); window.addEventListener("pointerup", up);
+  };
   return (
     <section className={`home-board density-${density}`}>
       <div className="row between wrap home-head">
-        <div><h2 className="home-title">My Home</h2><div className="small muted">Yours alone: choose what to see here. It follows you to every device when you are signed in.</div></div>
+        <div><h2 className="home-title">My Home</h2><div className="small muted">Yours alone. Drag a widget by its header to move it, drag its bottom-right corner to resize it. It follows you to every device when you are signed in.</div></div>
         <div className="row" style={{ gap: 6 }}>
           {edit && <select value="" onChange={(e) => { if (e.target.value && confirm("Replace your home with this layout?")) setLayout(presetLayout(d, e.target.value)); }}>
             <option value="">Start from a layout…</option><option value="minimal">Only Nifty 50 + Bank Nifty levels</option><option value="india">India trader</option><option value="global">Global markets</option><option value="charts">Charts and heatmaps, no news</option><option value="blank">Empty</option>
@@ -430,22 +456,31 @@ export function HomeBoard() {
         </div>
       </div>
       {!widgets.length && <div className="card empty">Your home is empty. Click <b>Customise</b> and add widgets, or start from a ready layout.</div>}
-      <div className="home-grid">
+      <div className="home-grid" ref={gridRef} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(null)}>
         {widgets.map((w, i) => {
           const Body = BODY[w.type]; const meta = WIDGETS[w.type];
           if (!Body) return null;
+          const span = live?.id === w.id ? live.span : spanOf(w), h = live?.id === w.id ? live.h : w.h;
           return (
-            <div key={w.id} className={`card home-w ${w.w === "full" ? "full" : ""} ${edit ? "editing" : ""}`}>
-              <div className="home-w-head">
-                <span className="home-w-title"><span className="hw-ic">{meta.icon}</span>{w.title || meta.label}</span>
-                {edit && <span className="row" style={{ gap: 2 }}>
-                  <button className="btn sm ghost" onClick={() => move(i, -1)} disabled={i === 0} title="Move up">↑</button>
-                  <button className="btn sm ghost" onClick={() => move(i, 1)} disabled={i === widgets.length - 1} title="Move down">↓</button>
-                  <button className="btn sm ghost" onClick={() => setW(w.id, { w: w.w === "full" ? "half" : "full" })} title="Wide / narrow">{w.w === "full" ? "◧ Narrow" : "▭ Wide"}</button>
-                  <button className="btn sm ghost" onClick={() => save(widgets.filter((x) => x.id !== w.id))} title="Remove this widget">✕</button>
-                </span>}
+            <div key={w.id} className={`card home-w ${edit ? "editing" : ""} ${dragId === w.id ? "dragging" : ""} ${overId === w.id ? "drop-over" : ""}`}
+              style={{ gridColumn: `span ${span}`, ...(h ? { height: h } : {}) }}
+              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); if (dragId && overId !== w.id) setOverId(w.id); }}
+              onDrop={(e) => { e.preventDefault(); e.stopPropagation(); dropOn(w.id); }}>
+              <div className="home-w-head" draggable onDragStart={(e) => { setDragId(w.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", w.id); }} onDragEnd={() => { setDragId(null); setOverId(null); }} title="Drag to move this widget">
+                <span className="home-w-title"><span className="hw-grip" aria-hidden>⋮⋮</span><span className="hw-ic">{meta.icon}</span>
+                  {edit ? <input className="hw-title-in" value={w.title ?? meta.label} onChange={(e) => setW(w.id, { title: e.target.value })} onMouseDown={(e) => e.stopPropagation()} aria-label="Widget title" /> : (w.title || meta.label)}</span>
+                <span className="row" style={{ gap: 2 }}>
+                  {edit && <>
+                    <button className="btn sm ghost" onClick={() => move(i, -1)} disabled={i === 0} title="Move earlier">↑</button>
+                    <button className="btn sm ghost" onClick={() => move(i, 1)} disabled={i === widgets.length - 1} title="Move later">↓</button>
+                    <select className="hw-size" value={span} onChange={(e) => setW(w.id, { span: +e.target.value, w: +e.target.value >= 4 ? "full" : "half" })} title="Width">{[[1, "¼ width"], [2, "½ width"], [3, "¾ width"], [4, "Full width"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+                    {w.h && <button className="btn sm ghost" onClick={() => setW(w.id, { h: null })} title="Back to automatic height">↕ Auto</button>}
+                    <button className="btn sm ghost" onClick={() => save(widgets.filter((x) => x.id !== w.id))} title="Remove this widget">✕</button>
+                  </>}
+                </span>
               </div>
-              <Body w={w} set={(p) => setW(w.id, p)} edit={edit} />
+              <div className="home-w-body"><Body w={w} set={(p) => setW(w.id, p)} edit={edit} /></div>
+              <span className="hw-resize" onPointerDown={(e) => startResize(e, w, e.currentTarget.parentElement)} title="Drag to resize (width and height)" aria-label="Resize" />
             </div>);
         })}
       </div>
