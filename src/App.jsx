@@ -59,6 +59,7 @@ const pages = {
   tiles: page("tiles", () => import("./pages/Tiles.jsx")),
   brp: page("brp", () => import("./pages/Brp.jsx")),
   portfolio: page("portfolio", () => import("./pages/Portfolio.jsx")),
+  pms: page("pms", () => import("./pages/Pms.jsx")),
   rs: page("rs", () => import("./pages/RelativeStrength.jsx")),
   screener: page("screener", () => import("./pages/Screener.jsx")),
   early: page("early", () => import("./pages/EarlyStage.jsx")),

@@ -750,3 +750,9 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
 - **Screener**: `src/lib/screenerCategories.js` (fa green / ta blue). India caps: setting `inrUnit` (cr | mn | full) via `setInrUnit` in engine/format.js; fields `capInrCr`, `capInrMn`; `capUsd` is USD only.
 - **GQ Chat profiles**: `tas_user.username` (unique), `phone` (private, exact match only), `avatar` (data URL, `/api/avatar/:id` without sign-in). `server/lib/profile.mjs` validates.
 - **Portfolio**: `rollingReturns`, `historyNeeded`, attribution card, IRR for the period, Calmar.
+
+## PMS page (added 2026-12-09, from the owner's PMS requirements document)
+
+- Page `pms` (My work → PMS, `src/pages/Pms.jsx`, data hook `src/lib/pmsData.js`, maths `engine/pms.js`, tests `tests/pms.test.mjs`, `PMS_VERSION`). It is a READ-ONLY institutional view of the portfolios kept in the Portfolio manager (synced doc `portfolios`): one portfolio or all consolidated (trades merged), end-of-day closes (no live quotes), chosen currency / benchmark / valuation date. Trades are still entered only in the Portfolio manager.
+- Tabs: Dashboard, Performance (8 chart types, period table, calendar years + consistency, rolling 1/3/5Y), Risk (market-risk and drawdown tables, episodes, rolling vol / beta / TE, histogram, VaR + ES historical and parametric, simple stress), Holdings, Exposure & Liquidity (days to sell from `turnoverUsd`), Attribution (P&L contribution only), Limits & Alerts (`pms.limits`, user's own limits), Factsheet (print / CSV), Compare.
+- NOT built from the document: fund accounting (NAV approval / locking, fees, subscriptions and redemptions), trading and execution management, audit-trailed corrections, gross vs net of management fees, local-currency returns, total-return benchmarks, Brinson by sector (`brinson()` exists and is tested but needs the benchmark's sector weights, which are not held), alert delivery for limit breaches. Do not label any of these as present.

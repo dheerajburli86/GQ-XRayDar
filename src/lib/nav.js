@@ -8,7 +8,7 @@ const NAV_RAW = [
   ["Discovery", [["scanners", "⌖", "Scanners"], ["rs", "↗", "Relative strength"], ["screener", "⚲", "Screener"], ["early", "◷", "Early-stage scanner"], ["imbeti", "◈", "IMB / ETI characteristics"], ["funnel", "▽", "Opportunity funnel"], ["rotation", "↻", "Sector rotation"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM category portfolios"], ["breadth", "▥", "Market breadth"], ["breadthan", "▤", "Breadth analyser (CCR)"]]],
   ["Research", [["scores", "★", "AI setup scores"], ["assistant", "✦", "GQ Agent (full page)"], ["backtest", "⟲", "Backtest & patterns"]]],
   ["Derivatives", [["dhome", "⧉", "Derivatives dashboard"], ["dchain", "⋮", "Option chain"], ["dfut", "⇉", "Futures & rollover"], ["dvol", "≈", "Volatility lab"], ["dstrat", "⟁", "Strategy builder"], ["drisk", "⚖", "Portfolio risk"], ["dexpiry", "⏱", "Expiry & events"], ["dunusual", "⚡", "Unusual activity"], ["dscreen", "⚲", "Derivatives screener"], ["dresearch", "⟲", "Derivatives research"]]],
-  ["My work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["portfolio", "₹", "Portfolio manager"], ["watchlists", "☰", "Watchlists"], ["paper", "◈", "Practice portfolio"], ["notes", "✐", "Research notes"]]],
+  ["My work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["portfolio", "₹", "Portfolio manager"], ["pms", "▣", "PMS"], ["watchlists", "☰", "Watchlists"], ["paper", "◈", "Practice portfolio"], ["notes", "✐", "Research notes"]]],
   ["Community", [["community", "💬", "GQ Chat"]]],
   ["Data", [["data", "⛁", "Data centre"], ["admin", "⚿", "People & access"]]],
 ];
@@ -34,7 +34,7 @@ const PAGE_WORDS = {
   rotation: "rotation sector rotation", glocom: "glocom locom", gport: "glocom portfolios category portfolios", breadth: "breadth market breadth advance decline", breadthan: "breadth analyser ccr reverse ccr",
   scores: "scores ai setup setups", assistant: "agent gq agent assistant ai chat", briefs: "briefs market briefs brief", backtest: "backtest patterns pattern library",
   dhome: "derivatives dashboard fno f&o", dchain: "option chain options", dfut: "futures rollover", dvol: "volatility lab iv", dstrat: "strategy builder", drisk: "portfolio risk", dexpiry: "expiry events", dunusual: "unusual activity", dscreen: "derivatives screener", dresearch: "derivatives research",
-  alerts: "alerts alert notifications", tasks: "tasks todo", portfolio: "portfolio manager holdings", watchlists: "watchlists watchlist", paper: "practice portfolio paper trading", notes: "research notes notes",
+  alerts: "alerts alert notifications", tasks: "tasks todo", portfolio: "portfolio manager holdings", pms: "pms portfolio management system performance attribution risk factsheet nav", watchlists: "watchlists watchlist", paper: "practice portfolio paper trading", notes: "research notes notes",
   community: "community chat messages rooms gq chat whatsapp groups direct", data: "data centre data center health", admin: "people access admin users",
 };
 const norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9& ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -107,6 +107,7 @@ export const WHAT = {
   alerts: "Telegram and phone alerts on price moves and technical signals.",
   tasks: "Your to-do list inside the dashboard.",
   watchlists: "Your own stock lists with live prices, notes, targets and stops, sections and any column you like. Alerts and views can follow them.",
+  pms: "Fund-style view of your portfolios: NAV, performance against a benchmark, risk, exposure, attribution, limits, factsheet and comparison.",
   portfolio: "Your real holdings: buys, sells and dividends, profit and loss, returns over time, risk, allocation and rebalancing.",
   brp: "Up to 30 stocks, ETFs or indices on one chart, all starting at 0% on the date you pick (Basket Relative Performance).",
   paper: "Practice trading with no real money.",
