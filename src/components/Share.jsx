@@ -22,7 +22,7 @@ export function Modal({ title, onClose, children, width = 480 }) {
 }
 
 /** Search people by name (or exact email); returns their id and display name. Never shows emails. */
-export function PeoplePicker({ value, onChange, placeholder = "Name, @username, email or phone number…" }) {
+export function PeoplePicker({ value, onChange, placeholder = "Name, @username, or start of a phone number…" }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState([]);
   const t = useRef(null);
@@ -42,8 +42,8 @@ export function PeoplePicker({ value, onChange, placeholder = "Name, @username, 
       {found.length > 0 && <div className="qt-list">{found.map((p) => <div key={p.id} className="it" onMouseDown={() => add(p)}>
         <span className="row" style={{ gap: 8, alignItems: "center" }}>{p.avatarV && SERVER_URL ? <img src={`${SERVER_URL}/api/avatar/${p.id}?v=${p.avatarV}`} alt="" className="pp-photo" /> : <span className="pp-ini">{String(p.name || "?")[0].toUpperCase()}</span>}
           <span>{p.name}{p.username && <span className="muted small"> @{p.username}</span>}</span></span>
-        <span className="small muted">{p.matched === "phone" ? "matched phone · add" : p.matched === "email" ? "matched email · add" : "add"}</span></div>)}</div>}
-      {q.trim().length >= 2 && !found.length && <div className="small muted">Nobody found. Try their @username, exact email or phone number (with country code). People appear once they have an XRayDar account.</div>}
+        <span className="small muted">{p.matched === "phone" || p.matched === "phonePrefix" ? "matched phone · add" : p.matched === "email" ? "matched email · add" : "add"}</span></div>)}</div>}
+      {q.trim().length >= 2 && !found.length && <div className="small muted">Nobody found. Try their @username, email, or the first digits of their phone number. People appear once they have an XRayDar account.</div>}
     </div>
   );
 }

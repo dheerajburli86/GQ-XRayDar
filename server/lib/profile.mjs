@@ -28,6 +28,8 @@ export function cleanAvatar(v) {
 export function searchKind(t) {
   const s = String(t || "").trim();
   if (s.startsWith("@")) return { kind: "username", value: s.slice(1).toLowerCase() };
+  // a few digits typed so far ("83", "9321"): suggest people whose number starts that way (their number is never shown)
+  if (/^[\d\s()-]{2,}$/.test(s) && s.replace(/\D/g, "").length >= 2 && s.replace(/\D/g, "").length < 10) return { kind: "phonePrefix", value: s.replace(/\D/g, "").replace(/^0+/, "") };
   if (/^\+?[\d\s()-]{8,}$/.test(s)) { try { return { kind: "phone", value: cleanPhone(s) }; } catch { return { kind: "name", value: s }; } }
   if (s.includes("@")) return { kind: "email", value: s.toLowerCase() };
   return { kind: "name", value: s };

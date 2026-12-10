@@ -139,6 +139,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const k = searchKind(t);
     const where = k.kind === "username" ? `lower(username) like $2 || '%'`
       : k.kind === "phone" ? `phone = $2`
+      : k.kind === "phonePrefix" ? `(phone like '+91' || $2 || '%' or phone like '+' || $2 || '%')`
       : k.kind === "email" ? `lower(email) = $2`
       : `(lower(coalesce(display_name, name, '')) like '%' || lower($2) || '%' or lower(username) like lower($2) || '%')`;
     const { rows } = await q(

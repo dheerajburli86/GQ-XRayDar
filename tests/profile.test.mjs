@@ -15,5 +15,8 @@ test("profile fields are validated and normalised", () => {
   assert.deepEqual(searchKind("@Ravi"), { kind: "username", value: "ravi" });
   assert.deepEqual(searchKind("+91 98765 43210"), { kind: "phone", value: "+919876543210" });
   assert.equal(searchKind("ravi@x.com").kind, "email");
+  assert.deepEqual(searchKind("83"), { kind: "phonePrefix", value: "83" });
+  assert.deepEqual(searchKind("93 217"), { kind: "phonePrefix", value: "93217" });
+  assert.equal(searchKind("7").kind, "name");
   assert.equal(searchKind("Ravi Kumar").kind, "name");
 });

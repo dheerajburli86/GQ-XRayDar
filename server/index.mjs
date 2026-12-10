@@ -713,7 +713,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const a = await community.avatar(id);
     return { __raw: { status: 200, body: a.data, headers: { "content-type": a.mime, "content-length": a.data.length, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } } };
   });
-  r.get("/api/people", async (req, _, url) => community.people(await auth.web(req), q(url, "q", "")));
+  const peopleLimiter = new RateLimiter(60, 60_000); // suggestions by phone prefix: keep guessing slow
+  r.get("/api/people", async (req, _, url) => { const u = await auth.web(req); peopleLimiter.check(`people:${u.id}`); return community.people(u, q(url, "q", "")); });
 
   // ------------------------------------------------------------- admin: agent access per person
   r.get("/api/admin/agent-sources", async (req) => { need(await auth.web(req), "admin"); return AGENT_SOURCES.map(([id, label]) => ({ id, label })); });
