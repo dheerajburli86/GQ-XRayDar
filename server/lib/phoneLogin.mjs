@@ -16,18 +16,22 @@ export function createPhoneLogin({ pool, cfg, limiter, fetchImpl = fetch }) {
     if (!password) throw new HttpError(400, "Enter your password.");
     limiter.check(`phone-ip:${ip}`); limiter.check(`phone:${p}`);
     const wrong = new HttpError(401, "Wrong phone number or password.");
-    const { rows } = await pool.query(`select email from tas_user where phone = $1 and coalesce(role,'analyst') <> 'disabled' limit 1`, [p]);
-    if (!rows.length) throw wrong;
-    let r;
-    try {
-      r = await fetchImpl(`${cfg.authUrl}/auth/v1/token?grant_type=password`, {
-        method: "POST", signal: AbortSignal.timeout(15_000),
-        headers: { apikey: cfg.authAnonKey, "content-type": "application/json" },
-        body: JSON.stringify({ email: rows[0].email, password }),
-      });
-    } catch { throw new HttpError(503, "the sign-in system did not answer; try again in a moment"); }
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.access_token) throw (r.status >= 500 ? new HttpError(503, "the sign-in system is busy; try again in a moment") : wrong);
-    return { access_token: j.access_token, refresh_token: j.refresh_token };
+    // a number may belong to more than one account (a person's work and personal ones): the password decides which
+    const { rows } = await pool.query(`select email from tas_user where phone = $1 and coalesce(role,'analyst') <> 'disabled' order by created_at limit 5`, [p]);
+    let busy = false;
+    for (const row of rows) {
+      let r;
+      try {
+        r = await fetchImpl(`${cfg.authUrl}/auth/v1/token?grant_type=password`, {
+          method: "POST", signal: AbortSignal.timeout(15_000),
+          headers: { apikey: cfg.authAnonKey, "content-type": "application/json" },
+          body: JSON.stringify({ email: row.email, password }),
+        });
+      } catch { throw new HttpError(503, "the sign-in system did not answer; try again in a moment"); }
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.access_token) return { access_token: j.access_token, refresh_token: j.refresh_token };
+      if (r.status >= 500) busy = true;
+    }
+    throw busy ? new HttpError(503, "the sign-in system is busy; try again in a moment") : wrong;
   };
 }
