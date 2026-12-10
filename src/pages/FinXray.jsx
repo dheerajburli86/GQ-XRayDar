@@ -45,12 +45,12 @@ export default function FinXray() {
   if (!SERVER_ON || !me) return <><PageHead title="GQ FinXray" /><Empty>Sign in to use GQ FinXray.</Empty></>;
   return (
     <>
-      <PageHead title="GQ FinXray" sub="The alerts GQ FinXray sends on WhatsApp, inside XRayDar." />
+      <PageHead title="GQ FinXray" sub="The alerts GQ FinXray sends you, inside XRayDar." />
       {st && !st.enabled && <div className="note warn">GQ FinXray is not switched on for this server yet.</div>}
       {st?.enabled && (!st.registered || editing) && (
         <form className="card stack" style={{ maxWidth: 520 }} onSubmit={register}>
           <b>Register with GQ FinXray</b>
-          <div className="small muted">Prefilled from your XRayDar account. Give an email, a phone number, or both: use the same ones as your FinXray account. FinXray sends its alerts on WhatsApp, so add the phone number.</div>
+          <div className="small muted">Prefilled from your XRayDar account. Give an email, a phone number, or both: use the same ones as your FinXray account. Adding the phone number helps FinXray find your account.</div>
           <label className="lbl-ctl">First name<input required value={f.firstName} onChange={set("firstName")} maxLength={80} /></label>
           <label className="lbl-ctl">Last name<input value={f.lastName} onChange={set("lastName")} maxLength={80} /></label>
           <label className="lbl-ctl">Email<input type="email" value={f.email} onChange={set("email")} /></label>
@@ -75,7 +75,7 @@ export default function FinXray() {
           {al && !al.alerts.length && (
             <div className="card stack">
               <b>No alerts yet</b>
-              <div className="small">FinXray lists here only the alerts it has sent to your WhatsApp. Alerts you get on Telegram are not included. FinXray sends WhatsApp alerts to the phone number on your FinXray account, so the number has to be on it.</div>
+              <div className="small">No alerts yet. This page shows the alerts FinXray has sent you, on WhatsApp or Telegram. They appear once FinXray has sent one to the account linked here.</div>
               <div><button className="btn" onClick={() => setEditing(true)}>Change my registration details</button></div>
             </div>)}
           {al?.alerts.map((a) => (
