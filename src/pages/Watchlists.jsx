@@ -17,7 +17,7 @@ import { useLiveQuotes } from "../lib/live.js";
 import { MarketBadge } from "../components/Live.jsx";
 import { marketOf } from "../../engine/intraday.js";
 import { FIELDS, FIELD_GROUPS, fieldValue } from "../../engine/fields.js";
-import { normaliseList, addToList, removeFromList, moveInList, setMeta, readRow, listSummary, groupBySection, parseListText, FLAGS, DEFAULT_COLS } from "../../engine/watchlist.js";
+import { normaliseList, addToList, removeFromList, moveInList, setMeta, readRow, listSummary, groupBySection, FLAGS, DEFAULT_COLS } from "../../engine/watchlist.js";
 import { secRankCmp } from "../../engine/turnover.js";
 import { fmtNum, signClass } from "../lib/format.js";
 
