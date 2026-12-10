@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
 import { useAccount } from "../components/Account.jsx";
 import { PageHead, Empty } from "../components/ui.jsx";
+import { helpIconProps } from "../lib/helpOpen.js";
+import { HOME_HELP } from "../lib/help/menuHelp.js";
 
 export default function FinXray() {
   const acct = useAccount();
@@ -104,7 +106,7 @@ function PendingLinks() {
   if (!list?.length && !err) return null;
   return (
     <div className="card stack" style={{ maxWidth: 720, marginTop: 16 }}>
-      <b>Waiting for an admin: link to an existing GQ FinXray account</b>
+      <b>Waiting for an admin: link to an existing GQ FinXray account</b> <button {...helpIconProps(HOME_HELP.finxrayPending)}>ⓘ</button>
       <div className="small muted">These members gave a phone number that already has a GQ FinXray account. Approve only when you know the number is theirs: approving shows them that account's alerts.</div>
       {err && <div className="note warn">{err}</div>}
       {list?.map((x) => (

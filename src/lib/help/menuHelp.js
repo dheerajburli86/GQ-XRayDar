@@ -55,3 +55,9 @@ export function menuHelp(key, label) {
   const e = PAGE_HELP[k] || MENU_HELP[k] || SHORTCUT_HELP[k] || PAGE_HELP[k.split("?")[0]];
   return e ? { ...e, title: label || e.title } : null;
 }
+
+// Home shortcut resize handle and the admin list of FinXray links waiting for approval (added 10 Dec 2026).
+export const HOME_HELP = {
+  resize: E("Resize a shortcut", "The small grip at the bottom-right corner of a home shortcut. Dragging it makes that shortcut bigger or smaller.", "A big shortcut for the page you use most stands out, and a small one keeps the home page tidy.", "Drag the corner grip. Double-click the grip to go back to the automatic size. Each shortcut remembers its own size."),
+  finxrayPending: E("Waiting for an admin", "Members whose phone number already has a GQ FinXray account. Until an admin approves the link, their alerts stay with the old account.", "It stops one person from seeing another person's alerts by typing a phone number that is not theirs.", "Approve when you know the number belongs to that member, which shows them that account's alerts. Reject to leave the link unchanged."),
+};

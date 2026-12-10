@@ -7,7 +7,7 @@ import { TelegramIcon } from "./TelegramIcon.jsx";
 import { useAccount } from "./Account.jsx";
 import { isHidden } from "../lib/features.js";
 import { helpIconProps } from "../lib/helpOpen.js";
-import { menuHelp } from "../lib/help/menuHelp.js";
+import { menuHelp, HOME_HELP } from "../lib/help/menuHelp.js";
 
 // Home flow (Shankar Sir, Dec 2026): Command Centre for India / US / Global first, then Technical / Fundamental /
 // Techno-Fundamental, then GQ Chat, Portfolio Manager and Watchlist one click away. Labels kept short (no "Only").
@@ -53,6 +53,7 @@ function Chip({ to, label, what, cls, size, onSize }) {
     <a ref={ref} className={`launch-card ${cls || ""} ${shown ? "sized" : ""}`} href={href(to)} title={what} style={style}>
       <b style={shown ? { fontSize: "1em" } : undefined}>{label}</b>
       <button {...helpIconProps(menuHelp(to, label.replace(/^\S+\s/, "")) || { title: label, what, why: "It is a shortcut on your home page.", how: "Click the name to open it." })}>ⓘ</button>
+      <button {...helpIconProps(HOME_HELP.resize)} className="nav-i chip-i" aria-label="What is resizing a shortcut?">ⓘ</button>
       <span className="chip-grip" role="separator" aria-label={`Resize ${label}`} title="Drag to resize · double-click for the automatic size" onPointerDown={start} onClick={(e) => { e.preventDefault(); e.stopPropagation(); }} onDoubleClick={(e) => { e.preventDefault(); e.stopPropagation(); onSize(null); }} />
     </a>
   );
