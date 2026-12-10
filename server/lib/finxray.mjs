@@ -17,7 +17,7 @@ export function signJwt(claims, secret, ttlSec = 300) {
   return `${head}.${body}.${sig}`;
 }
 
-export function verifyJwt(token, secret) {
+export function verifyJwt(token, secret, { allowExpired = false } = {}) {
   if (!secret || typeof token !== "string") return null;
   const p = token.split(".");
   if (p.length !== 3) return null;
@@ -29,7 +29,7 @@ export function verifyJwt(token, secret) {
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
   let claims; try { claims = JSON.parse(Buffer.from(p[1], "base64url").toString("utf8")); } catch { return null; }
   if (!claims || typeof claims !== "object") return null;
-  if (claims.exp != null && Number(claims.exp) < Math.floor(Date.now() / 1000)) return null;
+  if (!allowExpired && claims.exp != null && Number(claims.exp) < Math.floor(Date.now() / 1000)) return null;
   return claims;
 }
 
@@ -102,7 +102,9 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
       // FinXray sends its alerts on WhatsApp and Telegram: add the account's own phone when it has one so FinXray can find the account
       if (!phone && user?.id) { phone = String((await pool.query(`select phone from tas_user where id = $1`, [user.id])).rows[0]?.phone || ""); if (phone.startsWith("+91")) countryCode = "+91"; }
       if (!firstName) throw new HttpError(400, "Your XRayDar account has no name or email to register with.");
-      if (!email && !phone) throw new HttpError(400, "Your XRayDar account has no email to register with.");
+      // FinXray keys its accounts (and its WhatsApp / Telegram alerts) on the phone number: without it, FinXray creates a
+      // new, empty account instead of finding the one that already follows the person's stocks (10 Dec 2026)
+      if (!phone) throw new HttpError(400, "Add your phone number, the one your GQ FinXray WhatsApp / Telegram alerts go to.");
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, "That email does not look right.");
       if (phone && (!phone.startsWith("+") || phone.length < 8)) throw new HttpError(400, "Write the phone number with its country code, like +919876543210.");
       const claims = { login_source: loginSource, first_name: firstName, last_name: lastName };
@@ -111,16 +113,30 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
       await pool.query(
         `insert into tas_finxray_user (user_id, status, email, phone, first_name, last_name, error, registered_at, updated_at)
          values ($1,'pending',$2,$3,$4,$5,null,now(),now())
-         on conflict (user_id) do update set status = case when tas_finxray_user.finxray_user_id is null then 'pending' else tas_finxray_user.status end,
+         on conflict (user_id) do update set status = 'pending',
            email=$2, phone=$3, first_name=$4, last_name=$5, error=null, updated_at=now()`,
         [user.id, email || null, phone || null, firstName, lastName || null]);
       const r = await call("/accounts/partner/register/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jwt_token: signJwt(claims, secret) }) });
       if (r.status >= 300 || (r.body && Number(r.body.errorCode) > 0)) {
         const e = msgOf(r);
-        await pool.query(`update tas_finxray_user set status='error', error=$2, updated_at=now() where user_id=$1 and finxray_user_id is null`, [user.id, e]);
+        await pool.query(`update tas_finxray_user set status = case when finxray_user_id is null then 'error' else 'active' end, error=$2, updated_at=now() where user_id=$1`, [user.id, e]);
         throw new HttpError(400, e);
       }
       return { ok: true, message: "Registered. FinXray confirms your account in a moment." };
+    },
+    async pending() {
+      const r = await pool.query(`select t.user_id, t.pending_finxray_id, t.email, t.phone, t.first_name, t.last_name, t.updated_at, u.email as login
+        from tas_finxray_user t left join tas_user u on u.id = t.user_id where t.status='verify' order by t.updated_at desc limit 200`);
+      return { pending: r.rows.map((x) => ({ userId: x.user_id, finxrayId: x.pending_finxray_id, login: x.login, name: [x.first_name, x.last_name].filter(Boolean).join(" "), email: x.email, phone: x.phone, at: x.updated_at })) };
+    },
+    async approve(userId, ok) {
+      const x = (await pool.query(`select pending_finxray_id from tas_finxray_user where user_id=$1 and status='verify'`, [userId])).rows[0];
+      if (!x) throw new HttpError(404, "Nothing waiting for that person.");
+      if (!ok) { await pool.query(`update tas_finxray_user set status = case when finxray_user_id is null then 'error' else 'active' end, pending_finxray_id=null, error='An admin could not confirm the phone number is yours.', updated_at=now() where user_id=$1`, [userId]); return { ok: true }; }
+      const taken = (await pool.query(`select 1 from tas_finxray_user where finxray_user_id=$1 and user_id<>$2`, [x.pending_finxray_id, userId])).rowCount;
+      if (taken) throw new HttpError(409, "That GQ FinXray account is already linked to another XRayDar account.");
+      await pool.query(`update tas_finxray_user set finxray_user_id=pending_finxray_id, pending_finxray_id=null, status='active', error=null, updated_at=now() where user_id=$1`, [userId]);
+      return { ok: true };
     },
     async alerts(userId, { n = 20, page = 1, pageSize = 20, start = "", end = "" } = {}) {
       need();
@@ -149,21 +165,40 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
         const em = clean(d.email, 200).toLowerCase(), ph = clean(d.phone_number || d.phone, 25).replace(/[^\d+]/g, "");
         let r = await pool.query(
           `update tas_finxray_user set finxray_user_id=$1, status='active', error=null, updated_at=now()
-           where user_id = (select user_id from tas_finxray_user where finxray_user_id is null and status='pending'
-             and ((($2::text <> '') and email = $2) or (($3::text <> '') and phone = $3)) order by updated_at desc limit 1) returning user_id`, [fid, em, ph]);
+           where user_id = (select user_id from tas_finxray_user where status='pending'
+             and ((($2::text <> '') and email = $2) or (($3::text <> '') and phone = $3)) order by updated_at desc limit 1)
+             and not exists (select 1 from tas_finxray_user o where o.finxray_user_id = $1) returning user_id`, [fid, em, ph]);
         if (!r.rowCount && !em && !ph) {
           // no identifying data in the event: link only when exactly one registration is waiting (last 15 min)
           r = await pool.query(
             `update tas_finxray_user set finxray_user_id=$1, status='active', error=null, updated_at=now()
-             where finxray_user_id is null and status='pending' and updated_at > now() - interval '15 minutes'
-               and (select count(*) from tas_finxray_user where finxray_user_id is null and status='pending' and updated_at > now() - interval '15 minutes') = 1 returning user_id`, [fid]);
+             where status='pending' and updated_at > now() - interval '15 minutes'
+               and (select count(*) from tas_finxray_user where status='pending' and updated_at > now() - interval '15 minutes') = 1
+               and not exists (select 1 from tas_finxray_user o where o.finxray_user_id = $1) returning user_id`, [fid]);
         }
-      } else if (type === "signup_error" && fid !== undefined) {
+      } else if (type === "signup_error") {
+        // FinXray echoes our own register token in data.jwt (signed with our secret, so its claims are ours); its email /
+        // phone find the XRayDar registration this answer belongs to
         const d = c.data && typeof c.data === "object" ? c.data : {};
-        const em = clean(d.email, 200).toLowerCase(), ph = clean(d.phone_number || d.phone, 25).replace(/[^\d+]/g, "");
-        await pool.query(
-          `update tas_finxray_user set status='error', error=$3, updated_at=now() where finxray_user_id is null and status='pending'
-             and ((($1::text <> '') and email = $1) or (($2::text <> '') and phone = $2))`, [em, ph, clean(d.message || d.error || "FinXray could not create the account", 200)]);
+        const ours = typeof d.jwt === "string" ? verifyJwt(d.jwt, secret, { allowExpired: true }) : null;
+        const em = clean(ours?.email || d.email, 200).toLowerCase(), ph = clean(ours?.phone_number || d.phone_number || d.phone, 25).replace(/[^\d+]/g, "");
+        const reason = clean(d.message || d.error || "FinXray could not create the account", 200);
+        const row = (await pool.query(
+          `select t.user_id, u.audience, u.role from tas_finxray_user t left join tas_user u on u.id = t.user_id where t.status='pending'
+             and ((($1::text <> '') and t.email = $1) or (($2::text <> '') and t.phone = $2)) order by t.updated_at desc limit 1`, [em, ph])).rows[0];
+        if (row && fid && /already\s+registered/i.test(reason)) {
+          // The person already has a GQ FinXray account (the one their WhatsApp / Telegram alerts come from): link to it.
+          const taken = (await pool.query(`select user_id from tas_finxray_user where finxray_user_id = $1 and user_id <> $2`, [fid, row.user_id])).rows[0];
+          if (taken) await pool.query(`update tas_finxray_user set status = case when finxray_user_id is null then 'error' else 'active' end, error=$2, updated_at=now() where user_id=$1`,
+            [row.user_id, "That phone number's GQ FinXray account is already linked to another XRayDar account."]);
+          else if (row.audience === "inhouse" || row.role === "admin")
+            await pool.query(`update tas_finxray_user set finxray_user_id=$2, status='active', error=null, updated_at=now() where user_id=$1`, [row.user_id, fid]);
+          // An outside member typed the phone number themselves and nothing proves it is theirs: an admin confirms it first,
+          // or anyone could read someone else's alerts by typing their number.
+          else await pool.query(`update tas_finxray_user set status='verify', pending_finxray_id=$2, error=null, updated_at=now() where user_id=$1`, [row.user_id, fid]);
+        } else if (row) {
+          await pool.query(`update tas_finxray_user set status = case when finxray_user_id is null then 'error' else 'active' end, error=$2, updated_at=now() where user_id=$1`, [row.user_id, reason]);
+        }
       } else if ((type === "subscription" || type === "payment") && fid) {
         await pool.query(`update tas_finxray_user set plan = coalesce(plan,'{}'::jsonb) || jsonb_build_object($2::text, $3::jsonb), updated_at=now() where finxray_user_id=$1`, [fid, type, JSON.stringify(c.data ?? {})]);
       }

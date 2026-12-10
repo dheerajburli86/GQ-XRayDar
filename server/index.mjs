@@ -687,6 +687,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/webhooks/finxray", async (req, _p, url) => { for await (const _c of req) { /* body is empty; drain it */ } return finxray.webhook(q(url, "jwt", "")); });
   r.get("/api/finxray/status", async (req) => finxray.status((await auth.web(req)).id));
   r.post("/api/finxray/register", async (req) => { const u = await auth.web(req); signupLimiter.check(`finxray:${u.id}`); return finxray.register(u, await readJson(req, 10_000)); });
+  r.get("/api/finxray/pending", async (req) => { need(await auth.web(req), "admin"); return finxray.pending(); });
+  r.post("/api/finxray/approve", async (req) => { need(await auth.web(req), "admin"); const b = await readJson(req, 2000); return finxray.approve(String(b.userId || ""), b.ok !== false); });
   r.get("/api/finxray/alerts", async (req, _p, url) => finxray.alerts((await auth.web(req)).id, { n: qn(url, "n", 20), page: qn(url, "page", 1), pageSize: qn(url, "page_size", 20), start: q(url, "start", ""), end: q(url, "end", "") }));
 
   // ------------------------------------------------------------- accounts (open signup, owner 2026-11-24)

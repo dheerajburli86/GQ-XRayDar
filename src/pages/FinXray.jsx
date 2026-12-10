@@ -50,18 +50,19 @@ export default function FinXray() {
       {st?.enabled && (!st.registered || editing) && (
         <form className="card stack" style={{ maxWidth: 520 }} onSubmit={register}>
           <b>Register with GQ FinXray</b>
-          <div className="small muted">Prefilled from your XRayDar account. Give an email, a phone number, or both: use the same ones as your FinXray account. Adding the phone number helps FinXray find your account.</div>
+          <div className="small muted">Prefilled from your XRayDar account. Use the phone number your GQ FinXray WhatsApp / Telegram alerts go to: if you already have a GQ FinXray account, XRayDar links to it and shows its alerts here.</div>
           <label className="lbl-ctl">First name<input required value={f.firstName} onChange={set("firstName")} maxLength={80} /></label>
           <label className="lbl-ctl">Last name<input value={f.lastName} onChange={set("lastName")} maxLength={80} /></label>
           <label className="lbl-ctl">Email<input type="email" value={f.email} onChange={set("email")} /></label>
           <div className="row" style={{ gap: 8 }}>
             <label className="lbl-ctl" style={{ width: 90 }}>Country code<input value={f.countryCode} onChange={set("countryCode")} /></label>
-            <label className="lbl-ctl" style={{ flex: 1 }}>Phone<input inputMode="tel" value={f.phone} onChange={set("phone")} placeholder="9876543210" /></label>
+            <label className="lbl-ctl" style={{ flex: 1 }}>Phone<input required inputMode="tel" value={f.phone} onChange={set("phone")} placeholder="9876543210" /></label>
           </div>
           <div className="row" style={{ gap: 8 }}><button className="btn primary" disabled={busy}>Register</button>{editing && <button type="button" className="btn ghost" onClick={() => setEditing(false)}>Cancel</button>}</div>
         </form>
       )}
-      {st?.registered && !st.linked && st.status !== "error" && <div className="note">Registered. Waiting for GQ FinXray to confirm your account… this page updates by itself.</div>}
+      {st?.status === "verify" && <div className="note">That phone number already has a GQ FinXray account. An admin is confirming it is yours; your alerts appear here once they do.</div>}
+      {st?.registered && !st.linked && st.status !== "error" && st.status !== "verify" && <div className="note">Registered. Waiting for GQ FinXray to confirm your account… this page updates by itself.</div>}
       {st?.status === "error" && (
         <div className="note warn">GQ FinXray could not create the account: {st.error || "unknown reason"}.{" "}
           <button className="btn ghost" onClick={() => setEditing(true)}>Try again</button></div>
@@ -88,6 +89,29 @@ export default function FinXray() {
         </div>
       )}
       {msg && <div className="note" style={{ marginTop: 10 }}>{msg}</div>}
+      {me.isAdmin && <PendingLinks />}
     </>
+  );
+}
+
+// Admins: outside members whose phone already had a GQ FinXray account wait here until someone confirms the number is theirs.
+function PendingLinks() {
+  const [list, setList] = useState(null);
+  const [err, setErr] = useState(null);
+  const load = useCallback(() => api("GET", "/api/finxray/pending").then((r) => setList(r.pending)).catch((e) => setErr(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  const act = async (userId, ok) => { try { await api("POST", "/api/finxray/approve", { userId, ok }); load(); } catch (e) { setErr(e.message); } };
+  if (!list?.length && !err) return null;
+  return (
+    <div className="card stack" style={{ maxWidth: 720, marginTop: 16 }}>
+      <b>Waiting for an admin: link to an existing GQ FinXray account</b>
+      <div className="small muted">These members gave a phone number that already has a GQ FinXray account. Approve only when you know the number is theirs: approving shows them that account's alerts.</div>
+      {err && <div className="note warn">{err}</div>}
+      {list?.map((x) => (
+        <div key={x.userId} className="row" style={{ gap: 8, justifyContent: "space-between" }}>
+          <div className="small"><b>{x.name || x.login}</b> · {x.login} · {x.phone} · FinXray {x.finxrayId}</div>
+          <div className="row" style={{ gap: 6 }}><button className="btn sm primary" onClick={() => act(x.userId, true)}>Approve</button><button className="btn sm ghost" onClick={() => act(x.userId, false)}>Reject</button></div>
+        </div>))}
+    </div>
   );
 }
