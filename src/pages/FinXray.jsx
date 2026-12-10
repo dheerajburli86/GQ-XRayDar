@@ -48,7 +48,12 @@ export default function FinXray() {
             <b>Your alerts</b>
             <button className="btn" disabled={busy} onClick={loadAlerts}>Refresh</button>
           </div>
-          {al && !al.alerts.length && <Empty>No alerts yet. They appear here after FinXray sends them.</Empty>}
+          {al && !al.alerts.length && (
+            <div className="card stack">
+              <b>No alerts yet</b>
+              <div className="small">FinXray lists here only the alerts it has sent to your WhatsApp. Alerts you get on Telegram are not included. FinXray sends WhatsApp alerts to the phone number on your FinXray account, so the number has to be on it.</div>
+              <div><button className="btn" disabled={busy} onClick={register}>Send my phone number to FinXray again</button></div>
+            </div>)}
           {al?.alerts.map((a) => (
             <div key={a.id} className="card stack">
               <div className="small muted">{a.sentAt ? new Date(a.sentAt).toLocaleString() : ""}</div>
