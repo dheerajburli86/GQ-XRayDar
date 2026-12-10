@@ -3,6 +3,7 @@
 // time-weighted and money-weighted returns, risk against a benchmark, allocation, income, realised gains by
 // financial year, rebalancing to targets, XRayDar signals for every holding, and broker CSV import.
 // All maths: engine/portfolio.js (tests/portfolio.test.mjs). Saved in the synced "portfolios" document.
+import { fileToCsvText } from "../lib/readTable.js";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -621,7 +622,7 @@ function Transactions({ pf, put, ledger, labelOf }) {
   // Several files at once; a file with no date column takes the date written in its name (IMB_trade_20261130.csv = 30 Nov 2026).
   const onFiles = async (list) => {
     const files = [];
-    for (const file of Array.from(list || [])) { const m = file.name.match(/(20\d{2})(\d{2})(\d{2})/); files.push({ name: file.name, text: await file.text(), date: m ? `${m[1]}-${m[2]}-${m[3]}` : null }); }
+    for (const file of Array.from(list || [])) { const m = file.name.match(/(20\d{2})(\d{2})(\d{2})/); files.push({ name: file.name, text: await fileToCsvText(file), date: m ? `${m[1]}-${m[2]}-${m[3]}` : null }); }
     if (files.length) setImp((x) => { const fs = [...x.files, ...files]; return { ...x, files: fs, preview: parseAll(fs, x.text, x.dayFirst, x.date) }; });
   };
   const list = [...(pf.txs || [])].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -648,9 +649,9 @@ function Transactions({ pf, put, ledger, labelOf }) {
       </div>
 
       <div className="card stack" style={{ gap: 8 }}>
-        <b>Import from your broker (CSV)</b>
+        <b>Import from your broker (CSV or Excel)</b>
         <div className="row wrap" style={{ gap: 8 }}>
-          <input type="file" multiple accept=".csv,text/csv" onChange={(e) => onFiles(e.target.files)} />
+          <input type="file" multiple accept=".csv,.xlsx,text/csv" onChange={(e) => onFiles(e.target.files).catch((er) => alert(er.message))} />
           <label className="lbl-ctl" title="Used for a file or pasted text that has no date column and no date in its file name">Trade date<input type="date" value={imp.date} max={today()} onChange={(e) => setImp((x) => ({ ...x, date: e.target.value, preview: null }))} /></label>
           <Check checked={imp.dayFirst} onChange={(v) => setImp((x) => ({ ...x, dayFirst: v, preview: x.text || x.files.length ? parseAll(x.files, x.text, v, x.date) : null }))}>Dates are day first (03/04 = 3 April)</Check>
         </div>

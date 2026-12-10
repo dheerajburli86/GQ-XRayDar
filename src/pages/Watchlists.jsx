@@ -1,6 +1,8 @@
 // Watchlists, rebuilt 2026-11-29 (Shankar Sir: "best in class"). Live prices for India (Zerodha Kite) and US
 // (Massive) stocks, the price and date each stock was added, notes, targets and stops, sections, any screen
 // field as a column, a tiles view, the exposure overlay, CSV import / export and "open in BRP".
+import { fileToCsvText } from "../lib/readTable.js";
+import { parseWatchlistImport } from "../lib/watchlistCsv.js";
 import { isGlocomRestricted } from "../lib/audience.js";
 // A list is still {name, ids, weights} underneath (alerts, backtests and the agent read that); rules: engine/watchlist.js.
 import { useMemo, useState } from "react";
@@ -84,12 +86,12 @@ export default function Watchlists() {
     return hits.length ? [...hits].sort(secRankCmp)[0].id : null;
   };
   const doImport = () => {
-    const { items, missing } = parseListText(importText, resolveSym);
+    const { items, missing } = parseWatchlistImport(importText, resolveSym);
     const added = addIds(items.map((x) => x.id));
     // targets / stops / notes from the file
     setWls((all) => {
       let l = normaliseList(all[cur]);
-      for (const it of items) { const p = {}; if (it.target != null) p.target = it.target; if (it.stop != null) p.stop = it.stop; if (it.note) p.note = it.note; if (Object.keys(p).length) l = setMeta(l, it.id, p); }
+      for (const it of items) { const p = {}; if (it.target != null) p.target = it.target; if (it.stop != null) p.stop = it.stop; if (it.note) p.note = it.note; if (it.addedAt) p.addedAt = it.addedAt; if (it.addedPrice != null) p.addedPrice = it.addedPrice; if (Object.keys(p).length) l = setMeta(l, it.id, p); }
       return { ...all, [cur]: l };
     });
     setMsg(`${added.length} added${items.length - added.length ? `, ${items.length - added.length} already on the list` : ""}${missing.length ? `. Not found: ${missing.slice(0, 20).join(", ")}${missing.length > 20 ? "…" : ""}` : ""}.`);
@@ -177,6 +179,10 @@ export default function Watchlists() {
             {showImport && (
               <div className="stack" style={{ gap: 6 }}>
                 <textarea rows={5} value={importText} onChange={(e) => setImportText(e.target.value)} placeholder={"Symbols separated by commas, spaces or new lines (TCS, INFY, AAPL), or a CSV with a header row:\nSymbol,Target,Stop,Note\nTCS,4200,3300,results on the 10th"} />
+                <div className="row wrap" style={{ gap: 8 }}>
+                  <input type="file" accept=".csv,.xlsx,.txt,text/csv,text/plain" onChange={async (e) => { const fl = e.target.files?.[0]; e.target.value = ""; if (fl) { try { setImportText(await fileToCsvText(fl)); } catch (er) { setMsg(er.message); } } }} />
+                  <span className="small muted">A CSV or Excel (.xlsx) file works too (first sheet). Optional columns: Symbol, Date, Price (when and at what price it was added), Target, Stop, Note.</span>
+                </div>
                 <div className="row"><button className="btn sm primary" disabled={!importText.trim()} onClick={doImport}>Add to “{wl.name}”</button><span className="small muted">A symbol listed in more than one market is taken from the largest one.</span></div>
               </div>
             )}
