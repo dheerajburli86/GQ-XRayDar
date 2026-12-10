@@ -21,7 +21,15 @@ const capWeighted = (rs, get) => {
 const median = (a) => { const v = a.filter((x) => x != null && Number.isFinite(x)).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
 const HS = ["1W", "1M", "3M", "6M", "12M"];
 
+// Shown as "coming soon" for now (owner / Alok Sir, 10 Dec 2026): the page below is built and held back. Set SECTORAL_READY to true to open it.
+const SECTORAL_READY = false;
+
 export default function SectorAnalysis({ route }) {
+  if (!SECTORAL_READY) return <div className="stack"><div className="card coming-soon"><div className="cs-badge">Coming soon</div><h1>Sectoral</h1><p className="muted">Sector and industry performance for India, the US and the world, with returns weighted by market cap.</p></div></div>;
+  return <SectorAnalysisLive route={route} />;
+}
+
+function SectorAnalysisLive({ route }) {
   const d = useData();
   const q = route.query;
   const mkt = ["India", "US", "Global"].includes(q.m) ? q.m : d.settings.market === "US" ? "US" : d.settings.market === "Global" ? "Global" : "India";

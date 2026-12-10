@@ -514,6 +514,7 @@ function Shell() {
           {acct.me && feat.chatButton && <a className={`gqchat-btn ${route.page === "community" ? "on" : ""} ${unread > 0 ? "has-unread" : ""}`} href={href("community")} title={unread > 0 ? `GQ Chat: ${unread} unread message${unread > 1 ? "s" : ""}` : "GQ Chat: your chats, groups and rooms"}>
             <span className="gqchat-ic" aria-hidden>💬</span><span className="gqchat-t">GQ Chat</span>{unread > 0 && <span key={unread} className="gqchat-badge">{unread > 99 ? "99+" : unread}</span>}</a>}
           {feat.agentTab && <button type="button" className="gqagent-btn" onClick={() => openAgent()} title="Ask the GQ Agent: questions about any stock, chart or market"><span className="gqchat-ic" aria-hidden>✦</span><span className="gqchat-t">GQ Agent</span></button>}
+          {route.page !== "home" && <a className="gqagent-btn gqhome-btn" href={href("home")} title="Back to the Home page"><span className="gqchat-ic" aria-hidden>⌂</span><span className="gqchat-t">Home</span></a>}
           <div className="grow" />
           <span className="small muted m-hide" title="Latest session in the data">As of <b className="mono">{d.info?.asOf}</b></span>
           <button className="btn sm" onClick={() => d.reload()} title="Reload the latest calculation run without reloading the page">↻</button>

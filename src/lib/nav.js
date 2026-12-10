@@ -8,7 +8,7 @@ const NAV_RAW = [
   // "Start" and "Main" are drawn without a heading (Dec 9 2026 meeting): the items speak for themselves
   ["Start", [["home", "⌂", "Home"], ["market", "◎", "Command Centre", [["market?m=C:India", "🇮🇳", "India Equities"], ["market?m=C:United States", "🇺🇸", "US Equities"], ["market?m=G", "🌐", "Global Equities"]]]]],
   ["Main", [
-    ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectors", "▤", "Market Cap Weighted Sector Performance"]]],
+    ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectors", "▤", "Sectoral (Coming Soon)"]]],
     ["dhome", "⧉", "Derivatives", [["dhome", "⧉", "Derivatives Dashboard"], ["dchain", "⋮", "Option Chain"], ["dfut", "⇉", "Futures & Rollover"], ["dvol", "≈", "Volatility Lab"], ["dstrat", "⟁", "Strategy Builder"], ["drisk", "⚖", "Portfolio Risk"], ["dexpiry", "⏱", "Expiry & Events"], ["dunusual", "⚡", "Unusual Activity"], ["dscreen", "⚲", "Derivatives Screener"], ["dresearch", "⟲", "Derivatives Research"]]],
     ["scanners", "⌖", "Screener", [["scanners", "⌖", "Pre-Built Screener"], ["screener", "⚲", "Create Your Own Screener"], ["early", "◷", "Early-Stage Scanner"], ["rs", "↗", "Relative Strength"], ["imbeti", "◈", "IMB / ETI Characteristics"]]],
     ["funnel", "▽", "Global Sky Eye"],
