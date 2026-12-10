@@ -42,5 +42,8 @@ test("register sends a signed jwt and reports FinXray errors", async () => {
   assert.equal(claims.login_source, "gqxraydar"); assert.equal(claims.first_name, "Asha"); assert.equal(claims.phone_number, "+919876543210");
   const bad = createFinxray({ pool, secret: S, fetchImpl: async () => ({ status: 400, text: async () => '{"message":"Invalid login source"}' }) });
   await assert.rejects(() => bad.register({ id: "u1" }, { firstName: "A", email: "a@b.com" }), /Invalid login source/);
-  await assert.rejects(() => ok.register({ id: "u1" }, { firstName: "A" }), /email or a phone/);
+  await assert.rejects(() => ok.register({ id: "u1" }), /no name or email/);
+  await ok.register({ id: "u2", email: "Ravi.K@Gquants.com", name: "Ravi Kumar Rao" });
+  const c2 = verifyJwt(JSON.parse(sent.i.body).jwt_token, S);
+  assert.equal(c2.first_name, "Ravi"); assert.equal(c2.last_name, "Kumar Rao"); assert.equal(c2.email, "ravi.k@gquants.com");
 });

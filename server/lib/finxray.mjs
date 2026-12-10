@@ -88,12 +88,17 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
       const x = r.rows[0];
       return { enabled: !!secret, registered: !!x, status: x?.status || "none", firstName: x?.first_name || "", lastName: x?.last_name || "", email: x?.email || "", phone: x?.phone || "", error: x?.error || "", linked: !!x?.finxray_user_id, updatedAt: x?.updated_at || null };
     },
-    async register(user, b) {
+    // The person is already signed in to XRayDar, so their account supplies the details; a body, if any, only overrides.
+    async register(user, b = {}) {
       need();
-      const firstName = clean(b.firstName, 80), lastName = clean(b.lastName, 80), email = clean(b.email, 200).toLowerCase();
+      const full = clean(user?.name || user?.displayName, 160) || String(user?.email || "").split("@")[0];
+      const parts = full.split(/\s+/).filter(Boolean);
+      const firstName = clean(b.firstName, 80) || clean(parts[0], 80);
+      const lastName = clean(b.lastName, 80) || clean(parts.slice(1).join(" "), 80);
+      const email = (clean(b.email, 200) || clean(user?.email, 200)).toLowerCase();
       const phone = clean(b.phone, 25).replace(/[^\d+]/g, ""), countryCode = clean(b.countryCode, 6).replace(/[^\d+]/g, "");
-      if (!firstName) throw new HttpError(400, "Enter your first name.");
-      if (!email && !phone) throw new HttpError(400, "Enter an email or a phone number.");
+      if (!firstName) throw new HttpError(400, "Your XRayDar account has no name or email to register with.");
+      if (!email && !phone) throw new HttpError(400, "Your XRayDar account has no email to register with.");
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, "That email does not look right.");
       if (phone && (!phone.startsWith("+") || phone.length < 8)) throw new HttpError(400, "Write the phone number with its country code, like +919876543210.");
       const claims = { login_source: loginSource, first_name: firstName, last_name: lastName };

@@ -1,5 +1,5 @@
-// GQ FinXray: register once with GQuants' FinXray, then read the same alerts it sends on WhatsApp.
-import { useCallback, useEffect, useState } from "react";
+// GQ FinXray: your XRayDar account is registered automatically, then read the same alerts it sends on WhatsApp.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
 import { useAccount } from "../components/Account.jsx";
 import { PageHead, Empty } from "../components/ui.jsx";
@@ -11,9 +11,7 @@ export default function FinXray() {
   const [al, setAl] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [f, setF] = useState({ firstName: "", lastName: "", email: "", countryCode: "+91", phone: "" });
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-
+  const autoTried = useRef(false);
   const loadStatus = useCallback(async () => { try { setSt(await api("GET", "/api/finxray/status")); } catch (e) { setMsg(e.message); } }, []);
   const loadAlerts = useCallback(async () => { setBusy(true); try { setAl(await api("GET", "/api/finxray/alerts?n=30")); setMsg(null); } catch (e) { setMsg(e.message); } finally { setBusy(false); } }, []);
   useEffect(() => { if (SERVER_ON && me) loadStatus(); }, [me, loadStatus]);
@@ -25,38 +23,24 @@ export default function FinXray() {
   }, [st?.status, loadStatus]);
   useEffect(() => { if (st?.linked) loadAlerts(); }, [st?.linked, loadAlerts]);
 
-  if (!SERVER_ON || !me) return <><PageHead title="GQ FinXray" /><Empty>Sign in to use GQ FinXray.</Empty></>;
-  const register = async (e) => {
-    e.preventDefault(); setBusy(true); setMsg(null);
-    try {
-      const phone = f.phone.trim() ? (f.phone.trim().startsWith("+") ? f.phone.trim() : `${f.countryCode.trim()}${f.phone.trim().replace(/^0+/, "")}`) : "";
-      const r = await api("POST", "/api/finxray/register", { ...f, phone });
-      setMsg(r.message); await loadStatus();
-    } catch (er) { setMsg(er.message); } finally { setBusy(false); }
-  };
+  const register = useCallback(async () => {
+    setBusy(true); setMsg(null);
+    try { const r = await api("POST", "/api/finxray/register"); setMsg(r.message); await loadStatus(); }
+    catch (er) { setMsg(er.message); await loadStatus(); } finally { setBusy(false); }
+  }, [loadStatus]);
+  // Signed in to XRayDar = enough: register with the account's own name and email, once, on first visit.
+  useEffect(() => { if (st?.enabled && st.status === "none" && !autoTried.current) { autoTried.current = true; register(); } }, [st, register]);
 
+  if (!SERVER_ON || !me) return <><PageHead title="GQ FinXray" /><Empty>Sign in to use GQ FinXray.</Empty></>;
   return (
     <>
       <PageHead title="GQ FinXray" sub="The alerts GQ FinXray sends on WhatsApp, inside XRayDar." />
       {st && !st.enabled && <div className="note warn">GQ FinXray is not switched on for this server yet.</div>}
-      {st?.enabled && !st.registered && (
-        <form className="card stack" style={{ maxWidth: 520 }} onSubmit={register}>
-          <b>Register with GQ FinXray</b>
-          <div className="small muted">Give an email, a phone number, or both. Use the same ones you use for FinXray.</div>
-          <label className="lbl-ctl">First name<input required value={f.firstName} onChange={set("firstName")} maxLength={80} /></label>
-          <label className="lbl-ctl">Last name<input value={f.lastName} onChange={set("lastName")} maxLength={80} /></label>
-          <label className="lbl-ctl">Email<input type="email" value={f.email} onChange={set("email")} /></label>
-          <div className="row" style={{ gap: 8 }}>
-            <label className="lbl-ctl" style={{ width: 90 }}>Country code<input value={f.countryCode} onChange={set("countryCode")} /></label>
-            <label className="lbl-ctl" style={{ flex: 1 }}>Phone<input inputMode="tel" value={f.phone} onChange={set("phone")} placeholder="9876543210" /></label>
-          </div>
-          <div><button className="btn primary" disabled={busy}>Register</button></div>
-        </form>
-      )}
+      {st?.enabled && !st.registered && busy && <div className="note">Setting up GQ FinXray with your XRayDar account…</div>}
       {st?.registered && !st.linked && st.status !== "error" && <div className="note">Registered. Waiting for GQ FinXray to confirm your account… this page updates by itself.</div>}
       {st?.status === "error" && (
         <div className="note warn">GQ FinXray could not create the account: {st.error || "unknown reason"}.{" "}
-          <button className="btn ghost" onClick={() => setSt({ ...st, registered: false })}>Try again</button></div>
+          <button className="btn ghost" disabled={busy} onClick={register}>Try again</button></div>
       )}
       {st?.linked && (
         <div className="stack" style={{ maxWidth: 720 }}>
