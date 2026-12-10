@@ -163,6 +163,9 @@ export function AgentPanel() {
   const d = useData();
   const acct = useAccount();
   const [open, setOpen] = useState(false);
+  const [big, setBig] = useState(() => load("agent.big", false) === true);
+  const [mini, setMini] = useState(false);
+  useEffect(() => { save("agent.big", big); }, [big]);
   const [hist, setHist] = useState([]); // clean slate every visit: never kept across opens or reloads
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -261,12 +264,14 @@ export function AgentPanel() {
 
   if (!open) return null; // opened from the top-bar and left-menu "GQ Agent" buttons (the edge tab was too easy to miss)
   return (
-    <aside className="agent-panel card">
+    <aside className={`agent-panel card ${big ? "big" : ""} ${mini ? "mini" : ""}`}>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <b>✦ GQ Agent</b>
         <div className="row">
           <span className="small muted" title={viaAgent ? `Your agent may use: ${(access?.sources || []).join(", ")}` : "Built-in assistant: stored calculations only"}>{!allowed ? "not enabled" : viaAgent ? "connected" : "stored data only"}</span>
           <button className="btn sm ghost" onClick={() => setHist([])} title="Clear">⌫</button>
+          <button className="btn sm ghost" onClick={() => { setMini((m) => !m); }} title={mini ? "Restore" : "Minimise"}>{mini ? "▢" : "–"}</button>
+          <button className="btn sm ghost" onClick={() => { setBig((b) => !b); setMini(false); }} title={big ? "Normal size" : "Full size"}>{big ? "❐" : "⤢"}</button>
           <button className="btn sm ghost" onClick={() => setOpen(false)}>✕</button>
         </div>
       </div>
