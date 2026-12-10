@@ -118,6 +118,8 @@ function NewPassword({ onDone }) {
 export function SignIn() {
   const [mode, setMode] = useState("in"); // in | up | forgot
   const [email, setEmail] = useState(() => takePrefillEmail());
+  const [via, setVia] = useState("email"); // sign in / up with an email or a phone number
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [password2, setPassword2] = useState("");
   const [saved, setSaved] = useState(() => savedAccounts());
@@ -155,10 +157,22 @@ export function SignIn() {
     if (busy) return;
     setErr(null); setNote(null);
     const e = email.trim();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { setErr("Enter a valid email address."); return; }
+    const byPhone = via === "phone" && mode !== "forgot";
+    if (byPhone) { if (phone.replace(/\D/g, "").length < 8) { setErr("Enter your phone number with its country code, e.g. +91 98765 43210."); return; } }
+    else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { setErr("Enter a valid email address."); return; }
     setBusy(true);
     try {
-      if (mode === "in") await signIn(e, password);
+      if (byPhone) {
+        if (mode === "up") {
+          if (name.trim().length < 2) throw new Error("Enter your name (at least 2 characters).");
+          if (password.length < 8) throw new Error("Use a password of at least 8 characters.");
+          if (password !== password2) throw new Error("The two passwords are different.");
+          await api("POST", "/api/auth/signup", { phone: phone.trim(), password, name: name.trim() });
+        }
+        const t = await api("POST", "/api/auth/phone-login", { phone: phone.trim(), password });
+        const { error } = await auth.setSession({ access_token: t.access_token, refresh_token: t.refresh_token });
+        if (error) throw new Error(error.message);
+      } else if (mode === "in") await signIn(e, password);
       else if (mode === "up") {
         if (name.trim().length < 2) throw new Error("Enter your name (at least 2 characters).");
         if (password.length < 8) throw new Error("Use a password of at least 8 characters.");
@@ -192,13 +206,20 @@ export function SignIn() {
             <div key={a.email} className="row between saved-acct">
               <button type="button" className="btn" style={{ flex: 1, justifyContent: "flex-start" }} disabled={busy}
                 onClick={async () => { setBusy(true); setErr(null); const ok = await switchTo(auth, a.email); if (!ok) { setBusy(false); setSaved(savedAccounts()); setEmail(a.email); setErr(`The saved session for ${a.email} has ended. Enter its password once to sign in again.`); } }}>
-                👤 <b>{a.name || a.email.split("@")[0]}</b> <span className="small muted">{a.email}</span></button>
+                👤 <b>{a.name || a.email.split("@")[0]}</b> <span className="small muted">{/\.invalid$/.test(a.email) ? "phone account" : a.email}</span></button>
               <button type="button" className="btn sm ghost" title="Remove this account from this device" onClick={() => { forgetAccount(a.email); setSaved(savedAccounts()); }}>✕</button>
             </div>))}
           <span className="small muted">Or sign in with another account:</span>
         </div>)}
       {mode === "up" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Your name (shown to other people)</span><input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>}
-      <label className="stack" style={{ gap: 4 }}><span className="small muted">Email</span><input type="email" name="email" autoComplete="username email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      {mode !== "forgot" && (
+        <div className="seg" role="tablist">
+          <button type="button" className={via === "email" ? "on" : ""} onClick={() => { setVia("email"); setErr(null); }}>Email</button>
+          <button type="button" className={via === "phone" ? "on" : ""} onClick={() => { setVia("phone"); setErr(null); }}>Phone number</button>
+        </div>)}
+      {via === "phone" && mode !== "forgot"
+        ? <label className="stack" style={{ gap: 4 }}><span className="small muted">Phone number (with country code)</span><input type="tel" name="phone" autoComplete="username tel" inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+        : <label className="stack" style={{ gap: 4 }}><span className="small muted">Email</span><input type="email" name="email" autoComplete="username email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
       {mode !== "forgot" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password{mode === "up" ? " (at least 8 characters)" : ""}</span><input type="password" name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
       {mode === "up" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password again</span><input type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} /></label>}
       <button className="btn primary" type="submit" disabled={busy || (mode === "forgot" && wait > 0)}>{busy ? "Please wait…" : mode === "in" ? "Sign in" : mode === "up" ? "Create account" : wait > 0 ? `Send again in ${wait}s` : sentTo ? "Send again" : "Send reset link"}</button>
@@ -223,7 +244,7 @@ export function AccountMenu() {
   const [pw, setPw] = useState("");
   const [msg, setMsg] = useState(null);
   if (!acct.session && !acct.me) return null;
-  const label = acct.me?.displayName || acct.email?.split("@")[0] || "Account";
+  const label = acct.me?.displayName || (/\.invalid$/.test(acct.email || "") ? "" : acct.email?.split("@")[0]) || "Account";
   const saveName = async () => { try { await api("PATCH", "/api/me", { displayName: name }); await acct.refreshMe(); setMsg("Name saved."); } catch (e) { setMsg(e.message); } };
   const savePw = async () => {
     if (pw.length < 8) { setMsg("Use at least 8 characters."); return; }
@@ -235,7 +256,7 @@ export function AccountMenu() {
       <button className="btn sm ghost" onClick={() => { setOpen(!open); setName(acct.me?.displayName || ""); setMsg(null); }} title={acct.email || ""}>👤 {label}</button>
       {open && (
         <div className="acct-pop card stack" onMouseLeave={() => setOpen(false)}>
-          <div className="small muted">{acct.email}{acct.me?.isAdmin ? " · admin" : ""}</div>
+          <div className="small muted">{/\.invalid$/.test(acct.email || "") ? "Signed in with your phone number" : acct.email}{acct.me?.isAdmin ? " · admin" : ""}</div>
           <label className="stack" style={{ gap: 4 }}><span className="small muted">Name shown to others</span>
             <div className="row"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} style={{ flex: 1 }} /><button className="btn sm" onClick={saveName}>Save</button></div></label>
           {auth && <label className="stack" style={{ gap: 4 }}><span className="small muted">New password</span>

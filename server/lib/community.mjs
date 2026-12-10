@@ -6,6 +6,7 @@
 //     - rooms / boards / groups / DMs they belong to, plus public rooms and boards;
 //     - other people's display names (never their email address).
 import { HttpError } from "./http.mjs";
+import { phoneEmail, isPhoneEmail } from "./phoneLogin.mjs";
 import { cleanUsername, cleanPhone, cleanAvatar, searchKind } from "./profile.mjs";
 
 // What an admin can switch on for a person's agent. "xraydar" = XRayDar's market data; the rest are the GQ
@@ -82,12 +83,15 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   const emit = (roomId, m) => { for (const f of listeners) { try { Promise.resolve(f(roomId, m)).catch(() => {}); } catch { /* never fails the send */ } } return m; };
 
   // ------------------------------------------------------------ accounts
-  async function signup({ email, password, name }) {
-    const e = clean(email, 200).toLowerCase(), n = clean(name, 40);
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new HttpError(400, "Enter a valid email address.");
+  async function signup({ email, password, name, phone }) {
+    let ph = null;
+    if (phone) { try { ph = cleanPhone(phone); } catch (err) { throw new HttpError(400, err.message); } }
+    const e = clean(email, 200).toLowerCase() || (ph ? phoneEmail(ph) : ""), n = clean(name, 40);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new HttpError(400, "Enter a valid email address or phone number.");
     if (String(password || "").length < 8) throw new HttpError(400, "Use a password of at least 8 characters.");
     if (String(password).length > 72) throw new HttpError(400, "Use a password of at most 72 characters.");
     if (n.length < 2) throw new HttpError(400, "Enter your name (at least 2 characters).");
+    if (ph && (await one(`select 1 as x from tas_user where phone = $1`, [ph]))) throw new HttpError(409, "An account with this phone number already exists. Sign in instead.");
     let id;
     try { id = authAdmin ? await authAdmin.createUser(e, password, n) : (await one(`select public.tas_create_account($1, $2, $3) as id`, [e, password, n])).id; }
     catch (err) {
@@ -96,9 +100,11 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
       if (err.code === "22023") throw new HttpError(400, err.message);
       throw err;
     }
-    await q(`insert into tas_user (id, email, name, display_name, created_via, last_seen_at) values ($1, $2, $3, $3, 'signup', now())
-             on conflict (id) do update set display_name = coalesce(tas_user.display_name, excluded.display_name)`, [id, e, n]);
-    audit.event({ userId: id, actor: e, category: "account", action: "signup", detail: {} });
+    try {
+      await q(`insert into tas_user (id, email, name, display_name, phone, created_via, last_seen_at) values ($1, $2, $3, $3, $4, 'signup', now())
+               on conflict (id) do update set display_name = coalesce(tas_user.display_name, excluded.display_name), phone = coalesce(tas_user.phone, excluded.phone)`, [id, e, n, ph]);
+    } catch (err) { if (err.code === "23505") throw new HttpError(409, "An account with this phone number already exists. Sign in instead."); throw err; }
+    audit.event({ userId: id, actor: isPhoneEmail(e) ? ph : e, category: "account", action: "signup", detail: {} });
     return { id, email: e };
   }
   async function setPassword(adminUser, userId, password) {
@@ -153,7 +159,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     } catch (e) { throw new HttpError(400, e.message); }
     if (!sets.length) return { ok: true };
     try { await q(`update tas_user set ${sets.join(", ")} where id = $1`, args); }
-    catch (e) { if (e.code === "23505") throw new HttpError(409, "That username is taken. Try another."); throw e; }
+    catch (e) { if (e.code === "23505") throw new HttpError(409, /phone/.test(String(e.constraint || e.detail)) ? "That phone number is already used by another account." : "That username is taken. Try another."); throw e; }
     return { ok: true };
   }
   /** A profile photo as image bytes (served without sign-in: the id is an unguessable uuid, like a chat avatar link). */

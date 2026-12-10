@@ -5,6 +5,7 @@
 // Alert text is HTML from a third party: it is reduced to a small safe subset here before it reaches the browser.
 import crypto from "node:crypto";
 import { HttpError } from "./http.mjs";
+import { isPhoneEmail } from "./phoneLogin.mjs";
 
 const b64u = (b) => Buffer.from(b).toString("base64url");
 
@@ -91,12 +92,14 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
     // The person is already signed in to XRayDar, so their account supplies the details; a body, if any, only overrides.
     async register(user, b = {}) {
       need();
-      const full = clean(user?.name || user?.displayName, 160) || String(user?.email || "").split("@")[0];
+      const full = clean(user?.name || user?.displayName, 160) || (isPhoneEmail(user?.email) ? "" : String(user?.email || "").split("@")[0]);
       const parts = full.split(/\s+/).filter(Boolean);
       const firstName = clean(b.firstName, 80) || clean(parts[0], 80);
       const lastName = clean(b.lastName, 80) || clean(parts.slice(1).join(" "), 80);
-      const email = (clean(b.email, 200) || clean(user?.email, 200)).toLowerCase();
-      const phone = clean(b.phone, 25).replace(/[^\d+]/g, ""), countryCode = clean(b.countryCode, 6).replace(/[^\d+]/g, "");
+      let email = (clean(b.email, 200) || clean(user?.email, 200)).toLowerCase();
+      if (isPhoneEmail(email)) email = ""; // a phone-only account has no real email: register with its phone number
+      let phone = clean(b.phone, 25).replace(/[^\d+]/g, ""), countryCode = clean(b.countryCode, 6).replace(/[^\d+]/g, "");
+      if (!email && !phone && user?.id) { phone = String((await pool.query(`select phone from tas_user where id = $1`, [user.id])).rows[0]?.phone || ""); if (phone.startsWith("+91")) countryCode = "+91"; }
       if (!firstName) throw new HttpError(400, "Your XRayDar account has no name or email to register with.");
       if (!email && !phone) throw new HttpError(400, "Your XRayDar account has no email to register with.");
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, "That email does not look right.");

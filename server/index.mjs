@@ -31,6 +31,7 @@ import { createLiveIndices } from "./lib/liveIndices.mjs";
 import { createKiteDeriv, kiteDerivConfig } from "./lib/kiteDeriv.mjs";
 import { createChatBot } from "./lib/chatBot.mjs";
 import { createFinxray } from "./lib/finxray.mjs";
+import { createPhoneLogin } from "./lib/phoneLogin.mjs";
 import { createNews } from "./lib/news.mjs";
 import { createNewsTv } from "./lib/newsTv.mjs";
 import { createTts } from "./lib/tts.mjs";
@@ -694,8 +695,11 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     if (!cfg.openSignup) throw new HttpError(403, "New accounts are closed. Ask an admin for an invitation.");
     signupLimiter.check(`signup:${clientIp(req)}`);
     const b = await readJson(req, 10_000);
-    return community.signup({ email: b.email, password: b.password, name: b.name });
+    return community.signup({ email: b.email, password: b.password, name: b.name, phone: b.phone });
   });
+  // sign in with phone + password (no code); 10 tries per 15 minutes per address and per number
+  const phoneLogin = createPhoneLogin({ pool, cfg, limiter: new RateLimiter(10, 900_000) });
+  r.post("/api/auth/phone-login", async (req) => { const b = await readJson(req, 4_000); return phoneLogin({ phone: b.phone, password: b.password, ip: clientIp(req) }); });
   r.patch("/api/me", async (req) => {
     const u = await auth.web(req);
     const b = await readJson(req, 10_000);
