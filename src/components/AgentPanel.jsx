@@ -166,7 +166,8 @@ export function AgentPanel() {
   const [big, setBig] = useState(() => load("agent.big", false) === true);
   const [mini, setMini] = useState(false);
   useEffect(() => { save("agent.big", big); }, [big]);
-  const [hist, setHist] = useState([]); // clean slate every visit: never kept across opens or reloads
+  const [hist, setHist] = useState(() => load("agent.hist", [])); // kept per account on this device (cleared on sign-out / account switch); ⌫ clears it
+  useEffect(() => { try { save("agent.hist", hist.filter((m) => !m.pending).slice(-20)); } catch { /* storage full */ } }, [hist]);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
@@ -255,7 +256,7 @@ export function AgentPanel() {
   useEffect(() => () => stopVoice(), []);
 
   useEffect(() => {
-    const h = (e) => { const fresh = !open; if (fresh) setHist([]); setOpen(true); if (e.detail?.question) ask(e.detail.question, e.detail.context || null, fresh); };
+    const h = (e) => { const fresh = false; setOpen(true); if (e.detail?.question) ask(e.detail.question, e.detail.context || null, fresh); };
     window.addEventListener("gqta-agent", h);
     return () => window.removeEventListener("gqta-agent", h);
   });

@@ -246,7 +246,7 @@ Opening an equal-weight house index (`i:EW|...`) on RSCMMA / RSCACC defaults its
 
 ## GQ Agent panel starts clean (added 2026-11-20)
 
-`AgentPanel` history is in-memory only and is cleared whenever the panel is opened (button or `openAgent`), so nobody lands on the previous person's question. ⌫ still clears mid-visit.
+`AgentPanel` history was in-memory only (2026-11-20). Since 2026-12-10 (owner: a refresh lost an answer) the last 20 settled messages are kept in the `agent.hist` store key, which `clearAccountData` removes on sign-out / account switch, so nobody sees another person's questions; ⌫ clears it. Pending messages are never saved.
 
 ## Start page (added 2026-11-20)
 
