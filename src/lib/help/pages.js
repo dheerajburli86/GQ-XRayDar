@@ -60,7 +60,7 @@ export const PAGE_HELP = {
     "Then charts, alerts and messages from the dashboard can reach your phone, and you can send charts to other people.",
     "Press 'Link Telegram', Telegram opens, press Start. Done. Use 'Send test' to check it works."),
   finxray: P("GQ FinXray",
-    "GQ FinXray is GQuants' alert service. It sends market alerts on WhatsApp. This page shows the same alerts inside XRayDar.",
+    "GQ FinXray is GQuants' alert service. It sends market alerts on WhatsApp and Telegram. This page shows the same alerts inside XRayDar.",
     "So you can read the alerts next to the charts, without switching apps.",
     "Fill in your name and email or phone, press Register, and wait a few seconds. Your alerts then appear below; press Refresh for new ones."),
   indices: P("CW / EW indices",

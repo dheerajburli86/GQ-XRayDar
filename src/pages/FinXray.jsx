@@ -1,4 +1,4 @@
-// GQ FinXray: register once with FinXray (details prefilled from your account), then read the same alerts it sends on WhatsApp.
+// GQ FinXray: register once with FinXray (details prefilled from your account), then read the same alerts it sends on WhatsApp and Telegram.
 import { useCallback, useEffect, useState } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
 import { useAccount } from "../components/Account.jsx";

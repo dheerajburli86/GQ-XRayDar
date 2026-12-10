@@ -70,7 +70,7 @@ export const NOT_IN_MENU = new Set(["admin", "data"]);
 const PAGE_WORDS = {
   settings: "settings preferences customise customize theme sound notifications menu order hide features sidebar",
   analysis: "analysis centre center stock analysis stocks stock search find look up symbol company name etf index", sectors: "sector analysis sectors industries india us global market cap weighted sector performance", macro: "macro india global economy rates yields fx currency rupee dollar oil gold", idx: "indices index exchange nifty sensex s&p gq indices methodology weights", home: "start home welcome", market: "market brief command centre center dashboard summary", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
-  xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", finxray: "gq finxray alerts whatsapp notifications gquants", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", indices: "indices cw ew house index",
+  xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", finxray: "gq finxray alerts whatsapp telegram notifications gquants", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", indices: "indices cw ew house index",
   ewcw: "ewcw ew cw equal weight cap weight participation", ww: "ww weight watcher weights", myindex: "my indices custom index",
   chart: "chart lab charts", "screens/RSIACC": "rsiacc rsi acc", "screens/RSCACC": "rscacc rsc acc", "screens/RSIMMA": "rsimma rsi mma", "screens/RSCMMA": "rscmma rsc mma",
   orb: "opening range orb breakout market sessions hours open close world markets", brp: "brp basket relative", tiles: "tiles multi tile multitile", workspace: "workspace multi chart multichart", indicators: "indicator library indicators",
@@ -169,7 +169,7 @@ export const WHAT = {
   paper: "Practice trading without real money.",
   notes: "Your private research notes.",
   admin: "Admins only: every account, its role, and whether its GQ Agent is on and what it may read.",
-  finxray: "GQ FinXray alerts: register once, then read the same alerts FinXray sends on WhatsApp, inside XRayDar.",
+  finxray: "GQ FinXray alerts: register once, then read the same alerts FinXray sends on WhatsApp and Telegram, inside XRayDar.",
   telegram: "Link your Telegram once, then get charts and messages from XRayDar there and send them to other people.",
   community: "Chat rooms, message boards, group chats and direct messages, plus a Shared items tab: what people share with you (watchlists, screens, formulas, notes, layouts) and what you share. Send charts and files to other XRayDar users.",
   data: "Run history, data health and issues: is the data fresh and complete?",

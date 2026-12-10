@@ -99,7 +99,7 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
       let email = (clean(b.email, 200) || clean(user?.email, 200)).toLowerCase();
       if (isPhoneEmail(email)) email = ""; // a phone-only account has no real email: register with its phone number
       let phone = clean(b.phone, 25).replace(/[^\d+]/g, ""), countryCode = clean(b.countryCode, 6).replace(/[^\d+]/g, "");
-      // FinXray sends its alerts on WhatsApp, so a phone number matters: add the account's own when it has one
+      // FinXray sends its alerts on WhatsApp and Telegram: add the account's own phone when it has one so FinXray can find the account
       if (!phone && user?.id) { phone = String((await pool.query(`select phone from tas_user where id = $1`, [user.id])).rows[0]?.phone || ""); if (phone.startsWith("+91")) countryCode = "+91"; }
       if (!firstName) throw new HttpError(400, "Your XRayDar account has no name or email to register with.");
       if (!email && !phone) throw new HttpError(400, "Your XRayDar account has no email to register with.");
