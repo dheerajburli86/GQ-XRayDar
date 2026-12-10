@@ -1118,3 +1118,11 @@ body.help-off .nav-i { display: none; }
 .home-w .hw-title-in { width: auto; flex: 1 1 60px; min-width: 50px; max-width: 220px; }
 .home-w.type-launch.narrow { flex-direction: column; align-items: stretch; } .home-w.type-launch.narrow > .home-w-head { width: auto; }
 .home-w.type-launch.editing:not(.narrow) > .home-w-head { width: 320px; }
+
+/* Shortcut chips resize from a corner handle (10 Dec 2026) */
+.launch-card { position: relative; }
+.launch-card.sized { overflow: hidden; }
+.launch-card.sized b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip-grip { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none; opacity: .35; background: linear-gradient(135deg, transparent 50%, var(--gq) 50%, var(--gq) 58%, transparent 58%, transparent 70%, var(--gq) 70%, var(--gq) 78%, transparent 78%); }
+.launch-card:hover .chip-grip { opacity: 1; }
+@media (hover: none) { .chip-grip { opacity: .8; } }

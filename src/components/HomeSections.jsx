@@ -1,6 +1,6 @@
 // The shortcut sections (Command Centre, Analysis Centre, User Essentials) and the Guide to Every Page, drawn as home
 // widgets so they can be moved and resized like every other part of the home page (meeting 2026-12-09).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { href } from "../lib/router.js";
 import { NAV, WHAT, MENU_MINIMISED, ADMIN_ONLY, NOT_IN_MENU, NO_HEADING } from "../lib/nav.js";
 import { TelegramIcon } from "./TelegramIcon.jsx";
@@ -29,16 +29,43 @@ export const LAUNCH = {
   ]],
 };
 
-export function LaunchWidget({ w }) {
+// Each shortcut can be made bigger or smaller by dragging its corner handle (owner, 10 Dec 2026); double-click the handle
+// to go back to the automatic size. Sizes are saved per shortcut in the widget (w.chips = {page: {w, h}}).
+const CHIP_MIN = { w: 90, h: 26 }, CHIP_MAX = { w: 700, h: 220 };
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+
+function Chip({ to, label, what, cls, size, onSize }) {
+  const ref = useRef(null);
+  const [live, setLive] = useState(null);
+  const shown = live || size;
+  const start = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const el = ref.current; if (!el) return;
+    const r = el.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+    const calc = (ev) => ({ w: clamp(r.width + ev.clientX - x0, CHIP_MIN.w, CHIP_MAX.w), h: clamp(r.height + ev.clientY - y0, CHIP_MIN.h, CHIP_MAX.h) });
+    let last = calc(e);
+    const move = (ev) => { last = calc(ev); setLive(last); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); setLive(null); onSize(last); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const style = shown ? { flex: "none", width: shown.w, height: shown.h, fontSize: `${Math.max(10, Math.min(28, shown.h * 0.5))}px` } : undefined;
+  return (
+    <a ref={ref} className={`launch-card ${cls || ""} ${shown ? "sized" : ""}`} href={href(to)} title={what} style={style}>
+      <b style={shown ? { fontSize: "1em" } : undefined}>{label}</b>
+      <button {...helpIconProps(menuHelp(to, label.replace(/^\S+\s/, "")) || { title: label, what, why: "It is a shortcut on your home page.", how: "Click the name to open it." })}>ⓘ</button>
+      <span className="chip-grip" role="separator" aria-label={`Resize ${label}`} title="Drag to resize · double-click for the automatic size" onPointerDown={start} onClick={(e) => { e.preventDefault(); e.stopPropagation(); }} onDoubleClick={(e) => { e.preventDefault(); e.stopPropagation(); onSize(null); }} />
+    </a>
+  );
+}
+
+export function LaunchWidget({ w, set }) {
   const sec = LAUNCH[w.section];
   if (!sec) return null;
+  const chips = w.chips || {};
+  const put = (to, v) => { const n = { ...chips }; if (v) n[to] = v; else delete n[to]; set?.({ chips: n }); };
   return (
     <div className="home-launch">
-      {sec[1].map(([to, label, what, cls]) => (
-        <a key={to} className={`launch-card ${cls || ""}`} href={href(to)} title={what}>
-          <b>{label}</b>
-          <button {...helpIconProps(menuHelp(to, label.replace(/^\S+\s/, "")) || { title: label, what, why: "It is a shortcut on your home page.", how: "Click the name to open it." })}>ⓘ</button>
-        </a>))}
+      {sec[1].map(([to, label, what, cls]) => <Chip key={to} to={to} label={label} what={what} cls={cls} size={chips[to]} onSize={(v) => put(to, v)} />)}
     </div>
   );
 }
