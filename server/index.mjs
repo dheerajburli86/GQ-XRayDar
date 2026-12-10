@@ -30,7 +30,7 @@ import { createLive } from "./lib/live.mjs";
 import { createLiveIndices } from "./lib/liveIndices.mjs";
 import { createKiteDeriv, kiteDerivConfig } from "./lib/kiteDeriv.mjs";
 import { createChatBot } from "./lib/chatBot.mjs";
-import { createFinxrayWebhook } from "./lib/finxrayWebhook.mjs";
+import { createFinxray } from "./lib/finxray.mjs";
 import { createNews } from "./lib/news.mjs";
 import { createNewsTv } from "./lib/newsTv.mjs";
 import { createTts } from "./lib/tts.mjs";
@@ -681,9 +681,12 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     return foTick();
   });
 
-  // ------------------------------------------------------------- GQ FinXray / GQuants feed pushes events here (signed)
-  const finxrayHook = createFinxrayWebhook({ pool, secret: cfg.finxrayWebhookSecret, headerName: cfg.finxrayWebhookHeader });
-  r.post("/api/webhooks/finxray", (req) => finxrayHook.receive(req));
+  // ------------------------------------------------------------- GQ FinXray (GQuants partner API)
+  const finxray = createFinxray({ pool, secret: cfg.finxrayJwtSecret, baseUrl: cfg.finxrayBase, loginSource: cfg.finxrayLoginSource });
+  r.post("/api/webhooks/finxray", async (req, _p, url) => { for await (const _c of req) { /* body is empty; drain it */ } return finxray.webhook(q(url, "jwt", "")); });
+  r.get("/api/finxray/status", async (req) => finxray.status((await auth.web(req)).id));
+  r.post("/api/finxray/register", async (req) => { const u = await auth.web(req); signupLimiter.check(`finxray:${u.id}`); return finxray.register(u, await readJson(req, 10_000)); });
+  r.get("/api/finxray/alerts", async (req, _p, url) => finxray.alerts((await auth.web(req)).id, { n: qn(url, "n", 20), page: qn(url, "page", 1), pageSize: qn(url, "page_size", 20), start: q(url, "start", ""), end: q(url, "end", "") }));
 
   // ------------------------------------------------------------- accounts (open signup, owner 2026-11-24)
   const clientIp = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();

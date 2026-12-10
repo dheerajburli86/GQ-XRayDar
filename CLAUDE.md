@@ -149,6 +149,11 @@ The engine service (`railway.engine.json`, cron `40 2 * * 2-6`, ~4 h) is redeplo
 redeploy ENDS the job that is running. On 2026-11-19 a push at 06:26 UTC killed that day's run (marked failed in
 `tas_calc_run`; the app kept serving the previous complete run). Push only between ~07:00 and 02:30 UTC.
 
+**Since 2026-12-10 ta-engine has Railway watch patterns** (`engine/**`, `cli/**`, `package.json`, `package-lock.json`,
+`Dockerfile.server`): a push that touches none of them (server, src, tests, migrations, docs) does NOT redeploy the engine,
+so it can go out any time. A push that touches one of them still redeploys it and still ends a running job: keep those
+between ~07:00 and 02:30 UTC. ta-server and Vercel redeploy on every push as before.
+
 ## Added 2026-11-19 (owner's improvements list + additional feature list)
 
 - **Bad prints / share breaks** (`engine/quality.js`): `removeBadPrints` drops a 1-5 bar jump of x1.8+ that comes
@@ -554,7 +559,7 @@ Every chart screen has its own "💬 Send to chat" (`SendChartButton`): Chart la
 
 ## GQ FinXray / GQuants feed webhook (added 2026-11-30)
 
-`POST /api/webhooks/finxray` (`server/lib/finxrayWebhook.mjs`, table `tas_finxray_event`, server-only). Accepts a request only when its HMAC-SHA256 signature (hex, optional `sha256=`) over the RAW body matches `FINXRAY_WEBHOOK_SECRET` (header from `FINXRAY_WEBHOOK_HEADER`, else x-finxray-signature / x-signature / x-webhook-signature / x-hub-signature-256). No secret = 503. The event id (`x-event-id` or body `id` / `event_id`) de-duplicates. The signing scheme is a GUESS until FinXray states theirs: confirm header, algorithm and payload format, then adjust. Nothing reads the table yet.
+Replaced 2026-12-10 by the **GQ FinXray** partner integration (`server/lib/finxray.mjs`, page `finxray`, tests `tests/finxray.test.mjs`, migration 20261210000000 `tas_finxray_user`). The HS256 secret is ONLY the ta-server env var `FINXRAY_JWT_SECRET` (never in git, docs or chat replies; optional `FINXRAY_API_BASE`, `FINXRAY_LOGIN_SOURCE` = gqxraydar). Register: `POST /api/finxray/register` signs a 5-minute JWT and posts it to `<base>/accounts/partner/register/`; FinXray then calls `POST /api/webhooks/finxray?jwt=<token>` (empty body, HS256-verified, de-duplicated by token hash, event types signup / signup_error / subscription / payment). A `signup` event links its `user_id` to the waiting registration by email / phone in `data`, or, when `data` has neither, to the only registration waiting in the last 15 minutes. `GET /api/finxray/alerts` calls get-notifications with an `X-API-Key` JWT; alert HTML is cut down to b / i / u / p / lists / https links before the browser sees it. The exact signup webhook payload is not yet seen live: check `tas_finxray_event` after the first real signup.
 
 ## India classification workbook (added 2026-12-01, owner)
 

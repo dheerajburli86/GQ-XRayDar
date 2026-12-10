@@ -1,0 +1,164 @@
+// GQ FinXray partner integration (GQuants). Secret comes ONLY from the environment (FINXRAY_JWT_SECRET), never from git.
+// - register(): POST <base>/accounts/partner/register/ with a short-lived HS256 JWT
+// - alerts():   GET  <base>/admin/partner/get-notifications/ with X-API-Key = HS256 JWT (login_source + user_id)
+// - webhook():  POST /api/webhooks/finxray?jwt=<HS256 token>, empty body; verified with the same secret.
+// Alert text is HTML from a third party: it is reduced to a small safe subset here before it reaches the browser.
+import crypto from "node:crypto";
+import { HttpError } from "./http.mjs";
+
+const b64u = (b) => Buffer.from(b).toString("base64url");
+
+export function signJwt(claims, secret, ttlSec = 300) {
+  const iat = Math.floor(Date.now() / 1000);
+  const head = b64u(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const body = b64u(JSON.stringify({ ...claims, iat, exp: iat + ttlSec }));
+  const sig = crypto.createHmac("sha256", secret).update(`${head}.${body}`).digest("base64url");
+  return `${head}.${body}.${sig}`;
+}
+
+export function verifyJwt(token, secret) {
+  if (!secret || typeof token !== "string") return null;
+  const p = token.split(".");
+  if (p.length !== 3) return null;
+  let head;
+  try { head = JSON.parse(Buffer.from(p[0], "base64url").toString("utf8")); } catch { return null; }
+  if (head?.alg !== "HS256") return null;
+  const want = crypto.createHmac("sha256", secret).update(`${p[0]}.${p[1]}`).digest();
+  let got; try { got = Buffer.from(p[2], "base64url"); } catch { return null; }
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
+  let claims; try { claims = JSON.parse(Buffer.from(p[1], "base64url").toString("utf8")); } catch { return null; }
+  if (!claims || typeof claims !== "object") return null;
+  if (claims.exp != null && Number(claims.exp) < Math.floor(Date.now() / 1000)) return null;
+  return claims;
+}
+
+const ALLOWED = new Set(["b", "strong", "i", "em", "u", "br", "p", "ul", "ol", "li", "s", "code"]);
+const esc = (s) => s.replace(/&(?!(amp|lt|gt|quot|#39|#\d+);)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// Keep a few formatting tags (no attributes) and https links; everything else is text.
+export function safeHtml(html) {
+  const src = String(html ?? "").slice(0, 20000).replace(/<(script|style)[\s\S]*?<\/\1>/gi, "");
+  let out = "", last = 0, m;
+  const re = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^<>]*)>/g;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index)); last = re.lastIndex;
+    const name = m[2].toLowerCase();
+    if (ALLOWED.has(name)) out += `<${m[1]}${name}>`;
+    else if (name === "a") {
+      if (m[1]) out += "</a>";
+      else {
+        const h = /href\s*=\s*"(https:\/\/[^"\s<>]*)"/i.exec(m[3]) || /href\s*=\s*'(https:\/\/[^'\s<>]*)'/i.exec(m[3]);
+        out += h ? `<a href="${h[1].replace(/"/g, "%22")}" target="_blank" rel="noopener noreferrer">` : "<a>";
+      }
+    }
+  }
+  return out + esc(src.slice(last));
+}
+
+const httpsOnly = (u) => (typeof u === "string" && /^https:\/\/[^\s"<>]+$/i.test(u) ? u : null);
+
+export function cleanNotification(n) {
+  return {
+    id: String(n?.id ?? ""),
+    html: safeHtml(n?.text),
+    images: (Array.isArray(n?.image_urls) ? n.image_urls : []).map(httpsOnly).filter(Boolean).slice(0, 6),
+    sentAt: n?.sent_at ?? null,
+  };
+}
+
+const clean = (s, n) => String(s ?? "").trim().slice(0, n);
+
+export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api", loginSource = "gqxraydar", fetchImpl = fetch }) {
+  const base = String(baseUrl).replace(/\/+$/, "");
+  const need = () => { if (!secret) throw new HttpError(503, "GQ FinXray is not switched on for this server yet."); };
+  const call = async (path, init) => {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const res = await fetchImpl(`${base}${path}`, { ...init, signal: ctl.signal });
+      const text = await res.text(); let body = null; try { body = JSON.parse(text); } catch { /* not json */ }
+      return { status: res.status, body };
+    } catch { throw new HttpError(502, "GQ FinXray did not answer. Try again in a minute."); } finally { clearTimeout(t); }
+  };
+  const msgOf = (r) => clean(r.body?.message || r.body?.error || r.body?.detail || (r.status === 404 ? "No users found" : `FinXray answered ${r.status}`), 200);
+
+  return {
+    enabled: !!secret,
+    async status(userId) {
+      const r = await pool.query(`select finxray_user_id, status, email, phone, first_name, last_name, error, registered_at, updated_at from tas_finxray_user where user_id = $1`, [userId]);
+      const x = r.rows[0];
+      return { enabled: !!secret, registered: !!x, status: x?.status || "none", firstName: x?.first_name || "", lastName: x?.last_name || "", email: x?.email || "", phone: x?.phone || "", error: x?.error || "", linked: !!x?.finxray_user_id, updatedAt: x?.updated_at || null };
+    },
+    async register(user, b) {
+      need();
+      const firstName = clean(b.firstName, 80), lastName = clean(b.lastName, 80), email = clean(b.email, 200).toLowerCase();
+      const phone = clean(b.phone, 25).replace(/[^\d+]/g, ""), countryCode = clean(b.countryCode, 6).replace(/[^\d+]/g, "");
+      if (!firstName) throw new HttpError(400, "Enter your first name.");
+      if (!email && !phone) throw new HttpError(400, "Enter an email or a phone number.");
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, "That email does not look right.");
+      if (phone && (!phone.startsWith("+") || phone.length < 8)) throw new HttpError(400, "Write the phone number with its country code, like +919876543210.");
+      const claims = { login_source: loginSource, first_name: firstName, last_name: lastName };
+      if (phone) { claims.phone_number = phone; if (countryCode) claims.country_code = countryCode; }
+      if (email) claims.email = email;
+      await pool.query(
+        `insert into tas_finxray_user (user_id, status, email, phone, first_name, last_name, error, registered_at, updated_at)
+         values ($1,'pending',$2,$3,$4,$5,null,now(),now())
+         on conflict (user_id) do update set status = case when tas_finxray_user.finxray_user_id is null then 'pending' else tas_finxray_user.status end,
+           email=$2, phone=$3, first_name=$4, last_name=$5, error=null, updated_at=now()`,
+        [user.id, email || null, phone || null, firstName, lastName || null]);
+      const r = await call("/accounts/partner/register/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jwt_token: signJwt(claims, secret) }) });
+      if (r.status >= 300 || (r.body && Number(r.body.errorCode) > 0)) {
+        const e = msgOf(r);
+        await pool.query(`update tas_finxray_user set status='error', error=$2, updated_at=now() where user_id=$1 and finxray_user_id is null`, [user.id, e]);
+        throw new HttpError(400, e);
+      }
+      return { ok: true, message: "Registered. FinXray confirms your account in a moment." };
+    },
+    async alerts(userId, { n = 20, page = 1, pageSize = 20, start = "", end = "" } = {}) {
+      need();
+      const x = (await pool.query(`select finxray_user_id from tas_finxray_user where user_id=$1`, [userId])).rows[0];
+      if (!x?.finxray_user_id) return { linked: false, alerts: [], pagination: null };
+      const qs = new URLSearchParams();
+      if (start || end) { if (start) qs.set("start_datetime", start); if (end) qs.set("end_datetime", end); qs.set("page", String(Math.max(1, page | 0))); qs.set("page_size", String(Math.min(50, Math.max(1, pageSize | 0)))); }
+      else qs.set("n", String(Math.min(50, Math.max(1, n | 0))));
+      const r = await call(`/admin/partner/get-notifications/?${qs}`, { headers: { "X-API-Key": signJwt({ login_source: loginSource, user_id: x.finxray_user_id }, secret) } });
+      if (r.status === 404) return { linked: true, alerts: [], pagination: null };
+      if (r.status >= 300 || (r.body && Number(r.body.error_code) > 0)) throw new HttpError(502, msgOf(r));
+      return { linked: true, alerts: (r.body?.data?.notifications || []).map(cleanNotification), pagination: r.body?.data?.pagination || null };
+    },
+    // POST /api/webhooks/finxray?jwt=...  Reply fast; FinXray does not retry.
+    async webhook(token) {
+      if (!secret) throw new HttpError(503, "webhook not configured");
+      const c = verifyJwt(token, secret);
+      if (!c) throw new HttpError(401, "bad token");
+      const type = clean(c.event_type, 40) || null;
+      const fid = c.user_id != null ? String(c.user_id).slice(0, 100) : null;
+      const eid = crypto.createHash("sha256").update(token).digest("hex");
+      const ins = await pool.query(`insert into tas_finxray_event (event_id, event_type, payload) values ($1,$2,$3::jsonb) on conflict do nothing returning id`, [eid, type, JSON.stringify(c)]);
+      if (!ins.rowCount) return { ok: true, duplicate: true };
+      if (type === "signup" && fid) {
+        const d = c.data && typeof c.data === "object" ? c.data : {};
+        const em = clean(d.email, 200).toLowerCase(), ph = clean(d.phone_number || d.phone, 25).replace(/[^\d+]/g, "");
+        let r = await pool.query(
+          `update tas_finxray_user set finxray_user_id=$1, status='active', error=null, updated_at=now()
+           where user_id = (select user_id from tas_finxray_user where finxray_user_id is null and status='pending'
+             and ((($2::text <> '') and email = $2) or (($3::text <> '') and phone = $3)) order by updated_at desc limit 1) returning user_id`, [fid, em, ph]);
+        if (!r.rowCount && !em && !ph) {
+          // no identifying data in the event: link only when exactly one registration is waiting (last 15 min)
+          r = await pool.query(
+            `update tas_finxray_user set finxray_user_id=$1, status='active', error=null, updated_at=now()
+             where finxray_user_id is null and status='pending' and updated_at > now() - interval '15 minutes'
+               and (select count(*) from tas_finxray_user where finxray_user_id is null and status='pending' and updated_at > now() - interval '15 minutes') = 1 returning user_id`, [fid]);
+        }
+      } else if (type === "signup_error" && fid !== undefined) {
+        const d = c.data && typeof c.data === "object" ? c.data : {};
+        const em = clean(d.email, 200).toLowerCase(), ph = clean(d.phone_number || d.phone, 25).replace(/[^\d+]/g, "");
+        await pool.query(
+          `update tas_finxray_user set status='error', error=$3, updated_at=now() where finxray_user_id is null and status='pending'
+             and ((($1::text <> '') and email = $1) or (($2::text <> '') and phone = $2))`, [em, ph, clean(d.message || d.error || "FinXray could not create the account", 200)]);
+      } else if ((type === "subscription" || type === "payment") && fid) {
+        await pool.query(`update tas_finxray_user set plan = coalesce(plan,'{}'::jsonb) || jsonb_build_object($2::text, $3::jsonb), updated_at=now() where finxray_user_id=$1`, [fid, type, JSON.stringify(c.data ?? {})]);
+      }
+      return { ok: true };
+    },
+  };
+}
