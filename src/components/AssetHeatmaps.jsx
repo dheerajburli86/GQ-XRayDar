@@ -74,7 +74,7 @@ function RowsHeat({ d, cat, q, h, set, hSeg, label }) {
   const hasSize = rows.some((r) => etfAumOf(r.sec) || capOf(r.sec));
   return (
     <div className="stack">
-      <PageHead title={`${label}${/heatmap/i.test(label) ? "" : " Heatmap"}`} sub={`Colour = return over ${h} (local currency, latest close). ${hasSize ? "Tile size = market cap or fund size (AUM)." : "Tiles are equal size."} Click a tile to open it.`} />
+      <PageHead title={cat === "etfs" || cat === "indices" ? `${mkt} ${cat === "etfs" ? "ETF" : "Indices"} Heatmap` : `${label}${/heatmap/i.test(label) ? "" : " Heatmap"}`} sub={`Colour = return over ${h} (local currency, latest close). ${hasSize ? "Tile size = market cap or fund size (AUM)." : "Tiles are equal size."} Click a tile to open it.`} />
       <div className="row wrap">
         {hSeg}
         {(cat === "etfs" || cat === "indices") && <Seg value={mkt} options={["India", "US", "Global"]} onChange={(v) => set({ mkt: v })} />}

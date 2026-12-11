@@ -1129,3 +1129,58 @@ body.help-off .nav-i { display: none; }
 .chip-grip { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none; opacity: .35; background: linear-gradient(135deg, transparent 50%, var(--gq) 50%, var(--gq) 58%, transparent 58%, transparent 70%, var(--gq) 70%, var(--gq) 78%, transparent 78%); }
 .launch-card:hover .chip-grip { opacity: 1; }
 @media (hover: none) { .chip-grip { opacity: .8; } }
+
+/* GQ Agent: saved conversations (2026-12-11) */
+.agent-convos { display: flex; flex-direction: column; gap: 4px; max-height: 45%; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: var(--panel2, var(--bg)); }
+.agent-convo { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.agent-convo.on { background: var(--gq-soft); }
+.agent-convo-t { flex: 1; text-align: left; border: 0; background: transparent; color: var(--text); cursor: pointer; padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(13px * var(--fs, 1)); }
+.agent-convo-t:hover { background: var(--gq-soft); }
+
+/* ---------- several tickers (2026-12-11) ---------- */
+.tk-q { gap: 6px; }
+.tk-q b { color: var(--text); }
+.tk-pop { position: fixed; top: 70px; right: 16px; z-index: 60; width: min(560px, calc(100vw - 32px)); max-height: 75vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+.tk-chip-x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; }
+
+/* ---------- Action controls in a contrasting violet (owner, 2026-12-11) ----------
+   ⓘ, resize grips / handles, move up-down / drag grips, full-size and minimise buttons. Violet sits opposite the
+   brand green on the colour wheel and is not used for up / down (green / red) or the TA category (blue). */
+:root { --act: #7c3aed; --act-soft: rgba(124, 58, 237, .14); }
+[data-theme="dark"] { --act: #a78bfa; --act-soft: rgba(167, 139, 250, .18); }
+[data-help]::after { color: var(--act); opacity: 1; }
+.seg button.on[data-help]::after, .tabs button.on[data-help]::after, .btn.primary[data-help]::after { color: inherit; }
+.nav-i, .fx-sz-info { color: var(--act) !important; }
+.nav-i:hover { color: #fff !important; background: var(--act) !important; }
+.hw-grip, .grip, .tk-act, button[title^="Move"], button[title="Full size"], button[title="Normal size"], button[title="Minimise"], button[title="Restore"], button[title*="full screen" i] { color: var(--act) !important; }
+button[title^="Move"]:hover:not(:disabled), .tk-act:hover { background: var(--act-soft) !important; }
+.chip-grip { background: linear-gradient(135deg, transparent 50%, var(--act) 50%, var(--act) 58%, transparent 58%, transparent 70%, var(--act) 70%, var(--act) 78%, transparent 78%); opacity: .7; }
+.hw-resize { background: linear-gradient(135deg, transparent 50%, var(--act) 50%, var(--act) 60%, transparent 60%, transparent 70%, var(--act) 70%, var(--act) 80%, transparent 80%); opacity: .6; }
+.home-rgl .react-grid-item > .react-resizable-handle::after { background: var(--act) !important; }
+.tbl th .col-resize:hover, .side-grip:hover, .side-grip.on { background: var(--act-soft); box-shadow: inset -2px 0 0 var(--act); }
+
+/* ---------- text size for one part (2026-12-11) ---------- */
+body.fs-picking, body.fs-picking * { cursor: crosshair !important; }
+.fs-hover { outline: 3px dashed var(--act) !important; outline-offset: 2px; }
+.fs-selected { outline: 2px solid var(--act) !important; outline-offset: 2px; }
+.fs-part { background: var(--act-soft); border-radius: 8px; padding: 0 4px; }
+.fs-part-name { font-size: calc(11.5px * var(--fs, 1)); color: var(--act); font-weight: 700; white-space: nowrap; }
+.fs-part-btn { color: var(--act) !important; }
+.research-body h2 { font-size: calc(18px * var(--fs, 1)); margin: 18px 0 6px; padding-bottom: 4px; border-bottom: 2px solid var(--gq); }
+.research-body h3 { font-size: calc(15px * var(--fs, 1)); margin: 12px 0 4px; }
+.research-body p, .research-body li { line-height: 1.55; }
+
+/* ---------- portfolio allocation charts (2026-12-11) ---------- */
+.alloc-body { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: center; }
+.alloc-body.bar .alloc-bars, .alloc-body.both .alloc-bars { flex: 1 1 320px; }
+.alloc-pie { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: center; }
+.alloc-pie svg { width: min(280px, 70vw); height: auto; }
+.alloc-pie-lab { fill: #fff; font-weight: 700; font-size: 13px; paint-order: stroke; stroke: rgba(0,0,0,.25); stroke-width: 2px; }
+.alloc-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: calc(13px * var(--fs, 1)); }
+.alloc-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
+.alloc-bars { display: flex; flex-direction: column; gap: 6px; min-width: 260px; }
+.alloc-bar-row { display: grid; grid-template-columns: 150px 1fr 56px auto; gap: 8px; align-items: center; }
+.alloc-bar-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(12.5px * var(--fs, 1)); }
+.alloc-bar-t { height: 14px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
+.alloc-bar-t span { display: block; height: 100%; border-radius: 4px; }
+.alloc-bar-v { text-align: right; }

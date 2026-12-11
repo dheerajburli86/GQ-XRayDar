@@ -33,6 +33,16 @@ const MMA_COL = { bull: "#15803d", above: "#4d7c0f", mixed: "#4b5563", below: "#
 const GLOCOM_COL = (code) => glocomBand(code).bg;
 const GLOCOM_FG = (bg) => [1, 2, 3, 4, 5].map(glocomBand).find((b) => b.bg === bg)?.fg;
 
+/** Country-named titles once you drill in (owner, 2026-12-11): "India Sector Heatmap · Bank", "US Industry Heatmap · …". */
+const COUNTRY_SHORT = { "United States": "US", "United Kingdom": "UK" };
+function drillTitle(q, level) {
+  const c = q.country ? COUNTRY_SHORT[q.country] || q.country : q.region || "Global";
+  if (q.ig) return `${c} Industry Heatmap · ${q.ig}`;
+  if (q.sector) return `${c} Sector Heatmap · ${q.sector}`;
+  if (level === "sectors") return `${c} Sector Heatmap`;
+  return null;
+}
+
 export default function Heatmaps({ route }) {
   const { visible } = useHeatmapCats();
   // "Heatmaps" with nothing chosen opens the person's first heatmap (Shankar Sir: one click to what they want)
@@ -176,7 +186,7 @@ function DrillHeatmap({ q, cat }) {
   return (
     <div className="stack">
       <Tabs value={view} onChange={goView} tabs={[{ value: "live", label: "Live Market" }, { value: "sectoral", label: "Sectoral" }, { value: "macro", label: "Macro / Countries" }, { value: "regions", label: "Regions" }, ...(view === "drill" ? [{ value: "drill", label: "Drill-Down" }] : [])]} />
-      <PageHead title={CAT_BY_KEY.get(cat)?.label ? (/heatmap$/i.test(CAT_BY_KEY.get(cat).label) ? CAT_BY_KEY.get(cat).label : `${CAT_BY_KEY.get(cat).label} Heatmap`) : "Heatmap"} sub={`Tile size = ${sizeBy === "cap" ? "market cap" : sizeBy === "weight" ? "index weight" : "equal"}; colour = ${COLOR_BY.find((c) => c.value === colorBy)?.label}. Click a tile to drill down.`}>
+      <PageHead title={drillTitle(q, level) || (CAT_BY_KEY.get(cat)?.label ? (/heatmap$/i.test(CAT_BY_KEY.get(cat).label) ? CAT_BY_KEY.get(cat).label : `${CAT_BY_KEY.get(cat).label} Heatmap`) : "Heatmap")} sub={`Tile size = ${sizeBy === "cap" ? "market cap" : sizeBy === "weight" ? "index weight" : "equal"}; colour = ${COLOR_BY.find((c) => c.value === colorBy)?.label}. Click a tile to drill down.`}>
         <Seg value={level} options={[{ value: "regions", label: "Regions" }, { value: "classes", label: "DM/EM" }, { value: "countries", label: "Countries" }, { value: "sectors", label: "Sectors" }, { value: "caps", label: "Caps" }, { value: "stocks", label: "Stocks" }]} onChange={(v) => set({ level: v })} />
       </PageHead>
       <div className="row">

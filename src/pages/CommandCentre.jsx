@@ -43,6 +43,10 @@ function last5(dates, values, rebase = false) {
   return b ? pts.map((p) => ({ time: p.time, value: (100 * p.value) / b })) : pts;
 }
 
+const DEMONYM = { India: "Indian", "United States": "US" };
+/** "Indian Central Command", "US Central Command", "Global Central Command" (owner, 2026-12-11). */
+const centralName = (n) => `${DEMONYM[n] || n} Central Command`;
+
 export default function CommandCentre({ route }) {
   const d = useData();
   const q = route?.query || {};
@@ -110,13 +114,13 @@ export default function CommandCentre({ route }) {
   const strong = secMoves.filter((x) => /^(US|LTS)/.test(x.label || "")).map((x) => x.name);
   const weak = secMoves.filter((x) => /^(UW|LTW)/.test(x.label || "")).map((x) => x.name);
   const indChanges = indMoves.filter((x) => x.bandMove);
-  const downloadPdf = async () => { setBusy(true); try { await downloadPage(shotRef.current, "pdf", { name: `command_centre_${scopeName}`, title: `GQ XRayDar · ${scopeName} command centre`, subtitle: `Latest session ${d.info.asOf}` }); } finally { setBusy(false); } };
+  const downloadPdf = async () => { setBusy(true); try { await downloadPage(shotRef.current, "pdf", { name: `central_command_${scopeName}`, title: `GQ XRayDar · ${centralName(scopeName)}`, subtitle: `Latest session ${d.info.asOf}` }); } finally { setBusy(false); } };
 
   return (
     <div className="stack" ref={shotRef}>
       <MarketBar value={["G", "C:United States", "C:India"].includes(m) ? m : null} options={[{ value: "C:India", label: "India" }, { value: "C:United States", label: "US" }, { value: "G", label: "Global" }]} onChange={(v) => { set(v); d.setSetting("market", { "C:India": "India", "C:United States": "US", G: "Global" }[v]); }}
         extra={!["G", "C:United States", "C:India"].includes(m) && <span className="mb-now">{scopeName}</span>} />
-      <PageHead title={`${scopeName} command centre`} sub={`${idxName} index, breadth, ${showBands ? `sector and industry strength with ${sheet} bands` : "sector strength"}, rotation and a setup report · latest session ${d.info.asOf}`}>
+      <PageHead title={centralName(scopeName)} sub={`${idxName} index, breadth, ${showBands ? `sector and industry strength with ${sheet} bands` : "sector strength"}, rotation and a setup report · latest session ${d.info.asOf}`}>
         <span data-html2canvas-ignore><Select label="Other market" value={m} options={scopeOptions} onChange={(v) => set(v || "G")} /></span>
         <button className="btn sm primary" data-html2canvas-ignore disabled={busy} onClick={downloadPdf}>{busy ? "Preparing…" : "Download PDF"}</button>
       </PageHead>

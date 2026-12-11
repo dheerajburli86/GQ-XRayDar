@@ -1,4 +1,4 @@
-// The shortcut sections (Command Centre, Analysis Centre, User Essentials) and the Guide to Every Page, drawn as home
+// The shortcut sections (Central Command, Analysis Centre, User Essentials) and the Guide to Every Page, drawn as home
 // widgets so they can be moved and resized like every other part of the home page (meeting 2026-12-09).
 import { useEffect, useRef, useState } from "react";
 import { href } from "../lib/router.js";
@@ -9,13 +9,13 @@ import { isHidden } from "../lib/features.js";
 import { helpIconProps } from "../lib/helpOpen.js";
 import { menuHelp, HOME_HELP } from "../lib/help/menuHelp.js";
 
-// Home flow (Shankar Sir, Dec 2026): Command Centre for India / US / Global first, then Technical / Fundamental /
+// Home flow (Shankar Sir, Dec 2026): Central Command for India / US / Global first, then Technical / Fundamental /
 // Techno-Fundamental, then GQ Chat, Portfolio Manager and Watchlist one click away. Labels kept short (no "Only").
 export const LAUNCH = {
-  cc: ["Command Centre", [
-    ["market?m=C:India", "🇮🇳 India Equities", "Strength, breadth, sectors and the strongest setups in Indian equities today.", "cc"],
-    ["market?m=C:United States", "🇺🇸 US Equities", "The same summary for US equities.", "cc"],
-    ["market?m=G", "🌐 Global Equities", "Every country and region side by side.", "cc"],
+  cc: ["Central Command", [
+    ["market?m=C:India", "🇮🇳 Indian Central Command", "Strength, breadth, sectors and the strongest setups in Indian equities today.", "cc"],
+    ["market?m=C:United States", "🇺🇸 US Central Command", "The same summary for US equities.", "cc"],
+    ["market?m=G", "🌐 Global Central Command", "Every country and region side by side.", "cc"],
   ]],
   ac: ["Analysis Centre", [
     ["analysis?view=ta", "📈 Technical Analysis", "Charts, indicators, technical rating and relative strength, without financial statements."],

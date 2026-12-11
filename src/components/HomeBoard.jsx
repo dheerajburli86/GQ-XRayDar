@@ -174,12 +174,10 @@ function LevelsWidget({ w, set, edit }) {
 
 function NewsWidget({ w, set, edit }) {
   const n = useNews();
-  const [ticker, setTicker] = usePersistent("news.ticker", true);
   return (
     <>
       <div className="row wrap" style={{ gap: 6, marginBottom: 6 }}>
         <div className="seg seg-wrap">{[[null, "All"], ...NEWS_TOPICS.map((t) => [t, t])].map(([k, l]) => <button key={l} className={(w.topic || null) === k ? "on" : ""} onClick={() => set({ topic: k })}>{l}</button>)}</div>
-        {edit && <label className="chk small"><input type="checkbox" checked={ticker} onChange={(e) => setTicker(e.target.checked)} />Scrolling strip at the top</label>}
         {edit && <label className="small">Headlines <select value={w.lines || ""} onChange={(e) => set({ lines: Number(e.target.value) || null })}><option value="">Auto</option>{[3, 5, 8, 12, 20, 30].map((k) => <option key={k} value={k}>{k}</option>)}</select></label>}
       </div>
       <NewsEditions topic={w.topic} limit={w.lines || (w.w === "full" ? 16 : 10)} />
@@ -418,7 +416,7 @@ function MiniChart({ refStr }) {
   const yr = closes.length > 1 ? (closes.at(-1) / closes[0] - 1) * 100 : null;
   const sec = ref?.kind === "sec" ? d.secById.get(ref.id) : null;
   return (
-    <a className="mc-tile" href={sec ? href(`chart/${sec.id}`) : href(`brp?r=${encodeURIComponent(refStr)}`)}>
+    <a className="mc-tile" href={sec ? href(`stock/${sec.id}`, { view: "tf" }) : href(`brp?r=${encodeURIComponent(refStr)}`)} title={sec ? `${sec.name}: open the Techno-Fundamental page` : undefined}>
       <div className="row between"><b className="small">{sec?.symbol || ser?.label || ref?.label}</b><span className={`small mono ${signClass(chg)}`}>{fmtPct(chg, 2)}</span></div>
       <div className="mono">{closes.length ? fmtNum(closes.at(-1)) : "…"} <span className={`small ${signClass(yr)}`}>1Y {fmtPct(yr, 1)}</span></div>
       <Spark values={closes} up={(yr ?? 0) >= 0} />
@@ -437,7 +435,7 @@ function ChartsWidget({ w, set, edit }) {
         {refs.map((r) => <button key={r} className="btn sm ghost" onClick={() => set({ refs: refs.filter((x) => x !== r) })} title="Remove">✕ {decodeRef(r, d)?.label || r}</button>)}
       </div>}
       <div className="mc-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{refs.map((r) => <MiniChart key={r} refStr={r} />)}</div>
-      <div className="small muted" style={{ marginTop: 4 }}>Last year of closes. Click a chart for the full chart.</div>
+      <div className="small muted" style={{ marginTop: 4 }}>Last year of closes. Click a chart to open its Techno-Fundamental page.</div>
     </>
   );
 }
@@ -460,7 +458,7 @@ function FundsWidget({ w, set }) {
 }
 
 const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget, launch: LaunchWidget, guide: GuideWidget };
-const META = { ...WIDGETS, launch: { label: "Shortcuts section", icon: "⚑", desc: "Command Centre, Analysis Centre or User Essentials shortcuts" }, guide: { label: "Guide to Every Page", icon: "☷", desc: "Every menu item with what it is for" } };
+const META = { ...WIDGETS, launch: { label: "Shortcuts section", icon: "⚑", desc: "Central Command, Analysis Centre or User Essentials shortcuts" }, guide: { label: "Guide to Every Page", icon: "☷", desc: "Every menu item with what it is for" } };
 const titleOf = (w) => w.title || (w.type === "launch" ? LAUNCH[w.section]?.[0] : null) || META[w.type]?.label || w.type;
 
 // Picking a widget and adding it are two steps: a select that added on every change turned each arrow-key press over

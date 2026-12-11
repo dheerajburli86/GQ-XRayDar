@@ -6,7 +6,7 @@ import { titleCase } from "./titleCase.js";
 // Macro, Heatmaps, Your Portfolio Manager & Watchlist. Heatmaps' children are the user's own order (src/lib/heatmapCats.js), not listed here.
 const NAV_RAW = [
   // "Start" and "Main" are drawn without a heading (Dec 9 2026 meeting): the items speak for themselves
-  ["Start", [["home", "⌂", "Home"], ["market", "◎", "Command Centre", [["market?m=C:India", "🇮🇳", "India Equities"], ["market?m=C:United States", "🇺🇸", "US Equities"], ["market?m=G", "🌐", "Global Equities"]]]]],
+  ["Start", [["home", "⌂", "Home"], ["market", "◎", "Central Command", [["market?m=C:India", "🇮🇳", "Indian Central Command"], ["market?m=C:United States", "🇺🇸", "US Central Command"], ["market?m=G", "🌐", "Global Central Command"]]]]],
   ["Main", [
     ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectors", "▤", "Sectoral (Coming Soon)"]]],
     ["dhome", "⧉", "Derivatives", [["dhome", "⧉", "Derivatives Dashboard"], ["dchain", "⋮", "Option Chain"], ["dfut", "⇉", "Futures & Rollover"], ["dvol", "≈", "Volatility Lab"], ["dstrat", "⟁", "Strategy Builder"], ["drisk", "⚖", "Portfolio Risk"], ["dexpiry", "⏱", "Expiry & Events"], ["dunusual", "⚡", "Unusual Activity"], ["dscreen", "⚲", "Derivatives Screener"], ["dresearch", "⟲", "Derivatives Research"]]],
@@ -17,11 +17,16 @@ const NAV_RAW = [
     ["portfolio", "₹", "Your Portfolio Manager & Watchlist", [["portfolio", "₹", "Your Portfolio Manager"], ["watchlists", "☰", "Watchlists"], ["pms", "▣", "PMS"], ["paper", "◈", "Practice Portfolio"]]],
   ]],
   ["Indices", [["idx", "≋", "Indices", [["idx?t=ex", "🏛", "Exchange Indices"], ["idx?t=gq", "≋", "GQ Indices"], ["indices", "⌗", "CW / EW Hierarchy & Weights"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["etfperf", "◴", "ETF Fund Performance"], ["myindex", "✚", "My Indices"]]]]],
+  // Data (owner, 2026-12-11): a section of its own, everything coming soon, each for India / US / Global
+  ["Data", [
+    ["dmf", "⛃", "Mutual Funds (Coming Soon)", [["dmf?m=India", "🇮🇳", "India"], ["dmf?m=US", "🇺🇸", "US"], ["dmf?m=Global", "🌐", "Global"]]],
+    ["dmacro", "📊", "Macro Data (Coming Soon)", [["dmacro?m=India", "🇮🇳", "India"], ["dmacro?m=US", "🇺🇸", "US"], ["dmacro?m=Global", "🌐", "Global"]]],
+  ]],
   // the remaining sections, each one dropdown (Shankar Sir, Dec 2026); clicking the parent opens its first page
   ["More", [
     ["briefs", "◫", "Markets", [["briefs", "✎", "Market Briefs"], ["explorer", "⇣", "Top Down Explorer"], ["rotation", "↻", "Sector Rotation"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM Category Portfolios"], ["breadth", "▥", "Market Breadth"], ["breadthan", "▤", "Breadth Analyser (CCR)"], ["newstv", "📺", "News TV"]]],
     ["chart", "📈", "Charts", [["chart", "📈", "Chart Lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket Relative (BRP)"], ["tiles", "▦", "Multi-Tile Screen"], ["orb", "◐", "Opening Range and Sessions"], ["workspace", "⊞", "Multi-Chart Workspace"], ["indicators", "ƒ", "Indicator Library"]]],
-    ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"]]],
+    ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"]]],
     ["alerts", "◉", "My Work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research Notes"]]],
     ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"], ["finxray", "◈", "GQ FinXray"]]],
   ]],
@@ -79,6 +84,8 @@ const PAGE_WORDS = {
   scores: "scores ai setup setups", assistant: "agent gq agent assistant ai chat", briefs: "briefs market briefs brief", backtest: "backtest patterns pattern library",
   dhome: "derivatives dashboard fno f&o", dchain: "option chain options", dfut: "futures rollover", dvol: "volatility lab iv", dstrat: "strategy builder", drisk: "portfolio risk", dexpiry: "expiry events", dunusual: "unusual activity", dscreen: "derivatives screener", dresearch: "derivatives research",
   alerts: "alerts alert notifications", tasks: "tasks todo", portfolio: "portfolio manager holdings your portfolio manager", pms: "pms portfolio management system performance attribution risk factsheet nav", watchlists: "watchlists watchlist", paper: "practice portfolio paper trading", notes: "research notes notes",
+  research: "ai research report equity report write report company analysis",
+  dmf: "mutual funds mf fund nav sip data", dmacro: "macro data economy gdp inflation rates data series",
   community: "community chat messages rooms gq chat whatsapp groups direct", data: "data centre data center health", admin: "people access admin users",
 };
 const norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9& ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -109,13 +116,18 @@ export const WHAT = {
   "analysis?view=ta": "Technical only: charts, indicators, technical rating and relative strength.",
   "analysis?view=tf": "Chart and financial results side by side.",
   sectors: "Every sector of India, the US or the world, with returns weighted by market cap, so larger companies count for more; also breadth and the leading stocks.",
+  research: "AI Research Report: a written report on one company (snapshot, business, results, valuation, technicals, risks), drafted by the GQ Agent.",
+  dmf: "Coming soon: mutual funds of India, the US and the world: returns, holdings, costs and comparisons.",
+  dmacro: "Coming soon: macro data series for India, the US and the world: growth, inflation, rates, money, trade.",
+  "dmf?m=India": "Indian mutual funds: coming soon.", "dmf?m=US": "US mutual funds: coming soon.", "dmf?m=Global": "Global mutual funds: coming soon.",
+  "dmacro?m=India": "India macro data: coming soon.", "dmacro?m=US": "US macro data: coming soon.", "dmacro?m=Global": "Global macro data: coming soon.",
   macro: "Coming soon: rates, currencies, commodities and the main indices, for India and the world.",
   "macro?m=India": "India macro: coming soon.",
   "macro?m=Global": "Global macro: coming soon.",
   idx: "Exchange indices (Nifty, Sensex, S&P 500 ...) and our GQ indices: levels, charts, weights and how each is built.",
   "idx?t=ex": "Indices published by the exchanges and index providers: level, returns and chart.",
   "idx?t=gq": "Our own GQ house indices: level, returns, chart, methodology and weights.",
-  "market?m=C:India": "Command Centre for India Equities.", "market?m=C:United States": "Command Centre for US Equities.", "market?m=G": "Command Centre for Global Equities.",
+  "market?m=C:India": "Indian Central Command: the Indian share market today.", "market?m=C:United States": "US Central Command: the US share market today.", "market?m=G": "Global Central Command: markets around the world today.",
   market: "A one-screen summary of the markets today: strength, breadth, sector rotation and the strongest setups.",
   explorer: "Start at a country, then open its sectors, industries and sub-industries, down to single stocks.",
   heatmap: "Heatmaps of India Equities, US Equities and Global Equities, the Cross Asset Comparison, your portfolio, ETFs, indices, currencies and commodities. Drag them into the order you prefer.",

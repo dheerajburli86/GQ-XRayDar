@@ -63,6 +63,9 @@ export default function Stock({ route }) {
   const [studies, setStudies] = usePersistent("stock.studies", {});
   const [tab, setTab] = usePersistent("stock.tab", "fin");
   const [view, setView] = usePersistent("stock.view", "tf");
+  // a link may ask for a view (?view=tf from the home price chart, owner 2026-12-11)
+  const askedView = ["tf", "fa", "ta"].includes(route?.query?.view) ? route.query.view : null;
+  useEffect(() => { if (askedView && askedView !== view) setView(askedView); }, [askedView]); // eslint-disable-line react-hooks/exhaustive-deps
   const [layout, setLayout] = usePersistent("stock.layout", "split");
   const [showInd, setShowInd] = useState(false);
   const [mode, setMode] = useState("price");

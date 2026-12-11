@@ -6,6 +6,7 @@ import { useData } from "../data/store.jsx";
 import { usePersistent, load, save } from "../lib/storage.js";
 import { PageHead, Tabs, Seg, Check, Select } from "../components/ui.jsx";
 import { FontSizer } from "../components/FontSizer.jsx";
+import { TickerManager } from "../components/Tickers.jsx";
 import { NAV_TREE, NOT_IN_MENU } from "../lib/nav.js";
 import { applyMenuPrefs, moveIn, EMPTY_MENU_PREFS } from "../lib/menuPrefs.js";
 import { SOUNDS, DEFAULT_SOUNDS, playSound } from "../lib/sound.js";
@@ -49,7 +50,7 @@ function Look() {
     <div className="card stack">
       <Row label="Theme" help="Light, dark, or follow your device."><Seg value={s.theme} options={[{ value: "light", label: "☀ Light" }, { value: "dark", label: "☾ Dark" }, { value: "system", label: "Same as device" }]} onChange={(v) => d.setSetting("theme", v)} /></Row>
       <Row label="Text size" help="Every page and chart follows it."><FontSizer /></Row>
-      <Row label="Default market" help="Which market pages open on (Command Centre, Heatmaps, market briefs and others)."><Seg value={s.market} options={["India", "US", "Global"]} onChange={(v) => d.setSetting("market", v)} /></Row>
+      <Row label="Default market" help="Which market pages open on (Central Command, Heatmaps, market briefs and others)."><Seg value={s.market} options={["India", "US", "Global"]} onChange={(v) => d.setSetting("market", v)} /></Row>
       <Row label="Indian market caps in" help="How rupee market caps are written."><Seg value={s.inrUnit || "cr"} options={[{ value: "cr", label: "₹ Crore" }, { value: "mn", label: "₹ Million" }, { value: "full", label: "Full rupees" }]} onChange={(v) => d.setSetting("inrUnit", v)} /></Row>
       <Row label="Returns shown in" help="Local currency of each market, or everything in US dollars."><Seg value={s.ccy} options={[{ value: "LCL", label: "Local currency" }, { value: "USD", label: "US dollars" }]} onChange={(v) => d.setSetting("ccy", v)} /></Row>
       <Row label="Default period" help="The return period pages start on."><Seg value={s.horizon} options={["1W", "1M", "3M", "6M", "12M"]} onChange={(v) => d.setSetting("horizon", v)} /></Row>
@@ -127,7 +128,6 @@ function Sounds() {
 
 function Home() {
   const [lay, setLay] = usePersistent("home.layout", null);
-  const [ticker, setTicker] = usePersistent("news.ticker", true);
   // the shortcut sections and the guide are home widgets (meeting 2026-12-09): ticking adds one, unticking removes it
   const ws = lay?.v === 2 ? lay.widgets || [] : null;
   const has = (id) => (ws ? ws.some((w) => w.id === id) : true);
@@ -140,12 +140,12 @@ function Home() {
     <div className="card stack">
       {!ws && <div className="small muted">Open the home page once and these switches will follow your layout.</div>}
       <Row label="Sections on the home page" help="They are widgets like the others: move and resize them on the home page."><div className="stack" style={{ gap: 4 }}>
-        <Check checked={has("launch-cc")} onChange={(v) => toggle("launch-cc", { type: "launch", section: "cc" }, v)}>Command Centre (India / US / Global Equities)</Check>
+        <Check checked={has("launch-cc")} onChange={(v) => toggle("launch-cc", { type: "launch", section: "cc" }, v)}>Central Command (Indian / US / Global)</Check>
         <Check checked={has("launch-ac")} onChange={(v) => toggle("launch-ac", { type: "launch", section: "ac" }, v)}>Analysis Centre shortcuts</Check>
         <Check checked={has("launch-ue")} onChange={(v) => toggle("launch-ue", { type: "launch", section: "ue" }, v)}>User Essentials (GQ Chat, Portfolio, Watchlists)</Check>
         <Check checked={has("guide")} onChange={(v) => toggle("guide", { type: "guide" }, v)}>Guide to Every Page</Check>
       </div></Row>
-      <Row label="News strip" help="The scrolling headlines under the top bar."><Seg value={ticker ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setTicker(v === "on")} /></Row>
+      <Row label="Scrolling tickers" help="Strips under the top bar. Make as many as you like, each with stocks, ETFs, indices and / or news."><TickerManager /></Row>
       <Row label="Home widgets" help="Add, remove, move and resize them on the home page itself."><a className="btn sm" href={href("home")}>Open Home → Customise</a></Row>
     </div>
   );
@@ -162,7 +162,7 @@ function Features() {
     <div className="stack">
       <div className="card stack">
         <Row label="ⓘ explainers" help="The small ⓘ next to headings and labels that explain what things mean."><Seg value={help ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => flipHelp(v === "on")} /></Row>
-        <Row label="GQ Agent button" help="The ✦ GQ Agent button in the top bar and under Command Centre in the left menu."><Seg value={f.agentTab ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, agentTab: v === "on" })} /></Row>
+        <Row label="GQ Agent button" help="The ✦ GQ Agent button in the top bar and under Central Command in the left menu."><Seg value={f.agentTab ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, agentTab: v === "on" })} /></Row>
         <Row label="GQ Chat button in the top bar"><Seg value={f.chatButton ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, chatButton: v === "on" })} /></Row>
         <Row label="Download and share buttons" help="PNG / PDF and Share in the top bar."><Seg value={f.topTools ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, topTools: v === "on" })} /></Row>
         <Row label="Back button" help="The big ← Back at the top of every page."><Seg value={f.backBar ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, backBar: v === "on" })} /></Row>
@@ -178,7 +178,7 @@ function Features() {
 
 function Reset() {
   const defaults = { "menu.prefs": EMPTY_MENU_PREFS, "nav.open.v2": {}, "navWidth.v2": 300, navCollapsed: false, "ui.sounds": DEFAULT_SOUNDS, "ui.features": DEFAULT_FEATURES,
-    "home.launch": DEFAULT_LAUNCH, "home.guide": true, "home.cols": "auto", "news.ticker": true, "heatmaps.order.v2": HEATMAP_CATS.map((c) => c.key), "heatmaps.hidden": [] };
+    "home.launch": DEFAULT_LAUNCH, "home.guide": true, "home.cols": "auto", "news.ticker": true, tickers: null, "heatmaps.order.v2": HEATMAP_CATS.map((c) => c.key), "heatmaps.hidden": [] };
   const [done, setDone] = useState(false);
   return (
     <div className="card stack">

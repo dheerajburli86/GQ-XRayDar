@@ -12,6 +12,7 @@ import { DataTable } from "../components/DataTable.jsx";
 import { InstrumentPicker, fieldColumn } from "../components/pickers.jsx";
 import { TvChart, PALETTE } from "../components/TvChart.jsx";
 import { ShareButton } from "../components/Share.jsx";
+import { AllocationCharts } from "../components/AllocationCharts.jsx";
 import { usePersistent, uid, load as loadLocal, save as saveLocal } from "../lib/storage.js";
 import { exportCsv } from "../lib/exporters.js";
 import { encodeRef, decodeRef } from "../lib/instruments.js";
@@ -336,6 +337,7 @@ function ColumnPicker({ all, shown, onChange }) {
 
 function Holdings({ rows, base }) {
   const [showClosed, setShowClosed] = useState(false);
+  const [charts, setCharts] = usePersistent("portfolio.showCharts", false);
   const [panel, setPanel] = useState(null);
   const [saved, setSaved] = usePersistent("portfolio.cols", DEFAULT_COLS);
   const all = useMemo(() => holdingColumns(base, setPanel), [base]);
@@ -345,7 +347,8 @@ function Holdings({ rows, base }) {
   const list = useMemo(() => rows.filter((r) => showClosed || r.open).slice().sort((a, b) => (b.mvBase ?? -Infinity) - (a.mvBase ?? -Infinity)).map((r, i) => ({ ...r, sl: i + 1 })), [rows, showClosed]);
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <div className="row wrap"><ColumnPicker all={all} shown={shown} onChange={setSaved} /><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>
+      <div className="row wrap"><ColumnPicker all={all} shown={shown} onChange={setSaved} /><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><Check checked={charts} onChange={setCharts}>📊 Show as charts</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>
+      {charts && <AllocationCharts openRows={rows.filter((r) => r.open)} base={base} money={money} />}
       <div className="mincols"><DataTable exportName="portfolio_holdings" rows={list} initialSort={{ key: "sl", dir: "asc" }} pageSize={100} columns={columns} /></div>
       {panel && <HoldingPanel key={`${panel.sec.id}|${panel.tab}`} sec={panel.sec} tab={panel.tab} price={panel.price} onClose={() => setPanel(null)} />}
     </div>
@@ -522,6 +525,9 @@ function Risk({ hist, bench, base, value, openRows, series }) {
 }
 
 function Allocation({ openRows, base }) {
+  return <div className="stack"><AllocationCharts openRows={openRows} base={base} money={money} /><AllocationLists openRows={openRows} base={base} /></div>;
+}
+function AllocationLists({ openRows, base }) {
   const views = [["Sector", (r) => holdingSector(r.sec)], ["Industry group", (r) => r.sec?.industryGroup], ["Country", (r) => r.sec?.country], ["Currency", (r) => r.currency && majorCurrency(r.currency).major], ["Asset class", (r) => r.sec?.assetClass || "Stock"], ["Size", (r) => r.sec?.capSegment]];
   return (
     <div className="grid g3">

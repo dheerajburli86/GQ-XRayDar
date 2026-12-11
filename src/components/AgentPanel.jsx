@@ -112,7 +112,7 @@ const inline = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/
   .replace(/(^|\s)(https?:\/\/[^\s<]+)/g, (_m, pre, url) => pre + aTag(url, url));
 const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
-function Rich({ text }) {
+export function Rich({ text }) {
   // the agent writes markdown: **bold**, `code`, links, bullets, numbered lists, ### headings, tables, code fences
   const lines = String(text || "").split("\n");
   const out = [];
@@ -159,6 +159,13 @@ function Working({ since, agent }) {
   );
 }
 
+function loadConvos() {
+  const l = load("agent.convos", null);
+  if (Array.isArray(l)) return l;
+  const old = load("agent.hist", []); // one conversation kept by the 2026-12-10 version
+  return Array.isArray(old) && old.length ? [{ id: "c-old", title: (old[0].q || "Conversation").slice(0, 60), at: old.at(-1).at, hist: old }] : [];
+}
+
 export function AgentPanel() {
   const d = useData();
   const acct = useAccount();
@@ -166,8 +173,32 @@ export function AgentPanel() {
   const [big, setBig] = useState(() => load("agent.big", false) === true);
   const [mini, setMini] = useState(false);
   useEffect(() => { save("agent.big", big); }, [big]);
-  const [hist, setHist] = useState(() => load("agent.hist", [])); // kept per account on this device (cleared on sign-out / account switch); ⌫ clears it
-  useEffect(() => { try { save("agent.hist", hist.filter((m) => !m.pending).slice(-20)); } catch { /* storage full */ } }, [hist]);
+  // Saved conversations (owner, 2026-12-11: "choose from previous conversations, like Claude"). Synced per account
+  // (doc key agent.convos); the one that was open comes back when the panel opens. Pending messages are never saved.
+  const [convos, setConvos] = useState(() => loadConvos());
+  const [cur, setCur] = useState(() => load("agent.cur", null));
+  const [showList, setShowList] = useState(false);
+  const curConvo = convos.find((c) => c.id === cur) || null;
+  const [hist, setHistRaw] = useState(() => curConvo?.hist || []);
+  const setHist = (fn) => setHistRaw((h) => (typeof fn === "function" ? fn(h) : fn));
+  useEffect(() => {
+    const settled = hist.filter((m) => !m.pending);
+    if (!settled.length) return;
+    const id = cur || `c${Date.now().toString(36)}`;
+    if (id !== cur) setCur(id);
+    setConvos((list) => {
+      const title = (settled[0].q || "Conversation").slice(0, 60);
+      const one = { id, title, at: settled.at(-1).at || new Date().toISOString(), hist: settled.slice(-40) };
+      const next = [one, ...list.filter((c) => c.id !== id)].slice(0, 60);
+      try { save("agent.convos", next); } catch { /* storage full */ }
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hist]);
+  useEffect(() => { save("agent.cur", cur); }, [cur]);
+  const newChat = () => { setCur(null); setHistRaw([]); setShowList(false); };
+  const openConvo = (c) => { setCur(c.id); setHistRaw(c.hist || []); setShowList(false); };
+  const deleteConvo = (id) => { const next = convos.filter((c) => c.id !== id); setConvos(next); save("agent.convos", next); if (id === cur) newChat(); };
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
@@ -261,7 +292,7 @@ export function AgentPanel() {
     return () => window.removeEventListener("gqta-agent", h);
   });
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [hist, open, busy]);
-  useEffect(() => { document.body.classList.toggle("agent-open", open); }, [open]);
+  useEffect(() => { document.body.classList.toggle("agent-open", open); if (open && !busy) { const l = loadConvos(); setConvos(l); const c = l.find((x) => x.id === load("agent.cur", null)); if (c) setHistRaw(c.hist || []); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open) return null; // opened from the top-bar and left-menu "GQ Agent" buttons (the edge tab was too easy to miss)
   return (
@@ -270,12 +301,23 @@ export function AgentPanel() {
         <b>✦ GQ Agent</b>
         <div className="row">
           <span className="small muted" title={viaAgent ? `Your agent may use: ${(access?.sources || []).join(", ")}` : "Built-in assistant: stored calculations only"}>{!allowed ? "not enabled" : viaAgent ? "connected" : "stored data only"}</span>
-          <button className="btn sm ghost" onClick={() => setHist([])} title="Clear">⌫</button>
+          <button className="btn sm ghost" onClick={() => setShowList((v) => !v)} title="Previous conversations">☰ Chats</button>
+          <button className="btn sm ghost" onClick={newChat} title="New conversation">＋ New</button>
           <button className="btn sm ghost" onClick={() => { setMini((m) => !m); }} title={mini ? "Restore" : "Minimise"}>{mini ? "▢" : "–"}</button>
           <button className="btn sm ghost" onClick={() => { setBig((b) => !b); setMini(false); }} title={big ? "Normal size" : "Full size"}>{big ? "❐" : "⤢"}</button>
           <button className="btn sm ghost" onClick={() => setOpen(false)}>✕</button>
         </div>
       </div>
+      {showList && (
+        <div className="agent-convos">
+          <div className="row" style={{ justifyContent: "space-between" }}><b className="small">Previous conversations</b><button className="btn sm primary" onClick={newChat}>＋ New chat</button></div>
+          {!convos.length && <div className="small muted">No saved conversations yet.</div>}
+          {convos.map((c) => (
+            <div key={c.id} className={`agent-convo ${c.id === cur ? "on" : ""}`}>
+              <button className="agent-convo-t" onClick={() => openConvo(c)} title={c.title}>{c.title}<span className="small muted"> · {String(c.at || "").slice(0, 10)} · {c.hist?.length || 0} msg</span></button>
+              <button className="btn sm ghost" title="Delete this conversation" onClick={() => deleteConvo(c.id)}>✕</button>
+            </div>))}
+        </div>)}
       <div className="agent-log">
         {hist.length === 0 && (
           <div className="small muted stack" style={{ gap: 4 }}>

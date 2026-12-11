@@ -65,7 +65,7 @@ export function upgradeLayout(lay, { launch = { cc: true, ac: true, ue: true }, 
   if (!lay || lay.v === 2) return null;
   const oldCols = lay.cols;
   const ws = (lay.widgets || []).map((w) => ({ ...w, gw: legacyWidth(w, oldCols), gh: w.h && Number.isFinite(+w.h) ? rowsFor(+w.h) : undefined, g: null }));
-  const head = [["cc", "Command Centre"], ["ac", "Analysis Centre"], ["ue", "User Essentials"]].filter(([k]) => launch[k] !== false)
+  const head = [["cc", "Central Command"], ["ac", "Analysis Centre"], ["ue", "User Essentials"]].filter(([k]) => launch[k] !== false)
     .map(([k]) => ({ id: `launch-${k}`, type: "launch", section: k, gw: 12 }));
   const tail = guide ? [{ id: "guide", type: "guide" }] : [];
   return { ...lay, v: 2, pack: lay.pack || "up", widgets: placeMissing([...head, ...ws, ...tail]) };

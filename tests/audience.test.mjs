@@ -25,7 +25,7 @@ test("menu names and order from the Dec 9 2026 meeting", () => {
   assert.equal(flat.get("scanners>screener"), "Create Your Own Screener");
   assert.equal(flat.get("funnel"), "Global Sky Eye");
   assert.equal(flat.get("portfolio>portfolio"), "Your Portfolio Manager");
-  assert.equal(flat.get("market>market?m=C:India"), "India Equities");
+  assert.equal(flat.get("market>market?m=C:India"), "Indian Central Command");
   assert.equal(flat.get("analysis>sectors"), "Sectoral (Coming Soon)");
   assert.ok(NO_HEADING.has("Start") && NO_HEADING.has("Main"));
   const main = NAV_TREE.find(([g]) => g === "Main")[1].map(([k]) => k);

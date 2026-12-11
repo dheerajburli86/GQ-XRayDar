@@ -3,7 +3,7 @@ import { FontSizer } from "./components/FontSizer.jsx";
 import { Fragment, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { isHidden, HIDE_VOICE } from "./lib/features.js";
 import { DataWindow } from "./components/DataWindow.jsx";
-import { NewsTicker } from "./components/News.jsx";
+import { Tickers } from "./components/Tickers.jsx";
 import { DataProvider, useData } from "./data/store.jsx";
 import { useRoute, navigate, href } from "./lib/router.js";
 import { parseCommand } from "../engine/nl.js";
@@ -97,6 +97,9 @@ const pages = {
   stocks: page("stocks", () => import("./pages/Stocks.jsx")),
   analysis: page("analysis", () => import("./pages/Stocks.jsx")),
   sectors: page("sectors", () => import("./pages/SectorAnalysis.jsx")),
+  research: page("research", () => import("./pages/Research.jsx")),
+  dmf: page("dmf", () => import("./pages/DataSoon.jsx")),
+  dmacro: page("dmacro", () => import("./pages/DataSoon.jsx")),
   macro: page("macro", () => import("./pages/Macro.jsx")),
   idx: page("idx", () => import("./pages/IndicesHub.jsx")),
   settings: page("settings", () => import("./pages/Settings.jsx")),
@@ -527,7 +530,7 @@ function Shell() {
           <a className={`btn sm top-settings ${route.page === "settings" ? "primary" : ""}`} href={href("settings")} title="Settings: look, left menu, sounds, home page and features">⚙ Settings</a>
           <AccountMenu />
         </div>
-        <ErrorBoundary silent><NewsTicker /></ErrorBoundary>
+        <ErrorBoundary silent><Tickers /></ErrorBoundary>
         <DataWindow />
         <div className="content">
           {route.page !== "home" && feat.backBar && <BackBar compact={["screens", "tiles", "workspace", "chart"].includes(route.page)} />}
