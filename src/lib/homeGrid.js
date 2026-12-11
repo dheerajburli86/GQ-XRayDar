@@ -15,7 +15,7 @@ export const pxFor = (h) => h * ROW_H + (h - 1) * GAP;
 // Starting size of each kind of widget [w, h] in grid units
 export const DEFAULT_SIZE = {
   launch: [12, 3], guide: [12, 22], levels: [12, 7], charts: [12, 10], shortcuts: [12, 5],
-  news: [6, 12], watchlist: [6, 12], movers: [6, 12], portfolio: [6, 15], chat: [6, 12], xasset: [6, 12], heatmap: [6, 14], funds: [6, 12],
+  news: [6, 12], watchlist: [6, 12], movers: [6, 12], portfolio: [6, 15], pfperf: [5, 24], chat: [6, 12], xasset: [6, 12], heatmap: [6, 14], funds: [6, 12],
 };
 export const FULL_WIDTH = new Set(["launch", "guide"]);
 export const sizeOf = (type) => DEFAULT_SIZE[type] || [6, 12];

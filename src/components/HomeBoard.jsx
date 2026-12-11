@@ -68,6 +68,7 @@ export const WIDGETS = {
   movers: { label: "Top movers", icon: "⇅", desc: "Biggest gainers and losers of one market" },
   shortcuts: { label: "Shortcuts", icon: "★", desc: "Your favourite pages, one click away" },
   portfolio: { label: "Portfolio", icon: "₹", desc: "Value, today's change and the biggest holdings of one portfolio" },
+  pfperf: { label: "Portfolio Performance", icon: "📊", desc: "Market value, daily and open P/L, benchmark and every holding, like a broker app" },
   chat: { label: "GQ Chat", icon: "💬", desc: "Unread messages and your latest conversations" },
   xasset: { label: "Cross Asset Comparison", icon: "⊕", desc: "Equities, bonds, commodities, currencies and crypto as coloured tiles" },
   heatmap: { label: "Market Heatmap", icon: "▦", desc: "The sectors of one market as coloured tiles, for today or a longer period" },
@@ -250,7 +251,8 @@ function ShortcutsWidget({ w, set, edit }) {
 
 // Today / since inception (time-weighted) / XIRR of the portfolio next to its benchmark (Shankar Sir, Dec 2026).
 // One currency per portfolio here (no FX on the home page); the Portfolio Manager converts properly.
-function PerfTable({ pf, t, ccy }) {
+/** Portfolio value history (TWR) and its benchmark over the same dates; shared by the two portfolio widgets. */
+function usePfPerf(pf, ccy) {
   const d = useData();
   const bench = useMemo(() => (pf.benchmark ? decodeRef(pf.benchmark, d) : (() => { const x = findSec(d, "NIFTY 500", "India") || findSec(d, "^GSPC", "United States"); return x ? { kind: "sec", id: x.id, label: x.name } : null; })()), [pf.benchmark, d]);
   const refs = useMemo(() => [...new Set((pf.txs || []).filter((x) => x.ref).map((x) => x.ref))].sort(), [pf.txs]);
@@ -280,8 +282,20 @@ function PerfTable({ pf, t, ccy }) {
         b = { today: n > 1 && cl[n - 2] ? cl[n - 1] / cl[n - 2] - 1 : null, since: cl[n - 1] / cl[ix] - 1, xirr: bx };
       }
     }
-    return { twr, xirr: x, bench: b, start };
+    // rebased lines for a chart: portfolio TWR and benchmark, both 0% at the first trade
+    let line = null;
+    if (hist.twr?.length) {
+      const bt = px.bench?.time || [], bc = px.bench?.close || [];
+      let j = 0, b0 = null;
+      line = hist.dates.map((dt, i) => { while (j + 1 < bt.length && bt[j + 1] <= dt) j++; const bv = bt[j] <= dt ? bc[j] : null; if (b0 == null && bv) b0 = bv; return { t: dt, p: hist.twr[i] - 1, b: b0 && bv ? bv / b0 - 1 : null }; });
+    }
+    return { twr, xirr: x, bench: b, start, line };
   }, [px, pf.txs]);
+  return { perf, bench };
+}
+
+function PerfTable({ pf, t, ccy }) {
+  const { perf, bench } = usePfPerf(pf, ccy);
   const P = (v, dp = 2) => (v == null || !Number.isFinite(v) ? "—" : fmtPct(v * 100, dp));
   return (
     <table className="mini-tbl perf-tbl">
@@ -327,6 +341,84 @@ function PortfolioWidget({ w, set, edit }) {
         return <tr key={r.ref}><td>{sec ? <a href={href(`stock/${sec.id}`)}><b>{sec.symbol}</b></a> : r.ref}</td><td className="num mono">{fmtNum(r.mvBase, 0)}</td><td className="num mono">{t.value ? fmtPct((r.mvBase / t.value) * 100, 1) : "—"}</td><td className={`num mono ${signClass(ch)}`}>{fmtPct(ch, 2)}</td></tr>; })}</tbody></table>
       <div className="small" style={{ marginTop: 4 }}><a href={href("portfolio")}>Open Your Portfolio Manager →</a> <span className="muted">(risk, XIRR, rolling returns)</span></div>
     </>
+  );
+}
+
+// Portfolio Performance (owner, 2026-12-11, broker-app style): market value, daily and open P/L, the benchmark over the
+// same day and since the first trade, a rebased line of portfolio vs benchmark, and every holding with qty @ avg price
+// and its daily or open P/L. One currency per portfolio (no FX here); the full page converts properly.
+const money0 = (v, ccy) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${ccy === "INR" ? "₹" : ""}${fmtNum(Math.abs(v), Math.abs(v) >= 1000 ? 0 : 2)}`);
+const big = (v, ccy) => { if (v == null) return "—"; const a = Math.abs(v), sym = ccy === "INR" ? "₹" : ""; return a >= 1e7 && ccy === "INR" ? `${sym}${fmtNum(v / 1e7, 2)} Cr` : a >= 1e5 && ccy === "INR" ? `${sym}${fmtNum(v / 1e5, 2)} L` : a >= 1e6 ? `${sym}${fmtNum(v / 1e6, 2)}M` : `${sym}${fmtNum(v, 0)}`; };
+function PerfLine({ line }) {
+  const pts = (line || []).filter((x) => x.p != null);
+  if (pts.length < 2) return null;
+  const vals = pts.flatMap((x) => [x.p, x.b]).filter((v) => v != null);
+  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), span = hi - lo || 1;
+  const X = (i) => ((i / (pts.length - 1)) * 100).toFixed(2), Y = (v) => (38 - ((v - lo) / span) * 36).toFixed(2);
+  const path = (k) => pts.map((x, i) => (x[k] == null ? null : `${X(i)},${Y(x[k])}`)).filter(Boolean).join(" ");
+  return (
+    <div className="pfp-chart">
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-label="Portfolio against benchmark since the first trade">
+        <line x1="0" x2="100" y1={Y(0)} y2={Y(0)} className="pfp-zero" />
+        <polyline points={path("b")} className="pfp-b" />
+        <polyline points={path("p")} className="pfp-p" />
+      </svg>
+      <div className="small row" style={{ gap: 12 }}><span><i className="pfp-key p" />Portfolio</span><span><i className="pfp-key b" />Benchmark</span><span className="muted">since {pts[0].t}</span></div>
+    </div>
+  );
+}
+function PfPerfWidget({ w, set, edit }) {
+  const d = useData();
+  const [pfs] = usePersistent("portfolios", []);
+  const list = Array.isArray(pfs) ? pfs : [];
+  const pf = list.find((p) => p.id === w.pf) || list[0];
+  const ledger = useMemo(() => (pf ? runLedger(pf.txs || []) : null), [pf]);
+  const ids = ledger ? [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)) : [];
+  const live = useLiveQuotes(ids).quotes;
+  const hold = useMemo(() => (ledger ? holdings(ledger, { quote: (r) => {
+    const id = r.slice(2), q = live[id], row = d.rowById.get(id);
+    const px = q?.price ?? (row ? fieldValue("close", row) : null);
+    const ch = q?.changePct ?? (row ? fieldValue("ret1D", row) : null);
+    return px == null ? null : { price: px, prevClose: ch != null ? px / (1 + ch / 100) : null };
+  } }) : null), [ledger, live, d]);
+  const ccy = pf?.base || "INR";
+  const { perf, bench } = usePfPerf(pf || { txs: [] }, ccy);
+  const mode = w.mode || "daily";
+  if (!list.length) return <div className="small muted">No portfolios yet. <a href={href("portfolio")}>Create one</a> from your trades or a broker file.</div>;
+  const t = hold?.totals || {};
+  const openPct = t.cost > 0 ? t.unrealised / t.cost : null;
+  const rows = (hold?.rows || []).filter((r) => r.open).sort((a, b) => (b.mvBase || 0) - (a.mvBase || 0));
+  const P = (v, dp = 2) => (v == null || !Number.isFinite(v) ? "—" : fmtPct(v * 100, dp));
+  return (
+    <div className="pfp">
+      <div className="row between wrap" style={{ gap: 6 }}>
+        {(edit || list.length > 1) ? <select value={pf.id} onChange={(e) => set({ pf: e.target.value })}>{list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select> : <b>{pf.name}</b>}
+        <span className="small muted">{Object.keys(live).length ? "Live prices" : `Last close ${d.info?.asOf || ""}`}</span>
+      </div>
+      <div className="pfp-sum">
+        <div className="pfp-k">Market Value</div><div className="pfp-v big">{big(t.marketValue, ccy)}</div>
+        <div className="pfp-k">Daily P/L</div><div className={`pfp-v ${signClass(t.day)}`}>{money0(t.day, ccy)} ({P(t.dayPct)})</div>
+        <div className="pfp-k">Open P/L</div><div className={`pfp-v ${signClass(t.unrealised)}`}>{money0(t.unrealised, ccy)} ({P(openPct)})</div>
+        <div className="pfp-k">{bench?.label ? `Benchmark · ${String(bench.label).slice(0, 22)}` : "Benchmark"}</div>
+        <div className="pfp-v small"><span className={signClass(perf?.bench?.today)}>Today {P(perf?.bench?.today)}</span> · <span className={signClass(perf?.bench?.since)}>Since start {P(perf?.bench?.since, 1)}</span></div>
+        <div className="pfp-k">Portfolio since start (TWR)</div>
+        <div className={`pfp-v small ${signClass(perf?.twr)}`}>{P(perf?.twr, 1)}{perf?.twr != null && perf?.bench?.since != null && <span className={signClass(perf.twr - perf.bench.since)}> · {perf.twr >= perf.bench.since ? "ahead of" : "behind"} benchmark by {fmtPct(Math.abs(perf.twr - perf.bench.since) * 100, 1)}</span>}</div>
+      </div>
+      <PerfLine line={perf?.line} />
+      <div className="seg" style={{ alignSelf: "flex-end" }}>{[["daily", "Daily"], ["open", "Open"]].map(([k, l]) => <button key={k} className={mode === k ? "on" : ""} onClick={() => set({ mode: k })}>{l}</button>)}</div>
+      <div className="pfp-list">
+        {rows.map((r) => {
+          const sec = d.secById.get(r.ref.slice(2));
+          const pl = mode === "daily" ? r.dayBase : r.unrealBase, pct = mode === "daily" ? r.dayPct : r.unrealPct;
+          return (
+            <a key={r.ref} className="pfp-row" href={sec ? href(`stock/${sec.id}`, { view: "tf" }) : undefined}>
+              <span className="pfp-l"><b>{sec?.name || r.ref}</b><span className="small muted">{sec ? `${sec.exchange || sec.country || ""} | ${sec.symbol}` : ""}</span><span className="small muted">BUY {fmtNum(r.qty, 0)} @ {fmtNum(r.avgCost, 2)}</span></span>
+              <span className="pfp-r"><b className="mono">{fmtNum(r.price, 2)}</b><span className={`mono ${signClass(pl)}`}>{money0(pl, ccy)} ({P(pct)})</span></span>
+            </a>);
+        })}
+      </div>
+      <div className="small"><a href={href("portfolio")}>Open Your Portfolio Manager →</a></div>
+    </div>
   );
 }
 
@@ -457,7 +549,7 @@ function FundsWidget({ w, set }) {
   );
 }
 
-const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget, launch: LaunchWidget, guide: GuideWidget };
+const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, pfperf: PfPerfWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget, launch: LaunchWidget, guide: GuideWidget };
 const META = { ...WIDGETS, launch: { label: "Shortcuts section", icon: "⚑", desc: "Central Command, Analysis Centre or User Essentials shortcuts" }, guide: { label: "Guide to Every Page", icon: "☷", desc: "Every menu item with what it is for" } };
 const titleOf = (w) => w.title || (w.type === "launch" ? LAUNCH[w.section]?.[0] : null) || META[w.type]?.label || w.type;
 
