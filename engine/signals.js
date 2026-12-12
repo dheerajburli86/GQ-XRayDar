@@ -16,6 +16,7 @@ import { HORIZONS, lowerBound } from "./calendar.js";
 import { candleSummary } from "./candles.js";
 import { mmaBreakoutSummary } from "./consolidation.js";
 import { technicalRating, packRating } from "./technicalRating.js";
+import { weinstein, weeklyOf, packWeinstein } from "./weinstein.js";
 import { stochastic, adx as adxStudy, supertrend, parabolicSar, ichimoku, cmf, kst,
   aroon, linearRegression, stochRsi, roc, cci, williamsR, trix, ppo, bollinger, squeeze, atrPercent, historicalVolatility,
   choppiness, obv, mfi, pvt, adLine, forceIndex, easeOfMovement, volumeOscillator, relativeVolume, ulcerIndex, turtle,
@@ -414,13 +415,31 @@ export function analyzeSecurity(daily, usdClose, ccClose, bench, ctx = {}, m = M
   else if (tfm.W === "bull" && tfm.M !== "bull") tfShift = "Weekly bullish ahead of monthly";
   else if (tfm.W === "bear" && tfm.M === "bull") tfShift = "Weekly turned bearish inside a monthly uptrend";
 
+  // --- Weinstein stage and Mansfield RS (weekly) against the country index and the country-sector index ---
+  let wein = null;
+  try {
+    wein = packWeinstein(weinstein(daily, bench?.country, bench?.countrySector, {
+      weekly: tfs.W.b, marketWeekly: benchWeekly(bench?.country), sectorWeekly: benchWeekly(bench?.countrySector),
+    }));
+  } catch { wein = null; }
+
   const snapshot = {
     asOf: daily.time[i], bars: n, close: r4(c[i]), closeUsd: r4(usdClose[i]),
     ret, retUsd, tf: tfState, day: dayState, rsc: rscOut,
     agreement, bullSignals: bullList, bearSignals: bearList,
-    stage, mmaTf: tfm, tfShift,
+    stage, mmaTf: tfm, tfShift, wein,
   };
   return { snapshot, tfs, dayEma: { e20, e50, e200, hi52, lo52 } };
+}
+
+// weekly candles of a benchmark, built once per benchmark series (the nightly run reads one index for thousands of
+// stocks; the pipeline wraps the same close array in a new object per stock, so the array is the cache key)
+const WEEKLY = new WeakMap();
+function benchWeekly(bser) {
+  if (!bser?.time?.length || !bser.close || typeof bser.close !== "object") return null;
+  let w = WEEKLY.get(bser.close);
+  if (!w || w.src !== bser.time) { w = weeklyOf(bser); w.src = bser.time; WEEKLY.set(bser.close, w); }
+  return w;
 }
 
 function lastIndexBeforeYear(times, year) {

@@ -68,6 +68,7 @@ const pages = {
   portfolio: page("portfolio", () => import("./pages/Portfolio.jsx")),
   pms: page("pms", () => import("./pages/Pms.jsx")),
   rs: page("rs", () => import("./pages/RelativeStrength.jsx")),
+  weinstein: page("weinstein", () => import("./pages/Weinstein.jsx")),
   screener: page("screener", () => import("./pages/Screener.jsx")),
   early: page("early", () => import("./pages/EarlyStage.jsx")),
   funnel: page("funnel", () => import("./pages/Funnel.jsx")),

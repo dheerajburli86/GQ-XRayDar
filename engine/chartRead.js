@@ -4,6 +4,7 @@
 import { aggregate } from "./indicators.js";
 import { supportResistance } from "./chartTools.js";
 import { candlePatternsAt, CANDLE_PATTERNS } from "./candles.js";
+import { STAGE_INFO, REGIMES } from "./weinstein.js";
 
 const TFN = { D: "Daily", W: "Weekly", M: "Monthly", Q: "Quarterly", Y: "Yearly" };
 const r2 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
@@ -29,6 +30,13 @@ export function describeChart({ sec, snap, bars, tfs = ["D", "W"], mode = null }
   if (r) lines.push(`Against its country index (weekly relative strength): ${r.rising ? "rising" : r.falling ? "falling" : "flat"}${r.turnUp ? ", just turned up" : ""}${r.atHigh ? ", at a 52-week high" : ""}.`);
   if (snap?.stage) lines.push(`Stage: ${snap.stage.label}.`);
   if (snap?.tfShift) lines.push(`${snap.tfShift}.`);
+  const w = snap?.wein;
+  if (w?.st) {
+    const f = (v) => (v == null ? "n/a" : `${v > 0 ? "+" : ""}${v}`);
+    lines.push(`Weinstein: ${STAGE_INFO[w.st].label} (${STAGE_INFO[w.st].name}) since ${w.since}; ${REGIMES[w.reg]?.label || ""}. `
+      + `Mansfield RS vs market ${f(w.mrsM)} (${w.dM > 0 ? "rising" : w.dM < 0 ? "falling" : "flat"}), vs sector ${f(w.mrsS)}. `
+      + `${w.s2a ? "Stage 2A breakout this week. " : ""}${w.s2b ? "Stage 2B pullback this week. " : ""}Top-down market / sector / stock ${w.ok ? "aligned" : "not aligned"}.`);
+  }
   if (mode) lines.push(`View: ${mode}.`);
   return { symbol: sec?.symbol, asOf: snap?.asOf, lines, text: lines.join("\n"), note: "Describes what the chart shows; not a forecast or a recommendation." };
 }

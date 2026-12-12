@@ -20,7 +20,7 @@ export const SCREEN_CATEGORIES = [
   ["Momentum & oscillators", "ta", (f) => f.group === "Momentum" || f.group === "Technical rating"],
   ["Price levels & trends", "ta", (f) => f.group === "Price levels" || f.group === "Trend & MMA" || f.group === "Patterns"],
   ["Returns", "ta", (f) => f.group === "Returns"],
-  ["Relative strength & GLOCOM", "ta", (f) => f.group === "Relative strength" || f.group === "GLOCOM"],
+  ["Relative strength & GLOCOM", "ta", (f) => f.group === "Relative strength" || f.group === "Weinstein stage" || f.group === "GLOCOM"],
   ["Volume & volatility", "ta", (f) => f.group === "Volume & liquidity" || f.group === "Volatility"],
   ["Scores", "ta", (f) => f.group === "Scores"],
   ["Classification & identity", "id", (f) => f.group === "Identity" && !FUND.Valuation.has(f.key)],

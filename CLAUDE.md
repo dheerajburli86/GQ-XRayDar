@@ -909,3 +909,13 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
 - **Portfolio allocation charts** (`src/components/AllocationCharts.jsx`): sector / stock / region / country, pie / bar / both; on the Allocation tab and behind "📊 Show as charts" on Holdings.
 - Home price-chart widget opens `stock/<id>?view=tf`; the stock page honours `?view=`. Heatmap drill titles name the country ("India Sector Heatmap · Bank"); ETF / Indices heatmaps carry the market.
 - **Portfolio Performance widget** (`pfperf` in HomeBoard.jsx, owner 2026-12-11, broker-app style): market value, Daily / Open P/L, benchmark today + since first trade, TWR vs benchmark gap, rebased line (`usePfPerf` shared with the Portfolio widget), holdings with qty @ avg and a Daily / Open toggle.
+
+## Weinstein stage + Mansfield RS (added 2026-12-12, owner's guide PDF)
+
+- Maths: `engine/weinstein.js` (tests `tests/weinstein.test.mjs`, `versions.weinstein`). Weekly bars (`aggregate(b, "W")`), 30-week SMA, slope over 4 weeks with a ±0.5% flat band, stages 1-4; Mansfield RS = (RP / SMA52(RP) - 1) x 100 with RP = asset / benchmark, joined on week key (no lookahead; base resistance is shifted). Regime matrix (Stage 2 Leader / Lagging, Stage 1 RS Divergence, Stage 3 Distribution, Stage 4 Laggard), 2A breakout and 2B pullback signals, top-down gate (market, sector, stock; gate `s12` = Stage 1 or 2, `not4` = tweak 1). Score = 0.6 x stock MRS vs market + 0.4 x sector MRS vs market. Defaults in `WEINSTEIN_DEFAULTS`.
+- Nightly: `analyzeSecurity` stores `snap.wein` (`packWeinstein`) using the country / country-sector GQ indices; screen fields `weinXxx` (group "Weinstein stage", technical) fill after the next engine run. The page has a browser "Scan now" fallback until then.
+- UI: Technical-view tab on the stock page (`WeinsteinPanel`, BSE 500 / S&P 500 or chosen benchmark) and page `weinstein` (Analysis Centre, `src/pages/Weinstein.jsx`). Rules are shown, never a forecast.
+- The GQ agent reads it: `/api/stock` returns `weinstein` (server/lib/analysis.mjs) and the chart read (`engine/chartRead.js`) adds a Weinstein line.
+- The guide's deliverables are in `public/weinstein/`: `weinstein_stage_mrs_v5.pine` (TradingView) and `weinstein_stage_rs.py` (pandas). Both follow the engine's rules and were checked against it on random data (identical stages, MRS, 2A / 2B). Change all three together.
+- Not built: Weinstein alerts (stage change, 2A / 2B) in the alert tick; the screen fields can already be used in screens.
+- engine/** changed: a push redeploys ta-engine and ends a running job; push only between ~07:00 and 02:30 UTC.

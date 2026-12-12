@@ -2,6 +2,7 @@
 import { ETI_CHARACTERISTICS } from "./eti.js";
 import { confluence } from "./confluence.js";
 import { RATING_LABELS, ratingOf } from "./technicalRating.js";
+import { REGIMES } from "./weinstein.js";
 // heatmap colouring, alerts and the natural-language parser all read fields
 // through here, so a "3M return" means the same number everywhere.
 //
@@ -12,7 +13,7 @@ import { RATING_LABELS, ratingOf } from "./technicalRating.js";
 import { PATTERN_INFO } from "./patterns.js";
 const g = (o, path) => path.split(".").reduce((x, k) => (x == null ? x : x[k]), o);
 
-export const FIELD_GROUPS = ["Identity", "Returns", "Price levels", "Trend & MMA", "Technical rating", "Momentum", "Relative strength", "Volatility", "Volume & liquidity", "Patterns", "Fundamentals", "Weight Watcher", "Scores", "GLOCOM", "IMB / ETI"];
+export const FIELD_GROUPS = ["Identity", "Returns", "Price levels", "Trend & MMA", "Technical rating", "Momentum", "Relative strength", "Weinstein stage", "Volatility", "Volume & liquidity", "Patterns", "Fundamentals", "Weight Watcher", "Scores", "GLOCOM", "IMB / ETI"];
 
 const F = [];
 const IDENT = new Set(["wbSector", "wbIndustry", "wbAlso", "wbSource", "symbol", "name", "country", "region", "classification", "sector", "industryGroup", "industry", "subIndustry", "gicsSector", "gicsIndustryGroup", "cap", "capUsd", "capInrCr", "capInrMn", "currency", "assetClass", "etfType"]);
@@ -266,6 +267,31 @@ for (const tf of ["D", "W"]) {
   add(`rsi2Rsc${tf}`, `RSI of RSI of RSC vs country (${T})`, "Relative strength", "num", (r) => X(r)?.rsi2Rsc);
   add(`beta${tf}`, `Beta vs country index (${T}, ${tf === "D" ? "1 year" : "2 years"})`, "Relative strength", "num", (r) => X(r)?.beta);
   add(`corr${tf}`, `Correlation with country index (${T}, ${tf === "D" ? "1 year" : "2 years"})`, "Relative strength", "num", (r) => X(r)?.corr);
+}
+
+// Weinstein stage and Mansfield RS (owner's guide, Dec 2026): weekly, vs the country index and the country-sector index
+{
+  const W = (r) => r.snap?.wein;
+  const G = "Weinstein stage";
+  add("weinStage", "Weinstein stage (1 basing, 2 advancing, 3 topping, 4 declining)", G, "num", (r) => W(r)?.st ?? null);
+  add("weinRegime", "Weinstein stage + RS regime", G, "cat", (r) => (W(r)?.reg ? REGIMES[W(r).reg]?.label ?? null : null), { values: Object.values(REGIMES).map((x) => x.label) });
+  add("weinSince", "Weinstein stage began (week)", G, "text", (r) => W(r)?.since ?? null);
+  add("weinMrsMarket", "Mansfield RS vs market % (weekly, 52-week base)", G, "num", (r) => W(r)?.mrsM ?? null);
+  add("weinMrsMarketRising", "Mansfield RS vs market rising (4 weeks)", G, "bool", (r) => (W(r)?.dM == null ? null : W(r).dM > 0));
+  add("weinMrsSector", "Mansfield RS vs sector % (weekly)", G, "num", (r) => W(r)?.mrsS ?? null);
+  add("weinMrsCrossUp", "Mansfield RS crossed above zero this week", G, "bool", (r) => W(r)?.xUp ?? null);
+  add("weinSmaSlope", "30-week SMA slope % (4 weeks)", G, "pct", (r) => W(r)?.slp ?? null);
+  add("weinPctFromSma", "% from 30-week SMA", G, "pct", (r) => W(r)?.fromSma ?? null);
+  add("weinMarketStage", "Market (country index) Weinstein stage", G, "num", (r) => W(r)?.mkt ?? null);
+  add("weinSectorStage", "Sector index Weinstein stage", G, "num", (r) => W(r)?.sec ?? null);
+  add("weinSectorMrs", "Sector Mansfield RS vs market %", G, "num", (r) => W(r)?.secM ?? null);
+  add("weinSectorMrsRising", "Sector Mansfield RS vs market rising (4 weeks)", G, "bool", (r) => (W(r)?.secD == null ? null : W(r).secD > 0));
+  add("weinAligned", "Top-down aligned (market, sector and stock)", G, "bool", (r) => W(r)?.ok ?? null);
+  add("weinBreakout2A", "Stage 2A breakout this week", G, "bool", (r) => W(r)?.s2a ?? null);
+  add("weinPullback2B", "Stage 2B pullback this week", G, "bool", (r) => W(r)?.s2b ?? null);
+  add("weinWeeksSince2A", "Weeks since the last Stage 2A breakout (within 52)", G, "num", (r) => W(r)?.w2a ?? null);
+  add("weinWeeksSince2B", "Weeks since the last Stage 2B pullback (within 52)", G, "num", (r) => W(r)?.w2b ?? null);
+  add("weinScore", "Weinstein leadership score (0.6 stock + 0.4 sector MRS)", G, "num", (r) => W(r)?.score ?? null);
 }
 
 // volume & liquidity

@@ -13,6 +13,7 @@ import { href, navigate } from "../lib/router.js";
 import { PageHead, Badge, Pct, Loading, Seg, Select, STAGE_BADGE, TREND_BADGE, Kpi, Tabs } from "../components/ui.jsx";
 import { CompanyNews } from "../components/CompanyNews.jsx";
 import { TvChart, ChartSync } from "../components/TvChart.jsx";
+import { WeinsteinPanel } from "../components/WeinsteinPanel.jsx";
 import { LiveQuote, IntradayChart } from "../components/Live.jsx";
 import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
 import { aggregate, rsc, rsi as rsiCalc } from "../../engine/indicators.js";
@@ -66,6 +67,9 @@ export default function Stock({ route }) {
   // a link may ask for a view (?view=tf from the home price chart, owner 2026-12-11)
   const askedView = ["tf", "fa", "ta"].includes(route?.query?.view) ? route.query.view : null;
   useEffect(() => { if (askedView && askedView !== view) setView(askedView); }, [askedView]); // eslint-disable-line react-hooks/exhaustive-deps
+  // and a tab (?tab=weinstein from the Weinstein screen)
+  const askedTab = route?.query?.tab || null;
+  useEffect(() => { if (askedTab && askedTab !== tab) setTab(askedTab); }, [askedTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [layout, setLayout] = usePersistent("stock.layout", "split");
   const [showInd, setShowInd] = useState(false);
   const [mode, setMode] = useState("price");
@@ -116,8 +120,8 @@ export default function Stock({ route }) {
   const curView = view === "fa" && !isStock ? "ta" : view;
   const TABS = {
     fa: [["fin", "Financial analysis"], ["desc", "Overview"], ["peers", "Relative valuation (peers)"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
-    ta: [["tech", "Technical rating & states"], ["inflect", "Inflections"], ["score", "Scores & fundamentals"], ["news", "Real-time news"], ["notes", "Notes"]],
-    tf: [...(isStock ? [["fin", "Financial analysis"], ["peers", "Relative valuation (peers)"]] : []), ["tech", "Technical rating & states"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["inflect", "Inflections"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
+    ta: [["tech", "Technical rating & states"], ["weinstein", "Weinstein Stage & Mansfield RS"], ["inflect", "Inflections"], ["score", "Scores & fundamentals"], ["news", "Real-time news"], ["notes", "Notes"]],
+    tf: [...(isStock ? [["fin", "Financial analysis"], ["peers", "Relative valuation (peers)"]] : []), ["tech", "Technical rating & states"], ["weinstein", "Weinstein Stage & Mansfield RS"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["inflect", "Inflections"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
   };
   const tabs = TABS[curView].filter(([k]) => isStock || !["desc", "fin", "peers", "consensus"].includes(k));
   const curTab = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
@@ -208,6 +212,7 @@ export default function Stock({ route }) {
           <Tabs value={curTab} onChange={setTab} tabs={tabs.map(([k, l, soon]) => ({ value: k, label: l, soon }))} />
           {curTab === "fin" && (sec.country === "India" ? <CompanyFinancials sec={sec} /> : <div className="card"><h3>Fundamentals</h3>{data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}</div>)}
           {curTab === "peers" && <div className="card"><h3>Peer Comparison</h3><PeerComparison sec={sec} /></div>}
+          {curTab === "weinstein" && <WeinsteinPanel sec={sec} daily={data?.inst} />}
           {curTab === "tech" && data?.inst && <TechnicalRatingPanel daily={data.inst} />}
           {curTab === "tech" && <div className="grid g2">
             <div className="card"><h3>Timeframe States</h3>

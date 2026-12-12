@@ -8,7 +8,7 @@ const NAV_RAW = [
   // "Start" and "Main" are drawn without a heading (Dec 9 2026 meeting): the items speak for themselves
   ["Start", [["home", "⌂", "Home"], ["market", "◎", "Central Command", [["market?m=C:India", "🇮🇳", "Indian Central Command"], ["market?m=C:United States", "🇺🇸", "US Central Command"], ["market?m=G", "🌐", "Global Central Command"]]]]],
   ["Main", [
-    ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectors", "▤", "Sectoral (Coming Soon)"]]],
+    ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["weinstein", "④", "Weinstein Stage & Mansfield RS"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectors", "▤", "Sectoral (Coming Soon)"]]],
     ["dhome", "⧉", "Derivatives", [["dhome", "⧉", "Derivatives Dashboard"], ["dchain", "⋮", "Option Chain"], ["dfut", "⇉", "Futures & Rollover"], ["dvol", "≈", "Volatility Lab"], ["dstrat", "⟁", "Strategy Builder"], ["drisk", "⚖", "Portfolio Risk"], ["dexpiry", "⏱", "Expiry & Events"], ["dunusual", "⚡", "Unusual Activity"], ["dscreen", "⚲", "Derivatives Screener"], ["dresearch", "⟲", "Derivatives Research"]]],
     ["scanners", "⌖", "Screener", [["scanners", "⌖", "Pre-Built Screener"], ["screener", "⚲", "Create Your Own Screener"], ["early", "◷", "Early-Stage Scanner"], ["rs", "↗", "Relative Strength"], ["imbeti", "◈", "IMB / ETI Characteristics"]]],
     ["funnel", "▽", "Global Sky Eye"],
@@ -78,6 +78,7 @@ const PAGE_WORDS = {
   xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", finxray: "gq finxray alerts whatsapp telegram notifications gquants", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", indices: "indices cw ew house index",
   ewcw: "ewcw ew cw equal weight cap weight participation", ww: "ww weight watcher weights", myindex: "my indices custom index",
   chart: "chart lab charts", "screens/RSIACC": "rsiacc rsi acc", "screens/RSCACC": "rscacc rsc acc", "screens/RSIMMA": "rsimma rsi mma", "screens/RSCMMA": "rscmma rsc mma",
+  weinstein: "weinstein stage analysis mansfield relative strength rs stage 1 2 3 4 basing advancing topping declining 30 week sma breakout pullback 2a 2b top down",
   orb: "opening range orb breakout market sessions hours open close world markets", brp: "brp basket relative", tiles: "tiles multi tile multitile", workspace: "workspace multi chart multichart", indicators: "indicator library indicators",
   scanners: "scanners scanner scan pre-built screens prebuilt ready made", rs: "relative strength rs rsc", screener: "screener screen filter build your own screens custom screen", early: "early stage scanner", imbeti: "imb eti characteristics", funnel: "funnel opportunity global sky eye skyeye",
   rotation: "rotation sector rotation", glocom: "glocom locom", gport: "glocom portfolios category portfolios", breadth: "breadth market breadth advance decline", breadthan: "breadth analyser ccr reverse ccr",
@@ -115,6 +116,7 @@ export const WHAT = {
   "analysis?view=fa": "Fundamental only: company, financial statements (P&L, balance sheet, cash flow), valuation and peers. No chart.",
   "analysis?view=ta": "Technical only: charts, indicators, technical rating and relative strength.",
   "analysis?view=tf": "Chart and financial results side by side.",
+  weinstein: "Weinstein stage analysis with Mansfield relative strength: stage 1-4 on the weekly chart, market → sector → stock check, Stage 2A breakouts and 2B pullbacks, ranked.",
   sectors: "Every sector of India, the US or the world, with returns weighted by market cap, so larger companies count for more; also breadth and the leading stocks.",
   research: "AI Research Report: a written report on one company (snapshot, business, results, valuation, technicals, risks), drafted by the GQ Agent.",
   dmf: "Coming soon: mutual funds of India, the US and the world: returns, holdings, costs and comparisons.",
