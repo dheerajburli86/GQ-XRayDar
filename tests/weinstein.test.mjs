@@ -125,3 +125,35 @@ test("chart read and fields mention the stored Weinstein reading", async () => {
   assert.match(out.text, /Weinstein: Stage 2 \(Advancing/);
   assert.match(out.text, /Stage 2B pullback this week/);
 });
+
+test("Weinstein alerts: once a week per event, stage change only in the week it began, aligned carries the week before", async () => {
+  const { weinAlertCheck, weinRuleRows, describeWeinRule } = await import("../engine/weinsteinAlerts.js");
+  const row = (w, asOf = "2026-12-09") => ({ sec: { id: "a", symbol: "A", country: "India", assetClass: "Stock" }, snap: { asOf, wein: w } });
+  const base = { st: 2, since: "2026-12-08", reg: "leader", mrsM: 12.5, dM: 3, s2a: true, s2b: false, xUp: false, ok: true, score: 9 };
+  // stage began this week -> fires; the key is the week's, so Wednesday and Friday give the same key
+  const a = weinAlertCheck({ event: "stage" }, row(base));
+  const b = weinAlertCheck({ event: "stage" }, row(base, "2026-12-11"));
+  assert.ok(a && b && a.key === b.key);
+  assert.match(a.text, /entered Stage 2/);
+  // a stage that began weeks ago is not a change
+  assert.equal(weinAlertCheck({ event: "stage" }, row({ ...base, since: "2026-11-02" })), null);
+  // only the chosen stage
+  assert.equal(weinAlertCheck({ event: "stage", toStage: 4 }, row(base)), null);
+  assert.ok(weinAlertCheck({ event: "stage", toStage: 2 }, row(base)));
+  // 2A / 2B / cross
+  assert.ok(weinAlertCheck({ event: "s2a" }, row(base)).key.startsWith("2A:"));
+  assert.equal(weinAlertCheck({ event: "s2b" }, row(base)), null);
+  assert.equal(weinAlertCheck({ event: "crossup" }, row(base)), null);
+  // aligned carries the previous week's key, a different week
+  const al = weinAlertCheck({ event: "aligned" }, row(base));
+  assert.ok(al.prevKey && al.prevKey !== al.key && al.prevKey.startsWith("ok:"));
+  assert.equal(weinAlertCheck({ event: "aligned" }, row({ ...base, ok: false })), null);
+  // no stored reading -> nothing
+  assert.equal(weinAlertCheck({ event: "s2a" }, { sec: { id: "x" }, snap: { asOf: "2026-12-09" } }), null);
+  // targets
+  const rows = [row(base), { sec: { id: "b", country: "United States", assetClass: "Stock" }, snap: {} }, { sec: { id: "c", country: "India", assetClass: "ETF" }, snap: {} }];
+  assert.deepEqual(weinRuleRows({ target: { country: "India" } }, rows).map((r) => r.sec.id), ["a"]);
+  assert.deepEqual(weinRuleRows({ target: { ids: ["b"] } }, rows).map((r) => r.sec.id), ["b"]);
+  assert.deepEqual(weinRuleRows({ target: { watchlistId: "w" } }, rows, { w: { ids: ["c"] } }).map((r) => r.sec.id), ["c"]);
+  assert.equal(describeWeinRule({ event: "stage", toStage: 2 }), "Weinstein: enters Stage 2");
+});

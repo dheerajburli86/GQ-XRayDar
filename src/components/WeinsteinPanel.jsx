@@ -13,6 +13,7 @@ import { majorCurrency } from "../../engine/fx.js";
 import { countryFamily } from "../../engine/geography.js";
 import { weinstein, weeklyOf, WEINSTEIN_DEFAULTS, STAGE_INFO, REGIMES } from "../../engine/weinstein.js";
 import { fmtNum } from "../../engine/format.js";
+import { WeinAlertButton } from "./WeinAlerts.jsx";
 
 export const STAGE_COLOR = { 1: "#ca8a04", 2: "#16a34a", 3: "#ea580c", 4: "#dc2626" };
 const num = (v) => typeof v === "number" && Number.isFinite(v);
@@ -122,6 +123,7 @@ export function WeinsteinPanel({ sec, daily }) {
             <Seg value={gate} onChange={setGate} title="Market condition the top-down check asks for" options={[{ value: "s12", label: "Market in Stage 1 or 2" }, { value: "not4", label: "Market not in Stage 4" }]} />
           </div>
         </div>
+        <div className="row wrap" style={{ gap: 8 }}><WeinAlertButton sec={sec} /></div>
         <div className="small muted">Weekly candles ({wtd ? `the last one is the week so far, to ${lastDay}` : `to ${lastDay}`}). Market: {benches?.m?.label || "—"}{benches?.m?.usd ? " (ratio taken in USD)" : ""}. Sector: {sectorLabel || "no sector index for this instrument"}.</div>
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8 }}>
           <div className="kpi"><span className="l">Stage</span><div><StageBadge stage={L.stage} /></div><span className="small muted">since {L.since || "—"} · {STAGE_INFO[L.stage]?.action}</span></div>

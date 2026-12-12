@@ -67,7 +67,7 @@ export const DERIV_HELP = {
 
 export const ALERT_TAB_HELP = {
   indicator: "Alerts on one chart signal (RSI, MACD, averages, highs ...) for a stock or a whole watchlist. Fires once, on the candle where the condition becomes true.",
-  combo: "Alerts that need several conditions together, across the whole market or a watchlist, country or sector.",
+  combo: "Alerts that need several conditions together, across the whole market or a watchlist, country or sector. Weinstein alerts (stage change, Stage 2A / 2B, Mansfield RS crossing zero, becoming top-down aligned) are here too, at most once a week per stock.",
   deriv: "Alerts on futures and options: open interest, put-call ratio, volatility, the F&O ban list and your practice positions.",
   inbox: "Every alert that has fired, newest first, and where it was delivered.",
   telegram: "Link Telegram to get alerts as messages, and choose daily or weekly summaries.",

@@ -46,6 +46,7 @@ import { runEtfInfo } from "../cli/etfInfoJob.mjs";
 import { runPriceRepair } from "../cli/priceRepairJob.mjs";
 import { RULES, DEFAULT_PARAMS, normalizeParams, describeRule, evaluateRule } from "../engine/rules.js";
 import { ALERT_TEMPLATES } from "../engine/alerts.js";
+import { WEIN_ALERT_EVENTS, describeWeinRule } from "../engine/weinsteinAlerts.js";
 import { FIELD, FIELDS, FIELD_GROUPS } from "../engine/fields.js";
 import { createAudit } from "./lib/audit.mjs";
 import { createTokens, API_SCOPES } from "./lib/tokens.mjs";
@@ -306,7 +307,22 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       if (b.template !== "custom" && !ALERT_TEMPLATES.some((t) => t.id === b.template)) throw new HttpError(400, "unknown template");
       for (const c of b.conditions || []) if (!FIELD[c.field]) throw new HttpError(400, `unknown field ${c.field}`);
       rule = { id: `t${Date.now().toString(36)}`, template: b.template, conditions: b.conditions, universe: b.universe || {}, enabled: true, name: b.name || ALERT_TEMPLATES.find((t) => t.id === b.template)?.name || "Custom rule" };
-    } else throw new HttpError(400, "give either rule (+ instrument or watchlist) or template");
+    } else if (b.weinstein) {
+      // Weinstein alert: {weinstein: "stage"|"s2a"|"s2b"|"crossup"|"aligned", toStage?, instrument? | watchlist? | country?}
+      if (!WEIN_ALERT_EVENTS[b.weinstein]) throw new HttpError(400, `weinstein must be one of ${Object.keys(WEIN_ALERT_EVENTS).join(", ")}`);
+      const toStage = b.toStage == null || b.toStage === "" ? null : +b.toStage;
+      if (toStage != null && ![1, 2, 3, 4].includes(toStage)) throw new HttpError(400, "toStage must be 1, 2, 3 or 4");
+      let target = {};
+      if (b.watchlist) { const wl = findWatchlist(wls, b.watchlist); if (!wl) throw new HttpError(404, `watchlist "${b.watchlist}" not found`); target = { watchlistId: wl.id, watchlistName: wl.name }; }
+      else if (b.instrument || b.instrumentId) {
+        const c = await data.resolve(b.instrument || b.instrumentId);
+        if (!c.length) throw new HttpError(404, `no instrument matches "${b.instrument || b.instrumentId}"`);
+        if (c.length > 1 && !c.every((x) => x.symbol === c[0].symbol)) return { ambiguous: true, candidates: c.map((x) => ({ id: x.id, symbol: x.symbol, name: x.name, country: x.country })) };
+        target = { ids: [c[0].id], symbol: c[0].symbol };
+      } else if (b.country) target = { country: String(b.country).slice(0, 60) };
+      const base = { kind: "weinstein", event: b.weinstein, toStage };
+      rule = { id: `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...base, target, enabled: true, name: `${target.symbol || target.watchlistName || target.country || "All stocks"}: ${describeWeinRule(base)}`, createdAt: new Date().toISOString(), source: b.source || "web" };
+    } else throw new HttpError(400, "give either rule (+ instrument or watchlist), template, or weinstein");
     await userdata.putDoc(u.id, "alerts.rules", [...rules, rule]);
     return rule;
   });

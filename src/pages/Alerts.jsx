@@ -26,6 +26,8 @@ import { DERIV_ALERT_RULES, DERIV_ALERT_GROUPS, describeDerivRule, evaluateDeriv
 import { getDerivApi } from "../data/derivApi.js";
 import { useAsync } from "../lib/useAsync.js";
 import { ShareButton } from "../components/Share.jsx";
+import { WeinAlerts } from "../components/WeinAlerts.jsx";
+import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
 import { RULE_HELP, TEMPLATE_HELP, DERIV_HELP, ALERT_TAB_HELP } from "../lib/help/alertHelp.js";
 
 const TFL = { D: "daily", W: "weekly", M: "monthly" };
@@ -62,7 +64,18 @@ export default function Alerts({ route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.query.fromScreen]);
 
-  const matches = useMemo(() => evaluateAlerts(rules, d.rows, wls, sectorCtx, d.info.asOf), [rules, d.rows, wls, sectorCtx, d.info.asOf]);
+  const matches = useMemo(() => {
+    const out = evaluateAlerts(rules, d.rows, wls, sectorCtx, d.info.asOf);
+    // Weinstein rules: same check as the server (engine/weinsteinAlerts.js), keyed once per week
+    for (const r of rules) {
+      if (r.kind !== "weinstein" || r.enabled === false) continue;
+      for (const row of weinRuleRows(r, d.rows, wls)) {
+        const m = weinAlertCheck(r, row, d.info.asOf);
+        if (m) out.push({ ruleId: r.id, key: `${r.id}|${row.sec.id}|${m.key}`, id: row.sec.id, symbol: row.sec.symbol, name: row.sec.name, asOf: row.flat?.asOf || d.info.asOf, detail: m.text });
+      }
+    }
+    return out;
+  }, [rules, d.rows, wls, sectorCtx, d.info.asOf]);
   useEffect(() => {
     const seen = new Set(inbox.map((x) => x.key));
     const fresh = matches.filter((m) => !seen.has(m.key)).map((m) => ({ ...m, firstSeen: new Date().toISOString(), read: false }));
@@ -82,7 +95,7 @@ export default function Alerts({ route }) {
   const [tab, setTab] = useState(route.query.tab || "indicator");
   const acct = useAccount();
   const indicatorRules = rules.filter((r) => r.kind === "indicator");
-  const comboRules = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti");
+  const comboRules = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein");
   return (
     <div className="stack">
       <PageHead title="Alerts" sub={`Data as of ${d.info.asOf}. ${acct.serverOn ? (acct.me?.telegramLinked ? `Delivered on Telegram${acct.me.telegramName ? ` to ${acct.me.telegramName}` : ""} and in this inbox.` : "Link Telegram (Telegram & summaries tab) to get alerts as messages.") : "Previewed in this app; Telegram delivery needs the TA server connected."}`}>
@@ -97,6 +110,7 @@ export default function Alerts({ route }) {
       {tab === "card" && <CardTab wls={wls} rules={indicatorRules} />}
       {tab === "combo" && <div className="grid g2">
         <div className="stack">
+          <WeinAlerts />
           {comboRules.map((r) => {
             const t = templateById(r.template);
             const n = matches.filter((m) => m.ruleId === r.id).length;

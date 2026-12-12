@@ -34,6 +34,7 @@ export const MODEL_VERSIONS = {
   projection: "1.0 target / measured / ATR / percent / analogue / slope",
   seasonality: "1.0 close-to-close by weekday and month, average yearly path",
   tpo: "1.0 market profile from candles (one letter per candle), 70% value area",
+  weinsteinAlerts: "1.0 stage change / 2A / 2B / MRS cross above zero / became top-down aligned, keyed by calendar week, first sight silent",
   weinstein: "1.0 weekly 30-week SMA stage (slope over 4 weeks, flat band 0.5%), Mansfield RS on a 52-week base vs country and country-sector index (joined on the calendar week), Stage 2A breakout (prior 12-week high, 1.5x 10-week volume, MRS > 0 rising), Stage 2B pullback (low within 3% of a rising SMA, bullish close, pullback week on below-average volume), top-down gate, score 0.6 / 0.4",
   consolidationBreakout: "1.1 yellow/red fan on log price, on RSC, on RSI (RSIMMA) and on RSI of RSC (RSAACC); first fan after a gap, >= 15 candles of history (calibrated on the owner's dated examples, 43 of 53)",
 };

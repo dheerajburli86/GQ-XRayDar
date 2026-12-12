@@ -4,6 +4,7 @@
 //   indicator  {kind:"indicator", rule, params, tf, target:{instrumentId|watchlistId}}
 //              the 17 single-indicator rules; fires on an EDGE of its candle
 //   template   {template:"rsc_mma"|...|"custom", conditions?, universe}
+//   weinstein  {kind:"weinstein", event, toStage?, target:{ids|watchlistId|country}}  once a week per event
 //              multi-condition screens on the stored snapshot
 //
 // A (user, rule, instrument, candle) fires once: the UNIQUE key on
@@ -18,6 +19,7 @@ import { DERIV_ALERT_RULES, evaluateDerivRule, marketView, positionView, PRIORIT
 import { decodeDay } from "../../engine/deriv/codec.js";
 import { enrichChain } from "../../engine/deriv/chain.js";
 import { ETI_BY_KEY, etiAnswer } from "../../engine/eti.js";
+import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
 
 const TF = { D: "daily", W: "weekly", M: "monthly" };
 
@@ -190,7 +192,24 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           if (eventId) fired.push({ eventId, symbol: sec?.symbol || `ETI #${c.company_id}`, text, asOf: c.as_of, priority: r.priority || "normal", kind: "eti" });
         }
       }
-      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti");
+      // ---- Weinstein: stage change / 2A / 2B / RS cross / became aligned, once per week (engine/weinsteinAlerts.js) ----
+      for (const r of rules.filter((x) => x.kind === "weinstein")) {
+        const silent = !(await seeded(u.id, r.id)); // first sight: what already holds is recorded, not announced
+        if (silent) await record(u.id, r.id, "__seed__", "seed", { seededAt: new Date().toISOString() }, true);
+        for (const row of weinRuleRows(r, st.rows, wls)) {
+          const m = weinAlertCheck(r, row, st.info.asOf);
+          if (!m) continue;
+          let quiet = silent;
+          if (!quiet && m.prevKey) {
+            const { rows: was } = await pool.query(`select 1 from tas_alert_event where user_id = $1 and rule_id = $2 and instrument_id = $3 and bar_key = $4 limit 1`, [u.id, r.id, row.sec.id, m.prevKey]);
+            quiet = was.length > 0; // aligned the week before too: still aligned, not new
+          }
+          const asOf = row.flat?.asOf || st.info.asOf;
+          const eventId = await record(u.id, r.id, row.sec.id, m.key, { kind: "weinstein", event: r.event, text: m.text, asOf }, quiet);
+          if (eventId && !quiet) fired.push({ eventId, symbol: row.sec.symbol, text: m.text, asOf, priority: r.priority || "normal", kind: "weinstein" });
+        }
+      }
+      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein");
       if (tmpl.length) {
         let sectorCtx = null;
         if (tmpl.some((r) => r.template === "sector_rsc_ewcw")) {

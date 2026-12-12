@@ -9,6 +9,7 @@ import { navigate, href } from "../lib/router.js";
 import { PageHead, Seg, Select, Tabs, Badge, Kpi } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { InstrumentPicker, sizeColumn, watchColumn, symbolColumn, nameColumn } from "../components/pickers.jsx";
+import { WeinAlerts } from "../components/WeinAlerts.jsx";
 import { WeinsteinPanel, StageBadge, RegimeBadge, sectorIndexRef, STAGE_COLOR } from "../components/WeinsteinPanel.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { loadInstrument, defaultBenchmark } from "../lib/series.js";
@@ -179,6 +180,7 @@ function Screen() {
             { key: "ok", label: "Sector passes", value: (r) => (r.stage === 2 && r.mrs > 0 && r.up > 0 ? 1 : 0), render: (r) => (r.stage === 2 && r.mrs > 0 && r.up > 0 ? <b style={{ color: "#16a34a" }}>✓</b> : <span className="muted">✗</span>) },
             { key: "n", label: "Stocks", num: true, value: (r) => r.n }, { key: "s2", label: "In Stage 2", num: true, value: (r) => r.s2 }, { key: "lead", label: "Stage 2 Leaders", num: true, value: (r) => r.lead }, { key: "aligned", label: "Aligned", num: true, value: (r) => r.aligned }]} />
       </>}
+      <WeinAlerts defaultCountry={market === "Global" ? null : market} />
     </div>
   );
 }
