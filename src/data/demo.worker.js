@@ -66,6 +66,7 @@ const api = {
   async stockExtras() { return null; },
   async etfAum() { return []; },
   async etfPerformance() { return []; },
+  async macroBreadth() { return { breadth: [], index: [] }; },
   async fundamentals() { return null; },
   async glocomScopes() { return Object.keys(sink.glocomGroups || {}); },
   async glocomGroups(key) { return sink.glocomGroups?.[key] || null; },

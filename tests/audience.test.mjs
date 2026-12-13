@@ -29,7 +29,7 @@ test("menu names and order from the Dec 9 2026 meeting", () => {
   assert.equal(flat.get("analysis>sectors"), "Sectoral (Coming Soon)");
   assert.ok(NO_HEADING.has("Start") && NO_HEADING.has("Main"));
   const main = NAV_TREE.find(([g]) => g === "Main")[1].map(([k]) => k);
-  assert.deepEqual(main, ["analysis", "dhome", "scanners", "funnel", "macro", "heatmap", "portfolio"]);
+  assert.deepEqual(main, ["analysis", "dhome", "scanners", "funnel", "macro", "mktmacro", "heatmap", "portfolio"]);
 });
 
 test("Heatmaps: no Sector or Watchlist Heatmap, Cross Asset Comparison right after Global", () => {

@@ -102,6 +102,7 @@ const pages = {
   dmf: page("dmf", () => import("./pages/DataSoon.jsx")),
   dmacro: page("dmacro", () => import("./pages/DataSoon.jsx")),
   macro: page("macro", () => import("./pages/Macro.jsx")),
+  mktmacro: page("mktmacro", () => import("./pages/MarketMacro.jsx")),
   idx: page("idx", () => import("./pages/IndicesHub.jsx")),
   settings: page("settings", () => import("./pages/Settings.jsx")),
   chart: page("chart", () => import("./pages/ChartLab.jsx")),

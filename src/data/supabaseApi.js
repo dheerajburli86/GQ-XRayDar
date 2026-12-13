@@ -188,6 +188,14 @@ export function createSupabaseApi(url, key) {
     async rotationScopes() { return (await all("tas_rotation", "scope_key")).map((r) => r.scope_key); },
     async etiRows() { return all("tas_eti_characteristic", "company_id,characteristic,framework,isin,nse_symbol,bse_code,company_name,instrument_id,as_of,meets,value,note,method_version,synced_at", undefined, "company_id"); },
     async etfAum() { try { return await all("tas_etf_info", "symbol,aum:info->aum"); } catch { return []; } },
+    // Market Macro Analytics: month-end breadth and index closes (tas_macro_breadth / tas_macro_index, built by pg_cron)
+    async macroBreadth(market) {
+      const [breadth, index] = await Promise.all([
+        all("tas_macro_breadth", "month,as_of,threshold,cap_ccy,n200,a200,n50,a50", (q) => q.eq("market", market)),
+        all("tas_macro_index", "symbol,name,month,as_of,close", (q) => q.eq("market", market)),
+      ]);
+      return { breadth, index };
+    },
     // ETF fund performance from the heatmap's etf_performance (read-only; price returns, no dividends)
     async etfPerformance() {
       if (perfCache && Date.now() - perfCache.at < 30 * 60_000) return perfCache.p;
