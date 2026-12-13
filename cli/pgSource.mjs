@@ -60,13 +60,26 @@ export function pgSource(pool, { warmupDays = 400, minCalendarCount = 50, log = 
       // block of whole instruments, so assembling them independently is safe
       const chunks = [];
       for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150));
-      await mapLimit(chunks, readParallel, async (chunk) => {
-        const { rows } = await pool.query({
-          text: `select instrument_id::text, date::text, open, high, low, close, volume from price_history
-                  where instrument_id = any($1::uuid[]) and date >= $2 and close is not null and close > 0
-                  order by instrument_id, date`,
-          values: [chunk, from], rowMode: "array",
-        });
+      // A chunk that hits the statement timeout (57014) is split in half and read again, down to one instrument,
+      // so a busy database slows the read instead of ending the run (run_20261212120226 died on Thailand this way).
+      const readChunk = async (chunk) => {
+        let rows;
+        try {
+          ({ rows } = await pool.query({
+            text: `select instrument_id::text, date::text, open, high, low, close, volume from price_history
+                    where instrument_id = any($1::uuid[]) and date >= $2 and close is not null and close > 0
+                    order by instrument_id, date`,
+            values: [chunk, from], rowMode: "array",
+          }));
+        } catch (e) {
+          if (e?.code === "57014" && chunk.length > 1) {
+            const h = chunk.length >> 1;
+            log(`bars: statement timeout on ${chunk.length} instruments, reading ${h} + ${chunk.length - h}`);
+            await readChunk(chunk.slice(0, h)); await readChunk(chunk.slice(h));
+            return;
+          }
+          throw e;
+        }
         let cur = null, curId = null;
         const flush = () => { if (cur) out.set(curId, finish(cur)); };
         for (const r of rows) {
@@ -77,7 +90,8 @@ export function pgSource(pool, { warmupDays = 400, minCalendarCount = 50, log = 
           cur.volume.push(r[6] != null ? +r[6] : 0);
         }
         flush();
-      });
+      };
+      await mapLimit(chunks, readParallel, readChunk);
       // tas_price_repair: provider-checked fixes for impossible stored prices (cli/priceRepairJob.mjs)
       const { rows: rep } = await pool.query(`select instrument_id, date::text d, action, open, high, low, close, volume from tas_price_repair
         where action in ('replace','drop') and instrument_id = any($1)`, [ids]).catch(() => ({ rows: [] }));
