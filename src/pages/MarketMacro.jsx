@@ -126,6 +126,7 @@ export default function MarketMacro() {
             {div && <Kpi label="Rally reading (last 3 years)" value={{ narrow: "Narrow", mixed: "Mixed", broad: "Broad", "off-high": "Index off its high" }[div.reading]} sub={`Index ${div.nearHigh ? "within 3% of" : "below"} its 3-year month-end high; breadth at the ${Math.round(div.breadthPctile * 100)}th percentile of its range`} cls={div.narrow ? "neg" : ""} />}
           </div>}
           <div className="card" style={{ marginTop: 12 }}>
+            <h3 style={{ margin: "0 0 6px" }}>Index And Breadth Chart</h3>
             <Exhibit rows={rows} cmpIdx={cmpIdx} onPick={(i) => setPick(rows[i].month)} title={title} indexName={indexName} maLabel={maLabel} source={source} />
             <div className="small muted">Green = the month compared with (the highest index month in view, or the bar you click). Orange = the latest session.</div>
           </div>

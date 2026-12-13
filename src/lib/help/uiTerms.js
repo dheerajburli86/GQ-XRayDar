@@ -3,6 +3,10 @@
 const T = (key, m, title, full, what, why, how) => ({ key, m: [].concat(m), title, full, what, why, how });
 
 export const UI_TERMS = [
+  // ---------- table tools (every table) ----------
+  T("ui-columns", [/^⚙? ?columns$/], "Columns", null, "Choose which columns the table shows and in what order.", "Keeps only what you need on screen.", "Tick or untick columns; your choice is remembered for this table."),
+  T("ui-csv", [/^csv$/], "CSV download", "CSV = Comma-Separated Values.", "Downloads the table as a plain text file that Excel, Google Sheets or any program can open.", "To keep the numbers or work on them elsewhere.", "Click it to save the file."),
+  T("ui-excel", [/^excel$/], "Excel download", null, "Downloads the table as an Excel file (.xlsx).", "Opens straight in Excel with the columns already set up.", "Click it to save the file."),
   // ---------- option chain and derivatives tabs ----------
   T("ui-chain", [/^chain$/, /by contract/], "Chain", null,
     "The main option-chain table: every strike price in one row, calls on the left, puts on the right, with price, change, open interest, volume and volatility.",
