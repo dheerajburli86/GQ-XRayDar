@@ -21,10 +21,12 @@
     "test:server": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://postgres@localhost:5433/postgres} node --test tests/server.test.mjs tests/community.test.mjs"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@supabase/supabase-js": "^2.98.0",
     "exceljs": "^4.4.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
+    "jszip": "^3.10.2",
     "lightweight-charts": "^5.1.0",
     "pg": "^8.13.1",
     "react": "^19.2.0",

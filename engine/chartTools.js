@@ -207,3 +207,81 @@ export function lineBreak(b, n = 3) {
   }
   return lines;
 }
+
+/**
+ * Range bars from daily candles: every bar spans exactly `range` between its high and low; a new bar starts when price
+ * travels a full range. Each day is walked open -> (low then high on an up day, high then low on a down day) -> close.
+ * Built from daily data, so it is an approximation of tick range bars. Transformed prices: never treated as traded OHLC.
+ */
+export function rangeBars(b, range = defaultBox(b)) {
+  const out = [];
+  if (!b.close.length || !(range > 0)) return { range, bars: out };
+  let o = b.open?.[0] ?? b.close[0], hi = o, lo = o;
+  const walk = (p, time) => {
+    while (true) {
+      if (p > hi) hi = p;
+      if (p < lo) lo = p;
+      if (hi - lo < range) return;
+      // close the bar at the edge reached and start the next one from there
+      const up = p >= o;
+      const close = up ? lo + range : hi - range;
+      out.push({ time, open: o, high: up ? close : hi, low: up ? lo : close, close, up });
+      o = close; hi = close; lo = close;
+      if ((up && p <= close) || (!up && p >= close)) return;
+    }
+  };
+  for (let i = 0; i < b.close.length; i++) {
+    const op = b.open?.[i] ?? b.close[i], h = b.high?.[i] ?? b.close[i], l = b.low?.[i] ?? b.close[i], c = b.close[i];
+    const path = c >= op ? [op, l, h, c] : [op, h, l, c];
+    for (const p of path) walk(p, b.time[i]);
+  }
+  return { range, bars: out };
+}
+
+/** Previous day / week / month high and low from daily candles (the last COMPLETE period before the newest candle). */
+export function prevPeriodLevels(b) {
+  const n = b?.time?.length || 0;
+  if (n < 2) return [];
+  const last = b.time[n - 1];
+  const wk = (d) => { const t = Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)); const dow = (new Date(t).getUTCDay() + 6) % 7; return new Date(t - dow * 86400000).toISOString().slice(0, 10); };
+  const out = [];
+  const span = (key, label) => {
+    const cur = key(last);
+    let i = n - 1; while (i >= 0 && key(b.time[i]) === cur) i--;
+    if (i < 0) return;
+    const prev = key(b.time[i]); let hi = -Infinity, lo = Infinity;
+    for (; i >= 0 && key(b.time[i]) === prev; i--) { hi = Math.max(hi, b.high?.[i] ?? b.close[i]); lo = Math.min(lo, b.low?.[i] ?? b.close[i]); }
+    out.push({ key: `${label}H`, label: `Prev ${label} high`, price: hi }, { key: `${label}L`, label: `Prev ${label} low`, price: lo });
+  };
+  span((d) => d, "day"); span(wk, "week"); span((d) => d.slice(0, 7), "month");
+  return out;
+}
+
+/**
+ * Data checks on daily candles (Chart Lab spec, data and calculation engine): missing or impossible prices, high below
+ * low, open / close outside the day's range, negative volume, duplicate or out-of-order dates, stale runs and abnormal
+ * gaps. Flags only: nothing is changed.
+ */
+export function dataQuality(b, { gapPct = 0.4, staleRun = 10 } = {}) {
+  const issues = [];
+  const n = b?.time?.length || 0;
+  const add = (kind, date, text) => { if (issues.length < 200) issues.push({ kind, date, text }); };
+  let run = 1;
+  for (let i = 0; i < n; i++) {
+    const t = b.time[i], o = b.open?.[i], h = b.high?.[i], l = b.low?.[i], c = b.close[i], v = b.volume?.[i];
+    if (i && t <= b.time[i - 1]) add(t === b.time[i - 1] ? "duplicate" : "order", t, t === b.time[i - 1] ? "duplicate date" : "date out of order");
+    if (!Number.isFinite(c) || c <= 0) { add("missing", t, "missing or non-positive close"); continue; }
+    if (h != null && l != null && h < l) add("range", t, `high ${h} below low ${l}`);
+    if (h != null && l != null && ((o != null && (o > h * 1.0001 || o < l * 0.9999)) || c > h * 1.0001 || c < l * 0.9999)) add("range", t, "open or close outside the day's high-low range");
+    if (v != null && v < 0) add("volume", t, "negative volume");
+    if (i) {
+      const p = b.close[i - 1];
+      if (p > 0 && Math.abs(c / p - 1) >= gapPct) add("gap", t, `${c > p ? "+" : ""}${((c / p - 1) * 100).toFixed(1)}% in one session (split, bad print or real move?)`);
+      run = c === p ? run + 1 : 1;
+      if (run === staleRun) add("stale", t, `same close for ${staleRun} sessions in a row`);
+    }
+  }
+  const counts = {};
+  for (const x of issues) counts[x.kind] = (counts[x.kind] || 0) + 1;
+  return { ok: !issues.length, issues, counts };
+}

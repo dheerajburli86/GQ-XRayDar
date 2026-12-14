@@ -7,6 +7,7 @@
 export const INHOUSE_ONLY = new Set([
   "indexsets",   // GQ Index and US ETF Index
   "imbeti",      // IMB / ETI characteristics
+  "grir",        // GRIR pages of IMB runs
   "pms",         // PMS
   "paper",       // Practice portfolio
   "ww",          // Weight Watcher

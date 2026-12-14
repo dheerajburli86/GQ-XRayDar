@@ -3,6 +3,20 @@
 const T = (key, m, title, full, what, why, how) => ({ key, m: [].concat(m), title, full, what, why, how });
 
 export const UI_TERMS = [
+  // ---------- Chart Lab: scales, ranges, chart types, templates ----------
+  T("ui-scale", [/^scale$|^logarithmic$|^indexed to 100$|^inverted$/], "Price scale", null,
+    "How the price axis is drawn. Linear: equal steps in rupees. Logarithmic: equal steps in %, so a move from 100 to 200 looks as big as 1,000 to 2,000. Percentage: change from the first candle in view. Indexed to 100: the first candle in view = 100. Inverted: upside down, to see a falling chart as a rising one.",
+    "Long histories and big moves read correctly only on a log or % scale; inverted helps judge a pattern without bias.",
+    "Pick it in the Scale box; it applies to the price pane."),
+  T("ui-range", [/^range$|^max$/], "Range (how much history is shown)", null, "How much of the history the chart opens on: 1M, 3M, 6M, 1Y ... or Max (everything), or Custom dates. The full history stays loaded, so you can still scroll back.", "Long histories squeezed into one screen are hard to read; a range zooms to the part you care about.", "The choice is kept when you switch the timeframe. Home / End jump to the first / latest candle."),
+  T("ui-template", [/^template$|save as template|delete template/], "Chart template", null, "A saved set of chart settings: chart type, indicators and their panes, scale and range. Applying one does not change the instrument.", "Set up a favourite look once (e.g. candles + EMA 20/50/200 + RSI + volume) and apply it to any chart in one click.", "Save As Template stores the current settings in your account; pick one in the Template box to apply it."),
+  T("ui-prevhl", [/prev day .*high-low|previous (day|week|month) high/], "Previous day / week / month high and low", null, "Horizontal lines at the high and low of the last complete day, week and month.", "Traders watch these levels: a move above last week's high or below last month's low is often a sign of strength or weakness.", "Switch on under More."),
+  T("ui-styles", [/^hollow candles$|^area$|^baseline$|^range bars$|^bars \(ohlc\)$/], "Chart types", null,
+    "Hollow candles: up candles are drawn hollow, down candles filled. Bars (OHLC): open-high-low-close bars. Area: the close as a filled line. Baseline: the line is green above and red below the close of the first candle in view. Range bars: a new bar every time the price travels a fixed range (built from daily candles here, so an approximation).",
+    "Different types make different things easy to see; range bars ignore time and show only price movement.",
+    "Range bars, Renko, Kagi, Point & Figure and Line Break are transformed prices: never read them as actual traded candles."),
+  T("ui-datacheck", [/^data check/], "Data check", null, "An automatic check of the daily prices behind the chart: missing prices, a high below the low, an open or close outside the day's range, negative volume, duplicate dates, the same close many days in a row and one-day jumps of 40% or more.", "A wrong price can fake a breakout or an indicator signal; the check warns you before you trust it.", "Green = nothing found; red lists what was found (hover for the dates). It only warns, it changes nothing."),
+  T("ui-intraday-tf", [/^(10|45)m$|^[24]h$/], "Intraday timeframe", null, "The length of each candle on the intraday chart: 1 to 45 minutes, 1, 2 or 4 hours.", "Short candles show the detail of the day; longer ones show the trend across days.", "Only for Indian and US stocks during and after market hours (last 3 sessions kept)."),
   // ---------- table tools (every table) ----------
   T("ui-columns", [/^⚙? ?columns$/], "Columns", null, "Choose which columns the table shows and in what order.", "Keeps only what you need on screen.", "Tick or untick columns; your choice is remembered for this table."),
   T("ui-csv", [/^csv$/], "CSV download", "CSV = Comma-Separated Values.", "Downloads the table as a plain text file that Excel, Google Sheets or any program can open.", "To keep the numbers or work on them elsewhere.", "Click it to save the file."),

@@ -5,6 +5,7 @@
 //              the 17 single-indicator rules; fires on an EDGE of its candle
 //   template   {template:"rsc_mma"|...|"custom", conditions?, universe}
 //   weinstein  {kind:"weinstein", event, toStage?, target:{ids|watchlistId|country}}  once a week per event
+//   tsl        {kind:"tsl", portfolioId}  a trailing stop of an open holding of that portfolio was hit (engine/trailingStop.js)
 //              multi-condition screens on the stored snapshot
 //
 // A (user, rule, instrument, candle) fires once: the UNIQUE key on
@@ -20,15 +21,19 @@ import { decodeDay } from "../../engine/deriv/codec.js";
 import { enrichChain } from "../../engine/deriv/chain.js";
 import { ETI_BY_KEY, etiAnswer } from "../../engine/eti.js";
 import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
+import { runLedger } from "../../engine/portfolio.js";
+import { trailingStop, effectiveTsl, holdingStart, describeTsl } from "../../engine/trailingStop.js";
 
 const TF = { D: "daily", W: "weekly", M: "monthly" };
 
 export function createAlertEngine({ cfg, pool, data, telegram, push, channels = null, log = console.log }) {
   async function users() {
     const { rows } = await pool.query(
-      `select u.*, r.value as rules, w.value as watchlists
+      `select u.*, r.value as rules, w.value as watchlists,
+              case when r.value::text like '%"kind": "tsl"%' or r.value::text like '%"kind":"tsl"%' then p.value end as portfolios
          from tas_user u join tas_user_doc r on r.user_id = u.id and r.key = 'alerts.rules'
-         left join tas_user_doc w on w.user_id = u.id and w.key = 'watchlists'`);
+         left join tas_user_doc w on w.user_id = u.id and w.key = 'watchlists'
+         left join tas_user_doc p on p.user_id = u.id and p.key = 'portfolios'`);
     return rows;
   }
 
@@ -209,7 +214,31 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           if (eventId && !quiet) fired.push({ eventId, symbol: row.sec.symbol, text: m.text, asOf, priority: r.priority || "normal", kind: "weinstein" });
         }
       }
-      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein");
+      // ---- trailing stops: a stop of an open holding was hit (closing basis or the daily low), once per holding period ----
+      for (const r of rules.filter((x) => x.kind === "tsl" && x.portfolioId)) {
+        const pf = (Array.isArray(u.portfolios) ? u.portfolios : []).find((p) => p.id === r.portfolioId);
+        if (!pf?.tsl) continue;
+        const silent = !(await seeded(u.id, r.id)); // first sight: stops already hit are recorded, not announced
+        if (silent) await record(u.id, r.id, "__seed__", "seed", { seededAt: new Date().toISOString() }, true);
+        const ledger = runLedger(pf.txs || []);
+        const open = [...ledger.positions.values()].filter((p) => p.qty > 0 && String(p.ref).startsWith("s:"));
+        const need = open.map((p) => p.ref.slice(2)).filter((id) => !barCache.has(id));
+        if (need.length) { const m = await data.api.barsMany(need, "2010-01-01"); for (const id of need) barCache.set(id, m.get(id) || null); }
+        for (const p of open) {
+          const id = p.ref.slice(2), b = barCache.get(id), eff = effectiveTsl(pf.tsl, p.ref);
+          if (!b || !eff) continue;
+          const buy = holdingStart(pf.txs || [], p.ref);
+          const start = eff.config.from === "activation" && eff.config.activation && eff.config.activation > (buy || "") ? eff.config.activation : buy;
+          if (!start) continue;
+          const res = trailingStop(b, { start, entry: eff.config.from === "activation" ? null : p.costLocal / p.qty, config: eff.config, manual: eff.manual });
+          if (res.status !== "triggered" || (Date.now() - Date.parse(res.trigger.date)) / 86400000 > 10) continue;
+          const sec = st.secById.get(id);
+          const text = `Trailing stop hit (${pf.name}): closed ${Math.round(res.trigger.price * 100) / 100} on ${res.trigger.date}, at or below the stop ${Math.round(res.trigger.stop * 100) / 100}. Rule: ${describeTsl(eff.config).split(";")[0]}. Review the holding; nothing was sold.`;
+          const eventId = await record(u.id, r.id, id, `tsl:${start}:${res.trigger.date}`, { kind: "tsl", portfolioId: pf.id, text, asOf: res.trigger.date, stop: res.trigger.stop }, silent);
+          if (eventId && !silent) fired.push({ eventId, symbol: sec?.symbol || id, text, value: res.trigger.price, asOf: res.trigger.date, priority: r.priority || "high", kind: "tsl" });
+        }
+      }
+      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl");
       if (tmpl.length) {
         let sectorCtx = null;
         if (tmpl.some((r) => r.template === "sector_rsc_ewcw")) {

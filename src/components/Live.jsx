@@ -45,7 +45,7 @@ export function LiveQuote({ sec, compact = false }) {
   );
 }
 
-const TF_LABEL = { 1: "1m", 3: "3m", 5: "5m", 15: "15m", 30: "30m", 60: "1h" };
+const TF_LABEL = { 1: "1m", 3: "3m", 5: "5m", 10: "10m", 15: "15m", 30: "30m", 45: "45m", 60: "1h", 120: "2h", 240: "4h" };
 
 /** Intraday candles + volume for the current and recent sessions, refreshed every 15 s while the market is live. */
 export function IntradayChart({ sec, height = 280 }) {

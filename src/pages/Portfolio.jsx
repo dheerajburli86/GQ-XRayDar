@@ -21,6 +21,7 @@ import { useLiveQuotes } from "../lib/live.js";
 import { MarketBadge } from "../components/Live.jsx";
 import { IMB_V7_NAME, IMB_V7_FILES } from "../lib/imbV7.js";
 import { HoldingButtons, HoldingPanel } from "../components/HoldingPanel.jsx";
+import { TrailingStops, TslCell, useTrailingStops } from "../components/TrailingStops.jsx";
 import { marketOf } from "../../engine/intraday.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { secRankCmp } from "../../engine/turnover.js";
@@ -149,7 +150,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
     const want = [...refs, ...(pf.benchmark && !refs.includes(pf.benchmark) ? [pf.benchmark] : [])];
     const insts = await Promise.all(want.map((r) => loadInstrument(d.api, decodeRef(r, d), d).catch(() => null)));
     const series = new Map();
-    want.forEach((r, i) => { const x = insts[i]; if (x?.time?.length) series.set(r, { time: x.time, close: x.close, currency: x.currency || d.secById.get(r.slice(2))?.currency || base }); });
+    want.forEach((r, i) => { const x = insts[i]; if (x?.time?.length) series.set(r, { time: x.time, close: x.close, high: x.high || x.close, low: x.low || x.close, currency: x.currency || d.secById.get(r.slice(2))?.currency || base }); });
     const majors = new Set([majorCurrency(base).major, ...[...series.values()].map((s) => majorCurrency(s.currency).major)]);
     const fx = new Map(), fxMissing = [];
     await Promise.all([...majors].map(async (m) => { if (m === "USD") return; const f = await loadFx(d.api, m).catch(() => null); if (f?.dates?.length) fx.set(m, f); else fxMissing.push(m); }));
@@ -198,7 +199,8 @@ function PortfolioBody({ pf, put, tab, setTab }) {
   const secOf = (r) => (r.startsWith("s:") ? d.secById.get(r.slice(2)) : null);
   const labelOf = (r) => { const s = secOf(r); return s ? s.symbol : decodeRef(r, d)?.label || r; };
   const rows = useMemo(() => hold.rows.map((h) => ({ ...h, id: h.ref, sec: secOf(h.ref), label: labelOf(h.ref) })), [hold]); // eslint-disable-line react-hooks/exhaustive-deps
-  const openRows = rows.filter((r) => r.open);
+  const openRows = useMemo(() => rows.filter((r) => r.open), [rows]);
+  const stops = useTrailingStops(pf, openRows, px?.series);
   const t = hold.totals;
   const usedMarkets = [...new Set(openRows.map((r) => marketOf(r.sec)).filter(Boolean))];
   const holdCcys = [...new Set(openRows.map((r) => majorCurrency(r.sec?.currency || "").major).filter(Boolean))];
@@ -238,12 +240,13 @@ function PortfolioBody({ pf, put, tab, setTab }) {
         </div>
       )}
 
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "xray", label: "X-ray" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }]} />
 
       {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} />}
       {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
       {tab !== "tx" && txs.length > 0 && !px && loading && <Loading what="prices" />}
-      {tab === "holdings" && txs.length > 0 && <Holdings rows={rows} base={base} />}
+      {tab === "holdings" && txs.length > 0 && <Holdings rows={rows} base={base} stops={stops} />}
+      {tab === "tsl" && txs.length > 0 && <TrailingStops pf={pf} put={put} openRows={openRows} stops={stops} series={px?.series} />}
       {tab === "perf" && hist && <Performance hist={hist} bench={bench} base={base} rows={rows} />}
       {tab === "risk" && hist && <Risk hist={hist} bench={bench} base={base} value={t.value} openRows={openRows} series={px?.series} />}
       {tab === "alloc" && txs.length > 0 && <Allocation openRows={openRows} base={base} />}
@@ -300,6 +303,7 @@ function holdingColumns(base, setPanel) {
     C("div", "Dividends", { num: true, value: (r) => r.divBase, render: (r) => money(r.divBase, base) }),
     C("fx", "of which FX", { num: true, value: (r) => r.fxEffect, render: (r) => (r.fxEffect != null && Math.abs(r.fxEffect) > 0.005 ? <M v={r.fxEffect} c={base} sign /> : "—") }),
     C("first", "First buy", { value: (r) => r.firstBuy, render: (r) => <span className="mono small">{r.firstBuy || "—"}</span> }),
+    C("tsl", "Trailing Stop", { num: true, title: "The trailing stop in force and how far the price is above it (set on the Trailing Stops tab)", value: (r) => r.tslT?.res?.stop ?? null, render: (r) => <TslCell t={r.tslT} /> }),
     C("mcap", "Market cap / AUM", { num: true, value: (r) => (r.sec ? sizeValue(r.sec) : null), render: (r) => (r.sec ? sizeText(r.sec) : "—") }),
   ];
 }
@@ -335,16 +339,18 @@ function ColumnPicker({ all, shown, onChange }) {
   );
 }
 
-function Holdings({ rows, base }) {
+function Holdings({ rows, base, stops }) {
   const [showClosed, setShowClosed] = useState(false);
   const [charts, setCharts] = usePersistent("portfolio.showCharts", false);
   const [panel, setPanel] = useState(null);
   const [saved, setSaved] = usePersistent("portfolio.cols", DEFAULT_COLS);
   const all = useMemo(() => holdingColumns(base, setPanel), [base]);
-  const shown = cleanCols(saved, all.map((c) => c.key));
+  const shown0 = cleanCols(saved, all.map((c) => c.key));
+  // once a trailing stop is set, its column shows on the holdings screen even if the saved column list predates it
+  const shown = stops?.size && !shown0.includes("tsl") ? (() => { const a = [...shown0]; const at = a.indexOf("px"); a.splice(at >= 0 ? at + 1 : a.length, 0, "tsl"); return a; })() : shown0;
   const columns = shown.map((k) => all.find((c) => c.key === k));
   // serial number = rank by current value, so it stays fixed whatever column is sorted
-  const list = useMemo(() => rows.filter((r) => showClosed || r.open).slice().sort((a, b) => (b.mvBase ?? -Infinity) - (a.mvBase ?? -Infinity)).map((r, i) => ({ ...r, sl: i + 1 })), [rows, showClosed]);
+  const list = useMemo(() => rows.filter((r) => showClosed || r.open).slice().sort((a, b) => (b.mvBase ?? -Infinity) - (a.mvBase ?? -Infinity)).map((r, i) => ({ ...r, sl: i + 1, tslT: stops?.get(r.ref) || null })), [rows, showClosed, stops]);
   return (
     <div className="stack" style={{ gap: 6 }}>
       <div className="row wrap"><ColumnPicker all={all} shown={shown} onChange={setSaved} /><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><Check checked={charts} onChange={setCharts}>📊 Show as charts</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>

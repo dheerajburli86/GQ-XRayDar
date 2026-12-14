@@ -1,0 +1,171 @@
+// GRIR (Graphical Representation of IMB Runs): one finished, annotated GRIR page per stock in one step. The server renders
+// the four charts (Weekly annotated; Monthly, Quarterly and Yearly or Half-yearly clean), works out TORD* and the returns
+// from the stored prices, and packs a 1-page sheet per company (PDF) or the PNGs (ZIP). Spec: GRIR Automation, 13 Dec 2026.
+import { useState } from "react";
+import { PageHead, Tabs, Empty, Kpi } from "../components/ui.jsx";
+import { SERVER_ON, api, postDownload, postLong } from "../lib/server.js";
+
+const SAMPLE = {
+  output: "pdf", preset: "GRIR", as_of: "2026-12-08",
+  stocks: [{
+    isin: "INE591G01025", nse_symbol: "COFORGE", company_name: "Coforge", basis: "consolidated",
+    the_ipt: {
+      quarter: "Q4 FY26", period: "Jan-Mar 2026", filed_at: "2026-05-05T16:16:00+05:30", ipt_price: 1168.80, ipt_price_date: "2026-05-05", grade: 5,
+      sales_yoy_pct: 31, ebitda_yoy_pct: 66, pat_yoy_pct: 117, ebitda_margin_pct: [19.7, 15.5], pat_margin_pct: [15.0, 9.0],
+      rbp_weak: { price: 1280.40, date: "2026-05-06" }, rbp_strong: { price: 1422.80, date: "2026-05-26", psc_session: 15, lead_pts: 12.1 },
+      status: "Passed-seasoned", test_stars: { sales_yoy: 1.5, qoq: 0.5, ebitda_m: 1, pat_m: 0.5, pat_gt_sales: 0.5, ipots: 1 },
+    },
+    ipots: [{ quarter: "Q1 FY27", filed: "2026-07-28", sales_yoy_pct: 49.9, stars: 1 }, { quarter: "Q2 FY27", filed: "2026-10-23", sales_yoy_pct: 54.8, stars: 1 }],
+    pfrf: { score: 88.62, stars: 4, basis: "consolidated" },
+    latest_close: { price: 2268.50, date: "2026-12-08" },
+    qfr: [
+      { period: "H2 FY26", sales: 8638.50, ebitda: 1606.70, ebitda_margin_pct: 18.60, pat: 962.90, pat_margin_pct: 11.15 },
+      { period: "H1 FY27", sales: 11698.50, ebitda: 2281.20, ebitda_margin_pct: 19.50, pat: 1136.60, pat_margin_pct: 9.72 },
+    ],
+    company_description: null,
+  }],
+};
+const TF_NAME = { W: "Weekly (annotated)", M: "Monthly", Q: "Quarterly", Y: "Yearly", HY: "Half-yearly" };
+const n2 = (v) => (v == null ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }));
+
+function Builder() {
+  const [text, setText] = usePayload();
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
+  const [res, setRes] = useState(null);
+  const parse = () => { try { const p = JSON.parse(text); setErr(null); return p; } catch (e) { setErr(`The payload is not valid JSON: ${e.message}`); return null; } };
+  const run = async (output) => {
+    const p = parse(); if (!p) return;
+    setBusy(output); setErr(null);
+    try {
+      if (output === "json") setRes(await postLong("/api/grir/export", { ...p, output: "json" }));
+      else await postDownload("/api/grir/export", { ...p, output }, `GRIR.${output}`);
+    } catch (e) { setErr(e.message); }
+    setBusy(null);
+  };
+  const count = (() => { try { const p = JSON.parse(text); return (p.stocks || []).length; } catch { return null; } })();
+  return (
+    <div className="stack">
+      <div className="card">
+        <h3>GRIR Payload</h3>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          One entry per company in <code>stocks</code> (up to 50): THE IPT, IPOTS, PFRF and the consolidated QFR rows. XRayDar draws the
+          charts from its own price history, picks Yearly or Half-yearly by the drop test, and works out TORD* and the returns itself.
+          Leave <code>qfr</code> out to have it assembled from the connected fundamentals source (CMIE today, marked SA).
+        </p>
+        <textarea className="input" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} style={{ width: "100%", minHeight: 300, fontFamily: "var(--mono, monospace)", fontSize: 12 }} />
+        <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+          <button className="btn primary" disabled={!!busy || !SERVER_ON} onClick={() => run("json")}>{busy === "json" ? "Rendering…" : "Preview"}</button>
+          <button className="btn" disabled={!!busy || !SERVER_ON} onClick={() => run("pdf")}>{busy === "pdf" ? "Building PDF…" : "Download PDF (1-page sheets)"}</button>
+          <button className="btn" disabled={!!busy || !SERVER_ON} onClick={() => run("zip")}>{busy === "zip" ? "Building ZIP…" : "Download ZIP (PNG charts)"}</button>
+          <button className="btn ghost" onClick={() => setText(JSON.stringify(SAMPLE, null, 2))}>Load the Coforge example</button>
+          <span className="small muted">{count != null ? `${count} compan${count === 1 ? "y" : "ies"}` : ""}</span>
+        </div>
+        {!SERVER_ON && <div className="note small" style={{ marginTop: 8 }}>The GRIR renderer runs on the XRayDar server, which this build is not connected to.</div>}
+        {err && <div className="note small" style={{ marginTop: 8, color: "var(--neg)" }}>{err}</div>}
+      </div>
+      {res?.results?.map((r, i) => {
+        const im = res.images.find((x) => x.symbol === r.symbol);
+        return (
+          <div className="card" key={`${r.symbol}-${i}`}>
+            <h3>{r.company_name || r.nse_symbol || r.isin} {r.symbol ? `· ${r.symbol}` : ""}</h3>
+            {r.error ? <div className="note small" style={{ color: "var(--neg)" }}>Not rendered: {r.error}</div> : (
+              <>
+                <div className="kpis">
+                  <Kpi label="TORD* Grade" value={r.tord ? `${"★".repeat(r.tord.stars)}${"☆".repeat(5 - r.tord.stars)} ${r.tord.stars}/5` : "—"} sub={r.tord ? `${r.tord.achieved_30_pct}% of the 30% CAGR target ₹${n2(r.tord.target_30)}` : ""} />
+                  <Kpi label="Return Since THE IPT" value={r.return_since_ipt ? `${r.return_since_ipt.multiple}× (${r.return_since_ipt.pct >= 0 ? "+" : ""}${r.return_since_ipt.pct}%)` : "—"} sub={r.return_since_ipt ? `${r.return_since_ipt.days} days` : ""} />
+                  <Kpi label="Return Since RBP Strong" value={r.return_since_rbp_strong_pct != null ? `${r.return_since_rbp_strong_pct >= 0 ? "+" : ""}${r.return_since_rbp_strong_pct}%` : "—"} />
+                  <Kpi label="Charts (Drop Test)" value={r.charts.join(" · ")} sub={`Y: ${r.drop_test.Y.bars_to_ipt} bars to THE IPT, ${r.drop_test.Y.yellow_lines} yellow lines${r.drop_test.Y.keep ? " → kept" : " → HY used"}`} />
+                  <Kpi label="PFRF Grade" value={r.pfrf_stars ? `${"★".repeat(r.pfrf_stars)}${"☆".repeat(5 - r.pfrf_stars)} ${r.pfrf_stars}/5` : "—"} />
+                </div>
+                {r.warnings?.length > 0 && <ul className="small muted" style={{ marginTop: 6 }}>{r.warnings.map((w, k) => <li key={k}>{w}</li>)}</ul>}
+                {im && <div className="grir-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))", gap: 10, marginTop: 10 }}>
+                  {r.charts.map((tf) => (
+                    <figure key={tf} style={{ margin: 0 }}>
+                      <figcaption className="small muted" style={{ marginBottom: 4 }}>{TF_NAME[tf]}</figcaption>
+                      <a href={im.charts[tf]} download={`${r.symbol}_${tf}.png`} title="Download this chart at original size (818 px wide)"><img src={im.charts[tf]} alt={`${r.symbol} ${tf}`} style={{ width: "100%", height: "auto", display: "block", border: "1px solid var(--line)" }} /></a>
+                    </figure>
+                  ))}
+                </div>}
+              </>
+            )}
+          </div>
+        );
+      })}
+      <p className="legend-note">
+        Rules applied: two panels (price averages and RSI 14 averages), Averages Only, full history, charts at original size (818 px wide).
+        Yearly is kept only when at least 15 yearly candles reach THE IPT candle and at least 3 yellow averages (EMA 3-15) are formed there; otherwise
+        Half-yearly is used. Boxes are drawn on the Weekly chart only. * TORD* is graded on the 30% CAGR 5-year target (3.71293 × the IPT price):
+        under 20% achieved = 5★, 20-30% = 4★, 30-40% = 3★, 40-50% = 2★, 50% or more = 1★. PFRF stars: 90+ = 5★, 85-90 = 4★, 80-85 = 3★, 75-80 = 2★, below 75 = 1★.
+      </p>
+    </div>
+  );
+}
+
+let memo = null;
+function usePayload() {
+  const [t, setT] = useState(() => memo || JSON.stringify(SAMPLE, null, 2));
+  return [t, (v) => { memo = v; setT(v); }];
+}
+
+function Descriptions() {
+  const [q, setQ] = useState("");
+  const [unv, setUnv] = useState(false);
+  const [rows, setRows] = useState(null);
+  const [bulk, setBulk] = useState("");
+  const [msg, setMsg] = useState(null);
+  const load = async () => { try { setRows(await api("GET", `/api/company-descriptions?q=${encodeURIComponent(q)}&unverified=${unv ? 1 : 0}`)); setMsg(null); } catch (e) { setMsg(e.message); } };
+  const parseBulk = () => {
+    const s = bulk.trim(); if (!s) return null;
+    if (s.startsWith("[") || s.startsWith("{")) return JSON.parse(s);
+    // CSV / TSV with a header row: isin, nse_symbol, bse_code, description_text, source, verified_by
+    const lines = s.split(/\r?\n/).filter(Boolean), sep = lines[0].includes("\t") ? "\t" : ",";
+    const split = (l) => { const out = []; let cur = "", qd = false; for (let i = 0; i < l.length; i++) { const c = l[i]; if (c === '"') { if (qd && l[i + 1] === '"') { cur += '"'; i++; } else qd = !qd; } else if (c === sep && !qd) { out.push(cur); cur = ""; } else cur += c; } out.push(cur); return out.map((x) => x.trim()); };
+    const head = split(lines[0]).map((h) => h.toLowerCase());
+    return lines.slice(1).map((l) => Object.fromEntries(split(l).map((v, i) => [head[i], v])));
+  };
+  const save = async () => {
+    try { const rowsIn = parseBulk(); if (!rowsIn) return; const r = await api("POST", "/api/company-descriptions/bulk", Array.isArray(rowsIn) ? rowsIn : rowsIn.rows || [rowsIn]); setMsg(`Saved ${r.upserted}; rejected ${r.rejected}${r.rejected ? ` (${r.rejectedIsins.join(", ")})` : ""}.`); load(); }
+    catch (e) { setMsg(e.message); }
+  };
+  const verify = async (r) => { try { await api("POST", "/api/company-descriptions/bulk", [{ ...r, verified_by: undefined }]); load(); } catch (e) { setMsg(e.message); } };
+  return (
+    <div className="stack">
+      <div className="card">
+        <h3>Bulk Upload</h3>
+        <p className="small muted" style={{ marginTop: 0 }}>Paste JSON (<code>[{"{"}"isin", "nse_symbol", "bse_code", "description_text", "source", "verified_by"{"}"}]</code>) or a CSV / tab-separated table with those column names. One crisp paragraph per company, about 50-80 words. Rows are matched by ISIN and replace the stored text.</p>
+        <textarea className="input" value={bulk} onChange={(e) => setBulk(e.target.value)} style={{ width: "100%", minHeight: 140, fontFamily: "var(--mono, monospace)", fontSize: 12 }} placeholder="isin,nse_symbol,description_text,source,verified_by" />
+        <div className="row" style={{ gap: 8, marginTop: 8 }}><button className="btn primary" disabled={!SERVER_ON || !bulk.trim()} onClick={save}>Save Descriptions</button>{msg && <span className="small muted">{msg}</span>}</div>
+      </div>
+      <div className="card">
+        <h3>Stored Descriptions</h3>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <input className="input sm" placeholder="ISIN, symbol or text…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && load()} />
+          <label className="chk"><input type="checkbox" checked={unv} onChange={(e) => setUnv(e.target.checked)} /> Unverified only</label>
+          <button className="btn sm" disabled={!SERVER_ON} onClick={load}>Search</button>
+        </div>
+        {!rows ? <Empty>Search to list stored descriptions. A company without one gets an unverified draft the first time a GRIR page is made for it.</Empty> : rows.length === 0 ? <Empty>No descriptions match.</Empty> : (
+          <table className="tbl" style={{ marginTop: 8 }}>
+            <thead><tr><th>ISIN</th><th>Symbol</th><th>Description</th><th>Source</th><th>Verified By</th><th></th></tr></thead>
+            <tbody>{rows.map((r) => (
+              <tr key={r.isin}><td>{r.isin}</td><td>{r.nse_symbol || r.bse_code || "—"}</td><td style={{ maxWidth: 520, whiteSpace: "normal" }}>{r.description_text}</td><td className="small">{r.source}</td>
+                <td>{r.verified_by || <span style={{ color: "var(--warn, #d97706)" }}>Unverified</span>}</td>
+                <td>{!r.verified_by && <button className="btn sm" onClick={() => verify(r)} title="Mark as audited (your name is recorded)">Mark Verified</button>}</td></tr>
+            ))}</tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function Grir() {
+  const [tab, setTab] = useState("build");
+  return (
+    <div className="page">
+      <PageHead title="GRIR (IMB Runs)" sub="One finished, annotated GRIR page per stock in one step: four timeframe charts, the TORD* / IPT / Return / IPOTS / PFRF boxes, the QFR table and the company description." />
+      <Tabs tabs={[{ value: "build", label: "Build GRIR Pages" }, { value: "desc", label: "Company Descriptions" }]} value={tab} onChange={setTab} />
+      {tab === "build" ? <Builder /> : <Descriptions />}
+    </div>
+  );
+}

@@ -620,3 +620,21 @@ export function buildProwessExtras(raw) {
     avg3m: t.avg_shares_3m == null ? null : Number(t.avg_shares_3m), sessions: t.sessions_3m }));
   return Object.keys(out).length ? out : null;
 }
+
+/**
+ * QFR rows for the GRIR page from CMIE Prowess quarterly results (newest `n` quarters, oldest first), in Rs crore:
+ * { period: "Q2 FY27", period_end, sales, ebitda (operating profit before other income), ebitda_margin_pct, pat, pat_margin_pct }.
+ * The CMIE export is STANDALONE, so callers mark these rows "SA". Quarters without a profit line are skipped.
+ */
+export function qfrFromProwess(raw, n = 8) {
+  if (!raw) return [];
+  const q3 = (raw.quarterly || []).filter(q => q.months === 3 && (q.data.pbt != null || Q_NP(q) != null))
+    .sort((x, y) => y.period_end.localeCompare(x.period_end)).slice(0, n).reverse();
+  const fyq = (iso) => { const y = +iso.slice(0, 4), m = +iso.slice(5, 7); const fy = m <= 3 ? y : y + 1; const q = m <= 3 ? 4 : m <= 6 ? 1 : m <= 9 ? 2 : 3; return `Q${q} FY${String(fy).slice(2)}`; };
+  const r2 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
+  return q3.map(q => {
+    const b = quarterBuild([q], false);
+    return { period: fyq(q.period_end), period_end: q.period_end, sales: r2(b.sales), ebitda: r2(b.op),
+      ebitda_margin_pct: b.sales ? r2((b.op / b.sales) * 100) : null, pat: r2(b.np), pat_margin_pct: b.sales ? r2((b.np / b.sales) * 100) : null };
+  });
+}

@@ -17,7 +17,7 @@ export const MARKETS = {
   IN: { tz: "Asia/Kolkata", open: 9 * 60 + 15, close: 15 * 60 + 30, label: "NSE / BSE", feed: "Zerodha Kite (india-live)" },
   US: { tz: "America/New_York", open: 9 * 60 + 30, close: 16 * 60, label: "NYSE / Nasdaq", feed: "Massive (us-live)" },
 };
-export const INTRADAY_TFS = [1, 3, 5, 15, 30, 60];
+export const INTRADAY_TFS = [1, 3, 5, 10, 15, 30, 45, 60, 120, 240]; // Chart Lab spec B4: 1, 3, 5, 10, 15, 30, 45, 60, 120, 240 minutes
 
 /** Which live market a security trades on, or null (no live feed for it). */
 export function marketOf(sec) {

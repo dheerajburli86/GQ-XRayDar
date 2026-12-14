@@ -44,6 +44,7 @@ export function evaluateAlerts(rules, rows, watchlists = {}, sectorCtx = null, a
   const out = [];
   for (const rule of rules) {
     if (!rule.enabled) continue;
+    if (rule.kind === "tsl") continue; // trailing stops are checked against the portfolio (engine/trailingStop.js), not the snapshot
     if (rule.template === "sector_rsc_ewcw") {
       if (!sectorCtx) continue;
       const ew = new Map((sectorCtx.ewcw || []).filter((e) => e.ccy === (e.scopeKey.startsWith("C:") ? "LCL" : "USD")).map((e) => [e.scopeKey, e]));

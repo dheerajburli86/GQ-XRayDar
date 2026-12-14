@@ -75,6 +75,7 @@ const pages = {
   rotation: page("rotation", () => import("./pages/Rotation.jsx")),
   glocom: page("glocom", () => import("./pages/Glocom.jsx")),
   imbeti: page("imbeti", () => import("./pages/ImbEti.jsx")),
+  grir: page("grir", () => import("./pages/Grir.jsx")),
   breadth: page("breadth", () => import("./pages/Breadth.jsx")),
   breadthan: page("breadthan", () => import("./pages/BreadthAnalyser.jsx")),
   indexsets: page("indexsets", () => import("./pages/IndexSets.jsx")),

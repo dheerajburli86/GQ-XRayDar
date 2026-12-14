@@ -50,6 +50,7 @@ import { WEIN_ALERT_EVENTS, describeWeinRule } from "../engine/weinsteinAlerts.j
 import { FIELD, FIELDS, FIELD_GROUPS } from "../engine/fields.js";
 import { createAudit } from "./lib/audit.mjs";
 import { createTokens, API_SCOPES } from "./lib/tokens.mjs";
+import { createGrir } from "./lib/grir.mjs";
 import { createChannels, webhookAllowed } from "./lib/channels.mjs";
 import { registerPublicApi, attachStream, API_ENDPOINTS } from "./lib/publicApi.mjs";
 import { ROLES, need, can } from "./lib/rbac.mjs";
@@ -507,6 +508,17 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.get("/api/compare", async (req, _, url) => { await auth.any(req); return analysis.compare(q(url, "a"), q(url, "b")); });
   r.get("/api/chart-link", async (req, _p, url) => { await auth.any(req); return analysis.chartLink(Object.fromEntries(url.searchParams)); });
   r.post("/api/screen", async (req) => { await auth.any(req); return analysis.screen(await readJson(req)); });
+  // GRIR (IMB runs): one-step GRIR pages. Login (in-house), the agent secret (GQ agent / GrokBot) or an API token with the "grir" scope.
+  const grir = createGrir({ pool, data, log });
+  const grirAuth = async (req) => {
+    if (/^(Token|Bearer)\s+xr_/i.test(String(req.headers.authorization || ""))) { const t = await tokens.verify(req, "grir"); return { who: t.email }; }
+    const a = await auth.any(req);
+    if (!a.agent && a.user?.audience === "outside" && a.user?.role !== "admin") throw new HttpError(403, "GRIR is available to in-house members only");
+    return { who: a.user?.email || (a.agent ? "agent" : null) };
+  };
+  r.post("/api/grir/export", async (req) => { await grirAuth(req); return withTimeout(grir.exportGrir(await readJson(req, 8_000_000)), 280_000, "GRIR export"); });
+  r.post("/api/company-descriptions/bulk", async (req) => { const { who } = await grirAuth(req); return grir.bulkDescriptions(await readJson(req, 20_000_000), who); });
+  r.get("/api/company-descriptions", async (req, _p, url) => { await grirAuth(req); return grir.listDescriptions({ q: url.searchParams.get("q") || "", unverified: url.searchParams.get("unverified") === "1", limit: +url.searchParams.get("limit") || 200 }); });
   r.get("/api/market", async (req, _, url) => { await auth.any(req); return analysis.market(q(url, "scope", "G")); });
   r.post("/api/review", async (req) => {
     const a = await auth.any(req);
@@ -860,7 +872,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       httpStats.set(key, st);
       if (httpStats.size > 500) httpStats.delete(httpStats.keys().next().value);
       try {
-        const slow = /^\/api\/(agent|ask|assistant)/.test(url.pathname) ? 200_000 : HANDLER_TIMEOUT_MS;
+        const slow = /^\/api\/(agent|ask|assistant)/.test(url.pathname) ? 200_000 : /^\/api\/grir\//.test(url.pathname) ? 300_000 : HANDLER_TIMEOUT_MS;
         const out = await withTimeout(Promise.resolve().then(() => m.handler(req, m.params, url)), slow);
         st.n++; st.ms.push(Date.now() - t0); if (st.ms.length > 500) st.ms.shift();
         if (out && out.__raw) { if (!res.headersSent) { res.writeHead(out.__raw.status, out.__raw.headers); res.end(out.__raw.body); } }

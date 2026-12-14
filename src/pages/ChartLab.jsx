@@ -14,7 +14,7 @@ import { isHidden } from "../lib/features.js";
 import { OhlcvLegend } from "../components/DataWindow.jsx";
 import { reportHover } from "../lib/dataWindow.js";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createChart, CandlestickSeries, BarSeries, LineSeries, HistogramSeries, createSeriesMarkers, LineStyle } from "lightweight-charts";
+import { createChart, CandlestickSeries, BarSeries, LineSeries, AreaSeries, BaselineSeries, HistogramSeries, createSeriesMarkers, LineStyle } from "lightweight-charts";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate } from "../lib/router.js";
@@ -24,7 +24,7 @@ import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
 import { rowRankCmp } from "../../engine/turnover.js";
 import { loadInstrument } from "../lib/series.js";
 import { aggregate, emaStrict, rsi, macd } from "../../engine/indicators.js";
-import { heikinAshi, supportResistance, renko, kagi, pointFigure, lineBreak, volumeProfile, fibonacci, valueArea } from "../../engine/chartTools.js";
+import { heikinAshi, supportResistance, renko, kagi, pointFigure, lineBreak, volumeProfile, fibonacci, valueArea, rangeBars, prevPeriodLevels, dataQuality } from "../../engine/chartTools.js";
 import { chartPatterns } from "../../engine/patterns.js";
 import { getDerivApi } from "../data/derivApi.js";
 import { NSE_INDEX_UNDERLYINGS } from "../../engine/deriv/nse.js";
@@ -52,8 +52,15 @@ import { IndicatorSettingsButton } from "../components/IndicatorSettings.jsx";
 import { movingAverage } from "../../engine/studies.js";
 
 const UP = "#16a34a", DOWN = "#dc2626";
-const STYLES = [["candles", "Candles"], ["ha", "Heikin-Ashi"], ["line", "Line"], ["bar", "Bars"], ["renko", "Renko"], ["kagi", "Kagi"], ["pnf", "Point & Figure"], ["linebreak", "Line Break (3)"], ["tpo", "Market profile"]];
-const TIME_STYLES = new Set(["candles", "ha", "line", "bar"]);
+const STYLES = [["candles", "Candles"], ["hollow", "Hollow candles"], ["bar", "Bars (OHLC)"], ["line", "Line"], ["area", "Area"], ["baseline", "Baseline"], ["ha", "Heikin-Ashi"], ["renko", "Renko"], ["rangebar", "Range bars"], ["kagi", "Kagi"], ["pnf", "Point & Figure"], ["linebreak", "Line Break (3)"], ["tpo", "Market profile"]];
+const TIME_STYLES = new Set(["candles", "hollow", "ha", "line", "area", "baseline", "bar"]);
+// Price scale (Chart Lab spec F): lightweight-charts PriceScaleMode 0 normal, 1 log, 2 percentage, 3 indexed to 100
+const SCALES = [["linear", "Linear"], ["log", "Logarithmic"], ["pct", "Percentage"], ["idx100", "Indexed to 100"], ["inv", "Inverted"]];
+const SCALE_MODE = { linear: 0, log: 1, pct: 2, idx100: 3, inv: 0 };
+// Historical range presets per timeframe (spec B4); the choice is kept when the timeframe changes
+const RANGES = { D: ["1M", "3M", "6M", "1Y", "2Y", "5Y"], W: ["6M", "1Y", "3Y", "5Y", "10Y"], M: ["1Y", "3Y", "5Y", "10Y", "20Y"], Q: ["3Y", "5Y", "10Y", "20Y"], H: ["5Y", "10Y", "20Y"], N: ["5Y", "10Y", "20Y"], Y: ["5Y", "10Y", "20Y"] };
+const rangeFrom = (last, code) => { const m = code.match(/^(\d+)([MY])$/); if (!m) return null; const k = +m[1] * (m[2] === "Y" ? 12 : 1); const y = +last.slice(0, 4), mo = +last.slice(5, 7) - 1 - k; const yy = y + Math.floor(mo / 12), mm = ((mo % 12) + 12) % 12; return `${yy}-${String(mm + 1).padStart(2, "0")}-${last.slice(8, 10)}`; };
+const TEMPLATE_KEYS = ["style", "ema", "sma", "mma", "sr", "vp", "vol", "rsi", "rscPane", "macd", "fib", "pat", "studies", "scale", "range", "prevHL"];
 // a new account starts with plain candles and volume; every overlay is the user's own choice and is saved to the account (owner 2026-12-08)
 const DEFAULT_VIEW = { tf: "D", style: "candles", ema: false, mma: true, sr: false, vp: false, vol: true, rsi: true, rscPane: true, macd: false, cmp: null, fib: false, pat: false, fo: false, studies: {} };
 
@@ -173,7 +180,12 @@ export default function ChartLab({ route }) {
   const und = foUnderlying(sec);
   const foStats = useAsync(async () => { if (!und || !v.fo) return null; const h = await getDerivApi().history(und); return h?.at(-1) || null; }, [und, v.fo]);
   const foLevels = useMemo(() => { const s = foStats.data; if (!s) return []; return [["Call OI wall", s.callWall, "#dc2626"], ["Put OI wall", s.putWall, "#16a34a"], ["Max pain", s.maxPain, "#a78bfa"], ["Gamma flip (est.)", s.gammaFlip, "#f59e0b"]].filter((x) => x[1] > 0).map(([title, price, color]) => ({ title, price, color, asOf: s.date })); }, [foStats.data]);
-  const extraLines = useMemo(() => [...(fib ? fib.levels.map((l) => ({ price: l.price, color: l.kind === "extension" ? ind.colors.fibExtension : ind.colors.fibRetrace, title: `Fib ${(l.ratio * 100).toFixed(1)}%` })) : []), ...foLevels], [fib, foLevels, ind.colors.fibExtension, ind.colors.fibRetrace]);
+  const instD = data?.inst || null;
+  const prevHL = useMemo(() => (v.prevHL && instD ? prevPeriodLevels(instD).map((l) => ({ price: l.price, color: /high/.test(l.label) ? "#0ea5e9" : "#f97316", title: `${l.label} ${fmtHover(l.price)}` })) : []), [v.prevHL, instD]);
+  const extraLines = useMemo(() => [...(fib ? fib.levels.map((l) => ({ price: l.price, color: l.kind === "extension" ? ind.colors.fibExtension : ind.colors.fibRetrace, title: `Fib ${(l.ratio * 100).toFixed(1)}%` })) : []), ...foLevels, ...prevHL], [fib, foLevels, prevHL, ind.colors.fibExtension, ind.colors.fibRetrace]);
+  const quality = useMemo(() => (instD ? dataQuality(instD) : null), [instD]);
+  const [templates, setTemplates] = usePersistent("chartlab.templates", []);
+  const tplList = Array.isArray(templates) ? templates : [];
 
   useEffect(() => { if (sec) setAgentContext({ page: "chart", instrumentId: id, symbol: sec.symbol, name: sec.name, tf: v.tf, view: STYLES.find((s) => s[0] === v.style)?.[1] }); return () => setAgentContext(null); }, [id, sec, v.tf, v.style]);
   useEffect(() => { setExplain(null); }, [id, v.tf]);
@@ -251,6 +263,23 @@ export default function ChartLab({ route }) {
           <TfPicker value={v.tf} onChange={(tf) => set({ tf })} />
           <Seg value={v.style} options={STYLES.map(([value, label]) => ({ value, label }))} onChange={(style) => set({ style })} />
         </div>
+        <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+          <label className="lbl-ctl small">Scale <select className="input sm" value={v.scale || "linear"} onChange={(e) => set({ scale: e.target.value })}>{SCALES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <span className="small muted">Range</span>
+          <Seg value={v.range && !v.range.startsWith("c:") ? v.range : v.range ? "custom" : "max"} options={[...(RANGES[v.tf.replace(/^\d+/, "").slice(-1)] || RANGES.D).map((x) => ({ value: x, label: x })), { value: "max", label: "Max" }, { value: "custom", label: "Custom" }]}
+            onChange={(r) => set({ range: r === "max" ? null : r === "custom" ? `c:${v.rangeFrom || bars?.time?.[Math.max(0, (bars?.time?.length || 1) - 250)] || ""}` : r })} />
+          {v.range?.startsWith("c:") && <>
+            <input className="input sm" type="date" value={v.range.slice(2, 12)} onChange={(e) => set({ range: `c:${e.target.value}${v.range.slice(12)}`, rangeFrom: e.target.value })} title="From" />
+            <input className="input sm" type="date" value={v.range.slice(13) || ""} onChange={(e) => set({ range: `c:${v.range.slice(2, 12)}|${e.target.value}` })} title="To (blank = latest)" />
+          </>}
+          <span className="sep" />
+          <label className="lbl-ctl small">Template <select className="input sm" value="" onChange={(e) => { const tp = tplList.find((x) => x.id === e.target.value); if (tp) set({ ...tp.view }); }}>
+            <option value="">{tplList.length ? "Apply a saved template…" : "No templates yet"}</option>
+            {tplList.map((tp) => <option key={tp.id} value={tp.id}>{tp.name}</option>)}
+          </select></label>
+          <button className="btn sm ghost" title="Save the chart type, indicators, panes, scale and range as a template (the instrument is not part of it)" onClick={() => { const nm = prompt("Template name", `${STYLES.find((x) => x[0] === v.style)?.[1] || "Chart"} · ${v.tf}`); if (!nm) return; const view = Object.fromEntries(TEMPLATE_KEYS.map((k) => [k, v[k] ?? null])); setTemplates([...tplList.filter((x) => x.name !== nm), { id: uid(), name: nm.slice(0, 60), view, at: new Date().toISOString() }]); }}>Save As Template</button>
+          {tplList.length > 0 && <button className="btn sm ghost" title="Delete a saved template" onClick={() => { const nm = prompt(`Delete which template? (${tplList.map((x) => x.name).join(", ")})`); if (nm) setTemplates(tplList.filter((x) => x.name !== nm)); }}>Delete Template</button>}
+        </div>
         <ChartLayoutToggle value={1} onChange={(n) => n > 1 && navigate("tiles", { inst: `s:${id}`, cols: n, tf: v.tf })} />
         <div className="row cl-ind" style={{ flexWrap: "wrap", gap: 8, marginTop: 6 }}>
           <span className="small muted">Indicators</span>
@@ -265,6 +294,7 @@ export default function ChartLab({ route }) {
             <Check checked={v.sr} onChange={(x) => set({ sr: x })}>Key levels</Check>
             <Check checked={v.vp} onChange={(x) => set({ vp: x })}>Volume profile (visible range)</Check>
             <Check checked={v.fib} onChange={(x) => set({ fib: x })}>Fibonacci</Check>
+            <Check checked={!!v.prevHL} onChange={(x) => set({ prevHL: x })}>Prev day / week / month high-low</Check>
             <Check checked={v.pat} onChange={(x) => set({ pat: x })}>Chart patterns</Check>
             {und && <Check checked={v.fo} onChange={(x) => set({ fo: x })}>F&O levels</Check>}
             <Check checked={v.rscPane} onChange={(x) => set({ rscPane: x })}>RSC</Check>
@@ -309,7 +339,9 @@ export default function ChartLab({ route }) {
           {overlays?.errors?.length > 0 && <div className="note warn small">{overlays.errors.join(" · ")}</div>}
           {replay && <div className="note small">Replay: candles after {bars.time.at(-1)} are hidden.</div>}
           <div className="row small" style={{ gap: 8, marginTop: 4, flexWrap: "wrap" }}>
-            <span className="muted">{bars.time.length} candles · {bars.time[0]} → {bars.time.at(-1)}</span>
+            <span className="muted">{bars.time.length} candles · {bars.time[0]} → {bars.time.at(-1)} · Home / End = first / latest candle</span>
+            {quality && (quality.ok ? <Badge kind="g" title="No missing prices, high-below-low, out-of-range open/close, negative volume, duplicate dates, stale runs or one-day jumps of 40%+ in the daily data">Data check: OK</Badge>
+              : <Badge kind="r" title={quality.issues.slice(0, 12).map((x) => `${x.date}: ${x.text}`).join("\n")}>Data check: {Object.entries(quality.counts).map(([k, n]) => `${n} ${k}`).join(", ")}</Badge>)}
             {lastPatterns.filter((p) => p.dir !== 0).map((p) => <Badge key={p.label} kind={p.dir > 0 ? "g" : "r"}>{p.label}</Badge>)}
             {levels.map((l) => <Badge key={l.kind + l.price} kind={l.kind === "support" ? "g" : "r"}>{l.kind} {l.price.toFixed(2)} · {l.touches}×</Badge>)}
             {patterns.map((p) => <Badge key={p.key} kind={p.dir > 0 ? "g" : p.dir < 0 ? "r" : ""} title={`${p.start} → ${p.end}${p.level ? ` · level ${p.level.toFixed(2)}` : ""}${p.target ? ` · measured move ${p.target.toFixed(2)}` : ""}`}>{p.label} · {p.status}</Badge>)}
@@ -353,7 +385,7 @@ export default function ChartLab({ route }) {
 /** The chart itself. Re-created when the instrument or style changes; series are rebuilt on option changes. */
 function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [], cmp, rscLabel = null, drawings, tool, onDraw, onChart, extra = null }) {
   const [ind] = useIndSettings();
-  const el = useRef(null), chartRef = useRef(null), mainRef = useRef(null), seriesRef = useRef([]), pending = useRef([]), regRef = useRef(newHoverRegistry()), cmpRef = useRef(null);
+  const el = useRef(null), chartRef = useRef(null), mainRef = useRef(null), seriesRef = useRef([]), pending = useRef([]), regRef = useRef(newHoverRegistry()), cmpRef = useRef(null), baseRef = useRef(null);
   const [hover, setHover] = useState(null);
   const toolRef = useRef(tool), onDrawRef = useRef(onDraw), srcRef = useRef(null);
   const src = useMemo(() => ({ name, tf: v.tf, bars }), [name, v.tf, bars]);
@@ -427,7 +459,7 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     seriesRef.current = [];
     const reg = newHoverRegistry();
     regRef.current = reg;
-    cmpRef.current = null;
+    cmpRef.current = null; baseRef.current = null;
     try {
     // names and levels are not printed on the price axis; they show next to the pointer on hover (owner 2026-12-08)
     const add = (type, raw, opts = {}, pane = 0) => {
@@ -449,6 +481,9 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
       const src = v.style === "ha" ? heikinAshi(bars) : bars;
       main = v.style === "line"
         ? add(LineSeries, priceSeries(t, bars, "line", { up: C.priceLine, down: C.priceLine }).data, { color: C.priceLine, lineWidth: 2, lastValueVisible: true })
+        : v.style === "area" ? add(AreaSeries, L(t, bars.close), { lineColor: C.priceLine, topColor: `${C.priceLine}55`, bottomColor: `${C.priceLine}05`, lineWidth: 2, lastValueVisible: true })
+        : v.style === "baseline" ? (() => { const b0 = bars.close[Math.max(0, t.length - 400)]; const sb = add(BaselineSeries, L(t, bars.close), { baseValue: { type: "price", price: b0 }, topLineColor: UP, bottomLineColor: DOWN, topFillColor1: `${UP}44`, topFillColor2: `${UP}05`, bottomFillColor1: `${DOWN}05`, bottomFillColor2: `${DOWN}44`, lineWidth: 2, lastValueVisible: true }); baseRef.current = sb ? { s: sb, close: bars.close } : null; return sb; })()
+        : v.style === "hollow" ? add(CandlestickSeries, t.map((x, i) => ({ time: x, open: src.open[i], high: src.high[i], low: src.low[i], close: src.close[i] })), { upColor: "rgba(0,0,0,0)", downColor: DOWN, borderVisible: true, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, lastValueVisible: true })
         : v.style === "bar" ? add(BarSeries, t.map((x, i) => ({ time: x, open: src.open[i], high: src.high[i], low: src.low[i], close: src.close[i] })), { upColor: UP, downColor: DOWN, lastValueVisible: true })
         : add(CandlestickSeries, t.map((x, i) => ({ time: x, open: src.open[i], high: src.high[i], low: src.low[i], close: src.close[i] })), { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN, lastValueVisible: true });
       if (v.ema) ind.lines.filter((l) => !l.off).forEach((l) => add(LineSeries, L(t, movingAverage(l.kind, bars.close, l.n)), { color: l.color, lineWidth: 1, title: `${l.kind}${l.n}` }));
@@ -502,7 +537,10 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     } else {
       // non-time styles: one point per brick / swing / column on a sequence axis
       const seq = (i) => i + 1;
-      if (v.style === "renko") {
+      if (v.style === "rangebar") {
+        const r = rangeBars(bars, ind.renkoBox || undefined);
+        main = add(CandlestickSeries, r.bars.map((b, i) => ({ time: seq(i), open: b.open, high: b.high, low: b.low, close: b.close })), { upColor: UP, downColor: DOWN, borderVisible: false, lastValueVisible: true, title: `Range ${+r.range.toPrecision(4)} (built from daily candles)` });
+      } else if (v.style === "renko") {
         const r = ind.renkoBox ? renko(bars, ind.renkoBox) : renko(bars);
         main = add(CandlestickSeries, r.bricks.map((b, i) => ({ time: seq(i), open: b.open, high: b.high, low: b.low, close: b.close })), { upColor: UP, downColor: DOWN, borderVisible: false, wickVisible: false, lastValueVisible: true, title: `Renko box ${r.box}` });
       } else if (v.style === "linebreak") {
@@ -566,10 +604,63 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     };
     placeLabels(); setTimeout(placeLabels, 120); setTimeout(placeLabels, 500);
     const nPts = main ? main.data().length : 0, show = timeStyle ? 400 : 250;
-    const fit = () => { if (chartRef.current !== chart) return; try { if (nPts > show) chart.timeScale().setVisibleLogicalRange({ from: nPts - show, to: nPts + 5 }); else chart.timeScale().fitContent(); } catch { /* chart removed */ } };
+    const fit = () => {
+      if (chartRef.current !== chart) return;
+      try {
+        // a chosen range (1Y, 5Y ... or custom dates) wins; else the last ~400 candles
+        const rg = v.range, last = t[t.length - 1];
+        if (timeStyle && rg && last) {
+          const [from, to] = rg.startsWith("c:") ? [rg.slice(2, 12), rg.slice(13) || null] : [rangeFrom(last, rg), null];
+          const i0 = from ? t.findIndex((x) => x >= from) : 0, i1 = to ? t.findLastIndex((x) => x <= to) : t.length - 1;
+          if (i0 >= 0 && i1 >= i0) { chart.timeScale().setVisibleLogicalRange({ from: i0, to: i1 + (to ? 0.5 : 5) }); return; }
+        }
+        if (nPts > show) chart.timeScale().setVisibleLogicalRange({ from: nPts - show, to: nPts + 5 }); else chart.timeScale().fitContent();
+      } catch { /* chart removed */ }
+    };
     fit(); setTimeout(fit, 60);
     } catch (e) { console.warn(`[chart lab] drawing failed: ${e.message}`); }
-  }, [bars, rscLabel, v.ema, v.sma, v.mma, v.vol, v.rsi, v.rscPane, showRsi, showRsc, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind]);
+  }, [bars, rscLabel, v.ema, v.sma, v.mma, v.vol, v.rsi, v.rscPane, showRsi, showRsc, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind, v.range]);
+
+  // price scale: linear / log / percentage / indexed to 100 / inverted (main pane)
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    try { chart.priceScale("right").applyOptions({ mode: SCALE_MODE[v.scale || "linear"] ?? 0, invertScale: v.scale === "inv" }); } catch { /* older api */ }
+  }, [v.scale, bars, v.style]);
+
+  // Home / End: first / latest candle (spec F11)
+  useEffect(() => {
+    const h = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return;
+      const chart = chartRef.current; if (!chart || (e.key !== "Home" && e.key !== "End")) return;
+      e.preventDefault();
+      try {
+        const r = chart.timeScale().getVisibleLogicalRange(), w = r ? r.to - r.from : 200;
+        if (e.key === "Home") chart.timeScale().setVisibleLogicalRange({ from: -2, to: w - 2 });
+        else chart.timeScale().scrollToRealTime();
+      } catch { /* chart removed */ }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, []);
+
+  // the baseline sits at the close of the first candle in view, and follows as the view moves
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || v.style !== "baseline") return undefined;
+    let raf = 0;
+    const rebase = () => {
+      raf = 0; const b = baseRef.current; if (!b) return;
+      const r = chart.timeScale().getVisibleLogicalRange();
+      const i0 = Math.min(b.close.length - 1, Math.max(0, Math.ceil(r?.from ?? 0)));
+      try { b.s.applyOptions({ baseValue: { type: "price", price: b.close[i0] } }); } catch { /* removed */ }
+    };
+    const onRange = () => { if (!raf) raf = requestAnimationFrame(rebase); };
+    const t0 = setTimeout(rebase, 100);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
+    return () => { clearTimeout(t0); if (raf) cancelAnimationFrame(raf); try { chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange); } catch { /* removed */ } };
+  }, [v.style, bars, v.range]);
 
   // the compare line starts at the stock's close on the first candle in view, and follows as the view moves
   useEffect(() => {
