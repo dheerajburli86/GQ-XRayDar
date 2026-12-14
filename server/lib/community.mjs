@@ -364,9 +364,9 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   async function myRooms(user) {
     const { rows } = await q(
       `select r.*, m.role as my_role, m.last_read_id,
-              (select count(*)::int from tas_message x where x.room_id = r.id and x.id > m.last_read_id and x.deleted_at is null and x.user_id is distinct from $1) as unread,
+              (select count(*)::int from tas_message x where x.room_id = r.id and x.id > m.last_read_id and x.deleted_at is null and x.user_id is distinct from $1 and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1)) as unread,
               (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', case when x.bot then 'GQ Bot' else coalesce(u.display_name, u.name) end, 'mine', x.user_id = $1, 'bot', x.bot)
-                 from tas_message x left join tas_user u on u.id = x.user_id where x.room_id = r.id and x.deleted_at is null order by x.id desc limit 1) as last,
+                 from tas_message x left join tas_user u on u.id = x.user_id where x.room_id = r.id and x.deleted_at is null and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1) order by x.id desc limit 1) as last,
               (select coalesce(u.display_name, u.name) from tas_room_member o join tas_user u on u.id = o.user_id where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_name,
               (select o.user_id from tas_room_member o where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_with,
               (select json_build_object('username', u.username, 'avatar_at', u.avatar_at) from tas_room_member o join tas_user u on u.id = o.user_id where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_profile
@@ -385,7 +385,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   }
   async function unread(user) {
     const r = await one(
-      `select coalesce(sum((select count(*) from tas_message x where x.room_id = m.room_id and x.id > m.last_read_id and x.deleted_at is null and x.user_id is distinct from $1)), 0)::int as n
+      `select coalesce(sum((select count(*) from tas_message x where x.room_id = m.room_id and x.id > m.last_read_id and x.deleted_at is null and x.user_id is distinct from $1 and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1))), 0)::int as n
          from tas_room_member m where m.user_id = $1`, [user.id]);
     return { unread: r?.n || 0 };
   }
@@ -411,17 +411,17 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   }
   const msgOut = (m, me = null) => ({
     id: Number(m.id), roomId: m.room_id, parentId: m.parent_id ? Number(m.parent_id) : null, title: m.deleted_at ? null : m.title,
-    body: m.deleted_at ? "" : m.body, attachments: m.deleted_at ? [] : m.attachments, createdAt: m.created_at, editedAt: m.edited_at, deleted: !!m.deleted_at,
+    body: m.deleted_at ? "" : m.body, attachments: m.deleted_at ? [] : m.attachments, createdAt: m.created_at, editedAt: m.edited_at, deleted: !!m.deleted_at, deletedBy: m.deleted_at && m.deleted_by ? m.deleted_by : null,
     author: m.bot ? { id: null, name: "GQ Bot", bot: true } : m.ext_bot_id ? { id: null, name: m.ext_bot_name || "Bot", bot: true, ext: true, botId: m.ext_bot_id } : m.user_id ? { id: m.user_id, name: m.author_name || "Member", ...(m.author_avatar_at ? { avatarV: new Date(m.author_avatar_at).getTime() } : {}) } : { id: null, name: "Former member" },
     bot: !!m.bot, replyTo: m.reply_to ? m.reply_preview || { id: Number(m.reply_to), author: "", body: "" } : null,
     reactions: m.deleted_at ? [] : reactionList(m.reactions, me),
     replies: m.replies != null ? Number(m.replies) : undefined, lastReplyAt: m.last_reply_at || undefined,
   });
   /** Adds a short preview of the quoted message to each row that replies to one. */
-  async function withReplies(rows) {
+  async function withReplies(rows, viewerId = null) {
     const ids = [...new Set(rows.map((x) => x.reply_to).filter(Boolean).map(Number))];
     if (!ids.length) return rows;
-    const { rows: ps } = await q(`select x.id, x.body, x.bot, x.deleted_at, x.attachments, coalesce(eb.name, u.display_name, u.name) as author_name from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id where x.id = any($1::bigint[])`, [ids]);
+    const { rows: ps } = await q(`select x.id, x.body, x.bot, (x.deleted_at is not null or exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $2::uuid)) as deleted_at, x.attachments, coalesce(eb.name, u.display_name, u.name) as author_name from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id where x.id = any($1::bigint[])`, [ids, viewerId]);
     const by = new Map(ps.map((p) => [Number(p.id), { id: Number(p.id), author: p.bot ? "GQ Bot" : p.author_name || "Member", bot: !!p.bot, body: p.deleted_at ? "Message deleted" : String(p.body || ((p.attachments || []).length ? "📎 attachment" : "")).slice(0, 160) }]));
     return rows.map((x) => (x.reply_to ? { ...x, reply_preview: by.get(Number(x.reply_to)) || { id: Number(x.reply_to), author: "", body: "Message not found" } } : x));
   }
@@ -437,17 +437,18 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
         `${base}, (select count(*) from tas_message y where y.parent_id = x.id and y.deleted_at is null) as replies,
                 (select max(y.created_at) from tas_message y where y.parent_id = x.id) as last_reply_at
            from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id
-          where x.room_id = $1 and x.parent_id is null and x.deleted_at is null
-          order by greatest(x.created_at, coalesce((select max(y.created_at) from tas_message y where y.parent_id = x.id), x.created_at)) desc limit $2`, [roomId, lim]));
+          where x.room_id = $1 and x.parent_id is null and x.deleted_at is null and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $3)
+          order by greatest(x.created_at, coalesce((select max(y.created_at) from tas_message y where y.parent_id = x.id), x.created_at)) desc limit $2`, [roomId, lim, user.id]));
       return { room: roomOut(r), messages: rows.map((m) => msgOut(m, user.id)) };
     }
     ({ rows } = await q(
       `${base} from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id
         where x.room_id = $1 and ($2::bigint = 0 or x.id > $2) and ($3::bigint = 0 or x.id < $3)
           and (case when $4::bigint is null then ($5 = 'board' or x.parent_id is null) else (x.id = $4 or x.parent_id = $4) end)
-        order by x.id ${a ? "asc" : "desc"} limit $6`, [roomId, a, b, pid, r.kind, lim]));
+          and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $7)
+        order by x.id ${a ? "asc" : "desc"} limit $6`, [roomId, a, b, pid, r.kind, lim, user.id]));
     if (!a) rows.reverse();
-    rows = await withReplies(rows);
+    rows = await withReplies(rows, user.id);
     // read receipts: everyone else read up to `all`, at least one other person up to `some`
     const rd = await one(`select coalesce(min(last_read_id), 0) as lo, coalesce(max(last_read_id), 0) as hi, count(*)::int as n from tas_room_member where room_id = $1 and user_id <> $2`, [roomId, user.id]);
     return { room: roomOut(r), messages: rows.map((m) => msgOut(m, user.id)), reads: { all: Number(rd?.lo || 0), some: Number(rd?.hi || 0), others: rd?.n || 0 } };
@@ -563,16 +564,24 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const [withQ] = await withReplies([{ ...out, author_name: user.displayName || user.name }]);
     return msgOut(withQ, user.id);
   }
-  async function deleteMessage(user, id) {
+  /** WhatsApp-style delete. scope "me": only this person stops seeing it (any member who can read the chat).
+   *  scope "everyone" (the default, as before): the author, or a chat manager / admin moderating, removes it for all. */
+  async function deleteMessage(user, id, { scope = "everyone" } = {}) {
     const m = await one(`select * from tas_message where id = $1`, [Number(id) || 0]);
     if (!m || m.deleted_at) throw new HttpError(404, "no such message");
+    if (scope === "me") {
+      await canRead(user, m.room_id);
+      await q(`insert into tas_message_hidden (message_id, user_id) values ($1, $2) on conflict do nothing`, [m.id, user.id]);
+      return { ok: true, scope: "me" };
+    }
+    if (scope !== "everyone") throw new HttpError(400, "scope must be me or everyone");
     if (m.user_id !== user.id) {
       const r = await membership(user, m.room_id);
-      if (!manage(user, r)) throw new HttpError(403, "you can only delete your own messages");
+      if (!manage(user, r)) throw new HttpError(403, "you can only delete your own messages for everyone");
       audit.event({ userId: user.id, actor: user.email, category: "community", action: "moderate_delete", detail: { message: Number(m.id), room: m.room_id } });
     }
-    await q(`update tas_message set deleted_at = now() where id = $1`, [m.id]);
-    return { ok: true };
+    await q(`update tas_message set deleted_at = now(), deleted_by = $2 where id = $1`, [m.id, user.id]);
+    return { ok: true, scope: "everyone" };
   }
   async function markRead(user, roomId, lastId) {
     await q(`update tas_room_member set last_read_id = greatest(last_read_id, $3) where room_id = $1 and user_id = $2`, [needUuid(roomId, "room"), user.id, Math.max(0, Number(lastId) || 0)]);

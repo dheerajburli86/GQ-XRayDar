@@ -816,7 +816,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/messages/:id/react", async (req, { id }) => community.react(await auth.web(req), id, (await readJson(req, 2_000)).emoji));
   r.post("/api/rooms/:id/read", async (req, { id }) => community.markRead(await auth.web(req), id, (await readJson(req, 2_000)).lastId));
   r.patch("/api/messages/:id", async (req, { id }) => community.editMessage(await auth.web(req), id, await readJson(req, 50_000)));
-  r.delete("/api/messages/:id", async (req, { id }) => community.deleteMessage(await auth.web(req), id));
+  r.delete("/api/messages/:id", async (req, { id }, url) => community.deleteMessage(await auth.web(req), id, { scope: url.searchParams.get("scope") || "everyone" }));
   r.post("/api/rooms/:id/files", async (req, { id }, url) => {
     const u = await auth.web(req);
     const chunks = []; let size = 0;

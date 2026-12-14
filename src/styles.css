@@ -1203,3 +1203,7 @@ body.fs-picking, body.fs-picking * { cursor: crosshair !important; }
 .pfp-l, .pfp-r { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .pfp-l b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pfp-r { align-items: flex-end; text-align: right; white-space: nowrap; }
+
+/* GQ Chat delete dialog */
+.btn.danger { background: #c0392b; border-color: #c0392b; color: #fff; }
+.btn.danger:hover { filter: brightness(1.08); }

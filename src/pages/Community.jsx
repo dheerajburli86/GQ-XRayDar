@@ -153,7 +153,24 @@ function Ticks({ m, reads }) {
   if (m.id <= reads.some) return <span className="wa-tick" title="Read by some">✓✓</span>;
   return <span className="wa-tick" title="Sent">✓</span>;
 }
-function Message({ m, me, canManage, onEdit, onDelete, onInfo, onOpenThread, compact, onReply, onReact, reads, showAuthor = true, onJump }) {
+// WhatsApp-style delete: "Delete for me" hides it for this person only; "Delete for everyone" (own messages, or a
+// chat manager moderating) leaves "This message was deleted" for all.
+function DeleteDialog({ m, me, canManage, topic, onChoose, onClose }) {
+  const mine = !m.bot && m.author?.id === me;
+  const everyone = mine || canManage;
+  return (
+    <Modal title={topic ? "Delete topic?" : "Delete message?"} onClose={onClose} width={380}>
+      <div className="stack">
+        {topic && <div className="small muted">A topic's replies go with it.</div>}
+        {everyone && <button type="button" className="btn danger" onClick={() => onChoose("everyone")}>Delete for everyone</button>}
+        <button type="button" className="btn" onClick={() => onChoose("me")}>Delete for me</button>
+        {!everyone && <div className="small muted">Only the sender can delete it for everyone.</div>}
+        <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+      </div>
+    </Modal>
+  );
+}
+function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onReply, onReact, reads, showAuthor = true, onJump }) {
   const mine = !m.bot && m.author.id === me;
   const [picker, setPicker] = useState(false);
   if (compact) { // a board topic in the topic list
@@ -166,11 +183,11 @@ function Message({ m, me, canManage, onEdit, onDelete, onInfo, onOpenThread, com
           <div className="small muted ellipsis">{m.author.name}: {(m.body || "").slice(0, 160)}</div>
           <div className="small muted">{m.replies ?? 0} {m.replies === 1 ? "reply" : "replies"}</div>
         </div>
-        {(mine || canManage) && <button className="wa-icon" title="Delete topic" onClick={(e) => { e.stopPropagation(); onDelete(m); }}>🗑</button>}
+        <button className="wa-icon" title="Delete topic" onClick={(e) => { e.stopPropagation(); onDelete(m); }}>🗑</button>
       </div>
     );
   }
-  if (m.deleted) return <div className={`wa-row ${mine ? "mine" : ""}`}><div className="wa-bubble deleted">🚫 This message was deleted</div></div>;
+  if (m.deleted) return <div className={`wa-row ${mine ? "mine" : ""}`}><div className="wa-bubble deleted">🚫 {m.deletedBy === me ? "You deleted this message" : "This message was deleted"}</div></div>;
   return (
     <div className={`wa-row ${mine ? "mine" : ""}`} id={`msg-${m.id}`}>
       <div className={`wa-bubble ${mine ? "mine" : m.bot ? "bot" : m.author?.ext ? "bot ext" : ""}`}>
@@ -185,7 +202,7 @@ function Message({ m, me, canManage, onEdit, onDelete, onInfo, onOpenThread, com
           {onReact && <button type="button" title="React" onClick={() => setPicker(!picker)}>☺</button>}
           {m.body && <button type="button" title="Copy text" onClick={() => copyText(m.body).then((ok) => onInfo(ok ? "Copied." : "Could not copy."))}>⧉</button>}
           {mine && <button type="button" title="Edit" onClick={() => onEdit(m)}>✎</button>}
-          {(mine || canManage) && <button type="button" title="Delete" onClick={() => onDelete(m)}>🗑</button>}
+          <button type="button" title="Delete" onClick={() => onDelete(m)}>🗑</button>
         </div>
         {picker && <div className="wa-react-pick" onMouseLeave={() => setPicker(false)}>{REACTIONS.map((e) => <button type="button" key={e} onClick={() => { setPicker(false); onReact(m, e); }}>{e}</button>)}</div>}
       </div>
@@ -372,7 +389,7 @@ function ItemPick({ onClose, onPick }) {
 }
 
 // ---------------------------------------------------------------- one conversation
-function useMessages(roomId, { parent = null, threads = false } = {}) {
+function useMessages(roomId, { parent = null, threads = false, me = null } = {}) {
   const [msgs, setMsgs] = useState(null);
   const [err, setErr] = useState(null);
   const [more, setMore] = useState(true);
@@ -407,8 +424,9 @@ function useMessages(roomId, { parent = null, threads = false } = {}) {
   };
   const upsert = (m) => { last.current = Math.max(last.current, m.id); setMsgs((cur) => merge(cur, [m])); };
   const patch = (id, p) => setMsgs((cur) => (cur || []).map((m) => (m.id === id ? { ...m, ...p } : m)));
-  const remove = (id) => patch(id, { deleted: true });
-  return { msgs, err, more, older, upsert, patch, remove, reload: loadInitial, meta };
+  const remove = (id) => patch(id, { deleted: true, deletedBy: me });
+  const hide = (id) => setMsgs((cur) => (cur || []).filter((m) => m.id !== id));
+  return { msgs, err, more, older, upsert, patch, remove, hide, reload: loadInitial, meta };
 }
 const merge = (a, b) => { const map = new Map((a || []).map((m) => [m.id, m])); for (const m of b || []) map.set(m.id, m); return [...map.values()].sort((x, y) => x.id - y.id); };
 
@@ -491,7 +509,7 @@ function BotPanel({ info, botBy, canBot, access, onClose, onChanged, onInfo }) {
 }
 
 function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRead, groupish = true, bot = null, botBy = null, canReact = true }) {
-  const { msgs, err, more, older, upsert, patch, remove, meta } = useMessages(roomId, { parent });
+  const { msgs, err, more, older, upsert, patch, remove, hide, meta } = useMessages(roomId, { parent, me });
   const box = useRef(null);
   const stick = useRef(true);
   const [editing, setEditing] = useState(null);
@@ -501,7 +519,9 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
     const lastId = msgs?.length ? msgs[msgs.length - 1].id : 0;
     if (lastId) api("POST", `/api/rooms/${roomId}/read`, { lastId }).then(() => { bumpUnread(); onRead?.(); }).catch(() => {});
   }, [msgs, roomId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const del = async (m) => { if (!confirm("Delete this message?")) return; try { await api("DELETE", `/api/messages/${m.id}`); remove(m.id); } catch (e) { onInfo(e.message); } };
+  const [delFor, setDelFor] = useState(null);
+  const doDelete = async (scope) => { const m = delFor; setDelFor(null); if (!m) return; try { await api("DELETE", `/api/messages/${m.id}?scope=${scope}`); if (scope === "me") hide(m.id); else remove(m.id); } catch (e) { onInfo(e.message); } };
+  const del = (m) => setDelFor(m);
   const saveEdit = async () => { try { upsert(await api("PATCH", `/api/messages/${editing.id}`, { body: editing.body })); setEditing(null); } catch (e) { onInfo(e.message); } };
   const react = async (m, emoji) => { try { const r = await api("POST", `/api/messages/${m.id}/react`, { emoji }); patch(m.id, { reactions: r.reactions }); } catch (e) { onInfo(e.message); } };
   const jump = (id) => { const el = document.getElementById(`msg-${id}`); if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("wa-flash"); setTimeout(() => el.classList.remove("wa-flash"), 1600); } else onInfo("That message is further up: load older messages first."); };
@@ -518,6 +538,7 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
   return (
     <>
       {isBoard && <a className="small wa-backlink" href={href(`community/${roomId}`)}>← All topics</a>}
+      {delFor && <DeleteDialog m={delFor} me={me} canManage={canManage} onChoose={doDelete} onClose={() => setDelFor(null)} />}
       <div className="wa-msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
         {bot && <div className="wa-banner">🤖 GQ Bot is in this chat (added by {botBy}). {bot.mode === "all" ? "It reads every message and joins in when it can help." : "Write @GQBot to ask it something."}</div>}
         <div className="wa-banner lock">🔒 Only people in this conversation can read it{bot ? ", and GQ Bot" : ""}.</div>
@@ -543,12 +564,15 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
 }
 
 function BoardTopics({ roomId, me, canManage, onInfo }) {
-  const { msgs, err, upsert, remove } = useMessages(roomId, { threads: true });
+  const { msgs, err, upsert, remove, hide } = useMessages(roomId, { threads: true, me });
+  const [delFor, setDelFor] = useState(null);
   const [writing, setWriting] = useState(false);
-  const del = async (m) => { if (!confirm("Delete this topic and its replies?")) return; try { await api("DELETE", `/api/messages/${m.id}`); remove(m.id); } catch (e) { onInfo(e.message); } };
+  const doDelete = async (scope) => { const m = delFor; setDelFor(null); if (!m) return; try { await api("DELETE", `/api/messages/${m.id}?scope=${scope}`); if (scope === "me") hide(m.id); else remove(m.id); } catch (e) { onInfo(e.message); } };
+  const del = (m) => setDelFor(m);
   return (
     <>
       <div className="row between"><span className="small muted">Topics, newest activity first</span><button className="btn sm primary" onClick={() => setWriting(!writing)}>{writing ? "Cancel" : "+ New topic"}</button></div>
+      {delFor && <DeleteDialog m={delFor} me={me} canManage={canManage} topic onChoose={doDelete} onClose={() => setDelFor(null)} />}
       {writing && <Composer roomId={roomId} isBoard onInfo={onInfo} onSent={(m) => { setWriting(false); upsert({ ...m, replies: 0 }); navigate(`community/${roomId}/${m.id}`); }} />}
       {err && <div className="note warn">{err}</div>}
       <div className="msg-list topics">
