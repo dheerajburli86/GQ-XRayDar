@@ -31,7 +31,7 @@ const csvCell = (v) => {
   const s = String(v ?? "");
   return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-async function xlsxToCsv(buf) {
+export async function xlsxToCsv(buf) {
   const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
@@ -181,10 +181,10 @@ export async function readTrades(sources, { resolve, ai, dayFirst = true, date =
 }
 
 /** Preview or apply a trade import into one of the person's portfolios. */
-export async function importPortfolio({ userId, body, userdata, secs, ai, labelOf = () => null }) {
+export async function importPortfolio({ userId, body, userdata, secs, ai, labelOf = () => null, priceOf = null }) {
   const sources = await sourcesOf(body || {});
   if (!sources.length) throw Object.assign(new Error("send text, rows or a file (CSV, Excel, PDF, screenshot or .eml)"), { status: 400 });
-  const resolve = tradeResolver(secs);
+  const resolve = tradeResolver(secs, { closeOf: priceOf });
   const read = await readTrades(sources, { resolve, ai, dayFirst: body.dayFirst !== false, date: body.date && parseDate(body.date) });
   const { txs: clean, errors: bad } = cleanTxs(read.txs);
   bad.forEach((b) => read.errors.push(`trade ${b.index + 1}: ${b.why}`));

@@ -5,6 +5,7 @@
 //
 // INHOUSE_ONLY is the one list: add a page key here to keep it in-house.
 export const INHOUSE_ONLY = new Set([
+  "histimport",  // Import Price History (changes shared data)
   "indexsets",   // GQ Index and US ETF Index
   "imbeti",      // IMB / ETI characteristics
   "grir",        // GRIR pages of IMB runs

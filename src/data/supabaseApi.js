@@ -1,6 +1,7 @@
 // Data API over Supabase (anon key, read only). Market data comes from the
 // heatmap dashboard's tables; computed analytics from this app's tas_* tables,
 // which the batch engine (cli/run.mjs) fills.
+import { prependHistory } from "../../engine/historyImport.js";
 import { normalisePerf } from "../../engine/etfPerformance.js";
 import { canonicalIndustryGroup } from "../../engine/reference/industryAliases.js";
 import { etfType, ETF_TYPES } from "../../engine/etfType.js";
@@ -143,6 +144,9 @@ export function createSupabaseApi(url, key) {
         const c = +r.close; if (!(c > 0)) continue;
         b.time.push(r.date); b.close.push(c); b.open.push(r.open != null ? +r.open : c); b.high.push(r.high != null ? +r.high : c); b.low.push(r.low != null ? +r.low : c); b.volume.push(r.volume != null ? +r.volume : 0);
       }
+      // older bars imported from files (tas_history_import) go in front of the stored series
+      const hist = await all("tas_history_import", "date,open,high,low,close,volume", (q) => q.eq("instrument_id", id), "date").catch(() => []);
+      if (hist?.length) { const p = prependHistory(b, hist); b.time = p.time; b.open = p.open; b.high = p.high; b.low = p.low; b.close = p.close; b.volume = p.volume; }
       const rep = await one(sb.from("tas_price_repair").select("date,action,open,high,low,close,volume").eq("instrument_id", id).in("action", ["replace", "drop"])).catch(() => []);
       const fixed = applyPriceRepairs(b, rep || []).bars;
       b.time = fixed.time; b.open = fixed.open; b.high = fixed.high; b.low = fixed.low; b.close = fixed.close; b.volume = fixed.volume;

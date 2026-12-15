@@ -1,6 +1,7 @@
 // Read side over the tas_* tables (computed by the engine) and the heatmap's
 // price_history. Everything is cached per calculation run: a new successful run
 // is picked up within REFRESH_MS and the caches start over.
+import { prependHistory } from "../../engine/historyImport.js";
 import { canonicalIndustryGroup } from "../../engine/reference/industryAliases.js";
 import { decodeFlat, SCREEN_KEYS } from "../../engine/screenRow.js";
 import { decodeEvents } from "../../engine/eventCodec.js";
@@ -125,6 +126,11 @@ export function createData(pool, log = console.log) {
         }
         if (cur) out.set(curId, cur);
       }
+      // older bars imported from files go in front of the stored series (engine/historyImport.js)
+      const { rows: hist } = await pool.query(`select instrument_id::text id, date::text date, open, high, low, close, volume from tas_history_import where instrument_id = any($1::uuid[]) order by date`, [ids]).catch(() => ({ rows: [] }));
+      const histBy = new Map();
+      for (const r of hist) { if (!histBy.has(r.id)) histBy.set(r.id, []); histBy.get(r.id).push(r); }
+      for (const [id, list] of histBy) out.set(id, prependHistory(out.get(id) || { time: [], open: [], high: [], low: [], close: [], volume: [] }, list));
       const { rows: rep } = await pool.query(`select instrument_id, date::text d, action, open, high, low, close, volume from tas_price_repair where action in ('replace','drop') and instrument_id = any($1)`, [ids]).catch(() => ({ rows: [] }));
       const reps = new Map();
       for (const r of rep) { if (!reps.has(r.instrument_id)) reps.set(r.instrument_id, []); reps.get(r.instrument_id).push({ date: r.d, action: r.action, open: r.open, high: r.high, low: r.low, close: r.close, volume: r.volume }); }
@@ -161,5 +167,5 @@ export function createData(pool, log = console.log) {
     return s.secs.filter((x) => (x.name || "").toLowerCase().includes(low)).sort((a, b) => capOf(b) - capOf(a)).slice(0, limit);
   }
 
-  return { get, facade, resolve, api, peek: () => state };
+  return { get, facade, resolve, api, peek: () => state, invalidateBars: (id) => lru.delete(`bars:${id}`) };
 }

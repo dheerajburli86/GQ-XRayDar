@@ -101,6 +101,7 @@ const pages = {
   sectors: page("sectors", () => import("./pages/SectorAnalysis.jsx")),
   research: page("research", () => import("./pages/Research.jsx")),
   dmf: page("dmf", () => import("./pages/DataSoon.jsx")),
+  histimport: page("histimport", () => import("./pages/HistoryImport.jsx")),
   dmacro: page("dmacro", () => import("./pages/DataSoon.jsx")),
   macro: page("macro", () => import("./pages/Macro.jsx")),
   mktmacro: page("mktmacro", () => import("./pages/MarketMacro.jsx")),

@@ -954,3 +954,21 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
   alerts). Live quote while India / US trade, else the stored close. Stored returns in `flat` are in **%** (ret1D 1.48 =
   +1.48%), not fractions. Keys: move once per stock / day / direction, target / stop once per value, 52W once a day.
 - `server/lib/*.mjs` files imported by the browser (merge3, tradeResolve, watchlistImport) must stay free of Node APIs.
+
+## Alert bots, price-history import, trade resolver by price (added 2026-12-15, afternoon)
+
+- **Two alert bots of their own** (`server/lib/alertBots.mjs`, tokens `TELEGRAM_WATCH_BOT_TOKEN` / `TELEGRAM_PORTFOLIO_BOT_TOKEN`
+  on ta-server only, @XRDwatchlistalerts_bot / @XRDportfolioalerts_bot). Each polls ITS OWN token (one ta-server replica).
+  A person links each by `/start <code>` (`POST /api/alert-bots/:bot/code`) or to their own channel (`/channel`, the bot
+  must be a channel admin; a test post proves it). Links in `tas_alert_bot_link`. `deliver()` sends `watchlist` alerts to
+  the watch bot and `tsl` alerts to the portfolio bot when linked, else to the GQ agent's chat as before. UI `AlertBots.jsx`.
+- **Watchlist big move = every step** (default 1%): +1, +2, +3 … and −1, −2 … each fire once a day (key `move:<date>:<dir>:<level>`).
+- **Import Price History** (page `histimport`, Data menu, in-house only; `server/lib/historyImport.mjs`, `engine/historyImport.js`,
+  table `tas_history_import`, anon-readable): older bars from CSV / Excel are added only BEFORE the first stored bar, after a
+  check against the stored closes on shared dates (refused if off by > 2% unless "rescale"). Browser and server bar
+  loaders splice them in front (`prependHistory`), before repairs and corporate actions. NOT read by the batch engine
+  (it starts in 2010, so files reaching before ~2006 do not change indices).
+- **Trade resolver uses the trade price** (`closeOf` in `tradeResolve.mjs`): among listings of one ticker the one whose close
+  is nearest the trade price wins; a ticker whose only listing is > 5x away is "not found" (KRE booked on a Danish KRE,
+  BAP = Credicorp booked on Bapcor, Shankar Sir's IB portfolio, 15 Dec 2026). No price and no exchange: the US listing first.
+- Portfolio summary tiles: the % under a figure is `KpiPct` (large, green / red).

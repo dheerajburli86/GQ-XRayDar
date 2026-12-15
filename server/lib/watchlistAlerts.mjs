@@ -26,7 +26,7 @@ const dateOfMs = (ms) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10
 export function describeWatchRule(rule, listName = "watchlist") {
   const e = rule?.events || {};
   const parts = [];
-  if (e.move > 0) parts.push(`moves ${e.move}%+ in a day`);
+  if (e.move > 0) parts.push(`moves every ${e.move}% step in a day (up or down)`);
   if (e.target) parts.push("reaches its target");
   if (e.stop) parts.push("hits its stop");
   if (e.high52) parts.push("makes a 52-week high");
@@ -49,9 +49,11 @@ export function watchEvents(rule, { row, quote, meta = {}, asOf: runAsOf, nowMs 
   const chgPct = live ? quote.changePct : f.ret1D ?? null; // stored returns are in % already
   const out = [];
   const tag = live ? "live" : `close ${asOf}`;
+  // every whole step of the day's change: with a 1% step, +1%, +2%, +3% ... and −1%, −2% ... each fire once a day
+  // (owner, 15 Dec 2026). Only the level reached now is sent; a level already sent today never repeats.
   if (e.move > 0 && chgPct != null && Math.abs(chgPct) >= e.move) {
-    const up = chgPct > 0;
-    out.push({ event: "move", key: `move:${asOf}:${up ? "up" : "down"}`, text: `${up ? "Up" : "Down"} ${Math.abs(r2(chgPct))}% today at ${fmtP(price)} (${tag})`, value: price, asOf });
+    const up = chgPct > 0, level = Math.floor(Math.abs(chgPct) / e.move + 1e-9), lv = r2(level * e.move);
+    out.push({ event: "move", key: `move:${asOf}:${up ? "up" : "down"}:${lv}`, text: `${up ? "Up" : "Down"} ${lv}%+ today (${up ? "+" : "−"}${Math.abs(r2(chgPct))}%) at ${fmtP(price)} (${tag})`, value: price, asOf });
   }
   if (e.target && meta.target > 0 && price >= meta.target) out.push({ event: "target", key: `target:${meta.target}`, text: `Reached its target ${fmtP(meta.target)}: now ${fmtP(price)} (${tag})`, value: price, asOf });
   if (e.stop && meta.stop > 0 && price <= meta.stop) out.push({ event: "stop", key: `stop:${meta.stop}`, text: `Hit its stop ${fmtP(meta.stop)}: now ${fmtP(price)} (${tag}). Review it; nothing was sold.`, value: price, asOf });

@@ -16,6 +16,7 @@ import { createRouter, readJson, cors, send, HttpError, RateLimiter, withTimeout
 import { createAuth } from "./lib/auth.mjs";
 import { createTelegram, esc as tgEsc } from "./lib/telegram.mjs";
 import { createShareBot } from "./lib/shareBot.mjs";
+import { createAlertBot, ALERT_BOTS } from "./lib/alertBots.mjs";
 import { createPush } from "./lib/push.mjs";
 import { createData } from "./lib/data.mjs";
 import { createAnalysis } from "./lib/analysis.mjs";
@@ -58,6 +59,7 @@ import { createAuthAdmin } from "./lib/authAdmin.mjs";
 import { createCommunity, AGENT_SOURCES, SHARE_KINDS, normaliseAccess } from "./lib/community.mjs";
 import { MODEL_VERSIONS, ENGINE_VERSION } from "../engine/versions.js";
 import { createAi, importPortfolio, importWatchlist } from "./lib/importer.mjs";
+import { createHistoryImport } from "./lib/historyImport.mjs";
 import { glocomHistoryRows, toCsv, scopeParts, GLOCOM_EXPORT_COLUMNS, GLOCOM_WEEKLY_COLUMNS } from "../engine/glocomExport.js";
 
 const log = (m) => console.log(`${new Date().toISOString().slice(0, 19)} ${m}`);
@@ -81,6 +83,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const auth = createAuth(cfg, pool, fetchImpl);
   const telegram = createTelegram(cfg, fetchImpl, log);
   const shareBot = createShareBot({ cfg, pool, fetchImpl, log });
+  // watchlist / portfolio alert bots, each with its own token (server/lib/alertBots.mjs)
+  const alertBots = Object.fromEntries(Object.entries(ALERT_BOTS).map(([k, d]) => [k, createAlertBot({ bot: k, token: process.env[d.env] || "", username: process.env[d.userEnv] || d.defaultUser, apiBase: cfg.telegramApiBase, pool, fetchImpl, log })]));
   const push = await createPush(cfg, pool, log);
   const data = createData(pool, log);
   const analysis = createAnalysis(data, cfg);
@@ -88,7 +92,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const audit = createAudit(pool, log);
   const tokens = createTokens(pool);
   const channels = createChannels(cfg, fetchImpl, log);
-  const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log, liveQuotes: (ids) => live.getQuotes(ids).quotes }); // live is created below; only called during a tick
+  const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log, alertBots, liveQuotes: (ids) => live.getQuotes(ids).quotes }); // live is created below; only called during a tick
   const digests = createDigests({ cfg, pool, data, analysis, telegram, log });
   const tasks = createTasks({ pool, analysis, userdata, telegram, log });
   const scorecard = createScorecard({ data });
@@ -158,6 +162,12 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   };
   r.post("/api/import/portfolio", async (req) => { const u = await needUser(req); return runImport("portfolio", u.id, await readJson(req, 25_000_000), u.email); });
   r.post("/api/import/watchlist", async (req) => { const u = await needUser(req); return runImport("watchlist", u.id, await readJson(req, 25_000_000), u.email); });
+  // older daily bars from CSV / Excel (tas_history_import): in-house members and admins only, it changes shared data
+  const histImport = createHistoryImport({ pool });
+  const needHist = async (req) => { const u = await needUser(req); if (u.role !== "admin" && u.audience !== "inhouse" && !cfg.adminEmails?.includes?.(u.email)) throw new HttpError(403, "history import is for in-house members"); return u; };
+  r.post("/api/history/import", async (req) => { const u = await needHist(req); try { const out = await histImport.run(u.id, await readJson(req, 30_000_000)); if (out.applied) { data.invalidateBars?.(out.instrument.id); audit.event({ userId: u.id, actor: u.email, category: "import", action: "history", detail: { instrument: out.instrument.symbol, rows: out.toAdd, from: out.addFrom, to: out.addTo, rescaled: out.rescaled } }); } return out; } catch (e) { throw new HttpError(e.status || 400, e.message); } });
+  r.get("/api/history/imports", async (req) => { await needHist(req); return histImport.list(); });
+  r.delete("/api/history/import/:id", async (req, p) => { const u = await needHist(req); const out = await histImport.remove(p.id); data.invalidateBars?.(String(p.id).replace(/^s:/, "")); audit.event({ userId: u.id, actor: u.email, category: "import", action: "history_removed", detail: { id: p.id } }); return out; });
   r.get("/api/import/status", async (req) => { await needUser(req); return { ai: !!importAi, formats: ["csv", "tsv", "txt", "xlsx", "pdf", "png", "jpg", "webp", "eml", "rows"] }; });
 
   // ------------------------------------------------------------- user documents
@@ -217,6 +227,27 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const code = await userdata.linkCode(u.id);
     return { code, expiresInMinutes: 15, bot: cfg.shareBotUsername, deepLink: `https://t.me/${cfg.shareBotUsername}?start=${code}` };
   });
+  // ---- watchlist / portfolio alert bots: link by code (DM) or to the person's own channel
+  r.get("/api/alert-bots", async (req) => {
+    const u = await auth.web(req);
+    const { rows } = await pool.query(`select bot, chat_id, name, updated_at from tas_alert_bot_link where user_id = $1`, [u.id]);
+    return Object.fromEntries(Object.values(alertBots).map((b) => { const l = rows.find((x) => x.bot === b.bot); return [b.bot, { title: b.title, username: b.username, enabled: b.enabled, linked: !!l, chat: l ? (String(l.chat_id).startsWith("@") || String(l.chat_id).startsWith("-") ? l.chat_id : l.name || "your Telegram") : null }]; }));
+  });
+  const botOf = (k) => { const b = alertBots[k]; if (!b) throw new HttpError(404, "no such bot"); if (!b.enabled) throw new HttpError(503, `${b.title} bot is not set up on the server`); return b; };
+  r.post("/api/alert-bots/:bot/code", async (req, p) => {
+    const u = await auth.web(req); const b = botOf(p.bot);
+    const code = await userdata.linkCode(u.id);
+    return { code, expiresInMinutes: 15, bot: b.username, deepLink: `https://t.me/${b.username}?start=${code}` };
+  });
+  r.post("/api/alert-bots/:bot/channel", async (req, p) => { const u = await auth.web(req); const b = botOf(p.bot); const body = await readJson(req); try { return await b.linkChannel(u.id, body.channel); } catch (e) { throw new HttpError(e.status || 400, e.message); } });
+  r.post("/api/alert-bots/:bot/test", async (req, p) => {
+    const u = await auth.web(req); const b = botOf(p.bot);
+    const { rows } = await pool.query(`select chat_id from tas_alert_bot_link where user_id = $1 and bot = $2`, [u.id, p.bot]);
+    if (!rows.length) throw new HttpError(400, "not linked yet");
+    await b.send(rows[0].chat_id, `✅ <b>${b.title}</b> are working for your XRayDar account.`);
+    return { ok: true };
+  });
+  r.delete("/api/alert-bots/:bot", async (req, p) => { const u = await auth.web(req); await pool.query(`delete from tas_alert_bot_link where user_id = $1 and bot = $2`, [u.id, p.bot]); return { ok: true }; });
   r.post("/api/telegram/share-unlink", async (req) => {
     const u = await auth.web(req);
     await pool.query(`update tas_user set share_chat_id = null, share_user_id = null, share_name = null where id = $1`, [u.id]);
@@ -926,6 +957,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   function startJobs() {
     if (!cfg.jobsEnabled) { log("[jobs] JOBS_ENABLED=false: alerts, digests and tasks will not run here"); return; }
     shareBot.start(); // the share bot's own getUpdates poller (its own token): one replica only
+    for (const b of Object.values(alertBots)) b.start(); // each alert bot polls its own token
     timers.push(setInterval(guard("alerts", () => alerts.tick()), cfg.alertPollMinutes * 60_000));
     timers.push(setInterval(guard("minute", async () => { await tasks.tick(); await digests.tick(); }), 60_000));
     setTimeout(guard("alerts", () => alerts.tick()), 20_000);
@@ -984,7 +1016,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     if (process.env.LIVE_ENABLED !== "false") { live.start().catch((e) => log(`[live] start failed: ${e.message}`)); liveIdx?.start(); }
     log(`[jobs] alerts every ${cfg.alertPollMinutes} min; tasks + digests every minute (morning ${cfg.morningSummaryTime} IST weekdays, weekly ${cfg.weeklySummaryTime} IST)`);
   }
-  async function close() { timers.forEach(clearInterval); shareBot.stop(); kd.stop(); liveIdx?.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
+  async function close() { timers.forEach(clearInterval); shareBot.stop(); Object.values(alertBots).forEach((b) => b.stop()); kd.stop(); liveIdx?.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
 
   return { server, pool, startJobs, close, alerts, tasks, digests, data, analysis, fo, audit, tokens, live, kiteDeriv: kd };
 }

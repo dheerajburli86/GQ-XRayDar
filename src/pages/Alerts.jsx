@@ -29,6 +29,7 @@ import { ShareButton } from "../components/Share.jsx";
 import { WeinAlerts } from "../components/WeinAlerts.jsx";
 import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
 import { WatchlistAlertsTab } from "../components/WatchlistAlerts.jsx";
+import { AlertBotsPanel } from "../components/AlertBots.jsx";
 import { RULE_HELP, TEMPLATE_HELP, DERIV_HELP, ALERT_TAB_HELP } from "../lib/help/alertHelp.js";
 
 const TFL = { D: "daily", W: "weekly", M: "monthly" };
@@ -107,8 +108,8 @@ export default function Alerts({ route }) {
       <Tabs value={tab} onChange={setTab} tabs={[{ value: "indicator", label: `Indicator alerts (${indicatorRules.length})` }, { value: "combo", label: `Combination alerts (${comboRules.length})` }, { value: "watchlist", label: `Watchlist alerts (${wlRules.length})` }, { value: "deriv", label: "Derivatives alerts" }, { value: "inbox", label: `Inbox${unread ? ` (${unread})` : ""}` }, { value: "telegram", label: "Telegram & summaries" }, { value: "card", label: "Report card" }]} />
       {ALERT_TAB_HELP[tab] && <div className="note alert-tab-help" role="note">ⓘ {ALERT_TAB_HELP[tab]} <span className="muted">Hover any alert to see what it means.</span></div>}
       {tab === "indicator" && <IndicatorAlerts rules={indicatorRules} all={rules} setRules={setRules} wls={wls} />}
-      {tab === "telegram" && <TelegramPanel />}
-      {tab === "watchlist" && <WatchlistAlertsTab wls={wls} />}
+      {tab === "telegram" && <><TelegramPanel /><AlertBotsPanel /></>}
+      {tab === "watchlist" && <><AlertBotsPanel only="watch" /><WatchlistAlertsTab wls={wls} /></>}
       {tab === "deriv" && <DerivAlerts />}
       {tab === "card" && <CardTab wls={wls} rules={indicatorRules} />}
       {tab === "combo" && <div className="grid g2">

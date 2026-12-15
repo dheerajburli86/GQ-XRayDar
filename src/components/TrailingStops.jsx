@@ -2,6 +2,7 @@
 // A portfolio-wide rule plus a rule of its own for any holding, six methods, highest price since purchase or since an
 // activation date, a manual override, the stop's history on a chart, an alert when a stop is hit and an audit trail of
 // every change. It never places an order: a triggered stop is a suggestion to review the holding.
+import { AlertBotsPanel } from "./AlertBots.jsx";
 import { useMemo, useState } from "react";
 import { Badge, Check, Empty, Select, StockLink } from "./ui.jsx";
 import { DataTable } from "./DataTable.jsx";
@@ -121,6 +122,7 @@ export function TrailingStops({ pf, put, openRows, stops, series }) {
             <span className="small muted">Now: {describeTsl(tsl.default)}</span>
           </> : <button className="btn primary" onClick={() => saveDefault(true)}>Switch On For Every Holding</button>}
           <Check checked={!!alertRule} onChange={toggleAlert}>🔔 Alert me when a stop is hit (Telegram / phone)</Check>
+          {alertRule && <AlertBotsPanel only="portfolio" />}
         </div>
       </div>
       {triggered.length > 0 && (

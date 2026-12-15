@@ -73,7 +73,9 @@ function drawdownLine(dates, idx) {
   return out;
 }
 // A trade file's symbol / ISIN to a stock (shared with the server's import receiver).
-const tradeResolver = (d) => sharedResolver(d.secs);
+// The % under a summary figure: big, and green / red like the figure (owner, 15 Dec 2026)
+const KpiPct = ({ v }) => (v == null || !Number.isFinite(v) ? null : <span className={`kpi-pct ${v > 0 ? "pos" : v < 0 ? "neg" : ""}`}>{pc(v)}</span>);
+const tradeResolver = (d) => sharedResolver(d.secs, { closeOf: (id) => d.rowById?.get(id)?.flat?.close ?? d.rowById?.get(id)?.close ?? null });
 const newPortfolio = (name, base = "INR") => ({ id: uid(), name, base, benchmark: null, targets: {}, txs: [], createdAt: new Date().toISOString() });
 
 // A listed fund the engine files under Currency (UUP) is still a US-listed ETF in a portfolio.
@@ -220,14 +222,14 @@ function PortfolioBody({ pf, put, tab, setTab }) {
         <div className="kpis">
           <Kpi label={`Value (${base})`} value={money(t.value, base)} sub={t.cash != null ? `incl. cash ${money(t.cash, base)}` : `${t.positions} holdings`} />
           <Kpi label="Invested (cost of holdings)" value={money(t.cost, base)} />
-          <Kpi label="Unrealised P&L" value={<M v={t.unrealised} c={base} sign />} sub={t.cost > 0 ? pc(t.unrealised / t.cost) : ""} cls={signClass(t.unrealised)} />
-          <Kpi label="Today" value={<M v={t.day} c={base} sign />} sub={pc(t.dayPct)} cls={signClass(t.day)} />
-          <Kpi label="Realised P&L" value={<M v={t.realised} c={base} sign />} />
+          <Kpi label="Unrealised P&L" value={<M v={t.unrealised} c={base} sign />} sub={t.cost > 0 ? <KpiPct v={t.unrealised / t.cost} /> : ""} cls={signClass(t.unrealised)} />
+          <Kpi label="Today" value={<M v={t.day} c={base} sign />} sub={<KpiPct v={t.dayPct} />} cls={signClass(t.day)} />
+          <Kpi label="Realised P&L" value={<M v={t.realised} c={base} sign />} cls={signClass(t.realised)} />
           <Kpi label="Dividends" value={money(t.dividends, base)} />
-          <Kpi label="Total P&L" value={<M v={t.totalPnl} c={base} sign />} sub={t.fees ? `after ${money(t.fees, base)} fees` : ""} cls={signClass(t.totalPnl)} />
+          <Kpi label="Total P&L" value={<M v={t.totalPnl} c={base} sign />} sub={<>{t.cost > 0 && <KpiPct v={t.totalPnl / t.cost} />}{t.fees ? <span className="small muted"> after {money(t.fees, base)} fees</span> : null}</>} cls={signClass(t.totalPnl)} />
           <Kpi label="XIRR (money-weighted)" value={perf && Date.parse(perf.end) - Date.parse(perf.start) < 365 * 86400_000 ? "—" : <P v={perf?.xirr} />} sub={perf && Date.parse(perf.end) - Date.parse(perf.start) < 365 * 86400_000 ? "shown after a year: a rate per year from a few days or months exaggerates" : "per year"} />
           <Kpi label="IRR (money-weighted, period)" value={<P v={perf?.irrPeriod} />} sub={perf ? `${perf.start} to ${perf.end}, not annualised` : ""} />
-          <Kpi label="TWRR (time-weighted)" value={<P v={perf?.twr} />} sub={perf?.twrAnn != null ? `${pc(perf.twrAnn)} a year` : perf ? `since ${perf.start}` : ""} />
+          <Kpi label="TWRR (time-weighted)" value={<P v={perf?.twr} />} sub={perf?.twrAnn != null ? <><KpiPct v={perf.twrAnn} /> <span className="small muted">a year</span></> : perf ? `since ${perf.start}` : ""} cls={signClass(perf?.twr)} />
         </div>
       )}
 

@@ -6,15 +6,16 @@
 import { usePersistent, uid } from "../lib/storage.js";
 import { Check } from "./ui.jsx";
 import { navigate } from "../lib/router.js";
+import { AlertBotsPanel } from "./AlertBots.jsx";
 
 export const WL_EVENT_LABEL = {
-  move: "Moves more than",
+  move: "Big move: alert at every",
   target: "Reaches the target set on the list",
   stop: "Hits the stop set on the list",
   high52: "Makes a new 52-week high",
   low52: "Makes a new 52-week low",
 };
-const DEFAULT_EVENTS = { move: 3, target: true, stop: true, high52: false, low52: false };
+const DEFAULT_EVENTS = { move: 1, target: true, stop: true, high52: false, low52: false };
 
 export function WatchlistAlertPanel({ wlId, wlName, compact = false }) {
   const [rules0, setRules] = usePersistent("alerts.rules", []);
@@ -37,13 +38,14 @@ export function WatchlistAlertPanel({ wlId, wlName, compact = false }) {
       </div>
       <div className="row wrap" style={{ gap: 12, opacity: on ? 1 : 0.6 }}>
         <label className="chk row" style={{ gap: 4 }}>
-          <input type="checkbox" checked={ev.move > 0} onChange={(e) => setEv("move", e.target.checked ? 3 : 0)} /> {WL_EVENT_LABEL.move}
-          <input type="number" min="0.5" max="50" step="0.5" value={ev.move > 0 ? ev.move : 3} disabled={!(ev.move > 0)} onChange={(e) => setEv("move", Math.max(0.5, +e.target.value || 3))} style={{ width: 56 }} />% in a day (up or down)
+          <input type="checkbox" checked={ev.move > 0} onChange={(e) => setEv("move", e.target.checked ? 1 : 0)} /> {WL_EVENT_LABEL.move}
+          <input type="number" min="0.5" max="50" step="0.5" value={ev.move > 0 ? ev.move : 1} disabled={!(ev.move > 0)} onChange={(e) => setEv("move", Math.max(0.5, +e.target.value || 1))} style={{ width: 56 }} />% step of the day's move (1 = +1%, +2%, +3% … and −1%, −2% …)
         </label>
         {["target", "stop", "high52", "low52"].map((k) => <Check key={k} checked={!!ev[k]} onChange={(v) => setEv(k, v)}>{WL_EVENT_LABEL[k]}</Check>)}
       </div>
+      {on && compact && <AlertBotsPanel only="watch" />}
       <div className="small muted">
-        Checked for every stock on the list: the live price while Indian and US markets are open, else the last close. Sent on Telegram and phone notifications
+        Checked for every stock on the list: the live price while Indian and US markets are open, else the last close. Sent to the XRD Watchlist Alerts bot (or channel) once linked, else to your GQ Telegram chat, and as phone notifications
         {" "}(<a href="#/alerts?tab=telegram" onClick={(e) => { e.preventDefault(); navigate("alerts", { tab: "telegram" }); }}>set up delivery</a>).
         Each stock fires once a day per event; a target or stop fires once until you change it. Anything already true when you switch this on is not sent.
       </div>

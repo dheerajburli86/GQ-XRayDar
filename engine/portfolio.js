@@ -507,7 +507,7 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
     if (!date || !type || (!symbol && !["fee", "cash_in", "cash_out"].includes(type))) { skipped++; if (errors.length < 5) errors.push(`Row ${i + 1}: could not read ${!date ? "the date" : !type ? `the type “${rawType}”` : "the symbol"}`); continue; }
     const num = (k) => { const v = String(get(k) || "").replace(/[₹$,\s]/g, ""); return v === "" ? null : +v; };
     let ref = null;
-    if (symbol) { ref = resolve({ symbol, isin: String(get("isin") || "").trim().toUpperCase() || null, exchange: String(get("exchange") || "").trim().toUpperCase() || null }); if (!ref) { missing.add(symbol); continue; } }
+    if (symbol) { ref = resolve({ symbol, isin: String(get("isin") || "").trim().toUpperCase() || null, exchange: String(get("exchange") || "").trim().toUpperCase() || null, price: num("price") }); if (!ref) { missing.add(symbol); continue; } }
     if (type === "buy" || type === "sell") {
       const qty = Math.abs(num("qty") ?? NaN), price = num("price");
       // a missing or empty price is NOT a zero price (2026-12-03: a "Buy Price" column went unread and every trade

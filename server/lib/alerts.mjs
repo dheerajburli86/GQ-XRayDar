@@ -25,10 +25,11 @@ import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
 import { runLedger } from "../../engine/portfolio.js";
 import { trailingStop, effectiveTsl, holdingStart, describeTsl } from "../../engine/trailingStop.js";
 import { watchEvents, WL_EVENTS } from "./watchlistAlerts.mjs";
+import { botForKind } from "./alertBots.mjs";
 
 const TF = { D: "daily", W: "weekly", M: "monthly" };
 
-export function createAlertEngine({ cfg, pool, data, telegram, push, channels = null, liveQuotes = null, log = console.log }) {
+export function createAlertEngine({ cfg, pool, data, telegram, push, channels = null, liveQuotes = null, alertBots = {}, log = console.log }) {
   async function users() {
     const { rows } = await pool.query(
       `select u.*, r.value as rules, w.value as watchlists,
@@ -72,10 +73,25 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
       catch (e) { status.email = `error: ${e.message}`; stats.errors.email = (stats.errors.email || 0) + 1; }
     }
     if (!fired.length) { await pool.query(`update tas_alert_event set delivered = delivered || $2::jsonb where id = any($1)`, [firedAll.map((f) => f.eventId), JSON.stringify({ ...status, app: "only (low priority)" })]); return; }
-    const lines = fired.slice(0, 25).map((f) => `• <b>${esc(f.symbol)}</b> ${esc(f.text)}${f.value != null ? ` <i>(${esc(f.value)})</i>` : ""}${f.asOf ? ` · ${esc(f.asOf)}` : ""}`);
-    const more = fired.length > 25 ? `\n…and ${fired.length - 25} more in the app` : "";
-    const html = `🔔 <b>${fired.length} new alert${fired.length > 1 ? "s" : ""}</b>\n${lines.join("\n")}${more}${cfg.appUrl ? `\n\n<a href="${cfg.appUrl}/#/alerts">Open alerts</a>` : ""}\n<i>Signals from stored data, not recommendations.</i>`;
-    if (user.telegram_chat_id && telegram.enabled) {
+    // watchlist / portfolio alerts go to their own bots when the person linked them; the rest to the agent's chat
+    let links = [];
+    try { links = (await pool.query(`select bot, chat_id from tas_alert_bot_link where user_id = $1`, [user.id])).rows; } catch { links = []; }
+    const fmt = (f) => `• <b>${esc(f.symbol)}</b> ${esc(f.text)}${f.value != null ? ` <i>(${esc(f.value)})</i>` : ""}${f.asOf ? ` · ${esc(f.asOf)}` : ""}`;
+    const routed = new Set();
+    for (const l of links) {
+      const b = alertBots[l.bot];
+      const items = fired.filter((f) => botForKind(f.kind) === l.bot);
+      if (!b?.enabled || !items.length) continue;
+      try {
+        await b.send(l.chat_id, `🔔 <b>${b.title}</b>: ${items.length} new\n${items.slice(0, 30).map(fmt).join("\n")}${items.length > 30 ? `\n…and ${items.length - 30} more in the app` : ""}${cfg.appUrl ? `\n\n<a href="${cfg.appUrl}/#/alerts">Open alerts</a>` : ""}\n<i>Signals from stored data, not recommendations.</i>`);
+        items.forEach((f) => routed.add(f)); status[`tg_${l.bot}`] = new Date().toISOString(); stats.deliveries++;
+      } catch (e) { status[`tg_${l.bot}`] = `error: ${e.message}`; log(`[alerts] ${l.bot} bot to ${user.email}: ${e.message}`); }
+    }
+    const forMain = fired.filter((f) => !routed.has(f));
+    const lines = forMain.slice(0, 25).map((f) => `• <b>${esc(f.symbol)}</b> ${esc(f.text)}${f.value != null ? ` <i>(${esc(f.value)})</i>` : ""}${f.asOf ? ` · ${esc(f.asOf)}` : ""}`);
+    const more = forMain.length > 25 ? `\n…and ${forMain.length - 25} more in the app` : "";
+    const html = `🔔 <b>${forMain.length} new alert${forMain.length > 1 ? "s" : ""}</b>\n${lines.join("\n")}${more}${cfg.appUrl ? `\n\n<a href="${cfg.appUrl}/#/alerts">Open alerts</a>` : ""}\n<i>Signals from stored data, not recommendations.</i>`;
+    if (forMain.length && user.telegram_chat_id && telegram.enabled) {
       try { await telegram.send(user.telegram_chat_id, html); status.telegram = new Date().toISOString(); stats.deliveries++; } catch (e) { status.telegram = `error: ${e.message}`; stats.errors.telegram = (stats.errors.telegram || 0) + 1; log(`[alerts] telegram to ${user.email}: ${e.message}`); }
     }
     if (push.enabled) {

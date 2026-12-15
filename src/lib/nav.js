@@ -21,6 +21,7 @@ const NAV_RAW = [
   // Data (owner, 2026-12-11): a section of its own, everything coming soon, each for India / US / Global
   ["Data", [
     ["dmf", "⛃", "Mutual Funds (Coming Soon)", [["dmf?m=India", "🇮🇳", "India"], ["dmf?m=US", "🇺🇸", "US"], ["dmf?m=Global", "🌐", "Global"]]],
+    ["histimport", "⇪", "Import Price History"],
     ["dmacro", "📊", "Macro Data (Coming Soon)", [["dmacro?m=India", "🇮🇳", "India"], ["dmacro?m=US", "🇺🇸", "US"], ["dmacro?m=Global", "🌐", "Global"]]],
   ]],
   // the remaining sections, each one dropdown (Shankar Sir, Dec 2026); clicking the parent opens its first page
@@ -87,7 +88,7 @@ const PAGE_WORDS = {
   dhome: "derivatives dashboard fno f&o", dchain: "option chain options", dfut: "futures rollover", dvol: "volatility lab iv", dstrat: "strategy builder", drisk: "portfolio risk", dexpiry: "expiry events", dunusual: "unusual activity", dscreen: "derivatives screener", dresearch: "derivatives research",
   alerts: "alerts alert notifications", tasks: "tasks todo", portfolio: "portfolio manager holdings your portfolio manager", pms: "pms portfolio management system performance attribution risk factsheet nav", watchlists: "watchlists watchlist", paper: "practice portfolio paper trading", notes: "research notes notes",
   research: "ai research report equity report write report company analysis",
-  dmf: "mutual funds mf fund nav sip data", dmacro: "macro data economy gdp inflation rates data series",
+  dmf: "mutual funds mf fund nav sip data", histimport: "import csv history older prices backfill upload index etf stock",dmacro: "macro data economy gdp inflation rates data series",
   community: "community chat messages rooms gq chat whatsapp groups direct", data: "data centre data center health", admin: "people access admin users",
 };
 const norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9& ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -120,6 +121,7 @@ export const WHAT = {
   weinstein: "Weinstein stage analysis with Mansfield relative strength: stage 1-4 on the weekly chart, market → sector → stock check, Stage 2A breakouts and 2B pullbacks, ranked.",
   sectors: "Every sector of India, the US or the world, with returns weighted by market cap, so larger companies count for more; also breadth and the leading stocks.",
   research: "AI Research Report: a written report on one company (snapshot, business, results, valuation, technicals, risks), drafted by the GQ Agent.",
+  histimport: "Add older daily prices for a stock, index or ETF from a CSV or Excel file, beyond the ~20 years our data sources give.",
   dmf: "Coming soon: mutual funds of India, the US and the world: returns, holdings, costs and comparisons.",
   dmacro: "Coming soon: macro data series for India, the US and the world: growth, inflation, rates, money, trade.",
   "dmf?m=India": "Indian mutual funds: coming soon.", "dmf?m=US": "US mutual funds: coming soon.", "dmf?m=Global": "Global mutual funds: coming soon.",
