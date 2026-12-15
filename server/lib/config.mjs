@@ -48,7 +48,7 @@ export function loadConfig(e = process.env) {
     jobsEnabled: (e.JOBS_ENABLED || "true").toLowerCase() !== "false",
     morningSummaryTime: e.MORNING_SUMMARY_IST || "09:15",
     weeklySummaryTime: e.WEEKLY_SUMMARY_IST || "sat 09:00",
-    rateLimitPerMin: int(e.RATE_LIMIT_PER_MIN, 120),
+    rateLimitPerMin: int(e.RATE_LIMIT_PER_MIN, 900), // 900: open chat (3 s poll), unread badge, live quotes, tickers and doc sync together exceeded 120 for one person (2026-12-15)
     // Optional alert channels
     resendKey: e.RESEND_API_KEY || "",
     alertEmailFrom: e.ALERT_EMAIL_FROM || "GQ XRayDar <alerts@gquants.com>",
