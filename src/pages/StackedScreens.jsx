@@ -22,6 +22,7 @@ import { QuickTicker } from "../components/QuickTicker.jsx";
 import { useChartKeys } from "../lib/chartKeys.js";
 import { decodeRef, encodeRef, useLastInstrument } from "../lib/instruments.js";
 import { PRICE_STYLES } from "../lib/chartStyle.js";
+import { sizeText } from "../lib/etfAum.js";
 import { loadInstrument, alignCurrency, defaultBenchmark } from "../lib/series.js";
 import { usePersistent } from "../lib/storage.js";
 import { SendChartButton } from "../components/SendToChat.jsx";
@@ -46,6 +47,11 @@ export default function StackedScreens({ route }) {
   const secId = inst?.kind === "sec" ? inst.id : null;
   const sec = secId ? d.secById.get(secId) : null;
   const instLabel = sec ? `${sec.symbol} · ${sec.name}` : inst?.label || "";
+  // company basics beside the close in each window's ribbon (stocks: market cap, industry, TTM P/E; ETFs: AUM and type)
+  const peTtm = secId ? d.rowById?.get(secId)?.flat?.pe : null;
+  const basics = sec && (sec.assetClass === "Stock" || sec.assetClass === "ETF")
+    ? [`  |  ${sec.assetClass === "ETF" ? "" : "M Cap "}${sizeText(sec)}`, sec.industryGroup && `  |  ${sec.industryGroup}`, sec.assetClass === "Stock" && Number.isFinite(+peTtm) && +peTtm > 0 ? `  |  P/E (TTM) ${(+peTtm).toFixed(1)}` : sec.assetClass === "Stock" ? "  |  P/E (TTM) —" : ""].filter(Boolean).join("")
+    : "";
   const instShort = sec ? sec.symbol : (inst?.label || "").split(" · ")[0];
   useEffect(() => { if (instKey && instKey !== lastInst) setLastInst(instKey); }, [instKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [picking, setPicking] = useState(null);
@@ -203,7 +209,7 @@ export default function StackedScreens({ route }) {
     return (
       <div key={ci} className="anl-col" onMouseDown={() => setActive(ci)}>
         <div className={`anl-head ${active === ci ? "on" : ""}`} onDoubleClick={() => !full && setFocus("both")}>
-          <span>{tfLabel(col.tf)}{col.header ? `  ${fmt(col.header.open)}  ${fmt(col.header.high)}  ${fmt(col.header.low)}  ${fmt(col.header.close)}  [ ${col.header.chg == null ? "—" : `${col.header.chg >= 0 ? "" : "-"}${Math.abs(col.header.chg * 100).toFixed(2)}%`} ] - ${analystDate(col.header.date)}` : "  no data"}</span>
+          <span>{tfLabel(col.tf)}{col.header ? `  ${fmt(col.header.close)}  [ ${col.header.chg == null ? "—" : `${col.header.chg >= 0 ? "" : "-"}${Math.abs(col.header.chg * 100).toFixed(2)}%`} ] - ${analystDate(col.header.date)}${basics}` : "  no data"}</span>
           {!full && <button className="anl-exp" title="Full screen (both windows)" onClick={(e) => { e.stopPropagation(); setFocus("both"); }}>⤢</button>}
         </div>
         {col.rows.map((row, ri) => (
