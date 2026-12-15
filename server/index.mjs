@@ -236,7 +236,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const botOf = (k) => { const b = alertBots[k]; if (!b) throw new HttpError(404, "no such bot"); if (!b.enabled) throw new HttpError(503, `${b.title} bot is not set up on the server`); return b; };
   r.post("/api/alert-bots/:bot/code", async (req, p) => {
     const u = await auth.web(req); const b = botOf(p.bot);
-    const code = await userdata.linkCode(u.id);
+    const code = await userdata.linkCode(u.id, { multi: true });
     return { code, expiresInMinutes: 15, bot: b.username, deepLink: `https://t.me/${b.username}?start=${code}` };
   });
   r.post("/api/alert-bots/:bot/channel", async (req, p) => { const u = await auth.web(req); const b = botOf(p.bot); const body = await readJson(req); try { return await b.linkChannel(u.id, body.channel); } catch (e) { throw new HttpError(e.status || 400, e.message); } });

@@ -50,9 +50,12 @@ export function createUserData(pool) {
     const { rows } = await pool.query(`update tas_user set settings = settings || $2::jsonb where id = $1 returning settings`, [userId, JSON.stringify(patch)]);
     return rows[0]?.settings || {};
   }
-  async function linkCode(userId) {
-    const code = crypto.randomInt(100000, 999999).toString();
-    await pool.query(`delete from tas_link_code where user_id = $1 or expires_at < now()`, [userId]);
+  /** A 6-digit code links the GQ agent chat (one per person). `{ multi: true }` gives an 8-digit code for an alert bot:
+   *  it does not replace, and is not replaced by, the person's other codes (a second click or tab used to cancel the first). */
+  async function linkCode(userId, { multi = false } = {}) {
+    const code = multi ? crypto.randomInt(10000000, 99999999).toString() : crypto.randomInt(100000, 999999).toString();
+    if (multi) await pool.query(`delete from tas_link_code where expires_at < now() or (user_id = $1 and length(code) = 8 and expires_at < now() + interval '10 minutes')`, [userId]);
+    else await pool.query(`delete from tas_link_code where (user_id = $1 and length(code) = 6) or expires_at < now()`, [userId]);
     await pool.query(`insert into tas_link_code (code, user_id, expires_at) values ($1, $2, now() + interval '15 minutes')`, [code, userId]);
     return code;
   }
