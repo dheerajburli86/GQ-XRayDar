@@ -30,7 +30,7 @@ export default function HistoryImport() {
         <div className="row wrap" style={{ gap: 10 }}>
           <InstrumentPicker value={inst} onChange={(r) => { setInst(r); setRes(null); }} secOnly placeholder="Stock, index or ETF…" />
           <input type="file" accept=".csv,.txt,.tsv,.xlsx,text/csv" onChange={(e) => pick(e.target.files?.[0])} />
-          <Check checked={dayFirst} onChange={setDayFirst}>Dates are day first (03/04 = 3 April)</Check>
+          <Check checked={dayFirst} onChange={setDayFirst}>Dates are day/month/year (tick if your file writes 25/12/2026)</Check>
           <Check checked={rescale} onChange={setRescale}>Rescale onto the stored prices</Check>
         </div>
         {!file && <textarea className="input" rows={5} placeholder={"…or paste it here. Needs a Date and a Close column; Open, High, Low, Volume are optional.\nDate,Open,High,Low,Close,Volume\n02-01-1995,1000,1010,990,1005,12000"} value={text} onChange={(e) => { setText(e.target.value); setRes(null); }} />}
