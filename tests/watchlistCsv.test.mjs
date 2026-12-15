@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseWatchlistImport } from "../src/lib/watchlistCsv.js";
+import { parseWatchlistImport } from "../server/lib/watchlistImport.mjs";
 
 test("a CSV with date and price columns carries them into the list", () => {
   const r = parseWatchlistImport("Symbol,Date,Price,Target\nTCS,2026-11-03,3500.5,4200\nINFY,03/11/2026,1500,", (s) => s);

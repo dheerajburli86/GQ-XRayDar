@@ -38,12 +38,12 @@ export function createData(pool, log = console.log) {
         after = rows[rows.length - 1].id;
       }
     };
-    const secs = await paged(`select id, symbol, name, universe, exchange, country, region, classification, currency, currency_major, currency_divisor, country_currency, sector, industry_group, industry, sub_industry, gics_sector, gics_industry_group, wb_sector, wb_industry, wb_also, wb_source, class_source, cap_segment, cap_usd, cap_usd_now, cap_local, cap_currency, turnover_usd, active, dormant, asset_class from tas_security`, 5000);
+    const secs = await paged(`select id, symbol, name, isin, universe, exchange, country, region, classification, currency, currency_major, currency_divisor, country_currency, sector, industry_group, industry, sub_industry, gics_sector, gics_industry_group, wb_sector, wb_industry, wb_also, wb_source, class_source, cap_segment, cap_usd, cap_usd_now, cap_local, cap_currency, turnover_usd, active, dormant, asset_class from tas_security`, 5000);
     const snaps = await paged(`select id, flat, rs_rank from tas_snapshot`, 2000);
     const regimes = await pool.query(`select index_key, data from tas_regime`);
     const keys = run.stats?.screenKeys || SCREEN_KEYS;
     const sec = secs.rows.filter((r) => r.asset_class !== "Crypto").map((r) => ({
-      id: r.id, symbol: r.symbol, name: r.name, universe: r.universe, exchange: r.exchange, country: r.country, region: r.region, classification: r.classification,
+      id: r.id, symbol: r.symbol, name: r.name, isin: r.isin || null, universe: r.universe, exchange: r.exchange, country: r.country, region: r.region, classification: r.classification,
       currency: r.currency, currencyMajor: r.currency_major, currencyDivisor: r.currency_divisor, countryCurrency: r.country_currency, sector: r.sector,
       industryGroup: /finxray/.test(r.class_source || "") ? r.industry_group : canonicalIndustryGroup(r.industry_group), industry: r.industry, subIndustry: r.sub_industry ?? null, gicsSector: r.gics_sector ?? null, gicsIndustryGroup: r.gics_industry_group ?? null, wbSector: r.wb_sector ?? null, wbIndustry: r.wb_industry ?? null, wbAlso: r.wb_also ?? null, wbSource: r.wb_source ?? null, capSegment: r.cap_segment, capUsd: r.cap_usd, capUsdNow: r.cap_usd_now, capLocal: r.cap_local, capCurrency: r.cap_currency, turnoverUsd: r.turnover_usd ?? null, active: r.active, dormant: !!r.dormant,
       assetClass: r.asset_class || "Stock",

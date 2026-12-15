@@ -15,6 +15,7 @@ append-only audit log. Revoke a token from the same page.
 | `market` | `/v1/stock/:ref`, `POST /v1/market/screen`, `/v1/newstv*` |
 | `deriv` | every `/v1/deriv/*` endpoint and the stream |
 | `indices` | `/v1/indices/:key` |
+| `portfolio` | `POST /v1/import/portfolio`, `POST /v1/import/watchlist` (writes into the token owner's own portfolios / watchlists) |
 
 ```
 Authorization: Token xr_...
@@ -37,6 +38,8 @@ Authorization: Token xr_...
 | GET | `/v1/newstv/search?q=&region=&segment=&lang=&hours=72&limit=25` | market | News TV: search live titles and recent clips (titles + YouTube descriptions; nothing said on air) |
 | GET | `/v1/newstv/channel/:key` | market | News TV: one channel's live video and newest 15 clips |
 | POST | `/v1/market/screen` | market | `{conditions:[{field,op,value}], scope, limit}` |
+| POST | `/v1/import/portfolio` | portfolio | add trades: `{portfolio, text \| rows \| file:{name,type,data(base64)} \| files, date?, dayFirst?, apply?}` |
+| POST | `/v1/import/watchlist` | portfolio | add stocks: `{watchlist, symbols \| text \| file \| files, apply?}` |
 | WS | `/v1/stream?token=xr_...` | deriv | `fo.session` when a new F&O session lands, `alert` for your own alerts, `ping` every 30 s |
 
 Conventions: fractions everywhere (`0.052` = 5.2%), ISO dates, prices in the
@@ -62,3 +65,25 @@ while True: print(ws.recv())
 
 Errors: `401` no / bad / revoked token, `403` missing scope or disabled account,
 `429` the token's rate limit, `404` nothing stored for that key or date.
+
+
+## Importing trades and stocks
+
+`POST /v1/import/portfolio` and `POST /v1/import/watchlist` take whatever the
+person has: CSV / TSV / text, Excel (.xlsx), a PDF contract note, a screenshot
+(PNG / JPG / WEBP), a saved email (.eml: its attachments, else its body), or
+`rows` already structured as `[{date, type, symbol, isin?, exchange?, qty, price, fees?}]`.
+Pictures, PDFs that are not tables and emails are read by AI into rows; every row
+then goes through the same symbol / ISIN checks as the app.
+
+- **Preview first.** Without `apply: true` nothing is saved; the answer lists the
+  trades found (`trades`), names not found (`notFound`), rows skipped and
+  `duplicates` (already in the portfolio). Send the same request with `apply: true`
+  to save.
+- A portfolio or watchlist name that does not exist is created on apply
+  (`create: false` refuses instead). A trade already in the portfolio (same date,
+  side, stock, quantity and price) is never added twice.
+- The import is merged into the saved document: a browser tab that had the page
+  open merges it in on its next save instead of overwriting it.
+- Logged-in app users and the GQ agent (for a linked Telegram user) use the same
+  receiver at `/api/import/portfolio` and `/api/import/watchlist`.

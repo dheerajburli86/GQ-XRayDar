@@ -2,6 +2,7 @@
 // (Massive) stocks, the price and date each stock was added, notes, targets and stops, sections, any screen
 // field as a column, a tiles view, the exposure overlay, CSV import / export and "open in BRP".
 import { fileToCsvText } from "../lib/readTable.js";
+import { api, SERVER_ON } from "../lib/server.js";
 import { parseWatchlistImport } from "../lib/watchlistCsv.js";
 import { isGlocomRestricted } from "../lib/audience.js";
 // A list is still {name, ids, weights} underneath (alerts, backtests and the agent read that); rules: engine/watchlist.js.
@@ -13,6 +14,7 @@ import { DataTable } from "../components/DataTable.jsx";
 import { InstrumentPicker, fieldColumn, symbolColumn, nameColumn } from "../components/pickers.jsx";
 import { usePersistent, uid } from "../lib/storage.js";
 import { ShareButton } from "../components/Share.jsx";
+import { WatchlistAlertPanel } from "../components/WatchlistAlerts.jsx";
 import { useLiveQuotes } from "../lib/live.js";
 import { MarketBadge } from "../components/Live.jsx";
 import { marketOf } from "../../engine/intraday.js";
@@ -43,6 +45,8 @@ export default function Watchlists() {
   const [tab, setTab] = useState("list");
   const [newName, setNewName] = useState("");
   const [importText, setImportText] = useState("");
+  const [showAlerts, setShowAlerts] = useState(false);
+  const [alertRules] = usePersistent("alerts.rules", []);
   const [showImport, setShowImport] = useState(false);
   const [addSection, setAddSection] = useState("");
   const [msg, setMsg] = useState("");
@@ -96,6 +100,19 @@ export default function Watchlists() {
     });
     setMsg(`${added.length} added${items.length - added.length ? `, ${items.length - added.length} already on the list` : ""}${missing.length ? `. Not found: ${missing.slice(0, 20).join(", ")}${missing.length > 20 ? "…" : ""}` : ""}.`);
     setImportText(""); setShowImport(false);
+  };
+  // a screenshot / PDF / email is read by the server's import reader (AI); its symbols go through the same checks
+  const readWithAi = async (file) => {
+    if (!SERVER_ON) throw new Error("Reading screenshots, PDFs and emails needs the XRayDar server (sign in).");
+    setMsg(`Reading ${file.name}…`);
+    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = () => no(new Error("could not read the file")); r.readAsDataURL(file); });
+    const r = await api("POST", "/api/import/watchlist", { watchlist: cur, files: [{ name: file.name, type: file.type, data }] });
+    const ids = (r.add || []).map((x) => x.id);
+    if (!ids.length) { setMsg(`Nothing new found in ${file.name}${(r.alreadyOn || []).length ? ` (${r.alreadyOn.length} already on the list)` : ""}${(r.notFound || []).length ? `. Not found: ${r.notFound.slice(0, 20).join(", ")}` : ""}${(r.errors || []).length ? `. ${r.errors.join(" · ")}` : ""}.`); return; }
+    if (!confirm(`Add ${ids.length} stock${ids.length === 1 ? "" : "s"} read from ${file.name}: ${(r.add || []).map((x) => x.symbol).slice(0, 30).join(", ")}${ids.length > 30 ? "…" : ""}?`)) { setMsg(""); return; }
+    const added = addIds(ids);
+    setMsg(`${added.length} added from ${file.name}${(r.notFound || []).length ? `. Not found: ${r.notFound.slice(0, 20).join(", ")}` : ""}.`);
+    setShowImport(false);
   };
   const exportCsv = () => {
     const head = ["symbol", "name", "country", "sector", "section", "added", "added_price", "price", "since_added_pct", "target", "stop", "note"];
@@ -174,14 +191,16 @@ export default function Watchlists() {
               <button className="btn sm" onClick={newSection}>+ Section</button>
               <button className="btn sm" disabled={!rows.length} onClick={openBrp} title="All stocks on one chart from the date the first one was added (BRP)">Open in BRP</button>
               <button className="btn sm" disabled={!rows.length} onClick={exportCsv}>Export CSV</button>
+              <button className={`btn sm${showAlerts ? " primary" : ""}`} title="Telegram / phone alerts for every stock on this list: big daily move, target, stop, 52-week high or low" onClick={() => setShowAlerts((x) => !x)}>🔔 Alerts{(Array.isArray(alertRules) ? alertRules : []).some((r) => r.kind === "watchlist" && r.watchlistId === cur && r.enabled !== false) ? " (on)" : ""}</button>
               <Select label="Group by" value={group} options={GROUPS} onChange={(g) => setPrefs({ ...(prefs || {}), group: g })} />
             </div>
+            {showAlerts && <WatchlistAlertPanel wlId={cur} wlName={wl.name} compact />}
             {showImport && (
               <div className="stack" style={{ gap: 6 }}>
                 <textarea rows={5} value={importText} onChange={(e) => setImportText(e.target.value)} placeholder={"Symbols separated by commas, spaces or new lines (TCS, INFY, AAPL), or a CSV with a header row:\nSymbol,Target,Stop,Note\nTCS,4200,3300,results on the 10th"} />
                 <div className="row wrap" style={{ gap: 8 }}>
-                  <input type="file" accept=".csv,.xlsx,.txt,text/csv,text/plain" onChange={async (e) => { const fl = e.target.files?.[0]; e.target.value = ""; if (fl) { try { setImportText(await fileToCsvText(fl)); } catch (er) { setMsg(er.message); } } }} />
-                  <span className="small muted">A CSV or Excel (.xlsx) file works too (first sheet). Optional columns: Symbol, Date, Price (when and at what price it was added), Target, Stop, Note.</span>
+                  <input type="file" accept=".csv,.xlsx,.txt,.pdf,.png,.jpg,.jpeg,.webp,.eml,text/csv,text/plain,image/*,application/pdf,message/rfc822" onChange={async (e) => { const fl = e.target.files?.[0]; e.target.value = ""; if (!fl) return; try { if (/\.(pdf|png|jpe?g|webp|gif|eml)$/i.test(fl.name) || /^image\//.test(fl.type)) await readWithAi(fl); else setImportText(await fileToCsvText(fl)); } catch (er) { setMsg(er.message); } }} />
+                  <span className="small muted">A CSV or Excel (.xlsx) file works too (first sheet), and so do a screenshot, a PDF or a saved email (.eml): those are read by AI. Optional columns: Symbol, Date, Price (when and at what price it was added), Target, Stop, Note.</span>
                 </div>
                 <div className="row"><button className="btn sm primary" disabled={!importText.trim()} onClick={doImport}>Add to “{wl.name}”</button><span className="small muted">A symbol listed in more than one market is taken from the largest one.</span></div>
               </div>

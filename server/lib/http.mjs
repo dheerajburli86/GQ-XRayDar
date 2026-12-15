@@ -1,6 +1,6 @@
 // Minimal HTTP layer: routing, JSON bodies, CORS, errors. No framework needed.
 import { gzipSync } from "node:zlib";
-export class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+export class HttpError extends Error { constructor(status, message, body) { super(message); this.status = status; if (body) this.body = body; } }
 
 export function createRouter() {
   const routes = [];

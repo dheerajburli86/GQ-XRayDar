@@ -8,6 +8,7 @@
 // Without VITE_TA_SERVER_URL the app still works; those features say so.
 import { createClient } from "@supabase/supabase-js";
 import { load, save, setSyncHook, localKeys, clearAccountData } from "./storage.js";
+import { merge3, same } from "../../server/lib/merge3.mjs";
 
 const env = import.meta.env;
 export const SERVER_URL = (env.VITE_TA_SERVER_URL || "").replace(/\/$/, "");
@@ -55,12 +56,66 @@ export async function api(method, path, body) {
 }
 
 // ---- account sync of user documents ------------------------------------------
+// Every document carries the server's version. A save sends the version it started from; when another tab, device,
+// bot or the agent saved in between, the server answers 409 with its copy and the two are merged item by item
+// (server/lib/merge3.mjs) instead of the last writer wiping the other's change (Indo MIM, 14 Dec 2026). Open pages
+// also pull newer copies when the window regains focus and every minute while visible.
 const timers = new Map();
+const versions = new Map(); // key -> server version (null = not on the server)
+const bases = new Map();    // key -> the server copy that version belongs to
 let syncing = false;
+async function putDoc(key, value) {
+  const t = await token();
+  const body = { value, ...(versions.has(key) ? { base: versions.get(key) } : {}) };
+  const r = await fetch(`${SERVER_URL}/api/docs/${encodeURIComponent(key)}`, { method: "PUT",
+    headers: { "content-type": "application/json", ...(t ? { authorization: `Bearer ${t}` } : {}), ...(!t && env.VITE_DEV_EMAIL ? { "x-dev-email": env.VITE_DEV_EMAIL } : {}) },
+    body: JSON.stringify(body) });
+  let j = null; try { j = await r.json(); } catch { /* empty */ }
+  return { status: r.status, j };
+}
+async function pushNow(key, value) {
+  for (let i = 0; i < 4; i++) {
+    const { status, j } = await putDoc(key, value);
+    if (status === 200) { versions.set(key, j?.version ?? null); bases.set(key, value); return; }
+    if (status !== 409 || !j?.conflict) throw new Error(j?.error || `server answered HTTP ${status}`);
+    // someone else saved first: merge their copy with ours and show the result here
+    const merged = merge3(bases.get(key), load(key, value), j.value);
+    versions.set(key, j.version ?? null); bases.set(key, j.value);
+    value = merged;
+    save(key, merged, { fromServer: true });
+  }
+  throw new Error("kept changing elsewhere");
+}
 function push(key, value) {
   if (!SYNC_KEYS.test(key)) return;
   clearTimeout(timers.get(key));
-  timers.set(key, setTimeout(() => { api("PUT", `/api/docs/${encodeURIComponent(key)}`, { value }).catch((e) => console.warn(`[sync] ${key}: ${e.message}`)); }, 800));
+  timers.set(key, setTimeout(() => { timers.delete(key); pushNow(key, load(key, value)).catch((e) => console.warn(`[sync] ${key}: ${e.message}`)); }, 800));
+}
+/** Save a document to the account right now (sharing reads the saved copy). */
+export async function flushDocNow(key) {
+  clearTimeout(timers.get(key)); timers.delete(key);
+  const v = load(key, undefined);
+  if (v === undefined) throw new Error("Nothing saved yet.");
+  if (!syncing) return api("PUT", `/api/docs/${encodeURIComponent(key)}`, { value: v });
+  return pushNow(key, v);
+}
+/** Take newer server copies of documents that are not being saved from this page right now. */
+let lastPull = 0;
+export async function pullDocs({ force = false } = {}) {
+  if (!SERVER_ON || !syncing || (!force && Date.now() - lastPull < 10_000)) return;
+  lastPull = Date.now();
+  let remote;
+  try { remote = await api("GET", "/api/docs?v=2"); } catch { return; }
+  for (const [k, v] of Object.entries(remote.docs || {})) {
+    if (!SYNC_KEYS.test(k) || timers.has(k)) continue;
+    const ver = remote.versions?.[k] ?? null;
+    if (versions.has(k) && versions.get(k) === ver) continue;
+    const mine = load(k, undefined);
+    const merged = bases.has(k) ? merge3(bases.get(k), mine, v) : v;
+    versions.set(k, ver); bases.set(k, v);
+    save(k, merged, { fromServer: true });
+    if (!same(merged, v)) push(k, merged); // this page had changes the server did not: send the merged copy
+  }
 }
 
 /** After sign-in: the account's copy wins; keys only this browser has are uploaded. */
@@ -73,10 +128,17 @@ export async function startSync(owner) {
   let prev = null; try { prev = localStorage.getItem("gq.syncOwner"); } catch { /* blocked */ }
   if (who && prev && prev !== who) clearAccountData();
   if (who) { try { localStorage.setItem("gq.syncOwner", who); } catch { /* blocked */ } }
-  const remote = await api("GET", "/api/docs");
-  for (const [k, v] of Object.entries(remote)) if (SYNC_KEYS.test(k)) save(k, v, { fromServer: true });
-  for (const k of localKeys()) if (SYNC_KEYS.test(k) && !(k in remote)) { const v = load(k, undefined); if (v !== undefined) push(k, v); }
+  const remote = await api("GET", "/api/docs?v=2");
+  const docs = remote.docs || remote; // an older server answers the plain map
+  for (const [k, v] of Object.entries(docs)) if (SYNC_KEYS.test(k)) { save(k, v, { fromServer: true }); bases.set(k, v); versions.set(k, remote.versions?.[k] ?? undefined); if (!remote.versions) versions.delete(k); }
+  for (const k of localKeys()) if (SYNC_KEYS.test(k) && !(k in docs)) { const v = load(k, undefined); if (v !== undefined) { if (remote.versions) versions.set(k, null); push(k, v); } }
   setSyncHook(push);
+  lastPull = Date.now();
+  if (typeof window !== "undefined") {
+    window.addEventListener("focus", () => pullDocs());
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pullDocs(); });
+    setInterval(() => { if (document.visibilityState === "visible") pullDocs(); }, 60_000);
+  }
 }
 
 /** Download a file from the server with the login token (the browser cannot add the header to a plain link). */

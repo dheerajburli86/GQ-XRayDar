@@ -24,6 +24,8 @@ export function loadConfig(e = process.env) {
     appUrl: (e.APP_URL || "").replace(/\/$/, ""),
     // Shared secret between this server and the GQ agent (both directions)
     agentSecret: e.TA_API_SECRET || "",
+    // AI reader for screenshots / PDFs / emails in the import receiver (server/lib/importer.mjs); off without a key
+    xaiKey: e.XAI_API_KEY || "", xaiModel: e.XAI_IMPORT_MODEL || e.AGENT_GROK_MODEL || "grok-4.3", xaiUrl: e.XAI_API_URL || "https://api.x.ai/v1/chat/completions",
     // Guests (no login) using the agent: OFF. The whole site needs sign-in and the agent is per-person (owner,
     // 2026-11-24, after the morning's open trial). AGENT_PUBLIC=1 turns the guest path back on.
     agentPublic: (e.AGENT_PUBLIC || "0") === "1",

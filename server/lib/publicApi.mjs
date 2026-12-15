@@ -37,10 +37,12 @@ export const API_ENDPOINTS = [
   ["GET", "/v1/newstv/search?q=&region=&segment=&hours=72", "market", "News TV: search live titles and recent clips (titles + descriptions) across channels"],
   ["GET", "/v1/newstv/channel/:key", "market", "News TV: one channel's live video and newest 15 clips"],
   ["POST", "/v1/market/screen", "market", "Stock screen: {conditions:[{field,op,value}], scope, limit}"],
+  ["POST", "/v1/import/portfolio", "portfolio", "Import trades into your portfolio: {portfolio, text | rows | file:{name,data(base64),type} | files, date?, apply?}. Preview unless apply: true"],
+  ["POST", "/v1/import/watchlist", "portfolio", "Import stocks into your watchlist: {watchlist, symbols | text | file | files, apply?}. Preview unless apply: true"],
   ["WS", "/v1/stream?token=", "deriv", "Push events: fo.session when a new F&O session lands; alert for your own alerts"],
 ];
 
-export function registerPublicApi({ r, pool, tokens, audit, analysis, newsTv }) {
+export function registerPublicApi({ r, pool, tokens, audit, analysis, newsTv, runImport, readJson }) {
   const call = (scope, fn) => async (req, params, url) => {
     const t0 = Date.now();
     const who = await tokens.verify(req, scope);
@@ -58,6 +60,10 @@ export function registerPublicApi({ r, pool, tokens, audit, analysis, newsTv }) 
     endpoints: API_ENDPOINTS.map(([method, path, scope, desc]) => ({ method, path, scope, desc })), units: "fractions everywhere (0.052 = 5.2%); dates ISO YYYY-MM-DD; prices in the instrument's currency",
     labels: "exchange-published values (prices, OI, participant OI, ban) are facts; IV, Greeks, build-up, GEX and margin are calculations with the stated assumptions" }));
 
+  if (runImport) {
+    r.post("/v1/import/portfolio", call("portfolio", async ({ req, who }) => runImport("portfolio", who.userId, await readJson(req, 25_000_000), `api:${who.prefix}`)));
+    r.post("/v1/import/watchlist", call("portfolio", async ({ req, who }) => runImport("watchlist", who.userId, await readJson(req, 25_000_000), `api:${who.prefix}`)));
+  }
   r.get("/v1/deriv/underlyings", call("deriv", async () => {
     const d = await latestDate();
     if (!d) return { date: null, rows: [] };

@@ -4,6 +4,7 @@
 // financial year, rebalancing to targets, XRayDar signals for every holding, and broker CSV import.
 // All maths: engine/portfolio.js (tests/portfolio.test.mjs). Saved in the synced "portfolios" document.
 import { fileToCsvText } from "../lib/readTable.js";
+import { api, SERVER_ON } from "../lib/server.js";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -24,7 +25,7 @@ import { HoldingButtons, HoldingPanel } from "../components/HoldingPanel.jsx";
 import { TrailingStops, TslCell, useTrailingStops } from "../components/TrailingStops.jsx";
 import { marketOf } from "../../engine/intraday.js";
 import { majorCurrency } from "../../engine/fx.js";
-import { secRankCmp } from "../../engine/turnover.js";
+import { tradeResolver as sharedResolver } from "../../server/lib/tradeResolve.mjs";
 import {
   TX_TYPES, TX_LABEL, cleanTxs, runLedger, holdings, valueHistory, xirr, flowsFromHistory, periodReturn, annualise, monthlyTable,
   riskStats, rollingReturns, historyNeeded, gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseTradesCsv,
@@ -71,18 +72,8 @@ function drawdownLine(dates, idx) {
   for (let i = 0; i < dates.length; i++) { peak = Math.max(peak, idx[i]); out.push({ time: dates[i], value: (idx[i] / peak - 1) * 100 }); }
   return out;
 }
-/** A trade file's symbol / ISIN to a stock: the ISIN decides first, then the symbol (NSE / BSE preferred for India, largest listing first). */
-const tradeResolver = (d) => ({ symbol, isin, exchange }) => {
-  if (isin) { const s = d.secs.find((x) => x.isin === isin); if (s) return `s:${s.id}`; }
-  let hits = d.secs.filter((x) => (x.symbol || "").toUpperCase() === symbol);
-  if (exchange && /^(NSE|BSE)$/.test(exchange)) { const ind = hits.filter((x) => x.country === "India"); if (ind.length) hits = ind; }
-  // US exchanges name the US listing (EWC on NYSE is the US ETF, not a same-ticker listing elsewhere, 2026-12-03)
-  if (exchange && /^(NYSE|NASDAQ|AMEX|ARCA|NYSEARCA|BATS|CBOE|US)$/.test(exchange)) { const us = hits.filter((x) => x.country === "United States"); if (us.length) hits = us; }
-  // a trade is in a tradable stock or fund, never in a house / reference index row of the same ticker
-  const tradable = hits.filter((x) => (x.assetClass || "Stock") !== "Index");
-  if (tradable.length) hits = tradable;
-  return hits.length ? `s:${[...hits].sort(secRankCmp)[0].id}` : null;
-};
+// A trade file's symbol / ISIN to a stock (shared with the server's import receiver).
+const tradeResolver = (d) => sharedResolver(d.secs);
 const newPortfolio = (name, base = "INR") => ({ id: uid(), name, base, benchmark: null, targets: {}, txs: [], createdAt: new Date().toISOString() });
 
 // A listed fund the engine files under Currency (UUP) is still a US-listed ETF in a portfolio.
@@ -597,7 +588,7 @@ function Transactions({ pf, put, ledger, labelOf }) {
   const [f, setF] = useState(BLANK);
   const [inst, setInst] = useState(null);
   const [editId, setEditId] = useState(null);
-  const [imp, setImp] = useState({ text: "", dayFirst: true, preview: null, date: "", files: [] });
+  const [imp, setImp] = useState({ text: "", dayFirst: true, preview: null, date: "", files: [], ai: null, aiNames: [] });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const needsRef = ["buy", "sell", "div", "split"].includes(f.type);
   const submit = () => {
@@ -613,13 +604,13 @@ function Transactions({ pf, put, ledger, labelOf }) {
   };
   const edit = (t) => { setEditId(t.id); setF({ ...BLANK, ...t, qty: t.qty ?? "", price: t.price ?? "", fees: t.fees ?? "", amount: t.amount ?? "", ratio: t.ratio ?? "", note: t.note || "" }); setInst(t.ref ? decodeRef(t.ref, d) : null); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const remove = (id) => { if (confirm("Delete this transaction?")) put((p) => ({ txs: p.txs.filter((x) => x.id !== id) })); };
-  const resolve = tradeResolver(d);
+  const resolve = useMemo(() => tradeResolver(d), [d]);
   const parseAll = (files, text, dayFirst, date) => {
     const parts = [...files.map((f) => ({ text: f.text, date: f.date || date || null })), ...(text.trim() ? [{ text, date: date || null }] : [])];
     const rs = parts.map((x) => parseTradesCsv(x.text, resolve, { dayFirst, defaultDate: x.date }));
     return { txs: rs.flatMap((r) => r.txs), missing: [...new Set(rs.flatMap((r) => r.missing))], skipped: rs.reduce((a, r) => a + r.skipped, 0), format: rs[0]?.format, errors: [...new Set(rs.flatMap((r) => r.errors || []))].slice(0, 5) };
   };
-  const preview = () => setImp((x) => ({ ...x, preview: parseAll(x.files, x.text, x.dayFirst, x.date) }));
+  const preview = () => setImp((x) => ({ ...x, preview: combine(parseAll(x.files, x.text, x.dayFirst, x.date), x.ai) }));
   const doImport = () => {
     const add = imp.preview.txs.map((t) => ({ ...t, id: uid(), note: t.note || undefined }));
     const replace = !!imp.replace;
@@ -629,14 +620,36 @@ function Transactions({ pf, put, ledger, labelOf }) {
     const ccys = new Set(all.filter((t) => t.ref?.startsWith("s:")).map((t) => majorCurrency(d.secById.get(t.ref.slice(2))?.currency || "").major).filter(Boolean));
     const onlyCcy = ccys.size === 1 ? [...ccys][0] : null;
     put((p) => ({ txs: replace ? add : [...(p.txs || []), ...add], ...(onlyCcy && BASES.includes(onlyCcy) && (replace || !(p.txs || []).length) ? { base: onlyCcy } : {}) }));
-    setImp({ text: "", dayFirst: imp.dayFirst, preview: null, date: "", files: [], replace: false });
+    setImp({ text: "", dayFirst: imp.dayFirst, preview: null, date: "", files: [], replace: false, ai: null, aiNames: [] });
   };
   // Several files at once; a file with no date column takes the date written in its name (IMB_trade_20261130.csv = 30 Nov 2026).
-  const onFiles = async (list) => {
-    const files = [];
-    for (const file of Array.from(list || [])) { const m = file.name.match(/(20\d{2})(\d{2})(\d{2})/); files.push({ name: file.name, text: await fileToCsvText(file), date: m ? `${m[1]}-${m[2]}-${m[3]}` : null }); }
-    if (files.length) setImp((x) => { const fs = [...x.files, ...files]; return { ...x, files: fs, preview: parseAll(fs, x.text, x.dayFirst, x.date) }; });
+  // CSV / Excel are read here; a PDF contract note, a screenshot or a saved email (.eml) goes to the server's import
+  // reader (AI), and its rows come back through the same symbol checks before anything is added.
+  const AI_FILE = /\.(pdf|png|jpe?g|webp|gif|eml)$/i;
+  const toB64 = (file) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = () => no(new Error(`could not read ${file.name}`)); r.readAsDataURL(file); });
+  const serverRead = async ({ files = [], text = null }) => {
+    const r = await api("POST", "/api/import/portfolio", { portfolioId: pf.id, portfolio: pf.name, date: imp.date || undefined, dayFirst: imp.dayFirst, files, ...(text ? { text } : {}) });
+    return { txs: (r.trades || []).map((t) => ({ date: t.date, type: t.type, ref: t.ref, qty: t.qty, price: t.price, fees: t.fees, ...(t.amount != null ? { amount: t.amount } : {}) })), missing: r.notFound || [], skipped: r.skippedRows || 0,
+      errors: [...(r.errors || []), ...((r.duplicates || []).length ? [`${r.duplicates.length} trade(s) already in this portfolio were left out`] : [])], format: "ai", sources: r.sources };
   };
+  const combine = (a, b) => (!a ? b : !b ? a : { txs: [...a.txs, ...b.txs], missing: [...new Set([...a.missing, ...b.missing])], skipped: a.skipped + b.skipped, errors: [...(a.errors || []), ...(b.errors || [])].slice(0, 8), format: a.format || b.format });
+  const readWithAi = async (files, text) => {
+    if (!SERVER_ON) return alert("Reading PDFs, screenshots and emails needs the XRayDar server (sign in).");
+    setImp((x) => ({ ...x, reading: true }));
+    try { const r = await serverRead({ files, text }); setImp((x) => { const t = text ? "" : x.text, ai = combine(x.ai, r); return { ...x, text: t, reading: false, ai, preview: combine(x.files.length || t.trim() ? parseAll(x.files, t, x.dayFirst, x.date) : null, ai) }; }); }
+    catch (e) { setImp((x) => ({ ...x, reading: false })); alert(`Could not read it: ${e.message}`); }
+  };
+  const onFiles = async (list) => {
+    const files = [], forAi = [];
+    for (const file of Array.from(list || [])) {
+      if (AI_FILE.test(file.name) || /^image\//.test(file.type)) { forAi.push({ name: file.name || "screenshot.png", type: file.type, data: await toB64(file) }); continue; }
+      const m = file.name.match(/(20\d{2})(\d{2})(\d{2})/); files.push({ name: file.name, text: await fileToCsvText(file), date: m ? `${m[1]}-${m[2]}-${m[3]}` : null });
+    }
+    if (files.length) setImp((x) => { const fs = [...x.files, ...files]; return { ...x, files: fs, preview: combine(parseAll(fs, x.text, x.dayFirst, x.date), x.ai) }; });
+    if (forAi.length) { setImp((x) => ({ ...x, aiNames: [...(x.aiNames || []), ...forAi.map((f) => f.name)] })); await readWithAi(forAi, null); }
+  };
+  // a screenshot pasted into the box (Ctrl+V) is read like an uploaded one
+  const onPaste = (e) => { const imgs = [...(e.clipboardData?.files || [])].filter((f) => /^image\//.test(f.type)); if (imgs.length) { e.preventDefault(); onFiles(imgs).catch((er) => alert(er.message)); } };
   const list = [...(pf.txs || [])].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   return (
     <div className="stack">
@@ -661,21 +674,23 @@ function Transactions({ pf, put, ledger, labelOf }) {
       </div>
 
       <div className="card stack" style={{ gap: 8 }}>
-        <b>Import from your broker (CSV or Excel)</b>
+        <b>Import from your broker: CSV, Excel, PDF contract note, screenshot or email</b>
         <div className="row wrap" style={{ gap: 8 }}>
-          <input type="file" multiple accept=".csv,.xlsx,text/csv" onChange={(e) => onFiles(e.target.files).catch((er) => alert(er.message))} />
+          <input type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.pdf,.png,.jpg,.jpeg,.webp,.eml,text/csv,image/*,application/pdf,message/rfc822" onChange={(e) => { const fl = e.target.files; onFiles(fl).catch((er) => alert(er.message)); e.target.value = ""; }} />
           <label className="lbl-ctl" title="Used for a file or pasted text that has no date column and no date in its file name">Trade date<input type="date" value={imp.date} max={today()} onChange={(e) => setImp((x) => ({ ...x, date: e.target.value, preview: null }))} /></label>
           <Check checked={imp.dayFirst} onChange={(v) => setImp((x) => ({ ...x, dayFirst: v, preview: x.text || x.files.length ? parseAll(x.files, x.text, v, x.date) : null }))}>Dates are day first (03/04 = 3 April)</Check>
         </div>
-        <textarea rows={4} placeholder={"…or paste the CSV here. Zerodha Console → Reports → Tradebook works as it is.\nOther brokers: a header row with Date, Symbol, Type (buy / sell / dividend / bonus), Quantity, Price and optionally Charges, Amount, Ratio, ISIN."} value={imp.text} onChange={(e) => setImp((x) => ({ ...x, text: e.target.value, preview: null }))} />
-        {imp.files.length > 0 && <div className="small muted">{imp.files.map((f) => `${f.name}${f.date ? ` (${f.date})` : ""}`).join(" · ")} <button className="btn sm ghost" onClick={() => setImp((x) => ({ ...x, files: [], preview: null }))}>clear</button></div>}
-        <div className="row"><button className="btn sm" disabled={!imp.text.trim() && !imp.files.length} onClick={preview}>Check the file</button>
+        <textarea rows={4} placeholder={"…or paste the CSV here. Zerodha Console → Reports → Tradebook works as it is.\nOther brokers: a header row with Date, Symbol, Type (buy / sell / dividend / bonus), Quantity, Price and optionally Charges, Amount, Ratio, ISIN."} value={imp.text} onPaste={onPaste} onChange={(e) => setImp((x) => ({ ...x, text: e.target.value, preview: null }))} />
+        {(imp.files.length > 0 || (imp.aiNames || []).length > 0) && <div className="small muted">{[...imp.files.map((f) => `${f.name}${f.date ? ` (${f.date})` : ""}`), ...(imp.aiNames || []).map((n) => `${n} (read by AI)`)].join(" · ")} <button className="btn sm ghost" onClick={() => setImp((x) => ({ ...x, files: [], ai: null, aiNames: [], preview: null }))}>clear</button></div>}
+        {imp.reading && <div className="small">Reading the file… (PDFs and screenshots take a few seconds)</div>}
+        <div className="row"><button className="btn sm" disabled={!imp.text.trim() && !imp.files.length && !imp.ai} onClick={preview}>Check the file</button>
+          {imp.text.trim() && <button className="btn sm ghost" disabled={imp.reading} title="For a pasted email, contract note or any text that is not a table" onClick={() => readWithAi([], imp.text)}>Read pasted text with AI</button>}
           {imp.preview && <span className="small">{imp.preview.format === "zerodha" ? "Zerodha tradebook. " : ""}{imp.preview.txs.length} transactions ready{imp.preview.missing.length ? `; not found: ${imp.preview.missing.slice(0, 12).join(", ")}${imp.preview.missing.length > 12 ? "…" : ""}` : ""}{imp.preview.skipped ? `; ${imp.preview.skipped} rows skipped` : ""}.</span>}
           {imp.preview?.txs.length > 0 && (pf.txs || []).length > 0 && <label className="small"><input type="checkbox" checked={!!imp.replace} onChange={(e) => setImp((x) => ({ ...x, replace: e.target.checked }))} /> Replace the {pf.txs.length} existing transactions</label>}
           {imp.preview?.txs.length > 0 && <button className="btn sm primary" onClick={doImport}>{imp.replace ? "Replace with" : "Add"} {imp.preview.txs.length} {imp.replace ? "" : `to “${pf.name}”`}</button>}
         </div>
         {imp.preview?.errors?.length > 0 && <div className="small muted">{imp.preview.errors.join(" · ")}</div>}
-        <div className="small muted">Fills of one stock on one day and side are merged at their average price. Futures and options are left out (not equity holdings).</div>
+        <div className="small muted">Fills of one stock on one day and side are merged at their average price. Futures and options are left out (not equity holdings). PDFs, screenshots (you can also paste one into the box) and emails are read by AI: check the rows before adding. A screenshot of holdings with no dates uses the Trade date above.</div>
       </div>
 
       {ledger.warnings.length > 0 && <div className="note small">{ledger.warnings.map((w) => <div key={w}>⚠ {w}</div>)}</div>}

@@ -1,0 +1,66 @@
+// Watchlist alerts: one rule per watchlist that watches every stock on it.
+//
+//   {kind:"watchlist", watchlistId, events:{move?: pct, target?: true, stop?: true, high52?: true, low52?: true}}
+//
+//   move     the day's change is at least `move` % either way (once per stock, day and direction)
+//   target   the price reached the target set on the list (once per target value: change the target to re-arm it)
+//   stop     the price fell to the stop set on the list (once per stop value)
+//   high52   a new 52-week high (once per day)        low52   a new 52-week low (once per day)
+//
+// The price is the live quote while India / US markets trade (the heatmap's Kite / Massive feed via server/lib/live.mjs),
+// else the stored close of the last engine run. Like every rule, the first look is a silent seed and each event is
+// written to tas_alert_event before it is sent, so nothing already true is announced and nothing is sent twice.
+
+export const WL_EVENTS = {
+  move: "Big daily move",
+  target: "Target reached",
+  stop: "Stop hit",
+  high52: "New 52-week high",
+  low52: "New 52-week low",
+};
+const r2 = (x) => Math.round(x * 100) / 100;
+const fmtP = (x) => (x == null ? "" : x >= 1000 ? x.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : String(r2(x)));
+const dateOfMs = (ms) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10); // session day near enough for a key (IST)
+
+/** The rule in words, for lists and the Telegram text. */
+export function describeWatchRule(rule, listName = "watchlist") {
+  const e = rule?.events || {};
+  const parts = [];
+  if (e.move > 0) parts.push(`moves ${e.move}%+ in a day`);
+  if (e.target) parts.push("reaches its target");
+  if (e.stop) parts.push("hits its stop");
+  if (e.high52) parts.push("makes a 52-week high");
+  if (e.low52) parts.push("makes a 52-week low");
+  return `${listName}: any stock that ${parts.length ? parts.join(", ").replace(/, ([^,]*)$/, " or $1") : "(no events chosen)"}`;
+}
+
+/**
+ * Events for one stock. row = server screen row ({sec, flat}); quote = live quote or null; meta = the list's notes for it.
+ * Returns [{event, key, text, value, asOf}].
+ */
+export function watchEvents(rule, { row, quote, meta = {}, asOf: runAsOf, nowMs = Date.now() }) {
+  const e = rule?.events || {};
+  const f = row?.flat || {};
+  const live = quote && quote.price > 0 && nowMs - (quote.asOf || 0) < 20 * 60_000;
+  const price = live ? quote.price : f.close;
+  if (!(price > 0)) return [];
+  const asOf = live ? dateOfMs(quote.asOf) : runAsOf;
+  if (!live && asOf && (nowMs - Date.parse(asOf)) / 86400000 > 6) return []; // stale stored close: never announce
+  const chgPct = live ? quote.changePct : f.ret1D ?? null; // stored returns are in % already
+  const out = [];
+  const tag = live ? "live" : `close ${asOf}`;
+  if (e.move > 0 && chgPct != null && Math.abs(chgPct) >= e.move) {
+    const up = chgPct > 0;
+    out.push({ event: "move", key: `move:${asOf}:${up ? "up" : "down"}`, text: `${up ? "Up" : "Down"} ${Math.abs(r2(chgPct))}% today at ${fmtP(price)} (${tag})`, value: price, asOf });
+  }
+  if (e.target && meta.target > 0 && price >= meta.target) out.push({ event: "target", key: `target:${meta.target}`, text: `Reached its target ${fmtP(meta.target)}: now ${fmtP(price)} (${tag})`, value: price, asOf });
+  if (e.stop && meta.stop > 0 && price <= meta.stop) out.push({ event: "stop", key: `stop:${meta.stop}`, text: `Hit its stop ${fmtP(meta.stop)}: now ${fmtP(price)} (${tag}). Review it; nothing was sold.`, value: price, asOf });
+  // 52-week levels from the stored run (in %): high = close / (1 + %fromHigh/100); a live price beyond it is a new high
+  const hi = f.close > 0 && f.pctFromHigh52 != null && f.pctFromHigh52 > -100 ? f.close / (1 + f.pctFromHigh52 / 100) : null;
+  const lo = f.close > 0 && f.pctFromLow52 != null && f.pctFromLow52 > -100 ? f.close / (1 + f.pctFromLow52 / 100) : null;
+  const newHigh = live ? hi != null && price > hi : f.atHigh52 === true;
+  const newLow = live ? lo != null && price < lo : f.atLow52 === true;
+  if (e.high52 && newHigh) out.push({ event: "high52", key: `high52:${asOf}`, text: `New 52-week high at ${fmtP(price)} (${tag})`, value: price, asOf });
+  if (e.low52 && newLow) out.push({ event: "low52", key: `low52:${asOf}`, text: `New 52-week low at ${fmtP(price)} (${tag})`, value: price, asOf });
+  return out;
+}

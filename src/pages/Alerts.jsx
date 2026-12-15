@@ -28,6 +28,7 @@ import { useAsync } from "../lib/useAsync.js";
 import { ShareButton } from "../components/Share.jsx";
 import { WeinAlerts } from "../components/WeinAlerts.jsx";
 import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
+import { WatchlistAlertsTab } from "../components/WatchlistAlerts.jsx";
 import { RULE_HELP, TEMPLATE_HELP, DERIV_HELP, ALERT_TAB_HELP } from "../lib/help/alertHelp.js";
 
 const TFL = { D: "daily", W: "weekly", M: "monthly" };
@@ -95,17 +96,19 @@ export default function Alerts({ route }) {
   const [tab, setTab] = useState(route.query.tab || "indicator");
   const acct = useAccount();
   const indicatorRules = rules.filter((r) => r.kind === "indicator");
-  const comboRules = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl");
+  const comboRules = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "watchlist");
+  const wlRules = rules.filter((r) => r.kind === "watchlist" && r.enabled !== false);
   return (
     <div className="stack">
       <PageHead title="Alerts" sub={`Data as of ${d.info.asOf}. ${acct.serverOn ? (acct.me?.telegramLinked ? `Delivered on Telegram${acct.me.telegramName ? ` to ${acct.me.telegramName}` : ""} and in this inbox.` : "Link Telegram (Telegram & summaries tab) to get alerts as messages.") : "Previewed in this app; Telegram delivery needs the TA server connected."}`}>
         {acct.serverOn && acct.me && <button className="btn sm" onClick={async () => { const paused = !acct.me.settings?.alertsPaused; await api("PATCH", "/api/settings", { alertsPaused: paused }); acct.refreshMe(); }}>{acct.me.settings?.alertsPaused ? "▶ Resume all alerts" : "⏸ Pause all alerts"}</button>}
         {tab === "combo" && <button className="btn sm" onClick={() => setRules([...rules, { id: uid(), name: "Custom rule", template: "custom", conditions: [{ field: "rscTurnUp_country_W", op: "is true" }], universe: {}, enabled: true }])}>+ Custom rule</button>}
       </PageHead>
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "indicator", label: `Indicator alerts (${indicatorRules.length})` }, { value: "combo", label: `Combination alerts (${comboRules.length})` }, { value: "deriv", label: "Derivatives alerts" }, { value: "inbox", label: `Inbox${unread ? ` (${unread})` : ""}` }, { value: "telegram", label: "Telegram & summaries" }, { value: "card", label: "Report card" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "indicator", label: `Indicator alerts (${indicatorRules.length})` }, { value: "combo", label: `Combination alerts (${comboRules.length})` }, { value: "watchlist", label: `Watchlist alerts (${wlRules.length})` }, { value: "deriv", label: "Derivatives alerts" }, { value: "inbox", label: `Inbox${unread ? ` (${unread})` : ""}` }, { value: "telegram", label: "Telegram & summaries" }, { value: "card", label: "Report card" }]} />
       {ALERT_TAB_HELP[tab] && <div className="note alert-tab-help" role="note">ⓘ {ALERT_TAB_HELP[tab]} <span className="muted">Hover any alert to see what it means.</span></div>}
       {tab === "indicator" && <IndicatorAlerts rules={indicatorRules} all={rules} setRules={setRules} wls={wls} />}
       {tab === "telegram" && <TelegramPanel />}
+      {tab === "watchlist" && <WatchlistAlertsTab wls={wls} />}
       {tab === "deriv" && <DerivAlerts />}
       {tab === "card" && <CardTab wls={wls} rules={indicatorRules} />}
       {tab === "combo" && <div className="grid g2">

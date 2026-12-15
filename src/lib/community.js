@@ -1,6 +1,6 @@
 // Browser side of sharing, rooms and chat. Everything goes through the TA server (lib/server.js api()), which
 // checks the login and the membership on every call.
-import { api, authHeaders, SERVER_URL } from "./server.js";
+import { api, authHeaders, SERVER_URL, flushDocNow } from "./server.js";
 import { load, save, uid } from "./storage.js";
 
 // What can be shared, with a word for one item. Keys are workspace documents (storage keys).
@@ -23,9 +23,7 @@ export const VIS_LABEL = { private: "Only me", people: "Chosen people", everyone
 
 /** Push a workspace document to the account right now (sharing reads the saved copy, not the browser's). */
 export async function flushDoc(key) {
-  const v = load(key, undefined);
-  if (v === undefined) throw new Error("Nothing saved yet.");
-  await api("PUT", `/api/docs/${encodeURIComponent(key)}`, { value: v });
+  await flushDocNow(key);
 }
 
 /** Adds a shared item to the person's own workspace as a copy, named after its owner. Returns a short note. */

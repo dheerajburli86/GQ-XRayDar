@@ -57,6 +57,7 @@ import { ROLES, need, can } from "./lib/rbac.mjs";
 import { createAuthAdmin } from "./lib/authAdmin.mjs";
 import { createCommunity, AGENT_SOURCES, SHARE_KINDS, normaliseAccess } from "./lib/community.mjs";
 import { MODEL_VERSIONS, ENGINE_VERSION } from "../engine/versions.js";
+import { createAi, importPortfolio, importWatchlist } from "./lib/importer.mjs";
 import { glocomHistoryRows, toCsv, scopeParts, GLOCOM_EXPORT_COLUMNS, GLOCOM_WEEKLY_COLUMNS } from "../engine/glocomExport.js";
 
 const log = (m) => console.log(`${new Date().toISOString().slice(0, 19)} ${m}`);
@@ -87,7 +88,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const audit = createAudit(pool, log);
   const tokens = createTokens(pool);
   const channels = createChannels(cfg, fetchImpl, log);
-  const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log });
+  const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log, liveQuotes: (ids) => live.getQuotes(ids).quotes }); // live is created below; only called during a tick
   const digests = createDigests({ cfg, pool, data, analysis, telegram, log });
   const tasks = createTasks({ pool, analysis, userdata, telegram, log });
   const scorecard = createScorecard({ data });
@@ -137,16 +138,41 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     fields: Object.keys(FIELD).length,
   }));
 
+  // ------------------------------------------------------------- import receiver (portfolios, watchlists)
+  // A file, text or rows from the app, the GQ agent (for a linked Telegram user) or an API token (scope portfolio):
+  // preview by default, saved only with apply: true; merged into the saved document, never overwriting it.
+  const importAi = createAi({ key: cfg.xaiKey, model: cfg.xaiModel, url: cfg.xaiUrl });
+  const importCtx = async () => {
+    const st = await data.get();
+    const labelOf = (ref) => { const s = ref && st.secById.get(String(ref).replace(/^s:/, "")); return s ? `${s.symbol}${s.country && s.country !== "India" && s.country !== "United States" ? ` (${s.country})` : ""}` : null; };
+    const priceOf = (id) => { const row = st.rowById.get(id); const v = row?.flat?.close; return Number.isFinite(v) ? v : null; };
+    return { secs: st.secs, labelOf, priceOf, ai: importAi };
+  };
+  const runImport = async (kind, userId, body, actor) => {
+    const ctx = await importCtx();
+    try {
+      const out = await (kind === "portfolio" ? importPortfolio : importWatchlist)({ userId, body, userdata, ...ctx });
+      if (out.applied) audit.event({ userId, actor, category: "import", action: kind, detail: { target: out.portfolio || out.watchlist, trades: out.trades?.length, stocks: out.add?.length, sources: out.sources } });
+      return out;
+    } catch (e) { throw new HttpError(e.status || 400, e.message); }
+  };
+  r.post("/api/import/portfolio", async (req) => { const u = await needUser(req); return runImport("portfolio", u.id, await readJson(req, 25_000_000), u.email); });
+  r.post("/api/import/watchlist", async (req) => { const u = await needUser(req); return runImport("watchlist", u.id, await readJson(req, 25_000_000), u.email); });
+  r.get("/api/import/status", async (req) => { await needUser(req); return { ai: !!importAi, formats: ["csv", "tsv", "txt", "xlsx", "pdf", "png", "jpg", "webp", "eml", "rows"] }; });
+
   // ------------------------------------------------------------- user documents
-  r.get("/api/docs", async (req) => userdata.allDocs((await auth.web(req)).id));
+  r.get("/api/docs", async (req, _, url) => userdata.allDocs((await auth.web(req)).id, { versions: url.searchParams.get("v") === "2" }));
   r.put("/api/docs/:key", async (req, { key }) => {
     const u = await auth.web(req);
     if (!DOC_KEYS.test(key)) throw new HttpError(400, `unknown document ${key}`);
     const body = await readJson(req, 25_000_000); // no cap on how many watchlists / portfolios a person keeps (owner, 9 Dec 2026)
-    const value = await userdata.putDoc(u.id, key, body.value);
+    // body.base = the version this browser last saw; a different stored version is answered 409 with the server's copy
+    // and the browser merges (Indo MIM, 14 Dec 2026: a page holding an old list overwrote a trade saved elsewhere)
+    const r = await userdata.putDoc(u.id, key, body.value, "base" in body ? { base: body.base } : {});
+    if (r.conflict) throw new HttpError(409, "changed elsewhere", { conflict: true, value: r.value, version: r.version });
     // what this person shares from this document follows the saved version (an item they deleted stops being shared)
     try { await community.refreshFromDoc(u.id, key, body.value); } catch (e) { log(`[share] refresh ${key}: ${e.message}`); }
-    return { key, value };
+    return { key, value: r.value, version: r.version };
   });
   r.patch("/api/settings", async (req) => {
     const u = await auth.web(req);
@@ -853,7 +879,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       "content-disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}` } } };
   });
 
-  registerPublicApi({ r, pool, tokens, audit, analysis, newsTv });
+  registerPublicApi({ r, pool, tokens, audit, analysis, newsTv, runImport, readJson });
 
   // ------------------------------------------------------------- HTTP plumbing
   const HANDLER_TIMEOUT_MS = 150_000; // above the slowest legitimate call (the agent proxy waits up to 170 s on its own route)
@@ -882,7 +908,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     } catch (e) {
       const status = Number.isInteger(e?.status) && e.status >= 400 && e.status < 600 ? e.status : 500;
       if (status >= 500) log(`[http] ${req.method} ${url?.pathname || req.url}: ${e?.stack || e?.message || e}`);
-      try { send(res, status, { error: status >= 500 && !e?.status ? "internal error" : String(e?.message || "error") }, req); } catch { try { res.destroy(); } catch { /* gone */ } }
+      try { send(res, status, { error: status >= 500 && !e?.status ? "internal error" : String(e?.message || "error"), ...(status < 500 && e?.body ? e.body : {}) }, req); } catch { try { res.destroy(); } catch { /* gone */ } }
     }
   });
   // slow or stalled clients cannot hold sockets open forever; keep-alive outlives the platform proxy's

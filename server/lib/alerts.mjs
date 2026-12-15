@@ -5,6 +5,7 @@
 //              the 17 single-indicator rules; fires on an EDGE of its candle
 //   template   {template:"rsc_mma"|...|"custom", conditions?, universe}
 //   weinstein  {kind:"weinstein", event, toStage?, target:{ids|watchlistId|country}}  once a week per event
+//   watchlist  {kind:"watchlist", watchlistId, events:{move?,target?,stop?,high52?,low52?}}  every stock on a list (server/lib/watchlistAlerts.mjs)
 //   tsl        {kind:"tsl", portfolioId}  a trailing stop of an open holding of that portfolio was hit (engine/trailingStop.js)
 //              multi-condition screens on the stored snapshot
 //
@@ -23,10 +24,11 @@ import { ETI_BY_KEY, etiAnswer } from "../../engine/eti.js";
 import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
 import { runLedger } from "../../engine/portfolio.js";
 import { trailingStop, effectiveTsl, holdingStart, describeTsl } from "../../engine/trailingStop.js";
+import { watchEvents, WL_EVENTS } from "./watchlistAlerts.mjs";
 
 const TF = { D: "daily", W: "weekly", M: "monthly" };
 
-export function createAlertEngine({ cfg, pool, data, telegram, push, channels = null, log = console.log }) {
+export function createAlertEngine({ cfg, pool, data, telegram, push, channels = null, liveQuotes = null, log = console.log }) {
   async function users() {
     const { rows } = await pool.query(
       `select u.*, r.value as rules, w.value as watchlists,
@@ -238,7 +240,26 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           if (eventId && !silent) fired.push({ eventId, symbol: sec?.symbol || id, text, value: res.trigger.price, asOf: res.trigger.date, priority: r.priority || "high", kind: "tsl" });
         }
       }
-      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl");
+      // ---- watchlist rules: big move, target, stop, 52-week high / low for every stock on the list ----
+      for (const r of rules.filter((x) => x.kind === "watchlist" && x.watchlistId)) {
+        const wl = wls[r.watchlistId];
+        if (!wl) continue;
+        const silent = !(await seeded(u.id, r.id)); // first sight: what already holds is recorded, not announced
+        if (silent) await record(u.id, r.id, "__seed__", "seed", { seededAt: new Date().toISOString() }, true);
+        const ids = (wl.ids || []).map(String).slice(0, cfg.alertMaxInstruments);
+        let quotes = {};
+        try { quotes = liveQuotes ? liveQuotes(ids) || {} : {}; } catch { quotes = {}; }
+        for (const id of ids) {
+          const row = st.rowById.get(id);
+          if (!row) continue;
+          for (const ev of watchEvents(r, { row, quote: quotes[id] || null, meta: wl.meta?.[id] || {}, asOf: st.info.asOf })) {
+            const text = `${WL_EVENTS[ev.event]} (${wl.name}): ${ev.text}`;
+            const eventId = await record(u.id, r.id, id, ev.key, { kind: "watchlist", event: ev.event, watchlistId: r.watchlistId, text, asOf: ev.asOf }, silent);
+            if (eventId && !silent) fired.push({ eventId, symbol: row.sec.symbol, text, value: ev.value, asOf: ev.asOf, priority: r.priority || (ev.event === "stop" ? "high" : "normal"), kind: "watchlist" });
+          }
+        }
+      }
+      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "watchlist");
       if (tmpl.length) {
         let sectorCtx = null;
         if (tmpl.some((r) => r.template === "sector_rsc_ewcw")) {

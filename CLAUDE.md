@@ -932,3 +932,25 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
 - **GRIR** (Graphical Representation of IMB Runs, spec 13 Dec 2026): maths `engine/grir.js` (TORD* targets IPT x 1.3^5 / 5.37824 / 7.59375 and star slabs, Y vs HY drop test, return boxes, QFR rows), drawing `engine/grirRender.js` (818 px, W annotated 868 px, M/Q/Y|HY clean), server `server/lib/grir.mjs` on @napi-rs/canvas + jsPDF + JSZip with fonts in `server/assets/fonts`. Routes `POST /api/grir/export` (<= 50 stocks, pdf | zip | json) and `POST/GET /api/company-descriptions[/bulk]` (table `tas_company_description`, migration 20261214000000). Auth: login (in-house / admin), agent secret, or API token scope `grir`, so GrokBot calls the endpoint instead of drawing. Page `grir` (Screener menu, in-house only). Tests `tests/grir.test.mjs` pin the spec's Coforge values. QFR comes from the CMIE Prowess standalone quarterlies (`qfrFromProwess`, marked SA); a new data source plugs in at `createFundamentalProvider`. A description missing from the table is an unverified auto-draft from `instruments.company_about`.
 - **Trailing stops** (Portfolio → Trailing Stops tab, `engine/trailingStop.js`, `src/components/TrailingStops.jsx`, tests `tests/trailingStop.test.mjs`): the stop only moves up; methods pct / amount / ATR / MA / Supertrend / swing low, close or intraday basis, highest since purchase or activation, per-holding rule, manual stop, leave out, audit log, all in `pf.tsl` of the synced `portfolios` doc. Alerts: rule `{kind:"tsl", portfolioId}`, fired by the server alert tick on the trigger day (key `tsl:<start>:<date>`), seeded silently. It never sells anything.
 - **Chart Lab** (spec): hollow candles, area, baseline, range bars; scale linear / log / percent / indexed-to-100 + invert; range presets and custom range; saved templates (`chartlab.templates`); previous day / week / month high-low lines; a data-quality badge (`dataQuality`); intraday 1-240 minute frames. Not yet built from the spec: drawings object tree, chart sync switches, alerts from drawings.
+
+## Synced documents merge instead of overwriting; import receiver; watchlist alerts (added 2026-12-15)
+
+- **Every synced document carries a version** (`tas_user_doc.updated_at::text`). The browser sends `base` (the version it
+  last saw) with each `PUT /api/docs/:key`; a different stored version is answered **409** with the server copy and the
+  browser merges (`server/lib/merge3.mjs`: arrays of objects by `id`, id/value sets, objects key by key; an edit beats a
+  delete; both changed = this page wins) and retries. Pages also pull newer copies on focus and every minute
+  (`pullDocs` in src/lib/server.js). Cause: Indo MIM, 14 Dec 2026, a page holding the list from before 1 Dec saved a new
+  buy and the whole-document write dropped the 1 Dec buy. `userdata.updateDoc()` is the server-side read-change-write
+  with the same check; use it for any new server write to a user document. A PUT without `base` stays unconditional.
+- **Import receiver** (`server/lib/importer.mjs`): `POST /api/import/portfolio|watchlist` (login or agent for a linked
+  Telegram user) and `/v1/import/*` (API token scope `portfolio`). CSV / Excel / PDF / screenshot / .eml / `rows`.
+  Preview unless `apply: true`; duplicates (same date, side, stock, qty, price) skipped; names not found reported.
+  Screenshots, PDFs whose text is not a table and email bodies go to xAI Grok (`XAI_API_KEY`, model `XAI_IMPORT_MODEL`
+  else `AGENT_GROK_MODEL` else grok-4.3) which only turns them into CSV rows; the rows then pass the same parser and
+  resolver as the app (`server/lib/tradeResolve.mjs`, shared with Portfolio.jsx). The GQ agent's xraydar tool has
+  `import_portfolio` / `import_watchlist` and forwards the original file bytes (Telegram photos included).
+- **Watchlist alerts** (`{kind:"watchlist", watchlistId, events:{move, target, stop, high52, low52}}`,
+  `server/lib/watchlistAlerts.mjs`, UI `src/components/WatchlistAlerts.jsx` on the Watchlists page and Alerts → Watchlist
+  alerts). Live quote while India / US trade, else the stored close. Stored returns in `flat` are in **%** (ret1D 1.48 =
+  +1.48%), not fractions. Keys: move once per stock / day / direction, target / stop once per value, 52W once a day.
+- `server/lib/*.mjs` files imported by the browser (merge3, tradeResolve, watchlistImport) must stay free of Node APIs.

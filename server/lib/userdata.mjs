@@ -9,14 +9,42 @@ export function createUserData(pool) {
     const { rows } = await pool.query(`select value from tas_user_doc where user_id = $1 and key = $2`, [userId, key]);
     return rows.length ? rows[0].value : fallback;
   }
-  async function putDoc(userId, key, value) {
-    await pool.query(`insert into tas_user_doc (user_id, key, value, updated_at) values ($1, $2, $3, now())
-                      on conflict (user_id, key) do update set value = excluded.value, updated_at = now()`, [userId, key, JSON.stringify(value)]);
-    return value;
+  // `base` (optional) is the version the writer last saw: null = "it did not exist". When the stored version differs,
+  // nothing is written and {conflict, value, version} comes back, so the writer can merge (server/lib/merge3.mjs) and
+  // try again. Without `base` the write is unconditional (server-side edits that read and write in one step).
+  async function putDoc(userId, key, value, { base } = {}) {
+    const json = JSON.stringify(value);
+    if (base === undefined) {
+      const { rows } = await pool.query(`insert into tas_user_doc (user_id, key, value, updated_at) values ($1, $2, $3, now())
+                        on conflict (user_id, key) do update set value = excluded.value, updated_at = now() returning updated_at::text v`, [userId, key, json]);
+      return { value, version: rows[0]?.v ?? null };
+    }
+    const { rows } = base === null
+      ? await pool.query(`insert into tas_user_doc (user_id, key, value, updated_at) values ($1, $2, $3, now()) on conflict (user_id, key) do nothing returning updated_at::text v`, [userId, key, json])
+      : await pool.query(`update tas_user_doc set value = $3, updated_at = now() where user_id = $1 and key = $2 and updated_at::text = $4 returning updated_at::text v`, [userId, key, json, String(base)]);
+    if (rows.length) return { value, version: rows[0].v };
+    const cur = await getDocV(userId, key);
+    if (cur.version === null && base !== null) return putDoc(userId, key, value, { base: null }); // it was deleted meanwhile
+    return { conflict: true, value: cur.value, version: cur.version };
   }
-  async function allDocs(userId) {
-    const { rows } = await pool.query(`select key, value, updated_at from tas_user_doc where user_id = $1`, [userId]);
-    return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  async function getDocV(userId, key) {
+    const { rows } = await pool.query(`select value, updated_at::text v from tas_user_doc where user_id = $1 and key = $2`, [userId, key]);
+    return rows.length ? { value: rows[0].value, version: rows[0].v } : { value: null, version: null };
+  }
+  /** Read, change and write a document without losing a write that lands in between (retries on a conflict). */
+  async function updateDoc(userId, key, fn, fallback = null) {
+    for (let i = 0; i < 5; i++) {
+      const cur = await getDocV(userId, key);
+      const next = await fn(cur.value ?? fallback);
+      const r = await putDoc(userId, key, next, { base: cur.version });
+      if (!r.conflict) return r;
+    }
+    throw Object.assign(new Error(`${key} kept changing; try again`), { status: 409 });
+  }
+  async function allDocs(userId, { versions = false } = {}) {
+    const { rows } = await pool.query(`select key, value, updated_at::text v from tas_user_doc where user_id = $1`, [userId]);
+    const docs = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+    return versions ? { docs, versions: Object.fromEntries(rows.map((r) => [r.key, r.v])) } : docs;
   }
   async function updateSettings(userId, patch) {
     const { rows } = await pool.query(`update tas_user set settings = settings || $2::jsonb where id = $1 returning settings`, [userId, JSON.stringify(patch)]);
@@ -36,7 +64,7 @@ export function createUserData(pool) {
     return u[0];
   }
   async function unlink(userId) { await pool.query(`update tas_user set telegram_user_id = null, telegram_chat_id = null, telegram_name = null where id = $1`, [userId]); }
-  return { getDoc, putDoc, allDocs, updateSettings, linkCode, claimCode, unlink };
+  return { getDoc, getDocV, putDoc, updateDoc, allDocs, updateSettings, linkCode, claimCode, unlink };
 }
 
 /** Resolve a watchlist reference (id or name, case-insensitive) in a user's lists. */
