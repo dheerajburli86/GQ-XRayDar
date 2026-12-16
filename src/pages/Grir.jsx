@@ -2,6 +2,8 @@
 // the four charts (Weekly annotated; Monthly, Quarterly and Yearly or Half-yearly clean), works out TORD* and the returns
 // from the stored prices, and packs a 1-page sheet per company (PDF) or the PNGs (ZIP). Spec: GRIR Automation, 13 Dec 2026.
 import { useState } from "react";
+import { useData } from "../data/store.jsx";
+import { InstrumentPicker } from "../components/pickers.jsx";
 import { PageHead, Tabs, Empty, Kpi } from "../components/ui.jsx";
 import { SERVER_ON, api, postDownload, postLong } from "../lib/server.js";
 
@@ -33,6 +35,27 @@ function Builder() {
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
   const [res, setRes] = useState(null);
+  const d = useData();
+  const [pick, setPick] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const read = () => { try { const p = JSON.parse(text); return Array.isArray(p.stocks) ? p : { ...p, stocks: [] }; } catch { return null; } };
+  // Add a company from the stored universe: ISIN, symbol, name and the latest stored close are filled in; the IMB numbers
+  // (THE IPT block, IPOTS, PFRF) are left blank for the analyst, because XRayDar does not hold them.
+  const addCompany = async (ref) => {
+    const p = read(); if (!p) { setErr("The payload is not valid JSON: fix it or press Start fresh first."); return; }
+    const sec = d.secById.get(ref.id); if (!sec) return;
+    setAdding(true); setErr(null);
+    let last = null;
+    try { const b = await d.api.bars(sec.id); const n = b?.close?.length || 0; if (n) last = { price: +b.close[n - 1], date: String(b.time[n - 1]).slice(0, 10) }; } catch { /* the bars are optional here */ }
+    const entry = {
+      isin: sec.isin || "", nse_symbol: String(sec.symbol || "").replace(/\.(NS|BO)$/, ""), company_name: sec.name || sec.symbol, basis: "consolidated",
+      the_ipt: { quarter: "", period: "", filed_at: "", ipt_price: null, ipt_price_date: "", grade: null, status: "" },
+      ipots: [], pfrf: { score: null, stars: null, basis: "consolidated" }, latest_close: last, company_description: null,
+    };
+    const stocks = (p.stocks || []).filter((x) => x.isin !== entry.isin || x.nse_symbol !== entry.nse_symbol);
+    setText(JSON.stringify({ ...p, stocks: [...stocks, entry] }, null, 2));
+    setPick(null); setAdding(false);
+  };
   const parse = () => { try { const p = JSON.parse(text); setErr(null); return p; } catch (e) { setErr(`The payload is not valid JSON: ${e.message}`); return null; } };
   const run = async (output) => {
     const p = parse(); if (!p) return;
@@ -52,6 +75,16 @@ function Builder() {
           One entry per company in <code>stocks</code> (up to 50): THE IPT, IPOTS, PFRF and the consolidated QFR rows. XRayDar draws the
           charts from its own price history, picks Yearly or Half-yearly by the drop test, and works out TORD* and the returns itself.
           Leave <code>qfr</code> out to have it assembled from the connected fundamentals source (CMIE today, marked SA).
+        </p>
+        <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <strong className="small">Add a company</strong>
+          <InstrumentPicker secOnly value={pick} onChange={addCompany} placeholder="Search a stock to add…" width={280} />
+          {adding && <span className="small muted">Adding…</span>}
+          <button className="btn ghost" onClick={() => setText(JSON.stringify({ output: "pdf", preset: "GRIR", as_of: new Date().toISOString().slice(0, 10), stocks: [] }, null, 2))}>Start fresh (empty list)</button>
+        </div>
+        <p className="small muted" style={{ margin: "0 0 8px" }}>
+          Picking a company fills its ISIN, symbol, name and latest stored close. Then type its THE IPT block, IPOTS and PFRF numbers in the box below
+          (an empty THE IPT shows as an error for that company until it is filled).
         </p>
         <textarea className="input" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} style={{ width: "100%", minHeight: 300, fontFamily: "var(--mono, monospace)", fontSize: 12 }} />
         <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
