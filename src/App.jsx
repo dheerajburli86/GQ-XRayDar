@@ -523,7 +523,7 @@ function Shell() {
           {feat.agentTab && <button type="button" className="gqagent-btn" onClick={() => openAgent()} title="Ask the GQ Agent: questions about any stock, chart or market"><span className="gqchat-ic" aria-hidden>✦</span><span className="gqchat-t">GQ Agent</span></button>}
           {route.page !== "home" && <a className="gqagent-btn gqhome-btn" href={href("home")} title="Back to the Home page"><span className="gqchat-ic" aria-hidden>⌂</span><span className="gqchat-t">Home</span></a>}
           <div className="grow" />
-          <span className="small muted m-hide" title="Latest session in the data">As of <b className="mono">{d.info?.asOf}</b></span>
+          <span className="small muted m-hide" title="Date of the last full analysis run (not a price date). Prices carry their own date on each page.">Analysis as of <b className="mono">{d.info?.asOf}</b></span>
           <button className="btn sm" onClick={() => d.reload()} title="Reload the latest calculation run without reloading the page">↻</button>
           {feat.topTools && <span className="m-hide"><PageDownload route={route} asOf={d.info?.asOf} /></span>}
           <div className="seg theme-seg" title="Appearance">
