@@ -278,3 +278,19 @@ test("prices on different days are reported as stale", () => {
   assert.deepEqual(totals.stale, ["s:b"]);
   assert.equal(totals.priceDateOldest, "2026-12-14");
 });
+
+test("IB Flex layout: negative commission is a cost, options and FX rows are left out", async () => {
+  const { parseTradesCsv } = await import("../engine/portfolio.js");
+  const csv = [
+    "ClientAccountID,AssetClass,Symbol,ISIN,TradeDate,Buy/Sell,Quantity,Price,Commission",
+    "U1,STK,BABA,US01609W1027,2024-09-30,BUY,5,111.35,-1.0003",
+    "U1,STK,BABA,US01609W1027,2024-09-30,BUY,5,111.35,-1.0003",
+    "U1,OPT,TSLA  250620C00280000,,2024-10-11,BUY,1,21.8,-1.043",
+    "U1,CASH,HKD.USD,,2024-10-11,SELL,-1000,0.128,0",
+  ].join("\n");
+  const r = parseTradesCsv(csv, ({ symbol }) => "s:" + symbol, { dayFirst: false });
+  assert.equal(r.txs.length, 1);
+  assert.equal(r.txs[0].qty, 10);
+  assert.equal(r.txs[0].fees, 2.0006);
+  assert.equal(r.skippedOther, 2);
+});

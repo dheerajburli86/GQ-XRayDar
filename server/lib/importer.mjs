@@ -161,7 +161,7 @@ const sameTrade = (a, b) => a.date === b.date && a.type === b.type && a.ref === 
 /** Parse every source into transactions; the AI reads a source the CSV parser cannot. */
 export async function readTrades(sources, { resolve, ai, dayFirst = true, date = null }) {
   const txs = [], missing = new Set(), errors = [], used = [];
-  let skipped = 0;
+  let skipped = 0, skippedOther = 0;
   for (const s of sources) {
     const opts = { dayFirst, defaultDate: date || s.date || today() };
     let r = s.text != null && !s.prose ? parseTradesCsv(s.text, resolve, opts) : null;
@@ -173,11 +173,11 @@ export async function readTrades(sources, { resolve, ai, dayFirst = true, date =
       r = parseTradesCsv(csv, resolve, { ...opts, dayFirst: false });
       via = "ai";
     }
-    txs.push(...r.txs); r.missing.forEach((m) => missing.add(m)); skipped += r.skipped;
+    txs.push(...r.txs); r.missing.forEach((m) => missing.add(m)); skipped += r.skipped; skippedOther += r.skippedOther || 0;
     for (const e of r.errors || []) errors.push(`${s.label}: ${e}`);
     used.push({ source: s.label, via, trades: r.txs.length });
   }
-  return { txs, missing: [...missing], skipped, errors: errors.slice(0, 12), sources: used };
+  return { txs, missing: [...missing], skipped, skippedOther, errors: errors.slice(0, 12), sources: used };
 }
 
 /** Preview or apply a trade import into one of the person's portfolios. */
@@ -198,7 +198,7 @@ export async function importPortfolio({ userId, body, userdata, secs, ai, labelO
   for (const t of clean) { const { _i, ...x } = t; (existing.some((e) => sameTrade(e, x)) || fresh.some((e) => sameTrade(e, x)) ? dupes : fresh).push(x); }
   const show = (t) => ({ date: t.date, type: t.type, ref: t.ref, symbol: labelOf(t.ref), qty: t.qty, price: t.price, fees: t.fees, amount: t.amount });
   const summary = {
-    portfolio: target ? target.name : name, willCreate: !target, trades: fresh.map(show), duplicates: dupes.map(show), notFound: read.missing, skippedRows: read.skipped,
+    portfolio: target ? target.name : name, willCreate: !target, trades: fresh.map(show), duplicates: dupes.map(show), notFound: read.missing, skippedRows: read.skipped, skippedOptionsOrFx: read.skippedOther,
     errors: read.errors, sources: read.sources, applied: false,
   };
   if (body.apply !== true) return { ...summary, note: "Preview only: nothing was saved. Send the same request with apply: true to add these trades." };

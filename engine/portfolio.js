@@ -505,6 +505,7 @@ const SYN = {
   isin: ["isin", "isin code"],
   exchange: ["exchange", "exch"],
   note: ["note", "notes", "remarks", "comment"],
+  assetClass: ["assetclass", "asset class", "asset_class", "security type", "sec type"],
 };
 const TYPE_WORDS = { buy: "buy", b: "buy", purchase: "buy", bought: "buy", sell: "sell", s: "sell", sold: "sell", sale: "sell", dividend: "div", div: "div", split: "split", bonus: "split", fee: "fee", charges: "fee", deposit: "cash_in", "cash in": "cash_in", cash_in: "cash_in", withdrawal: "cash_out", "cash out": "cash_out", cash_out: "cash_out" };
 
@@ -527,10 +528,14 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   if (col.price < 0 && col.symbol >= 0 && (col.qty >= 0 || col.amount >= 0) && lines.slice(1).some((l) => /\b(buy|sell|b|s|bought|sold|purchase|sale)\b/i.test(l))) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: [`Could not find the price column (headers seen: ${head.join(", ")}).`] };
   if ((col.date < 0 && !fileDate) || col.symbol < 0) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: [col.date < 0 && col.symbol >= 0 ? "The file has no date column: give the trade date." : "Could not find the date and symbol columns."] };
   const agg = new Map(), missing = new Set(), errors = [];
-  let skipped = 0;
+  let skipped = 0, skippedOther = 0;
   for (let i = 1; i < lines.length; i++) {
     const c = splitCsvLine(lines[i], sep);
     const get = (k) => (col[k] >= 0 ? c[col[k]] : "");
+    // Broker files (Interactive Brokers Flex) mix stocks, options and currency conversions in one sheet. Only stocks and
+    // ETFs become holdings; an option or an FX line is counted and left out, never booked as a share (an option's price
+    // is per contract of 100, so as a "stock" it would be wrong by a factor of 100).
+    if (col.assetClass >= 0) { const ac = String(get("assetClass") || "").trim().toUpperCase(); if (ac && !["STK", "STOCK", "ETF", "EQ", "EQUITY", "EQUITIES"].includes(ac)) { skippedOther++; continue; } }
     const date = col.date < 0 ? fileDate : parseDate(get("date"), { dayFirst });
     const rawType = String(get("type") || "buy").toLowerCase().trim();
     const type = TYPE_WORDS[rawType] || null;
@@ -546,7 +551,7 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
       if (!(qty > 0) || price == null || !(price > 0)) { skipped++; if (errors.length < 5) errors.push(`Row ${i + 1}: ${!(qty > 0) ? "no quantity" : "no price"}`); continue; }
       const key = `${date}|${ref}|${type}`;
       const a = agg.get(key) || { date, type, ref, qty: 0, value: 0, fees: 0, note: get("note") || "" };
-      a.qty += qty; a.value += qty * price; a.fees += num("fees") || 0;
+      a.qty += qty; a.value += qty * price; a.fees += Math.abs(num("fees") || 0); // brokers print commission as a negative number; it is a cost either way
       agg.set(key, a);
     } else if (type === "split") {
       const ratio = num("ratio");
@@ -558,7 +563,7 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   }
   const txs = [...agg.values()].map((a) => (a.type === "buy" || a.type === "sell" ? { date: a.date, type: a.type, ref: a.ref, qty: +a.qty.toFixed(6), price: +(a.value / a.qty).toFixed(6), fees: +a.fees.toFixed(4), note: a.note } : a));
   txs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  return { txs, missing: [...missing], skipped, format, errors };
+  return { txs, missing: [...missing], skipped, skippedOther, format, errors };
 }
 
 /**
