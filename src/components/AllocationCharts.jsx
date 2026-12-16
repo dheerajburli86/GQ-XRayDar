@@ -1,5 +1,6 @@
 // Portfolio holdings as pictures (owner, 2026-12-11): split by sector, by stock, by region or by country, drawn as a
 // pie chart, a bar chart or both. Weights are current market value in the portfolio's base currency (engine allocation()).
+import { holdingGeo } from "../../engine/reference/countryEtfs.js";
 import { useState } from "react";
 import { allocation } from "../../engine/portfolio.js";
 import { usePersistent } from "../lib/storage.js";
@@ -11,8 +12,8 @@ export const holdingSectorOf = (sec) => (sec && sec.assetClass === "Currency" &&
 const DIMS = [
   ["sector", "Sectors", (r) => holdingSectorOf(r.sec) || "Other"],
   ["stock", "Stocks", (r) => r.sec?.symbol || r.label],
-  ["region", "Regions", (r) => r.sec?.region || "Other"],
-  ["country", "Countries", (r) => r.sec?.country || "Other"],
+  ["region", "Regions", (r) => holdingGeo(r.sec).region],
+  ["country", "Countries", (r) => holdingGeo(r.sec).country],
 ];
 
 function slices(rows, f) {

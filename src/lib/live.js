@@ -61,3 +61,6 @@ export const fmtClock = (ms, tz) => {
   try { return new Date(ms).toLocaleString("en-IN", { timeZone: tz, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return new Date(ms).toLocaleString(); }
 };
 export const MARKET_TZ = { IN: "Asia/Kolkata", US: "America/New_York" };
+
+/** The calendar date (YYYY-MM-DD) of a timestamp in a market's own time zone. */
+export const sessionDate = (ms, tz) => { try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms); } catch { return new Date(ms).toISOString().slice(0, 10); } };

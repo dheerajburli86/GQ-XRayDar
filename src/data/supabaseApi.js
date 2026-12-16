@@ -159,6 +159,15 @@ export function createSupabaseApi(url, key) {
       const sec = (await secMap()).get(id);
       return { ...adj, currency: sec?.currency, adjustments: acts, badPrints: removed, tickerReuse: cut };
     },
+    /** Identity of an instrument the nightly analysis has not picked up yet (listed since the last engine run). */
+    async instrumentInfo(id) {
+      try {
+        const r = await one(sb.from("instruments").select("id,symbol,name,universe,exchange,currency,country,sector,industry").eq("id", id).maybeSingle());
+        if (!r) return null;
+        const us = String(r.universe || "").startsWith("us_");
+        return { id: r.id, symbol: r.symbol, name: r.name, exchange: r.exchange, currency: r.currency || (us ? "USD" : undefined), country: r.country || (us ? "United States" : undefined), sector: r.sector || undefined, pending: true };
+      } catch { return null; }
+    },
     async fxSummary() {
       const rows = await one(sb.from("tas_fx").select("currency,source,estimated,stale_days,max_stale,estimated_days,latest,latest_date"));
       return rows.map((r) => ({ currency: r.currency, source: r.source, estimated: r.estimated, staleDays: r.stale_days, maxStale: r.max_stale, estimatedDays: r.estimated_days, latest: r.latest, latestDate: r.latest_date }));

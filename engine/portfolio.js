@@ -76,7 +76,7 @@ export function runLedger(list, { ccyOf = () => null, fxAt = () => 1 } = {}) {
     const p = P(t.ref), fx = fxAt(ccyOf(t.ref), t.date) ?? 1;
     if (t.type === "buy") {
       const costLocal = t.qty * t.price + t.fees;
-      p.lots.push({ date: t.date, qty: t.qty, costLocal, costBase: costLocal * fx });
+      p.lots.push({ date: t.date, qty: t.qty, price: t.price, costLocal, costBase: costLocal * fx });
       p.qty += t.qty; p.costLocal += costLocal; p.costBase += costLocal * fx; p.buysBase += costLocal * fx; p.feesLocal += t.fees;
       if (!p.firstBuy) p.firstBuy = t.date;
     } else if (t.type === "sell") {
@@ -90,7 +90,7 @@ export function runLedger(list, { ccyOf = () => null, fxAt = () => 1 } = {}) {
         const lot = p.lots[0], take = Math.min(left, lot.qty), share = take / lot.qty;
         const cL = lot.costLocal * share, cB = lot.costBase * share;
         const prL = proceedsLocal * (take / sellQty), prB = prL * fx;
-        realised.push({ ref: t.ref, buyDate: lot.date, sellDate: t.date, qty: take, costLocal: cL, costBase: cB, proceedsLocal: prL, proceedsBase: prB, gainLocal: prL - cL, gainBase: prB - cB, longTerm: moreThanMonths(lot.date, t.date, 12) });
+        realised.push({ ref: t.ref, buyDate: lot.date, sellDate: t.date, buyPrice: lot.price ?? null, sellPrice: t.price, qty: take, costLocal: cL, costBase: cB, proceedsLocal: prL, proceedsBase: prB, gainLocal: prL - cL, gainBase: prB - cB, longTerm: moreThanMonths(lot.date, t.date, 12) });
         p.realisedLocal += prL - cL; p.realisedBase += prB - cB;
         lot.qty -= take; lot.costLocal -= cL; lot.costBase -= cB; left -= take;
         p.qty -= take; p.costLocal -= cL; p.costBase -= cB;
@@ -98,7 +98,7 @@ export function runLedger(list, { ccyOf = () => null, fxAt = () => 1 } = {}) {
       }
       if (p.qty < 1e-9) { p.qty = 0; p.costLocal = 0; p.costBase = 0; }
     } else if (t.type === "split") {
-      for (const lot of p.lots) lot.qty *= t.ratio;
+      for (const lot of p.lots) { lot.qty *= t.ratio; if (lot.price != null) lot.price /= t.ratio; }
       p.qty *= t.ratio;
     } else if (t.type === "div") {
       p.divLocal += t.amount; p.divBase += t.amount * fx;
@@ -113,19 +113,44 @@ export function runLedger(list, { ccyOf = () => null, fxAt = () => 1 } = {}) {
  */
 export function holdings(ledger, { quote = () => null, fxNow = () => 1 } = {}) {
   const rows = [];
+  const exitedBy = new Map();
+  for (const r of ledger.realised || []) { if (!exitedBy.has(r.ref)) exitedBy.set(r.ref, []); exitedBy.get(r.ref).push(r); }
   for (const p of ledger.positions.values()) {
     const q = quote(p.ref) || {};
     const fx = fxNow(q.currency) ?? 1;
     const price = n(q.price);
+    const prev = n(q.prevClose);
     const mvLocal = p.qty > 0 && price != null ? p.qty * price : p.qty > 0 ? null : 0;
     const mvBase = mvLocal != null ? mvLocal * fx : null;
-    const day = p.qty > 0 && price != null && n(q.prevClose) ? p.qty * (price - q.prevClose) * fx : null;
+    // Today, lot by lot: a lot bought before the price's session moves from the official previous close; a lot bought ON that
+    // session moves from its buy price; a lot bought after it has not moved at all. Lots sold on that session count too.
+    const pd = q.date || null;
+    let dayLocal = null, startLocal = 0;
+    if (price != null && (prev || p.lots.some((l) => pd && l.date >= pd))) {
+      dayLocal = 0;
+      for (const l of p.lots) {
+        const from = pd && l.date > pd ? price : pd && l.date === pd && l.price != null ? l.price : prev;
+        if (from == null) continue;
+        dayLocal += l.qty * (price - from); startLocal += l.qty * from;
+      }
+    }
+    let exitedLocal = 0, exitedStart = 0, exitedQty = 0;
+    if (pd && price != null) {
+      for (const e of exitedBy.get(p.ref) || []) {
+        if (e.sellDate !== pd) continue;
+        const from = e.buyDate === pd ? e.buyPrice ?? null : prev;
+        if (from == null) continue;
+        exitedLocal += e.proceedsLocal - e.qty * from; exitedStart += e.qty * from; exitedQty += e.qty;
+      }
+    }
+    const day = dayLocal != null ? dayLocal * fx : null;
     const unrealBase = mvBase != null ? mvBase - p.costBase : null;
     const totalBase = (unrealBase ?? 0) + p.realisedBase + p.divBase;
     rows.push({
       ref: p.ref, qty: p.qty, open: p.qty > 0, avgCost: p.qty > 0 ? p.costLocal / p.qty : null, costLocal: p.costLocal, costBase: p.costBase,
-      price, prevClose: n(q.prevClose), currency: q.currency || null, live: !!q.live, priceDate: q.date || null,
-      mvLocal, mvBase, dayBase: day, dayPct: price != null && n(q.prevClose) ? price / q.prevClose - 1 : null,
+      price, prevClose: prev, currency: q.currency || null, live: !!q.live, provisional: !!q.provisional, priceDate: pd, priceNote: q.note || null,
+      mvLocal, mvBase, dayBase: day, dayStartBase: startLocal * fx, dayExitedBase: exitedLocal * fx, dayExitedStartBase: exitedStart * fx, dayExitedQty: exitedQty,
+      dayPct: price != null && prev ? price / prev - 1 : null,
       unrealLocal: mvLocal != null ? mvLocal - p.costLocal : null, unrealBase, unrealPct: unrealBase != null && p.costBase > 0 ? unrealBase / p.costBase : null,
       realisedBase: p.realisedBase, divBase: p.divBase, totalBase,
       fxEffect: mvLocal != null && p.qty > 0 ? unrealBase - (mvLocal - p.costLocal) * fx : null,
@@ -138,14 +163,20 @@ export function holdings(ledger, { quote = () => null, fxNow = () => 1 } = {}) {
   const sum = (k, rs = rows) => rs.reduce((a, r) => a + (r[k] ?? 0), 0);
   const cash = ledger.cashMode ? ledger.cashIn - ledger.cashOut - sum("buysBase") + sum("sellsBase") + sum("divBase") - ledger.feesBase : null;
   const missingPrice = open.filter((r) => r.price == null).map((r) => r.ref);
-  const day = open.reduce((a, r) => a + (r.dayBase ?? 0), 0);
-  const prevMv = open.reduce((a, r) => a + (r.dayBase != null ? r.mvBase - r.dayBase : r.mvBase ?? 0), 0);
+  const day = sum("dayBase", open);
+  const dayExited = sum("dayExitedBase");
+  const dayStart = sum("dayStartBase", open) + sum("dayExitedStartBase");
+  const prices = rows.filter((r) => r.priceDate && (r.open || r.dayExitedQty > 0));
+  const dates = [...new Set(prices.map((r) => r.priceDate))].sort();
   return {
     rows,
     totals: {
       marketValue: mv, cash, value: mv + (cash ?? 0), cost: sum("costBase", open), unrealised: sum("unrealBase", open), realised: sum("realisedBase"), dividends: sum("divBase"),
       fees: ledger.feesBase, totalPnl: sum("unrealBase", open) + sum("realisedBase") + sum("divBase") - ledger.feesBase,
-      day, dayPct: prevMv > 0 ? day / prevMv : null, positions: open.length, missingPrice,
+      day, dayExited, dayAll: day + dayExited, dayPct: dayStart > 0 ? (day + dayExited) / dayStart : null, dayOpenPct: sum("dayStartBase", open) > 0 ? day / sum("dayStartBase", open) : null,
+      positions: open.length, missingPrice,
+      priceDateNewest: dates.length ? dates[dates.length - 1] : null, priceDateOldest: dates.length ? dates[0] : null,
+      stale: dates.length > 1 ? prices.filter((r) => r.priceDate === dates[0]).map((r) => r.ref) : [],
     },
   };
 }

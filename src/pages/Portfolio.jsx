@@ -3,6 +3,7 @@
 // time-weighted and money-weighted returns, risk against a benchmark, allocation, income, realised gains by
 // financial year, rebalancing to targets, XRayDar signals for every holding, and broker CSV import.
 // All maths: engine/portfolio.js (tests/portfolio.test.mjs). Saved in the synced "portfolios" document.
+import { holdingGeo } from "../../engine/reference/countryEtfs.js";
 import { fileToCsvText } from "../lib/readTable.js";
 import { api, SERVER_ON } from "../lib/server.js";
 import { useMemo, useState } from "react";
@@ -18,7 +19,7 @@ import { usePersistent, uid, load as loadLocal, save as saveLocal } from "../lib
 import { exportCsv } from "../lib/exporters.js";
 import { encodeRef, decodeRef } from "../lib/instruments.js";
 import { loadInstrument, loadFx } from "../lib/series.js";
-import { useLiveQuotes } from "../lib/live.js";
+import { useLiveQuotes, MARKET_TZ, sessionDate } from "../lib/live.js";
 import { MarketBadge } from "../components/Live.jsx";
 import { IMB_V7_NAME, IMB_V7_FILES } from "../lib/imbV7.js";
 import { HoldingButtons, HoldingPanel } from "../components/HoldingPanel.jsx";
@@ -36,6 +37,7 @@ import { sizeText, sizeValue } from "../lib/etfAum.js";
 const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
 const SYMBOL = { INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
 const today = () => new Date().toISOString().slice(0, 10);
+const fmtDay = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
 const minusMonths = (iso, k) => { const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 - k, d = +iso.slice(8, 10); const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12; const last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate(); return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`; };
 export function money(v, ccy = "INR", dp = null) {
   if (v == null || !Number.isFinite(v)) return "—";
@@ -147,23 +149,37 @@ function PortfolioBody({ pf, put, tab, setTab }) {
     const majors = new Set([majorCurrency(base).major, ...[...series.values()].map((s) => majorCurrency(s.currency).major)]);
     const fx = new Map(), fxMissing = [];
     await Promise.all([...majors].map(async (m) => { if (m === "USD") return; const f = await loadFx(d.api, m).catch(() => null); if (f?.dates?.length) fx.set(m, f); else fxMissing.push(m); }));
-    return { series, fx, fxMissing };
+    const unknown = {};
+    await Promise.all(refs.filter((r) => r.startsWith("s:") && !d.secById.get(r.slice(2)) && d.api.instrumentInfo).map(async (r) => { const i = await d.api.instrumentInfo(r.slice(2)); if (i) unknown[r.slice(2)] = i; }));
+    return { series, fx, fxMissing, unknown };
   }, [loadKey]);
 
   const fxAt = useMemo(() => makeFxAt(px, base), [px, base]);
-  const ccyOf = (r) => px?.series.get(r)?.currency || d.secById.get(r.slice(2))?.currency || base;
+  const ccyOf = (r) => px?.series.get(r)?.currency || d.secById.get(r.slice(2))?.currency || px?.unknown?.[r.slice(2)]?.currency || base;
 
   // ---- live quotes for open India / US holdings
   const ledger = useMemo(() => runLedger(txs, { ccyOf, fxAt }), [txs, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  const openSecIds = [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)).filter((id) => marketOf(d.secById.get(id)));
+  const openSecIds = [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)).filter((id) => marketOf(d.secById.get(id) || px?.unknown?.[id]));
   const { quotes, markets } = useLiveQuotes(openSecIds);
+  // Price rule (audit 16 Dec 2026): a live tick is used only while that market is trading. Once it has closed the price is the
+  // stored OFFICIAL close, and the previous close is the stored bar before it, never a live feed's last-trade change.
+  // "Official close" (pf.priceBasis === "close") uses the stored close even in market hours.
+  const closeOnly = pf.priceBasis === "close";
   const quote = (r) => {
     const s = px?.series.get(r);
-    const lq = r.startsWith("s:") ? quotes[r.slice(2)] : null;
-    if (lq?.price != null) return { price: lq.price, prevClose: lq.prevClose, currency: s?.currency || lq.currency, date: today(), live: !!markets?.[marketOf(d.secById.get(r.slice(2)))]?.live };
-    if (!s) return null;
-    const n = s.close.length;
-    return { price: s.close[n - 1], prevClose: n > 1 ? s.close[n - 2] : null, currency: s.currency, date: s.time[n - 1], live: false };
+    const sec = r.startsWith("s:") ? d.secById.get(r.slice(2)) || px?.unknown?.[r.slice(2)] : null;
+    const m = sec ? marketOf(sec) : null;
+    const lq = r.startsWith("s:") && !closeOnly ? quotes[r.slice(2)] : null;
+    const n = s ? s.close.length : 0;
+    const bar = n ? { date: s.time[n - 1], close: s.close[n - 1] } : null;
+    const marketLive = !!(m && markets?.[m]?.live);
+    const qDate = lq?.asOf && m ? sessionDate(lq.asOf, MARKET_TZ[m]) : null;
+    if (lq?.price != null && (marketLive || !bar || (qDate && qDate > bar.date))) {
+      const prev = bar && qDate ? (bar.date < qDate ? bar.close : n > 1 ? s.close[n - 2] : null) : lq.prevClose;
+      return { price: lq.price, prevClose: prev, currency: s?.currency || lq.currency, date: qDate || today(), live: marketLive, provisional: !marketLive, note: marketLive ? "live" : "last trade, close not stored yet" };
+    }
+    if (!s || !bar) return null;
+    return { price: bar.close, prevClose: n > 1 ? s.close[n - 2] : null, currency: s.currency, date: bar.date, live: false, note: "official close" };
   };
   const hold = useMemo(() => holdings(ledger, { quote, fxNow: (c) => fxAt(c, today()) }), [ledger, quotes, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt }) : null), [txs, px, fxAt]);
@@ -189,7 +205,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
     return { xirr: x, irrPeriod, twr: sinceStart, twrAnn: annualise(sinceStart, start, end), start, end };
   }, [hist]);
 
-  const secOf = (r) => (r.startsWith("s:") ? d.secById.get(r.slice(2)) : null);
+  const secOf = (r) => (r.startsWith("s:") ? d.secById.get(r.slice(2)) || px?.unknown?.[r.slice(2)] || null : null);
   const labelOf = (r) => { const s = secOf(r); return s ? s.symbol : decodeRef(r, d)?.label || r; };
   const rows = useMemo(() => hold.rows.map((h) => ({ ...h, id: h.ref, sec: secOf(h.ref), label: labelOf(h.ref) })), [hold]); // eslint-disable-line react-hooks/exhaustive-deps
   const openRows = useMemo(() => rows.filter((r) => r.open), [rows]);
@@ -205,8 +221,15 @@ function PortfolioBody({ pf, put, tab, setTab }) {
         <span className="row" style={{ gap: 4 }}><span className="small muted">Benchmark</span><InstrumentPicker value={benchRef} onChange={(r) => put({ benchmark: encodeRef(r) })} placeholder="e.g. Nifty 500, S&P 500" width={200} />{pf.benchmark && <button className="btn sm ghost" onClick={() => put({ benchmark: null })}>✕</button>}</span>
         <WatchlistSync pf={pf} openRows={openRows} />
         <span className="row" style={{ gap: 6 }}>{usedMarkets.map((m) => <span key={m} className="small">{m === "IN" ? "India" : "US"} <MarketBadge market={m} state={markets?.[m]} /></span>)}</span>
+        <Select label="Value at" value={pf.priceBasis || "last"} options={[{ value: "last", label: "Live price in market hours, else official close" }, { value: "close", label: "Last official close only" }]} onChange={(v) => put({ priceBasis: v === "close" ? "close" : null })} />
         {loading && <span className="small muted">Loading prices…</span>}
       </div>
+      {t.priceDateNewest && (
+        <div className={`small ${t.stale.length ? "note" : "muted"}`} style={t.stale.length ? undefined : { margin: "-4px 0 0" }}>
+          Prices as of <b>{fmtDay(t.priceDateNewest)}</b> · {closeOnly ? "official close" : [...new Set(openRows.map((r) => r.priceNote).filter(Boolean))].join(" / ") || "official close"}
+          {t.stale.length > 0 && <> · ⚠ {t.stale.map(labelOf).join(", ")} {t.stale.length > 1 ? "are" : "is"} still on {fmtDay(t.priceDateOldest)}</>}
+          {openRows.some((r) => r.provisional) && " · a last trade is not the official close; it is replaced when the close is stored"}
+        </div>)}
       {ownCcy && <div className="note small">Every holding here is priced in {ownCcy}, but values are shown in {base}. <button className="btn sm primary" onClick={() => put({ base: ownCcy })}>Show in {ownCcy}</button></div>}
       {error && <ErrorBox error={error} />}
       {(ledger.warnings.length > 0 || px?.fxMissing?.length > 0 || t.missingPrice.length > 0 || hist?.missing?.length > 0) && (
@@ -223,7 +246,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
           <Kpi label={`Value (${base})`} value={money(t.value, base)} sub={t.cash != null ? `incl. cash ${money(t.cash, base)}` : `${t.positions} holdings`} />
           <Kpi label="Invested (cost of holdings)" value={money(t.cost, base)} />
           <Kpi label="Unrealised P&L" value={<M v={t.unrealised} c={base} sign />} sub={t.cost > 0 ? <KpiPct v={t.unrealised / t.cost} /> : ""} cls={signClass(t.unrealised)} />
-          <Kpi label="Today" value={<M v={t.day} c={base} sign />} sub={<KpiPct v={t.dayPct} />} cls={signClass(t.day)} />
+          <Kpi label="Today" value={<M v={t.dayAll} c={base} sign />} sub={<><KpiPct v={t.dayPct} />{t.dayExited ? <span className="small muted"> incl. {money(t.dayExited, base)} on holdings sold that day</span> : null}</>} cls={signClass(t.dayAll)} />
           <Kpi label="Realised P&L" value={<M v={t.realised} c={base} sign />} cls={signClass(t.realised)} />
           <Kpi label="Dividends" value={money(t.dividends, base)} />
           <Kpi label="Total P&L" value={<M v={t.totalPnl} c={base} sign />} sub={<>{t.cost > 0 && <KpiPct v={t.totalPnl / t.cost} />}{t.fees ? <span className="small muted"> after {money(t.fees, base)} fees</span> : null}</>} cls={signClass(t.totalPnl)} />
@@ -527,7 +550,7 @@ function Allocation({ openRows, base }) {
   return <div className="stack"><AllocationCharts openRows={openRows} base={base} money={money} /><AllocationLists openRows={openRows} base={base} /></div>;
 }
 function AllocationLists({ openRows, base }) {
-  const views = [["Sector", (r) => holdingSector(r.sec)], ["Industry group", (r) => r.sec?.industryGroup], ["Country", (r) => r.sec?.country], ["Currency", (r) => r.currency && majorCurrency(r.currency).major], ["Asset class", (r) => r.sec?.assetClass || "Stock"], ["Size", (r) => r.sec?.capSegment]];
+  const views = [["Sector", (r) => holdingSector(r.sec)], ["Industry group", (r) => r.sec?.industryGroup], ["Region", (r) => holdingGeo(r.sec).region], ["Country", (r) => holdingGeo(r.sec).country], ["Currency", (r) => r.currency && majorCurrency(r.currency).major], ["Asset class", (r) => r.sec?.assetClass || "Stock"], ["Size", (r) => r.sec?.capSegment]];
   return (
     <div className="grid g3">
       {views.map(([title, f]) => (

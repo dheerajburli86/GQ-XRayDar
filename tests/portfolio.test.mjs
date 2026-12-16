@@ -250,3 +250,31 @@ test("rolling returns: annualised over each n-year span, with summary and benchm
   assert.equal(r.points[0].date >= "2017-06-30", true);
   assert.deepEqual(historyNeeded(["a", "b", "c"]), { have: 2, need: 20, more: 18 });
 });
+
+test("Today: a lot bought on the price's session moves from its buy price, an old lot from the previous close, a lot sold that day is counted", () => {
+  const txs = [
+    { id: "1", type: "buy", date: "2026-12-01", ref: "s:a", qty: 10, price: 100, fees: 0 },
+    { id: "2", type: "buy", date: "2026-12-15", ref: "s:a", qty: 10, price: 108, fees: 0 },   // bought today at 108
+    { id: "3", type: "buy", date: "2026-12-01", ref: "s:b", qty: 5, price: 50, fees: 0 },
+    { id: "4", type: "sell", date: "2026-12-15", ref: "s:b", qty: 5, price: 55, fees: 0 },    // sold today at 55, yesterday's close 50
+    { id: "5", type: "buy", date: "2026-12-15", ref: "s:c", qty: 4, price: 20, fees: 0 },
+    { id: "6", type: "sell", date: "2026-12-15", ref: "s:c", qty: 4, price: 21, fees: 0 },    // bought and sold today
+  ];
+  const ledger = runLedger(txs);
+  const q = { "s:a": { price: 110, prevClose: 104, currency: "USD", date: "2026-12-15" }, "s:b": { price: 56, prevClose: 50, currency: "USD", date: "2026-12-15" }, "s:c": { price: 22, prevClose: 19, currency: "USD", date: "2026-12-15" } };
+  const { rows, totals } = holdings(ledger, { quote: (r) => q[r] });
+  const a = rows.find((r) => r.ref === "s:a");
+  assert.equal(a.dayBase, 10 * (110 - 104) + 10 * (110 - 108));     // 60 + 20, not 20 x 6
+  assert.equal(totals.day, 80);
+  assert.equal(totals.dayExited, 5 * (55 - 50) + 4 * (21 - 20));    // 25 + 4
+  assert.equal(totals.dayAll, 109);
+  assert.equal(totals.priceDateNewest, "2026-12-15");
+});
+
+test("prices on different days are reported as stale", () => {
+  const ledger = runLedger([{ id: "1", type: "buy", date: "2026-12-01", ref: "s:a", qty: 1, price: 10, fees: 0 }, { id: "2", type: "buy", date: "2026-12-01", ref: "s:b", qty: 1, price: 10, fees: 0 }]);
+  const q = { "s:a": { price: 11, prevClose: 10, currency: "USD", date: "2026-12-15" }, "s:b": { price: 11, prevClose: 10, currency: "USD", date: "2026-12-14" } };
+  const { totals } = holdings(ledger, { quote: (r) => q[r] });
+  assert.deepEqual(totals.stale, ["s:b"]);
+  assert.equal(totals.priceDateOldest, "2026-12-14");
+});
