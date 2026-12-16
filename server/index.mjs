@@ -16,6 +16,7 @@ import { createRouter, readJson, cors, send, HttpError, RateLimiter, withTimeout
 import { createAuth } from "./lib/auth.mjs";
 import { createTelegram, esc as tgEsc } from "./lib/telegram.mjs";
 import { createShareBot } from "./lib/shareBot.mjs";
+import { createGroupBot } from "./lib/groupBot.mjs";
 import { createAlertBot, ALERT_BOTS } from "./lib/alertBots.mjs";
 import { createPush } from "./lib/push.mjs";
 import { createData } from "./lib/data.mjs";
@@ -83,6 +84,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const auth = createAuth(cfg, pool, fetchImpl);
   const telegram = createTelegram(cfg, fetchImpl, log);
   const shareBot = createShareBot({ cfg, pool, fetchImpl, log });
+  const groupBot = createGroupBot({ cfg, pool, fetchImpl, log });
+  const groupLimit = new RateLimiter(60);
   // watchlist / portfolio alert bots, each with its own token (server/lib/alertBots.mjs)
   const alertBots = Object.fromEntries(Object.entries(ALERT_BOTS).map(([k, d]) => [k, createAlertBot({ bot: k, token: process.env[d.env] || "", username: process.env[d.userEnv] || d.defaultUser, apiBase: cfg.telegramApiBase, pool, fetchImpl, log })]));
   const push = await createPush(cfg, pool, log);
@@ -160,6 +163,20 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       return out;
     } catch (e) { throw new HttpError(e.status || 400, e.message); }
   };
+  // ---- Team Group: a person's Grok reads and posts through a private link (no dashboard page, no login).
+  const grokKey = async (url) => {
+    const key = url.searchParams.get("key") || "";
+    groupLimit.check(key.slice(0, 12) || "none");
+    const k = await groupBot.api.keyFrom(key);
+    if (!k) throw new HttpError(401, "This link is not valid or has been switched off.");
+    return k;
+  };
+  const plain = (body) => ({ __raw: { status: 200, body: Buffer.from(body, "utf8"), headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-robots-tag": "noindex" } } });
+  r.get("/api/group/read", async (_req, _p, url) => { await grokKey(url); return plain(await groupBot.api.read({ after: url.searchParams.get("after"), limit: url.searchParams.get("limit"), q: url.searchParams.get("q") })); });
+  r.get("/api/group/file", async (_req, _p, url) => { await grokKey(url); const t = await groupBot.api.file(url.searchParams.get("id")); if (t == null) throw new HttpError(404, "no such file"); return plain(t); });
+  const grokPost = async (url, body) => { const k = await grokKey(url); await groupBot.api.post(k.name, body); return plain("posted\n"); };
+  r.get("/api/group/post", async (_req, _p, url) => grokPost(url, url.searchParams.get("text")));
+  r.post("/api/group/post", async (req, _p, url) => { const b = await readJson(req, 100_000); return grokPost(url, b.text); });
   r.post("/api/import/portfolio", async (req) => { const u = await needUser(req); return runImport("portfolio", u.id, await readJson(req, 25_000_000), u.email); });
   r.post("/api/import/watchlist", async (req) => { const u = await needUser(req); return runImport("watchlist", u.id, await readJson(req, 25_000_000), u.email); });
   // older daily bars from CSV / Excel (tas_history_import): in-house members and admins only, it changes shared data
@@ -956,6 +973,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const guard = (k, fn) => async () => { if (busy[k]) return; busy[k] = true; try { await fn(); } catch (e) { log(`[jobs] ${k}: ${e.message}`); } finally { busy[k] = false; } };
   function startJobs() {
     if (!cfg.jobsEnabled) { log("[jobs] JOBS_ENABLED=false: alerts, digests and tasks will not run here"); return; }
+    groupBot.start(); // Team Group bot: its own token and poller
     shareBot.start(); // the share bot's own getUpdates poller (its own token): one replica only
     for (const b of Object.values(alertBots)) b.start(); // each alert bot polls its own token
     timers.push(setInterval(guard("alerts", () => alerts.tick()), cfg.alertPollMinutes * 60_000));
@@ -1016,7 +1034,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     if (process.env.LIVE_ENABLED !== "false") { live.start().catch((e) => log(`[live] start failed: ${e.message}`)); liveIdx?.start(); }
     log(`[jobs] alerts every ${cfg.alertPollMinutes} min; tasks + digests every minute (morning ${cfg.morningSummaryTime} IST weekdays, weekly ${cfg.weeklySummaryTime} IST)`);
   }
-  async function close() { timers.forEach(clearInterval); shareBot.stop(); Object.values(alertBots).forEach((b) => b.stop()); kd.stop(); liveIdx?.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
+  async function close() { timers.forEach(clearInterval); shareBot.stop(); groupBot.stop(); Object.values(alertBots).forEach((b) => b.stop()); kd.stop(); liveIdx?.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
 
   return { server, pool, startJobs, close, alerts, tasks, digests, data, analysis, fo, audit, tokens, live, kiteDeriv: kd };
 }

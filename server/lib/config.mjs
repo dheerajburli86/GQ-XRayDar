@@ -36,6 +36,11 @@ export function loadConfig(e = process.env) {
     telegramBotUsername: e.TELEGRAM_BOT_USERNAME || "GQagent_bot",
     shareBotToken: e.TELEGRAM_SHARE_BOT_TOKEN || "",
     shareBotUsername: e.TELEGRAM_SHARE_BOT_USERNAME || "GQXRAYDAR_bot",
+    // Team Group bot: its own token (environment only, never in git); the secret code that binds the group; the public address of this server
+    groupBotToken: e.TELEGRAM_GROUP_BOT_TOKEN || "",
+    groupBotUsername: e.TELEGRAM_GROUP_BOT_USERNAME || "GQXrayDarGroup_bot",
+    groupBindCode: e.GROUP_BIND_CODE || "",
+    publicUrl: (e.PUBLIC_URL || "").replace(/\/$/, ""),
     finxrayJwtSecret: e.FINXRAY_JWT_SECRET || "",   // GQ FinXray partner secret: environment only, never in git
     finxrayBase: e.FINXRAY_API_BASE || "https://gquants.com/api",
     finxrayLoginSource: e.FINXRAY_LOGIN_SOURCE || "gqxraydar",

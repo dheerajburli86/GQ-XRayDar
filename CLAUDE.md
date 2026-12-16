@@ -972,3 +972,8 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
   is nearest the trade price wins; a ticker whose only listing is > 5x away is "not found" (KRE booked on a Danish KRE,
   BAP = Credicorp booked on Bapcor, Shankar Sir's IB portfolio, 15 Dec 2026). No price and no exchange: the US listing first.
 - Portfolio summary tiles: the % under a figure is `KpiPct` (large, green / red).
+
+## Team Group bot (added 2026-12-16, owner)
+
+`server/lib/groupBot.mjs` (@GQXrayDarGroup_bot) is a Telegram-only team group: it is NOT a dashboard page. It stores every message, `/instruct` instructions, `/remind` reminders (India time, `groupParse.mjs`), PDFs (text via unpdf) and answers `/search`. Own token `TELEGRAM_GROUP_BOT_TOKEN` (environment only, never in git), own getUpdates poller (ONE replica). The group is bound by `/bind <GROUP_BIND_CODE>`; any other group is ignored. Tables `tas_group_*` (server-only, migration 20261216000000).
+Sirs' Groks have no Telegram seat: each member sends `/grokkey <name>` to the bot in private and gets a private link (`/api/group/read|post|file?key=gqg_...`, plain text, only the sha256 is stored, `/revoke` switches it off). A Grok's post is labelled "<name>'s Grok".
