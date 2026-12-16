@@ -294,3 +294,20 @@ test("IB Flex layout: negative commission is a cost, options and FX rows are lef
   assert.equal(r.txs[0].fees, 2.0006);
   assert.equal(r.skippedOther, 2);
 });
+
+test("IB Trade Confirmation Flex: title line above the header, 20241001;093629 dates, order lines not double counted", async () => {
+  const { parseTradesCsv } = await import("../engine/portfolio.js");
+  const csv = [
+    '"BOF","U4996634","Trade Confirmation Flex","1","20241001","20241001;120000"',
+    '"ClientAccountID","AssetClass","Symbol","ISIN","DateTime","TradeDate","Buy/Sell","Quantity","Price","Commission","LevelOfDetail"',
+    '"U4996634","STK","BABA","US01609W1027","20241001;093629","20240930","BUY","5","111.35","-1.0003","EXECUTION"',
+    '"U4996634","STK","BABA","US01609W1027","20241001;093629","20240930","BUY","5","111.35","-1.0003","ORDER"',
+    '"EOF","1"',
+  ].join("\n");
+  const r = parseTradesCsv(csv, ({ symbol }) => "s:" + symbol, { dayFirst: true });
+  assert.equal(r.errors.length, 0);
+  assert.equal(r.txs.length, 1);
+  assert.equal(r.txs[0].date, "2024-09-30");
+  assert.equal(r.txs[0].qty, 5);
+  assert.equal(r.txs[0].fees, 1.0003);
+});

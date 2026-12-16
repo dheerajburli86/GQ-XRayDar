@@ -462,6 +462,8 @@ export function parseDate(s, { dayFirst = true } = {}) {
   if (!t) return null;
   let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return fmt(+m[1], +m[2], +m[3]);
+  m = t.match(/^(\d{4})(\d{2})(\d{2})(?:$|[;T ,])/); // 20241001 or 20241001;093629 (Interactive Brokers)
+  if (m) return fmt(+m[1], +m[2], +m[3]);
   m = t.match(/^(\d{1,2})[-/. ]([A-Za-z]{3})[A-Za-z]*[-/. ,]+(\d{2,4})/);
   if (m && MON[m[2].toLowerCase()]) return fmt(year(m[3]), MON[m[2].toLowerCase()], +m[1]);
   m = t.match(/^([A-Za-z]{3})[A-Za-z]*[ -](\d{1,2}),?[ -](\d{2,4})/);
@@ -494,7 +496,7 @@ function splitCsvLine(line, sep) {
   return out;
 }
 const SYN = {
-  date: ["date", "trade_date", "trade date", "transaction date", "tradedate", "order_execution_time", "execution time", "settlement date"],
+  date: ["date", "trade_date", "trade date", "transaction date", "tradedate", "order_execution_time", "execution time", "settlement date", "date/time", "datetime", "date time"],
   symbol: ["symbol", "ticker", "tradingsymbol", "trading symbol", "scrip", "scrip name", "instrument", "stock", "security"],
   type: ["type", "trade_type", "trade type", "side", "action", "transaction type", "buy/sell", "b/s", "transaction"],
   qty: ["quantity", "qty", "shares", "units", "no. of shares", "filled qty", "executed qty", "executed quantity", "traded qty"],
@@ -505,6 +507,7 @@ const SYN = {
   isin: ["isin", "isin code"],
   exchange: ["exchange", "exch"],
   note: ["note", "notes", "remarks", "comment"],
+  level: ["levelofdetail", "level of detail"],
   assetClass: ["assetclass", "asset class", "asset_class", "security type", "sec type"],
 };
 const TYPE_WORDS = { buy: "buy", b: "buy", purchase: "buy", bought: "buy", sell: "sell", s: "sell", sold: "sell", sale: "sell", dividend: "div", div: "div", split: "split", bonus: "split", fee: "fee", charges: "fee", deposit: "cash_in", "cash in": "cash_in", cash_in: "cash_in", withdrawal: "cash_out", "cash out": "cash_out", cash_out: "cash_out" };
@@ -517,9 +520,20 @@ const TYPE_WORDS = { buy: "buy", b: "buy", purchase: "buy", bought: "buy", sell:
 export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = null } = {}) {
   const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2) return { txs: [], missing: [], skipped: 0, format: null, errors: ["The file needs a header row and at least one trade."] };
-  const sep = [",", ";", "\t"].sort((a, b) => lines[0].split(b).length - lines[0].split(a).length)[0];
-  const head = splitCsvLine(lines[0], sep).map((h) => h.toLowerCase().replace(/\s+/g, " ").trim());
+  const sepOf = (l) => [",", ";", "\t"].sort((a, b) => l.split(b).length - l.split(a).length)[0];
+  const headOf = (l) => splitCsvLine(l, sepOf(l)).map((h) => h.toLowerCase().replace(/\s+/g, " ").trim());
+  // The header is not always line 1: broker reports (Interactive Brokers Flex) open with a title / account line.
+  // Take the first of the top lines that names a symbol column and a date, quantity or price column.
+  let hi = 0;
+  for (let k = 0; k < Math.min(lines.length, 25); k++) {
+    const h = headOf(lines[k]);
+    if (h.some((x) => SYN.symbol.includes(x)) && h.some((x) => SYN.date.includes(x) || SYN.qty.includes(x) || SYN.price.includes(x))) { hi = k; break; }
+  }
+  const sep = sepOf(lines[hi]);
+  const head = headOf(lines[hi]);
   const col = Object.fromEntries(Object.entries(SYN).map(([k, names]) => [k, head.findIndex((h) => names.includes(h))]));
+  // the trade date wins over a date / time stamp when both exist (IB: TradeDate is the exchange's session day, DateTime is local)
+  if (col.date >= 0) { const pref = ["trade_date", "trade date", "tradedate"].map((n) => head.indexOf(n)).find((x) => x >= 0); if (pref != null) col.date = pref; }
   // A file with no quantity column but an "Amount" next to a Rate / Price: Amount is the number of shares (as in the
   // desk's IMB trade files), not a rupee value. A rupee value would sit beside a quantity column instead.
   if (col.qty < 0 && col.amount >= 0 && col.price >= 0) { col.qty = col.amount; col.amount = -1; }
@@ -529,8 +543,12 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   if ((col.date < 0 && !fileDate) || col.symbol < 0) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: [col.date < 0 && col.symbol >= 0 ? "The file has no date column: give the trade date." : "Could not find the date and symbol columns."] };
   const agg = new Map(), missing = new Set(), errors = [];
   let skipped = 0, skippedOther = 0;
-  for (let i = 1; i < lines.length; i++) {
+  // Flex reports repeat each trade as EXECUTION lines and again as ORDER / summary lines: use the executions only.
+  const hasExec = col.level >= 0 && lines.slice(hi + 1).some((l) => /^execution$/i.test(String(splitCsvLine(l, sep)[col.level] || "").trim()));
+  for (let i = hi + 1; i < lines.length; i++) {
     const c = splitCsvLine(lines[i], sep);
+    if (/^(BOF|EOF|BOA|EOA|BOS|EOS|HEADER|FOOTER|FOOT)$/i.test(c[0]) && (c[0].toUpperCase() !== "HEADER" || i > hi)) continue; // section markers and repeated headers
+    if (hasExec && !/^execution$/i.test(String(c[col.level] || "").trim())) continue;
     const get = (k) => (col[k] >= 0 ? c[col[k]] : "");
     // Broker files (Interactive Brokers Flex) mix stocks, options and currency conversions in one sheet. Only stocks and
     // ETFs become holdings; an option or an FX line is counted and left out, never booked as a share (an option's price
