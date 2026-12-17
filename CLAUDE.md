@@ -977,3 +977,15 @@ The heatmap's `prowess_summary` (Income & Expenditure, Balance Sheet, Cash Flow,
 
 `server/lib/groupBot.mjs` (@GQXrayDarGroup_bot) is a Telegram-only team group: it is NOT a dashboard page. It stores every message, `/instruct` instructions, `/remind` reminders (India time, `groupParse.mjs`), PDFs (text via unpdf) and answers `/search`. Own token `TELEGRAM_GROUP_BOT_TOKEN` (environment only, never in git), own getUpdates poller (ONE replica). The group is bound by `/bind <GROUP_BIND_CODE>`; any other group is ignored. Tables `tas_group_*` (server-only, migration 20261216000000).
 Sirs' Groks have no Telegram seat: each member sends `/grokkey <name>` to the bot in private and gets a private link (`/api/group/read|post|file?key=gqg_...`, plain text, only the sha256 is stored, `/revoke` switches it off). A Grok's post is labelled "<name>'s Grok".
+
+## GRIR document receiver (added 2026-12-17, Shankar Sir: "built on our system, no external LLM")
+
+`POST /api/grir/ingest` (login in-house, agent secret, or API token scope `grir`) takes `{files: [{name, type, data base64}], text?}` and returns
+`{stocks, report, files, unknown}`: payload entries read by FIXED RULES from Excel (every sheet), CSV, JSON, PDF with a text layer, or pasted
+text, plus a per-company read-out (found / missing / in XRayDar). `apply: true` (+ `output: pdf|zip|json`) draws the ready companies in the same call.
+- Reading is `engine/grirIngest.js` (pure; headings and labels in `FIELDS`, dates and numbers by fixed rules, IPOTS text parser). No LLM anywhere
+  on this path; an unrecognised heading is listed in `unknown`, never guessed. Add a heading synonym to `FIELDS`, with a test.
+- `server/lib/grirIngest.mjs` reads files; `pdfLayoutText` rebuilds PDF lines and keeps column gaps as two spaces, so a PDF table reads as a table.
+  A scanned PDF (no text layer) is refused with a message; pictures too.
+- The page's "Upload Your Documents" card uses it; the CSV template is `templateCsv()` (headings = what is read).
+- Nothing is invented: a company missing THE IPT quarter or price/date is not drawn; PFRF, RBP and latest close are optional and the read-out says so.

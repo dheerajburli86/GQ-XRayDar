@@ -6,6 +6,8 @@ import { useData } from "../data/store.jsx";
 import { InstrumentPicker } from "../components/pickers.jsx";
 import { PageHead, Tabs, Empty, Kpi } from "../components/ui.jsx";
 import { SERVER_ON, api, postDownload, postLong } from "../lib/server.js";
+import { templateCsv } from "../../engine/grirIngest.js";
+import { downloadBlob } from "../lib/exporters.js";
 
 const SAMPLE = {
   output: "pdf", preset: "GRIR", as_of: "2026-12-08",
@@ -38,6 +40,33 @@ function Builder() {
   const d = useData();
   const [pick, setPick] = useState(null);
   const [adding, setAdding] = useState(false);
+  // ---- document receiver: upload sheets / PDFs, the server reads them (no external LLM) and returns payload entries plus a read-out
+  const [files, setFiles] = useState([]);
+  const [paste, setPaste] = useState("");
+  const [docs, setDocs] = useState(null);
+  const [upBusy, setUpBusy] = useState(null);
+  const toB64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(new Error(`could not read ${f.name}`)); r.readAsDataURL(f); });
+  const readDocs = async () => {
+    setUpBusy("read"); setErr(null); setDocs(null);
+    try {
+      const out = []; for (const f of files) out.push({ name: f.name, type: f.type, data: await toB64(f) });
+      setDocs(await postLong("/api/grir/ingest", { files: out, text: paste }));
+    } catch (e) { setErr(e.message); }
+    setUpBusy(null);
+  };
+  const readyStocks = () => (docs?.stocks || []).filter((_, i) => docs.report[i]?.ok && docs.report[i]?.xraydar?.found);
+  const addDocsToPayload = () => {
+    const p = read() || { output: "pdf", preset: "GRIR", stocks: [] };
+    const key = (x) => x.isin || x.nse_symbol || x.bse_code;
+    const incoming = docs.stocks, drop = new Set(incoming.map(key));
+    setText(JSON.stringify({ ...p, stocks: [...(p.stocks || []).filter((x) => !drop.has(key(x))), ...incoming] }, null, 2));
+  };
+  const makeFromDocs = async (output) => {
+    const ready = readyStocks(); if (!ready.length) { setErr("No company is ready: see the read-out above for what is missing."); return; }
+    setUpBusy(output); setErr(null);
+    try { await postDownload("/api/grir/export", { output, preset: "GRIR", stocks: ready }, `GRIR.${output}`); } catch (e) { setErr(e.message); }
+    setUpBusy(null);
+  };
   const read = () => { try { const p = JSON.parse(text); return Array.isArray(p.stocks) ? p : { ...p, stocks: [] }; } catch { return null; } };
   // Add a company from the stored universe: ISIN, symbol, name and the latest stored close are filled in; the IMB numbers
   // (THE IPT block, IPOTS, PFRF) are left blank for the analyst, because XRayDar does not hold them.
@@ -69,6 +98,49 @@ function Builder() {
   const count = (() => { try { const p = JSON.parse(text); return (p.stocks || []).length; } catch { return null; } })();
   return (
     <div className="stack">
+      <div className="card">
+        <h3>Upload Your Documents</h3>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          Upload the IMB buy-list sheet (Excel or CSV), a PDF, or a JSON file. XRayDar reads it itself with fixed rules, no outside AI, and shows exactly
+          what it found and what is missing for each company before anything is drawn. A sheet needs one row per company with a heading row
+          (ISIN or symbol, THE IPT quarter, THE IPT price or date; IPT grade, RBP, IPOTS and PFRF are read when present). Several files can be sent together:
+          the same company in two files is merged. PDFs must have selectable text (not a scan).
+        </p>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <input type="file" multiple accept=".xlsx,.csv,.pdf,.json,.txt,.tsv" onChange={(e) => { setFiles([...e.target.files]); setDocs(null); }} />
+          <button className="btn primary" disabled={!SERVER_ON || !!upBusy || (!files.length && !paste.trim())} onClick={readDocs}>{upBusy === "read" ? "Reading…" : "Read the documents"}</button>
+          <button className="btn ghost" onClick={() => downloadBlob(new Blob([templateCsv()], { type: "text/csv" }), "GRIR_template.csv")} title="A CSV with the headings XRayDar reads and one worked example (Coforge)">Download the template (CSV)</button>
+        </div>
+        <details style={{ marginTop: 6 }}><summary className="small muted">Or paste text (label: value lines, one block per company)</summary>
+          <textarea className="input" spellCheck={false} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={"Coforge\nISIN: INE591G01025\nIPT Quarter: Q4 FY26\nIPT Price: 1168.80\nIPT Date: 05-May-2026\nPFRF Score: 88.62"} style={{ width: "100%", minHeight: 110, fontFamily: "var(--mono, monospace)", fontSize: 12, marginTop: 4 }} />
+        </details>
+        {docs && (
+          <div style={{ marginTop: 10 }}>
+            {docs.files.map((f, i) => <div key={i} className="small" style={{ color: f.error ? "var(--neg)" : undefined }}>{f.error ? `✗ ${f.name}: ${f.error}` : `✓ ${f.name}: read as ${f.read}, ${f.companies} compan${f.companies === 1 ? "y" : "ies"}`}</div>)}
+            {docs.stocks.length > 0 && (
+              <div style={{ overflowX: "auto", marginTop: 6 }}>
+                <table className="tbl compact"><thead><tr><th>Company</th><th>In XRayDar</th><th>THE IPT</th><th className="num">IPT price</th><th className="num">Grade</th><th className="num">PFRF</th><th className="num">IPOTS</th><th>Ready?</th><th>Found</th></tr></thead><tbody>
+                  {docs.stocks.map((st, i) => { const r = docs.report[i]; const ok = r.ok && r.xraydar?.found; return (
+                    <tr key={i}>
+                      <td><b>{r.symbol}</b>{r.name ? <span className="muted small"> · {r.name}</span> : null}</td>
+                      <td>{r.xraydar?.found ? <span title={r.xraydar.lastClose ? `latest stored close ${r.xraydar.lastClose.price} on ${r.xraydar.lastClose.date}` : ""}>✓ {r.xraydar.symbol}</span> : <span style={{ color: "var(--neg)" }}>not found</span>}</td>
+                      <td>{st.the_ipt?.quarter || "—"}</td><td className="num">{st.the_ipt?.ipt_price != null ? n2(st.the_ipt.ipt_price) : "—"}</td><td className="num">{st.the_ipt?.grade ?? "—"}</td>
+                      <td className="num">{st.pfrf?.score != null ? n2(st.pfrf.score) : st.pfrf?.stars ?? "—"}</td><td className="num">{st.ipots?.length || 0}</td>
+                      <td>{ok ? <span style={{ color: "var(--pos, #16a34a)" }}>✓ ready</span> : <span style={{ color: "var(--neg)" }} title={[...r.missing, ...(r.xraydar?.found ? [] : ["isin / symbol not found in XRayDar"])].join("; ")}>✗ {[...r.missing, ...(r.xraydar?.found ? [] : ["not in XRayDar"])].join("; ")}</span>}</td>
+                      <td className="muted small">{r.found.join(", ")}{r.notes.length ? ` · ${r.notes.join(" · ")}` : ""}</td>
+                    </tr>); })}
+                </tbody></table>
+              </div>
+            )}
+            {docs.unknown?.length > 0 && <div className="small muted" style={{ marginTop: 6 }}>Not recognised, so left out: {docs.unknown.join(", ")}. Rename the heading to one of the template headings if it matters.</div>}
+            {docs.stocks.length > 0 && <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+              <button className="btn primary" disabled={!!upBusy || !readyStocks().length} onClick={() => makeFromDocs("pdf")}>{upBusy === "pdf" ? "Building PDF…" : `Make GRIR PDF (${readyStocks().length} ready)`}</button>
+              <button className="btn" disabled={!!upBusy || !readyStocks().length} onClick={() => makeFromDocs("zip")}>{upBusy === "zip" ? "Building ZIP…" : "Download ZIP (PNG charts)"}</button>
+              <button className="btn ghost" onClick={addDocsToPayload} title="Copy these companies into the payload box below, to edit them or preview">Add to the payload below</button>
+            </div>}
+          </div>
+        )}
+      </div>
       <div className="card">
         <h3>GRIR Payload</h3>
         <p className="small muted" style={{ marginTop: 0 }}>

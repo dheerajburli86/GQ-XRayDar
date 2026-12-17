@@ -289,5 +289,19 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
       order by updated_at desc limit $3`, [String(q).trim(), !!unverified, Math.min(1000, Math.max(1, +limit || 200))]);
     return rows;
   }
-  return { exportGrir, renderStock, bulkDescriptions, listDescriptions, buildPdf, buildZip };
+  /** For the upload preview: does XRayDar know each company and hold prices for it? (read only) */
+  async function lookup(stocks) {
+    const out = [];
+    for (const s of stocks || []) {
+      try {
+        const inst = await resolve(s);
+        if (!inst) { out.push({ found: false }); continue; }
+        const b = await data.api.bars(inst.id);
+        const n = b?.time?.length || 0;
+        out.push({ found: true, symbol: inst.symbol, name: inst.name, isin: inst.isin || null, lastClose: n ? { price: b.close[n - 1], date: b.time[n - 1] } : null });
+      } catch { out.push({ found: false }); }
+    }
+    return out;
+  }
+  return { exportGrir, renderStock, bulkDescriptions, listDescriptions, buildPdf, buildZip, lookup };
 }

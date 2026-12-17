@@ -53,6 +53,7 @@ import { FIELD, FIELDS, FIELD_GROUPS } from "../engine/fields.js";
 import { createAudit } from "./lib/audit.mjs";
 import { createTokens, API_SCOPES } from "./lib/tokens.mjs";
 import { createGrir } from "./lib/grir.mjs";
+import { ingestDocuments } from "./lib/grirIngest.mjs";
 import { createChannels, webhookAllowed } from "./lib/channels.mjs";
 import { registerPublicApi, attachStream, API_ENDPOINTS } from "./lib/publicApi.mjs";
 import { ROLES, need, can } from "./lib/rbac.mjs";
@@ -591,6 +592,21 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     return { who: a.user?.email || (a.agent ? "agent" : null) };
   };
   r.post("/api/grir/export", async (req) => { await grirAuth(req); return withTimeout(grir.exportGrir(await readJson(req, 8_000_000)), 280_000, "GRIR export"); });
+  // Document receiver: upload the portfolio sheet / PDF, get the GRIR payload back with a read-out of what was found and what is missing.
+  // Rule-based reading, no external LLM. "apply": true also renders (output pdf | zip | json) in the same call, for bots and the API.
+  r.post("/api/grir/ingest", async (req) => {
+    await grirAuth(req);
+    const body = await readJson(req, 60_000_000);
+    const got = await ingestDocuments(body);
+    const look = await grir.lookup(got.stocks);
+    got.report = got.report.map((x, i) => ({ ...x, xraydar: look[i] || { found: false } }));
+    if (body.apply) {
+      const ready = got.stocks.filter((_, i) => got.report[i].ok && got.report[i].xraydar.found);
+      if (!ready.length) throw new HttpError(422, `nothing to draw: ${got.report.map((x) => `${x.symbol}: ${x.missing.concat(x.xraydar.found ? [] : ["not in XRayDar"]).join(", ")}`).join("; ")}`);
+      return withTimeout(grir.exportGrir({ stocks: ready, output: body.output || "pdf", as_of: body.as_of }), 280_000, "GRIR export");
+    }
+    return got;
+  });
   r.post("/api/company-descriptions/bulk", async (req) => { const { who } = await grirAuth(req); return grir.bulkDescriptions(await readJson(req, 20_000_000), who); });
   r.get("/api/company-descriptions", async (req, _p, url) => { await grirAuth(req); return grir.listDescriptions({ q: url.searchParams.get("q") || "", unverified: url.searchParams.get("unverified") === "1", limit: +url.searchParams.get("limit") || 200 }); });
   r.get("/api/market", async (req, _, url) => { await auth.any(req); return analysis.market(q(url, "scope", "G")); });
