@@ -36,6 +36,7 @@ function Builder() {
   const [text, setText] = usePayload();
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
+  const [layout, setLayout] = useState("rsc");
   const [res, setRes] = useState(null);
   const d = useData();
   const [pick, setPick] = useState(null);
@@ -64,7 +65,7 @@ function Builder() {
   const makeFromDocs = async (output) => {
     const ready = readyStocks(); if (!ready.length) { setErr("No company is ready: see the read-out above for what is missing."); return; }
     setUpBusy(output); setErr(null);
-    try { await postDownload("/api/grir/export", { output, preset: "GRIR", stocks: ready }, `GRIR.${output}`); } catch (e) { setErr(e.message); }
+    try { await postDownload("/api/grir/export", { output, preset: "GRIR", layout, stocks: ready }, `GRIR.${output}`); } catch (e) { setErr(e.message); }
     setUpBusy(null);
   };
   const read = () => { try { const p = JSON.parse(text); return Array.isArray(p.stocks) ? p : { ...p, stocks: [] }; } catch { return null; } };
@@ -90,8 +91,8 @@ function Builder() {
     const p = parse(); if (!p) return;
     setBusy(output); setErr(null);
     try {
-      if (output === "json") setRes(await postLong("/api/grir/export", { ...p, output: "json" }));
-      else await postDownload("/api/grir/export", { ...p, output }, `GRIR.${output}`);
+      if (output === "json") setRes(await postLong("/api/grir/export", { layout, ...p, output: "json" }));
+      else await postDownload("/api/grir/export", { layout, ...p, output }, `GRIR.${output}`);
     } catch (e) { setErr(e.message); }
     setBusy(null);
   };
@@ -134,6 +135,13 @@ function Builder() {
             )}
             {docs.unknown?.length > 0 && <div className="small muted" style={{ marginTop: 6 }}>Not recognised, so left out: {docs.unknown.join(", ")}. Rename the heading to one of the template headings if it matters.</div>}
             {docs.stocks.length > 0 && <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+          <label className="small" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>Sheet layout
+            <select className="input" value={layout} onChange={(e) => setLayout(e.target.value)}>
+              <option value="rsc">Tight + RSC Weekly / Monthly</option>
+              <option value="tight">Tight (no dead space)</option>
+              <option value="classic">Classic</option>
+            </select>
+          </label>
               <button className="btn primary" disabled={!!upBusy || !readyStocks().length} onClick={() => makeFromDocs("pdf")}>{upBusy === "pdf" ? "Building PDF…" : `Make GRIR PDF (${readyStocks().length} ready)`}</button>
               <button className="btn" disabled={!!upBusy || !readyStocks().length} onClick={() => makeFromDocs("zip")}>{upBusy === "zip" ? "Building ZIP…" : "Download ZIP (PNG charts)"}</button>
               <button className="btn ghost" onClick={addDocsToPayload} title="Copy these companies into the payload box below, to edit them or preview">Add to the payload below</button>
@@ -160,6 +168,13 @@ function Builder() {
         </p>
         <textarea className="input" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} style={{ width: "100%", minHeight: 300, fontFamily: "var(--mono, monospace)", fontSize: 12 }} />
         <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+          <label className="small" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>Sheet layout
+            <select className="input" value={layout} onChange={(e) => setLayout(e.target.value)}>
+              <option value="rsc">Tight + RSC Weekly / Monthly</option>
+              <option value="tight">Tight (no dead space)</option>
+              <option value="classic">Classic</option>
+            </select>
+          </label>
           <button className="btn primary" disabled={!!busy || !SERVER_ON} onClick={() => run("json")}>{busy === "json" ? "Rendering…" : "Preview"}</button>
           <button className="btn" disabled={!!busy || !SERVER_ON} onClick={() => run("pdf")}>{busy === "pdf" ? "Building PDF…" : "Download PDF (1-page sheets)"}</button>
           <button className="btn" disabled={!!busy || !SERVER_ON} onClick={() => run("zip")}>{busy === "zip" ? "Building ZIP…" : "Download ZIP (PNG charts)"}</button>

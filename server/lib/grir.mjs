@@ -92,7 +92,7 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
   }
 
   /** Everything one GRIR page needs, plus its PNGs. */
-  async function renderStock(s, { asOf: reqAsOf, layout = "classic" } = {}) {
+  async function renderStock(s, { asOf: reqAsOf, layout = "rsc" } = {}) {
     registerFonts();
     const chk = checkStock(s);
     if (!chk.ok) return { error: chk.errors.join("; "), result: { nse_symbol: s?.nse_symbol || null, isin: s?.isin || null, error: chk.errors.join("; ") } };
@@ -409,8 +409,8 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     if (stocks.length > MAX_BATCH) throw new HttpError(400, `at most ${MAX_BATCH} stocks per request`);
     const output = String(body.output || "pdf").toLowerCase();
     if (!["pdf", "zip", "json"].includes(output)) throw new HttpError(400, "output must be pdf, zip or json");
-    // layout: "classic" (the original sheet), "tight" (no dead space), "rsc" (tight + RSC Weekly / Monthly charts); default classic until the Sirs choose
-    const layout = ["classic", "tight", "rsc"].includes(String(body.layout || "").toLowerCase()) ? String(body.layout).toLowerCase() : "classic";
+    // layout: "classic" (the original sheet), "tight" (no dead space), "rsc" (tight + RSC Weekly / Monthly charts); default rsc (Sirs, 17 Dec 2026; non-Indian stocks have no RSC and fall back to tight)
+    const layout = ["classic", "tight", "rsc"].includes(String(body.layout || "").toLowerCase()) ? String(body.layout).toLowerCase() : "rsc";
     const t0 = Date.now(), renders = [];
     for (const s of stocks) {
       try { renders.push(await renderStock(s, { asOf: body.as_of, layout })); }
