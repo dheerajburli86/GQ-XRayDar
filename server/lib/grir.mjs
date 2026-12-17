@@ -11,6 +11,7 @@ import { jsPDF } from "jspdf";
 import { chooseTimeframes, deriveFromQfr, tordCalc, returnCalc, pfrfStars, boxContents, checkStock, qfrTable, stockResult, GRIR_VERSION } from "../../engine/grir.js";
 import { grirSeries, drawGrirChart, GRIR_W, GRIR_H_ANNOTATED, GRIR_H_CLEAN } from "../../engine/grirRender.js";
 import { qfrFromProwess } from "../../engine/prowessFinancials.js";
+import { investorSheet } from "../../engine/grirSheet.js";
 import { HttpError } from "./http.mjs";
 
 const FONT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "assets", "fonts");
@@ -29,12 +30,23 @@ export const MAX_BATCH = 50;
 
 /** FundamentalDataProvider: consolidated quarterly P&L for the QFR table. Phase 2 swaps the source, not the callers. */
 export function createFundamentalProvider(pool) {
+  const cache = new Map();
+  const raw = async (instrumentId) => {
+    if (cache.has(instrumentId)) return cache.get(instrumentId);
+    let j = null;
+    try { j = (await pool.query("select public.stock_financials($1::uuid) as j", [instrumentId])).rows[0]?.j || null; } catch { j = null; }
+    if (cache.size > 200) cache.clear();
+    cache.set(instrumentId, j);
+    return j;
+  };
   return {
     name: "cmie_prowess",
+    raw,
     async qfr(instrumentId, n = 8) {
+      const rawJ = await raw(instrumentId);
+      if (!rawJ) return null;
       try {
-        const raw = (await pool.query("select public.stock_financials($1::uuid) as j", [instrumentId])).rows[0]?.j;
-        const rows = qfrFromProwess(raw, n);
+        const rows = qfrFromProwess(rawJ, n);
         return rows.length ? { rows, basis: "SA", source: "CMIE Prowess (standalone export)" } : null;
       } catch { return null; }
     },
@@ -46,7 +58,7 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
 
   async function resolve(s) {
     const q = async (sql, v) => (await pool.query(sql, v)).rows[0] || null;
-    const cols = "id::text, symbol, name, currency, isin, company_about, universe";
+    const cols = "id::text, symbol, name, currency, isin, company_about, universe, market_cap_local";
     if (s.instrument_id) return q(`select ${cols} from instruments where id = $1::uuid`, [s.instrument_id]);
     if (s.isin) {
       const r = await q(`select ${cols} from instruments where isin = $1 and universe in ('india_stocks','us_stocks','global')
@@ -125,6 +137,11 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     const drv = deriveFromQfr(s, qfr);
     let sx = s;
     if (drv.used.length) { sx = { ...s, the_ipt: { ...s.the_ipt, ...drv.the_ipt }, ipots: drv.ipots || s.ipots }; warnings.push(`THE IPT box figures computed from the QFR rows (${calc.qfrBasis === "consolidated" ? "consolidated" : "standalone, SA"}): ${drv.used.join(", ")}`); }
+    let sheet = null;
+    if (inst.universe === "india_stocks" && fundamentals.raw) {
+      try { const rawJ = await fundamentals.raw(inst.id); if (rawJ) sheet = investorSheet(rawJ, { price: latest.price, capLocal: inst.market_cap_local > 0 ? Number(inst.market_cap_local) : null }); }
+      catch (e) { warnings.push(`investor block not drawn: ${e.message}`); }
+    }
     const boxes = boxContents(sx, calc, ccy);
     const pngs = {}, audit = {};
     const symbol = (s.nse_symbol || inst.symbol || "").replace(/-(EQ|BE|BZ|ST|SM)$/, "");
@@ -141,7 +158,7 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
       pngs[tf] = cv.toBuffer("image/png");
     }
     const result = { ...stockResult(s, calc, tfs), symbol, company_name: s.company_name || inst.name, layout: audit.placed || null, grir_version: GRIR_VERSION };
-    return { stock: s, inst, symbol, calc, tfs, pngs, qfr, result, ccy };
+    return { stock: s, inst, symbol, calc, tfs, pngs, qfr, result, ccy, sheet };
   }
 
   // ---- 1-page GRIR sheet (section 9) ----
@@ -152,9 +169,73 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     doc.addFileToVFS("DejaVuSans-Bold.ttf", fs.readFileSync(path.join(FONT_DIR, "DejaVuSans-Bold.ttf")).toString("base64"));
     doc.addFont("DejaVuSans-Bold.ttf", "DejaVu", "bold");
   }
+  // The investor block under the QFR table: five chart cards, then three tables (spec 9 reference page).
+  const CH = 250, ROW = 27, BLOCK_GAP = 14;
+  function blockHeight(sh) {
+    if (!sh) return 0;
+    const t = [sh.tables.report, sh.tables.ratios, sh.tables.half].filter(Boolean);
+    const nCharts = Object.keys(sh.charts).filter((k) => k !== "years").length;
+    return BLOCK_GAP + (nCharts ? CH + BLOCK_GAP : 0) + (t.length ? Math.max(...t.map((x) => x.rows.length + 1)) * ROW + BLOCK_GAP : 0) + 30;
+  }
   function sheetHeight(r) {
     const tbl = qfrTable(r.qfr);
-    return 56 + 2 * LBL + GRIR_H_ANNOTATED + M + GRIR_H_CLEAN + M + (tbl ? 46 + (tbl.body.length + 1) * 30 + 52 : 60) + M;
+    return 56 + 2 * LBL + GRIR_H_ANNOTATED + M + GRIR_H_CLEAN + M + (tbl ? 46 + (tbl.body.length + 1) * 30 + 52 : 60) + blockHeight(r.sheet) + M;
+  }
+  const chartNum = (v, pct) => (v == null ? "" : pct ? `${Math.round(v)}%` : Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en-IN") : Math.abs(v) >= 10 ? String(+v.toFixed(1)) : String(+v.toFixed(2)));
+  function drawChartCard(doc, c, years, x, y, w, h) {
+    doc.setFillColor(255, 255, 255); doc.setDrawColor(210, 210, 215); doc.rect(x, y, w, h, "FD");
+    doc.setFont("DejaVu", "bold"); doc.setFontSize(11); doc.setTextColor(30, 30, 30); doc.text(c.title, x + w / 2, y + 17, { align: "center" });
+    // legend
+    if (c.series.length > 1) {
+      doc.setFont("DejaVu", "normal"); doc.setFontSize(9);
+      let lx = x + w / 2 - c.series.reduce((a, se) => a + doc.getTextWidth(se.name) + 24, 0) / 2;
+      for (const se of c.series) { doc.setDrawColor(se.color); doc.setLineWidth(1.5); doc.line(lx, y + 29, lx + 12, y + 29); doc.setTextColor(60, 60, 60); doc.text(se.name, lx + 16, y + 32); lx += doc.getTextWidth(se.name) + 24; }
+    }
+    const px0 = x + 22, px1 = x + w - 22, py0 = y + 62, py1 = y + h - 30;
+    const all = c.series.flatMap((se) => se.values).filter((v) => v != null);
+    if (!all.length) return;
+    let lo = Math.min(...all), hi = Math.max(...all); if (hi === lo) { hi += 1; lo -= 1; }
+    const X = (i) => px0 + ((px1 - px0) * i) / Math.max(1, years.length - 1), Y = (v) => py1 - ((v - lo) / (hi - lo)) * (py1 - py0);
+    c.series.forEach((se, si) => {
+      doc.setDrawColor(se.color); doc.setFillColor(se.color); doc.setLineWidth(1.6);
+      let prev = null;
+      se.values.forEach((v, i) => { if (v == null) { prev = null; return; } if (prev) doc.line(prev[0], prev[1], X(i), Y(v)); prev = [X(i), Y(v)]; });
+      doc.setFont("DejaVu", "bold"); doc.setFontSize(8.5); doc.setTextColor(se.color === "#7f7f7f" ? 110 : se.color === "#ff7f0e" ? 235 : 31, se.color === "#7f7f7f" ? 110 : se.color === "#ff7f0e" ? 120 : 110, se.color === "#7f7f7f" ? 110 : se.color === "#ff7f0e" ? 20 : 180);
+      se.values.forEach((v, i) => { if (v == null) return; doc.circle(X(i), Y(v), 2.2, "F"); const below = c.series.length > 1 && si === c.series.length - 1; doc.text(chartNum(v, c.pct), X(i), below ? Y(v) + 13 : Y(v) - 6, { align: "center" }); });
+    });
+    doc.setFont("DejaVu", "bold"); doc.setFontSize(8.5); doc.setTextColor(40, 40, 40);
+    years.forEach((yr, i) => doc.text(yr, X(i), y + h - 10, { align: "center" }));
+    doc.setLineWidth(1);
+  }
+  function drawKvTable(doc, t, x, y, w, firstCol) {
+    const col = (i) => (i === 0 ? firstCol : (w - firstCol) / (t.head.length - 1));
+    doc.setFillColor(160, 166, 235); doc.rect(x, y, w, ROW, "F");
+    doc.setFont("DejaVu", "bold"); doc.setFontSize(12.5); doc.setTextColor(20, 20, 40);
+    if (t.head.length === 2 && t.head[1] === "") doc.text(t.head[0], x + w / 2, y + 18, { align: "center" });
+    else { let cx = x; t.head.forEach((h, i) => { doc.text(h, i === 0 ? cx + 8 : cx + col(i) / 2, y + 18, { align: i === 0 ? "left" : "center" }); cx += col(i); }); }
+    doc.setFont("DejaVu", "normal"); doc.setFontSize(12.5);
+    t.rows.forEach((row, k) => {
+      const ry = y + ROW * (k + 1);
+      doc.setFillColor(...(k % 2 ? [244, 245, 255] : [232, 234, 252])); doc.rect(x, ry, w, ROW, "F");
+      doc.setTextColor(25, 25, 35);
+      let cx = x; row.forEach((cell, i) => { doc.text(String(cell), i === 0 ? cx + 8 : cx + col(i) / 2, ry + 18, { align: i === 0 ? "left" : "center", maxWidth: col(i) - 12 }); cx += col(i); });
+    });
+  }
+  function drawInvestorBlock(doc, sh, x, y, w) {
+    y += BLOCK_GAP;
+    const keys = ["salesEbitdaPat", "eps", "roeRoce", "capex", "margins"].filter((k) => sh.charts[k]);
+    if (keys.length) {
+      const gap = 10, cw = (w - gap * (keys.length - 1)) / keys.length;
+      keys.forEach((k, i) => drawChartCard(doc, sh.charts[k], sh.charts.years, x + i * (cw + gap), y, cw, CH));
+      y += CH + BLOCK_GAP;
+    }
+    const tabs = [[sh.tables.report, 0.42], [sh.tables.ratios, 0.56], [sh.tables.half, 0.5]].filter(([t]) => t);
+    if (tabs.length) {
+      const gap = 14, tw = (w - gap * (tabs.length - 1)) / tabs.length;
+      tabs.forEach(([t, f], i) => drawKvTable(doc, t, x + i * (tw + gap), y, tw, tw * f));
+    }
+    doc.setFont("DejaVu", "normal"); doc.setFontSize(9); doc.setTextColor(110, 110, 120);
+    doc.text(doc.splitTextToSize(sh.notes.join(" "), w), x, y + (tabs.length ? Math.max(...tabs.map(([t]) => t.rows.length + 1)) * ROW + 14 : 14));
   }
   function drawSheet(doc, r, idx, total) {
     const H = sheetHeight(r), s = r.stock, t = r.calc.tord;
@@ -209,6 +290,7 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
         row.forEach((c, i) => doc.text(String(c), i ? x0 + w0 + colW * i - 8 : x0 + 8, y + 21, { align: i ? "right" : "left" }));
       });
     } else { doc.setFont("DejaVu", "normal"); doc.setFontSize(16); doc.setTextColor(90, 90, 90); doc.text("No QFR rows were supplied or found.", M + 10, y3 + 56); }
+    if (r.sheet) drawInvestorBlock(doc, r.sheet, M + 10, y3 + 58 + (tbl ? (tbl.body.length + 1) * 30 : 30), PAGE_W - 2 * M - 20);
     doc.setFont("DejaVu", "normal"); doc.setFontSize(12); doc.setTextColor(90, 90, 90);
     doc.text("* TORD* basis: 30% CAGR 5-year target (3.71293 × the IPT price). Figures in ₹ crore. GQ XRayDar GRIR sheet.", M + 10, H - M - 8);
   }

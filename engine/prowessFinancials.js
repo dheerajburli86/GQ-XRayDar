@@ -638,3 +638,17 @@ export function qfrFromProwess(raw, n = 8) {
       ebitda_margin_pct: b.sales ? r2((b.op / b.sales) * 100) : null, pat: r2(b.np), pat_margin_pct: b.sales ? r2((b.np / b.sales) * 100) : null };
   });
 }
+
+/**
+ * P&L lines (Rs crore) summed over the `months` (3 / 6 / 12) of quarterly results ending at `end`, or null when any quarter
+ * is missing. Same builder as the Financials tables: { sales, op, oi, oiPure, exc, intr, dep, pbt, tax, np }.
+ */
+export function buildOverQuarters(raw, end, months) {
+  if (!raw || !end) return null;
+  const k = Math.round(months / 3);
+  const byEnd = new Map((raw.quarterly || []).filter(q => q.months === 3).map(q => [q.period_end, q]));
+  const qs = [];
+  for (let j = 0; j < k; j++) { const q = byEnd.get(monthsBack(end, 3 * j)); if (!q) return null; qs.push(q); }
+  const annual = (raw.annual || []).filter(a => a.months > 0);
+  return quarterBuild(qs, isFinancial(annual));
+}
