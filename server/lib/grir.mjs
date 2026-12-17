@@ -8,7 +8,7 @@ import fs from "node:fs";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import JSZip from "jszip";
 import { jsPDF } from "jspdf";
-import { chooseTimeframes, tordCalc, returnCalc, pfrfStars, boxContents, checkStock, qfrTable, stockResult, GRIR_VERSION } from "../../engine/grir.js";
+import { chooseTimeframes, deriveFromQfr, tordCalc, returnCalc, pfrfStars, boxContents, checkStock, qfrTable, stockResult, GRIR_VERSION } from "../../engine/grir.js";
 import { grirSeries, drawGrirChart, GRIR_W, GRIR_H_ANNOTATED, GRIR_H_CLEAN } from "../../engine/grirRender.js";
 import { qfrFromProwess } from "../../engine/prowessFinancials.js";
 import { HttpError } from "./http.mjs";
@@ -122,7 +122,10 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     else if (!calc.description.verified_by) warnings.push("company description is an unverified auto-draft");
     const tfs = chooseTimeframes(daily, iptDate);
     if (tfs.warnings) warnings.push(...tfs.warnings);
-    const boxes = boxContents(s, calc, ccy);
+    const drv = deriveFromQfr(s, qfr);
+    let sx = s;
+    if (drv.used.length) { sx = { ...s, the_ipt: { ...s.the_ipt, ...drv.the_ipt }, ipots: drv.ipots || s.ipots }; warnings.push(`THE IPT box figures computed from the QFR rows (${calc.qfrBasis === "consolidated" ? "consolidated" : "standalone, SA"}): ${drv.used.join(", ")}`); }
+    const boxes = boxContents(sx, calc, ccy);
     const pngs = {}, audit = {};
     const symbol = (s.nse_symbol || inst.symbol || "").replace(/-(EQ|BE|BZ|ST|SM)$/, "");
     for (const tf of tfs.charts) {
@@ -132,7 +135,7 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
       const series = grirSeries(daily, tf);
       const out = drawGrirChart(ctx, series, { tf, symbol, name: s.company_name || inst.name, fonts: GRIR_FONTS,
         annotate: annotated ? boxes : null,
-        marks: annotated ? { iptDate, rbpStrongDate: ipt.rbp_strong?.date, ipots: s.ipots || [] } : null });
+        marks: annotated ? { iptDate, rbpStrongDate: ipt.rbp_strong?.date, ipots: sx.ipots || [] } : null });
       if (out.warnings) warnings.push(...out.warnings);
       if (annotated) audit.placed = out.placed;
       pngs[tf] = cv.toBuffer("image/png");

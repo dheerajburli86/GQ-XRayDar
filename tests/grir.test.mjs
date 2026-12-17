@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rocketsForGrowth, rocketsForMargin, rocketsForReturn, tordCalc, tordStars, pfrfStars, returnCalc, dropTest, chooseTimeframes, halfStars, boxContents, checkStock, qfrTable, daysBetween, fmtFiled } from "../engine/grir.js";
+import { deriveFromQfr, rocketsForGrowth, rocketsForMargin, rocketsForReturn, tordCalc, tordStars, pfrfStars, returnCalc, dropTest, chooseTimeframes, halfStars, boxContents, checkStock, qfrTable, daysBetween, fmtFiled } from "../engine/grir.js";
 
 const COFORGE = {
   isin: "INE591G01025", nse_symbol: "COFORGE", company_name: "Coforge", basis: "consolidated",
@@ -128,4 +128,21 @@ test("rockets: the reference's counts, payload override, and the layout extents 
   assert.ok(near(out.placed.iptLabel[1], 144, 1) && near(out.placed.iptLabel[2], 371, 4), `label ${out.placed.iptLabel}`);
   assert.ok(near(out.placed.ipt[2], 624, 4) && near(out.placed.ipt[3], 722, 3), `IPT box ${out.placed.ipt}`);
   assert.ok(near(out.placed.ret[2], 493, 4), `Return box ${out.placed.ret}`);
+});
+
+test("THE IPT box figures are computed from the QFR rows when the payload omits them (never overriding the payload)", () => {
+  const rows = [
+    { period: "Q1 FY26", sales: 46.5, ebitda: 8.74, ebitda_margin_pct: 18.8, pat: 6.16, pat_margin_pct: 13.25 },
+    { period: "Q1 FY27", sales: 59.17, ebitda: 12.5, ebitda_margin_pct: 21.13, pat: 9.46, pat_margin_pct: 15.99 },
+    { period: "Q2 FY27", sales: 70, ebitda: 13, pat: 10 }, { period: "Q2 FY26", sales: 54.35, ebitda: 9.33, pat: 6.86 },
+  ];
+  const d = deriveFromQfr({ the_ipt: { quarter: "Q1 FY27" } }, rows);
+  assert.equal(d.the_ipt.sales_yoy_pct, 27.2);
+  assert.equal(d.the_ipt.ebitda_yoy_pct, 43);
+  assert.deepEqual(d.the_ipt.ebitda_margin_pct, [21.1, 18.8]);
+  assert.deepEqual(d.ipots.map((p) => [p.quarter, p.sales_yoy_pct]), [["Q2 FY27", 28.8]]);
+  const keep = deriveFromQfr({ the_ipt: { quarter: "Q1 FY27", sales_yoy_pct: 99 }, ipots: [{ quarter: "Q2 FY27" }] }, rows);
+  assert.equal(keep.the_ipt.sales_yoy_pct, undefined);
+  assert.equal(keep.ipots, null);
+  assert.deepEqual(deriveFromQfr({ the_ipt: { quarter: "Q4 FY26" } }, rows).used, ["ipots"]);
 });

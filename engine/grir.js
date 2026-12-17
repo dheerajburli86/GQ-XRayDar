@@ -232,3 +232,34 @@ export function stockResult(stock, calc, tfs) {
     qfr_basis: calc.qfrBasis || null, warnings: calc.warnings || [],
   };
 }
+
+/**
+ * Fill THE IPT box figures the payload left out from the QFR rows themselves: Sales / EBITDA / PAT YoY and the two margins of THE IPT
+ * quarter against the same quarter a year earlier, and one IPOTS label (Sales YoY) per later quarterly column. Only what the rows
+ * show; filing date, RBP, grade, stars and PFRF are never guessed. Returns { the_ipt, ipots, used } (used = list of fields filled).
+ */
+export function deriveFromQfr(stock, rows) {
+  const ipt = stock.the_ipt || {}, out = { the_ipt: {}, ipots: null, used: [] };
+  if (!Array.isArray(rows) || !ipt.quarter) return out;
+  const key = (p) => String(p || "").trim().toUpperCase();
+  const by = new Map(rows.map((r) => [key(r.period), r]));
+  const prior = (q) => { const m = key(q).match(/^Q([1-4]) FY(\d\d)$/); return m ? `Q${m[1]} FY${String(+m[2] - 1).padStart(2, "0")}` : null; };
+  const yoy = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && b > 0 && a > 0 ? r1((a / b - 1) * 100) : null);
+  const cur = by.get(key(ipt.quarter)), old = by.get(prior(ipt.quarter));
+  if (cur && old) {
+    const set = (k, v) => { if (v != null && !Number.isFinite(ipt[k])) { out.the_ipt[k] = v; out.used.push(k); } };
+    set("sales_yoy_pct", yoy(cur.sales, old.sales)); set("ebitda_yoy_pct", yoy(cur.ebitda, old.ebitda)); set("pat_yoy_pct", yoy(cur.pat, old.pat));
+    if (!ipt.ebitda_margin_pct && Number.isFinite(cur.ebitda_margin_pct) && Number.isFinite(old.ebitda_margin_pct)) { out.the_ipt.ebitda_margin_pct = [r1(cur.ebitda_margin_pct), r1(old.ebitda_margin_pct)]; out.used.push("ebitda_margin_pct"); }
+    if (!ipt.pat_margin_pct && Number.isFinite(cur.pat_margin_pct) && Number.isFinite(old.pat_margin_pct)) { out.the_ipt.pat_margin_pct = [r1(cur.pat_margin_pct), r1(old.pat_margin_pct)]; out.used.push("pat_margin_pct"); }
+  }
+  if (!(stock.ipots || []).length) {
+    const q = key(ipt.quarter).match(/^Q([1-4]) FY(\d\d)$/);
+    if (q) {
+      const ord = (p) => { const m = key(p).match(/^Q([1-4]) FY(\d\d)$/); return m ? +m[2] * 4 + +m[1] : null; }, base = +q[2] * 4 + +q[1];
+      const later = rows.filter((r) => ord(r.period) > base).sort((a, b) => ord(a.period) - ord(b.period));
+      const list = later.map((r) => { const o = by.get(prior(r.period)); const v = o ? yoy(r.sales, o.sales) : null; return v == null ? null : { quarter: r.period, sales_yoy_pct: v }; }).filter(Boolean);
+      if (list.length) { out.ipots = list; out.used.push("ipots"); }
+    }
+  }
+  return out;
+}
