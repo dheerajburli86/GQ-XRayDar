@@ -146,3 +146,14 @@ test("THE IPT box figures are computed from the QFR rows when the payload omits 
   assert.equal(keep.ipots, null);
   assert.deepEqual(deriveFromQfr({ the_ipt: { quarter: "Q4 FY26" } }, rows).used, ["ipots"]);
 });
+
+test("a payload with only the IPT quarter and price still gets rockets, from the QFR rows (Titan Biotech case)", () => {
+  const rows = [["Q1 FY26", 46.5, 8.74, 18.8, 6.16, 13.25], ["Q4 FY26", 48.83, 9.71, 19.89, 6.56, 13.43], ["Q1 FY27", 59.17, 12.5, 21.13, 9.46, 15.99]]
+    .map(([period, sales, ebitda, ebitda_margin_pct, pat, pat_margin_pct]) => ({ period, sales, ebitda, ebitda_margin_pct, pat, pat_margin_pct }));
+  const s = { the_ipt: { quarter: "Q1 FY27", ipt_price: 345.6, ipt_price_date: "2026-12-01" } };
+  const d = deriveFromQfr(s, rows);
+  const calc = { tord: tordCalc(345.6, 568.89), returns: returnCalc({ iptPrice: 345.6, iptDate: "2026-12-01", latest: 568.89, latestDate: "2026-12-17" }), latest: { price: 568.89, date: "2026-12-17" } };
+  const b = boxContents({ ...s, the_ipt: { ...s.the_ipt, ...d.the_ipt }, ipots: d.ipots || [] }, calc, "INR");
+  const rockets = b.ipt.columns.flat().flat().filter((x) => x.k === "rocket").map((x) => x.n);
+  assert.deepEqual(rockets, [3, 3, 3, 2, 2]);
+});
