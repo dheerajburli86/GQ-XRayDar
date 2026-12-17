@@ -1,7 +1,7 @@
 // NSE / BSE history choice for dual-listed Indian stocks (owner's list 44g, 17 Dec 2026).
 // price_history keeps ONE exchange per stock (the one its Kite token is on): NSE for most, BSE for ~2,850 stocks. Many stocks have thin or
 // short history on one exchange and a better one on the other, so a person can choose per stock. The chosen exchange's end-of-day
-// history comes from FMP (symbol.NS / symbol.BO) the first time it is asked for, is kept in tas_alt_bars and is refreshed daily. The stored
+// history is read from the heatmap pipeline's Kite candles (price_history_alt, dual-listed stocks, nightly) once backfilled; until then FMP (symbol.NS / symbol.BO) is fetched on first request, kept in tas_alt_bars and refreshed daily. The stored
 // exchange keeps coming from price_history, exactly as before. The app never logs in to Kite for this.
 import { HttpError } from "./http.mjs";
 
@@ -59,6 +59,19 @@ export function createExchangeHistory({ pool, log = console.log, fetchImpl = fet
   }
   async function meta(id, ex) { return (await pool.query(`select fetched_at, symbol, source, rows, first_date::text first_date, last_date::text last_date, error from tas_alt_meta where instrument_id = $1::uuid and exchange = $2`, [id, ex])).rows[0] || null; }
 
+  /** Kite candles of the other exchange, once the backfill has reached this stock; null otherwise (FMP fallback). */
+  async function kiteBars(id, ex) {
+    try {
+      const st = (await pool.query(`select backfilled_at from price_history_alt_state where instrument_id = $1::uuid and exchange = $2`, [id, ex])).rows[0];
+      if (!st?.backfilled_at) return null;
+      const { rows } = await pool.query(`select date::text d, open, high, low, close, volume from price_history_alt where instrument_id = $1::uuid and exchange = $2 and close > 0 order by date`, [id, ex]);
+      if (!rows.length) return null;
+      const out = { time: [], open: [], high: [], low: [], close: [], volume: [] };
+      for (const x of rows) { out.time.push(x.d); out.close.push(+x.close); out.open.push(+(x.open ?? x.close)); out.high.push(+(x.high ?? x.close)); out.low.push(+(x.low ?? x.close)); out.volume.push(+(x.volume ?? 0)); }
+      return out;
+    } catch { return null; }
+  }
+
   async function options(id) {
     const r = await inst(id), d = describe(r);
     const m = d.alt ? await meta(id, d.alt) : null;
@@ -72,6 +85,9 @@ export function createExchangeHistory({ pool, log = console.log, fetchImpl = fet
     const r = await inst(id), d = describe(r);
     if (!d.dual) throw new HttpError(404, `${r.symbol} is not listed on both exchanges in our records`);
     if (ex === d.stored) throw new HttpError(400, `${ex} is the exchange already stored for ${r.symbol}: use the normal price history`);
+    // Preferred: the heatmap pipeline's Kite candles of the other exchange (price_history_alt; read only here).
+    const k = await kiteBars(id, ex);
+    if (k) return { exchange: ex, stored: d.stored, symbol: r.symbol, source: "Kite end-of-day", ...k };
     const m = await meta(id, ex);
     const stale = !m || m.error || Date.now() - new Date(m.fetched_at).getTime() > 20 * 3600e3;
     if (stale) {
