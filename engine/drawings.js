@@ -117,6 +117,33 @@ export function geometry(dw, last) {
   return out;
 }
 
+/**
+ * Return and CAGR between two points on the chart (owner's list 43, 17 Dec 2026).
+ * bars = { time: ISO dates, close }. Each point snaps to the close of the bar on (or just before) its date, so the figures are
+ * real closes, not wherever the click landed. Either order of the two points works. CAGR = (end / start)^(365.25 / days) - 1;
+ * under 30 calendar days it is only an annualised figure and says so (`short`).
+ */
+export function measureStats(bars, dw) {
+  const t = bars?.time, c = bars?.close;
+  if (!t?.length || !dw?.a?.time || !dw?.b?.time) return null;
+  const at = (time) => { let k = -1; for (let i = 0; i < t.length; i++) { if (t[i] <= time) k = i; else break; } return k < 0 ? 0 : k; };
+  let i = at(dw.a.time), j = at(dw.b.time);
+  if (i > j) [i, j] = [j, i];
+  const p0 = c[i], p1 = c[j];
+  if (!Number.isFinite(p0) || !Number.isFinite(p1) || p0 <= 0) return null;
+  const days = Math.round((Date.parse(t[j]) - Date.parse(t[i])) / 86400000);
+  const total = p1 / p0 - 1;
+  const cagr = days > 0 && p1 > 0 ? Math.pow(p1 / p0, 365.25 / days) - 1 : null;
+  return { startDate: t[i], endDate: t[j], startPrice: p0, endPrice: p1, change: p1 - p0, totalReturn: total, cagr, days, years: days / 365.25, bars: j - i, short: days > 0 && days < 30, startIndex: i, endIndex: j };
+}
+
+/** One-line reading of measureStats for the chart label and the notes. */
+export function measureText(m) {
+  if (!m) return "";
+  const sg = (x) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(2)}%`;
+  return `${m.startDate} ${m.startPrice.toFixed(2)} → ${m.endDate} ${m.endPrice.toFixed(2)} · total return ${sg(m.totalReturn)} · CAGR ${m.cagr == null ? "—" : sg(m.cagr)}${m.short ? " (window under 30 days: annualised, read with care)" : ""} · ${m.days} days`;
+}
+
 /** Price levels a drawing defines on the latest bar (used to set alerts from a drawing). */
 export function alertLevels(dw, last) {
   if (dw.type === "hline") return [{ price: dw.a.price, label: "horizontal line" }];
@@ -132,7 +159,7 @@ export const DRAW_TOOLS = [
   { value: "fibarc", label: "Fib arcs", clicks: 2 }, { value: "fibtime", label: "Fib time zones", clicks: 2 },
   { value: "pitchfork", label: "Pitchfork", clicks: 3 }, { value: "schiff", label: "Schiff pitchfork", clicks: 3 }, { value: "modschiff", label: "Modified Schiff", clicks: 3 },
   { value: "gannfan", label: "Gann fan", clicks: 2 }, { value: "ganngrid", label: "Gann grid", clicks: 2 },
-  { value: "rr", label: "Risk / reward", clicks: 3 }, { value: "measure", label: "Measure", clicks: 2 }, { value: "note", label: "Note", clicks: 1 }, { value: "callout", label: "Callout (text box)", clicks: 1 },
+  { value: "rr", label: "Risk / reward", clicks: 3 }, { value: "measure", label: "Measure return and CAGR", clicks: 2 }, { value: "note", label: "Note", clicks: 1 }, { value: "callout", label: "Callout (text box)", clicks: 1 },
   { value: "rect", label: "Box (shaded)", clicks: 2 }, { value: "ellipse", label: "Ellipse (shaded)", clicks: 2 }, { value: "arrow", label: "Arrow", clicks: 2 }, { value: "timeband", label: "Vertical band (period)", clicks: 2 },
   { value: "avwap", label: "Anchored VWAP", clicks: 1 }, { value: "avp", label: "Anchored volume profile", clicks: 1 },
 ];

@@ -69,7 +69,7 @@ function SectorAnalysisLive({ route }) {
           ...HS.map((h) => ({ key: h, label: h, num: true, value: (r) => r[h], render: (r) => <Pct v={r[h]} /> })),
           { key: "bull", label: "% in Uptrend (Weekly MMA)", num: true, value: (r) => r.bull, render: (r) => `${fmtNum(r.bull, 0)}%` },
           { key: "rsi", label: "Median RSI (W)", num: true, value: (r) => r.rsi, render: (r) => fmtNum(r.rsi, 0) },
-          { key: "band", label: mkt === "India" ? "LOCOM" : "GLOCOM", value: (r) => r.bandCode ?? 9, render: (r) => (r.band ? <span className="badge" style={{ background: glocomBand(r.bandCode).bg, color: glocomBand(r.bandCode).fg }}>{r.band}</span> : <span className="muted">—</span>) },
+          { key: "band", label: mkt === "India" ? "LOCOM" : "GLOCOM", value: (r) => r.bandCode ?? 9, exportValue: (r) => r.band || "", exportAlso: [{ label: `${mkt === "India" ? "LOCOM" : "GLOCOM"} code`, value: (r) => r.bandCode ?? "" }], render: (r) => (r.band ? <span className="badge" style={{ background: glocomBand(r.bandCode).bg, color: glocomBand(r.bandCode).fg }}>{r.band}</span> : <span className="muted">—</span>) },
           { key: "lead", label: "Leaders (3M)", value: (r) => r.leaders.map((x) => x.sec.symbol).join(", "), render: (r) => <span className="row" style={{ gap: 6 }}>{r.leaders.map((x) => <a key={x.id} href={href(`stock/${x.id}`)} onClick={(e) => e.stopPropagation()}>{x.sec.symbol}</a>)}</span> },
         ]} />
       </div>

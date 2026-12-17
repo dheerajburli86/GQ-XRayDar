@@ -52,3 +52,21 @@ test("annotation colour and shading input is sanitised", () => {
   assert.equal(safeColor("#16a34a", "#000"), "#16a34a");
   assert.equal(shade("40"), 0.4); assert.equal(shade("0.3"), 0.3); assert.equal(shade("abc"), 0.25); assert.equal(shade("250"), 1);
 });
+
+// owner's list 43: return and CAGR between two chart points
+import { measureStats, measureText } from "../engine/drawings.js";
+test("measureStats: total return, CAGR, dates and prices from the real closes", () => {
+  const bars = { time: ["2020-01-01", "2021-01-01", "2022-01-01", "2023-01-01"], close: [100, 150, 180, 200] };
+  const m = measureStats(bars, { a: { time: "2020-01-01", price: 1 }, b: { time: "2022-01-01", price: 1 } });
+  assert.equal(m.startPrice, 100); assert.equal(m.endPrice, 180); assert.equal(m.startDate, "2020-01-01"); assert.equal(m.endDate, "2022-01-01");
+  assert.ok(Math.abs(m.totalReturn - 0.8) < 1e-9);
+  assert.ok(Math.abs(m.cagr - (Math.pow(1.8, 365.25 / 731) - 1)) < 1e-9);
+  assert.equal(m.short, false);
+  assert.match(measureText(m), /total return \+80\.00%/);
+});
+test("measureStats: either click order, a date between bars snaps to the bar before it, short windows are flagged", () => {
+  const bars = { time: ["2020-01-01", "2020-01-10", "2020-01-20"], close: [10, 11, 12] };
+  const m = measureStats(bars, { a: { time: "2020-01-20", price: 0 }, b: { time: "2020-01-05", price: 0 } });
+  assert.equal(m.startDate, "2020-01-01"); assert.equal(m.endDate, "2020-01-20"); assert.equal(m.short, true);
+  assert.equal(measureStats(bars, { a: { time: "2020-01-01" } }), null);
+});

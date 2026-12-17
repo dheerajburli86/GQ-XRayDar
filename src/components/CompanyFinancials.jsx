@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
 import { useAsync } from "../lib/useAsync.js";
-import { Seg } from "./ui.jsx";
+import { Seg, Tabs } from "./ui.jsx";
 import { PeerComparison } from "./HoldingPanel.jsx";
 
 const TABS = [
@@ -73,10 +73,8 @@ export function CompanyFinancials({ sec }) {
   }[tab];
   return (
     <div className="card">
-      <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-        <h3 style={{ margin: 0 }}>Financials <span className="muted small">· {f?.source || "CMIE Prowess"}, {f?.basis || "standalone"}, ₹ crore</span></h3>
-        <select value={tab} onChange={(e) => setTab(e.target.value)} title="Choose which statement to show">{TABS.filter(([v]) => v !== "peers").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-      </div>
+      <h3 style={{ margin: 0 }}>Financial analysis <span className="muted small">· {f?.source || "CMIE Prowess"}, {f?.basis || "standalone"}, ₹ crore</span></h3>
+      <Tabs value={tab} onChange={setTab} tabs={TABS.filter(([v]) => v !== "peers").map(([value, label]) => ({ value, label }))} />
       {loading && <div className="muted small" style={{ padding: 8 }}>Loading financials…</div>}
       {error && <div className="muted small" style={{ padding: 8 }}>Financials could not be loaded: {String(error.message || error)}</div>}
       {f?.empty && <div className="muted small" style={{ padding: 8 }}>This company is not in the Prowess export.</div>}

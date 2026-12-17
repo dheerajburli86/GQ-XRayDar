@@ -1,5 +1,5 @@
 // Option chain workstation: chain with IV / Greeks, OI profile, multi-expiry
-// comparison, Greeks & dealer gamma, parity diagnostics, flow and the
+// comparison, Greeks & dealer gamma, parity diagnostics and the
 // session "time machine" (any stored session can be replayed).
 import { useEffect, useMemo, useState } from "react";
 import { PageHead, Seg, Select, Kpi, Tabs, Badge, Loading, Check } from "../../components/ui.jsx";
@@ -11,7 +11,6 @@ import { navigate } from "../../lib/router.js";
 import { downloadBlob, exportXlsx } from "../../lib/exporters.js";
 import { useDerivRows, DerivGate, UndSelect, DataNote, FP, fp, fn, fiv, pc } from "./common.jsx";
 import { QUOTE_FLAGS, chainQuality, enrichChain, pcr, pcrOverall, maxPain, oiWalls, atmIv, expectedMove, gex, gexProfile, parity, termStructure, moneyness, DERIV_DEFAULTS } from "../../../engine/deriv/chain.js";
-import { optionFlow } from "../../../engine/deriv/positioning.js";
 import { MODEL_INFO } from "../../../engine/deriv/pricing.js";
 import { usePoll, useLiveStatus, liveReady, pollMs, istTime, EXCH_NAME } from "../../lib/derivLive.js";
 import { istDate } from "../../../engine/deriv/kiteLive.js";
@@ -62,13 +61,12 @@ export default function OptionChain({ route }) {
         {chain && ex && (
           <>
             <Header chain={chain} ex={ex} prevChain={prevChain} />
-            <Tabs value={tab} onChange={setTab} tabs={[{ value: "chain", label: "Chain" }, { value: "oi", label: "OI profile" }, { value: "multi", label: "Multi-expiry" }, { value: "greeks", label: "Greeks & dealer gamma" }, { value: "parity", label: "Synthetic futures & parity" }, { value: "flow", label: "Writing / buying" }, { value: "hist", label: "History" }].concat(liveOk ? [{ value: "tape", label: "Live tape" }, { value: "intra", label: "Intraday" }] : [])} />
+            <Tabs value={tab} onChange={setTab} tabs={[{ value: "chain", label: "Chain" }, { value: "oi", label: "OI profile" }, { value: "multi", label: "Multi-expiry" }, { value: "greeks", label: "Greeks & dealer gamma" }, { value: "parity", label: "Synthetic futures & parity" }, { value: "hist", label: "History" }].concat(liveOk ? [{ value: "tape", label: "Live tape" }, { value: "intra", label: "Intraday" }] : [])} />
             {tab === "chain" && <ChainTable chain={chain} ex={ex} und={und} date={sel} />}
             {tab === "oi" && <OiProfile chain={chain} ex={ex} prevChain={prevChain} />}
             {tab === "multi" && <MultiExpiry chain={chain} />}
             {tab === "greeks" && <GreeksTab chain={chain} ex={ex} r={r} />}
             {tab === "parity" && <ParityTab chain={chain} ex={ex} r={r} />}
-            {tab === "flow" && <FlowTab ex={ex} prevChain={prevChain} />}
             {tab === "hist" && <HistoryTab api={api} und={und} />}
             {tab === "tape" && <LiveTape und={und} />}
             {tab === "intra" && <IntradaySeries und={und} />}
@@ -253,25 +251,6 @@ function ParityTab({ chain, ex, r }) {
         <DataTable compact rows={p.boxes.map((b) => ({ ...b, id: `${b.k1}-${b.k2}` }))} exportName="boxes" columns={[{ key: "a", label: "Strikes", value: (b) => `${b.k1}–${b.k2}` }, { key: "c", label: "Box cost", num: true, value: (b) => b.cost, render: (b) => fn(b.cost) }, { key: "r", label: "Implied rate", num: true, value: (b) => b.impliedRate, render: (b) => <FP v={b.impliedRate} d={2} /> }]} />
         <p className="legend-note">{p.note}</p>
       </div>
-    </div>
-  );
-}
-
-function FlowTab({ ex, prevChain }) {
-  const pex = prevChain?.expiries.find((e) => e.expiry === ex.expiry);
-  const ivPrev = (k, cp) => { const row = pex?.rows.find((x) => x.strike === k); return (cp > 0 ? row?.ce : row?.pe)?.iv ?? null; };
-  const rows = ex.rows.flatMap((x) => [x.ce, x.pe].filter(Boolean).map((l) => ({ l, k: x.strike }))).map(({ l, k }) => ({ k, l, f: optionFlow(l, { ivPrev: ivPrev(k, l.cp) }) })).filter((x) => x.f)
-    .map((x) => ({ id: `${x.k}${x.l.cp}`, strike: x.k, type: x.l.cp > 0 ? "CE" : "PE", label: x.f.label, conf: x.f.confidence, chgOi: x.l.chgOi, chgPx: x.l.chgPx, evidence: x.f.evidence.join("; ") }));
-  return (
-    <div className="card">
-      <DataTable compact rows={rows} pageSize={50} exportName={`flow-${ex.expiry}`} initialSort={{ key: "oi", dir: "desc" }} columns={[
-        { key: "k", label: "Strike", num: true, value: (x) => x.strike }, { key: "t", label: "Type", value: (x) => x.type },
-        { key: "l", label: "Likely activity", value: (x) => x.label, render: (x) => <Badge kind={/writing|unwinding/.test(x.label) ? (x.type === "CE" ? "r" : "g") : ""}>{x.label}</Badge> },
-        { key: "c", label: "Confidence", num: true, value: (x) => x.conf, render: (x) => `${Math.round(x.conf * 100)}%` },
-        { key: "oi", label: "OI chg", num: true, value: (x) => Math.abs(x.chgOi), render: (x) => fn(x.chgOi, 0) }, { key: "p", label: "Premium chg", num: true, value: (x) => x.chgPx, render: (x) => fn(x.chgPx) },
-        { key: "e", label: "Evidence", value: (x) => x.evidence },
-      ]} />
-      <p className="legend-note">OI up + premium down → writing likely; OI up + premium up → buying likely; OI down + premium up → writers covering; OI down + premium down → buyers unwinding. IV change raises or lowers the confidence. Whether trades hit the bid or the ask is not in end-of-day data, so confidence is capped at 80%.</p>
     </div>
   );
 }

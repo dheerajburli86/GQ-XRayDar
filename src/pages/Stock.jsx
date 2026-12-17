@@ -208,8 +208,8 @@ export default function Stock({ route }) {
           </div>))}
           {curView === "ta" && <ReturnsStrip sn={sn} sec={sec} ww={data.snap.ww} />}
           {curView === "fa" && isStock && <StockOverview variant="blurb" sec={sec} inst={data?.inst} snap={sn} />}
-          {curView === "fa" && curTab === "desc" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
           <Tabs value={curTab} onChange={setTab} tabs={tabs.map(([k, l, soon]) => ({ value: k, label: l, soon }))} />
+          {curView === "fa" && curTab === "desc" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
           {curTab === "fin" && (sec.country === "India" ? <CompanyFinancials sec={sec} /> : <div className="card"><h3>Fundamentals</h3>{data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}</div>)}
           {curTab === "peers" && <div className="card"><h3>Peer Comparison</h3><PeerComparison sec={sec} /></div>}
           {curTab === "weinstein" && <WeinsteinPanel sec={sec} daily={data?.inst} />}
@@ -238,13 +238,13 @@ export default function Stock({ route }) {
             </div>
           </div>}
           {curTab === "score" && <div className="grid g2">
-            <div className="card">{data.snap.score ? <Explain snap={data.snap} sec={sec} weights={d.settings.scoreWeights} /> : "No score"}</div>
+            <div className="card">{data.snap.score ? <Explain snap={data.snap} sec={sec} weights={d.settings.scoreWeights} fundamentalOnly={curView === "fa"} /> : "No score"}</div>
             <div className="stack">
-              {wwChild && <div className="card tight"><div className="small muted" style={{ padding: "0 4px 4px" }}>Weight in {sec.country} {sec.sector} CW index (%), quarterly</div>
+              {wwChild && curView !== "fa" && <div className="card tight"><div className="small muted" style={{ padding: "0 4px 4px" }}>Weight in {sec.country} {sec.sector} CW index (%), quarterly</div>
                 <TvChart height={180} series={[{ type: "line", data: data.ww.dates.map((t, i) => ({ time: t, value: wwChild.weights[i] })).filter((x) => x.value != null), options: { color: "#14a44d", lineWidth: 2, pointMarkersVisible: true } }]} /></div>}
               <div className="card"><h3>Fundamentals</h3>
                 {data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}
-                {data.snap.glocom && !glocomHidden() && <GlocomLine g={data.snap.glocom} />}
+                {data.snap.glocom && curView !== "fa" && !glocomHidden() && <GlocomLine g={data.snap.glocom} />}
                 {!isHidden("imbeti") && <EtiLine id={id} />}
               </div>
             </div>

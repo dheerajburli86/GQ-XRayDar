@@ -100,8 +100,8 @@ export default function Glocom({ route }) {
                 { key: "rank", label: "Rank", num: true, value: (x) => x.rank },
                 { key: "jump", label: "Move", num: true, value: (x) => x.jump, render: (x) => <Jump v={x.jump} /> },
                 { key: "name", label: noun, value: (x) => x.name, render: (x) => <span style={{ borderLeft: `4px solid ${x.bandMove > 0 ? UP : x.bandMove < 0 ? DOWN : "transparent"}`, paddingLeft: 6, fontWeight: x.bandMove ? 700 : 400 }}>{x.name}</span> },
-                { key: "label", label: nm, value: (x) => x.code, render: (x) => <GBadge code={x.code} label={x.label} /> },
-                { key: "prev", label: "Category change", value: (x) => x.bandMove || 0, render: (x) => (x.bandMove ? <BandChange small prevCode={x.prevCode} prevLabel={x.prevLabel} code={x.code} label={x.label} /> : <span className="muted">same</span>) },
+                { key: "label", label: nm, value: (x) => x.code, exportValue: (x) => x.label || "", exportAlso: [{ label: `${nm} code`, value: (x) => x.code ?? "" }], render: (x) => <GBadge code={x.code} label={x.label} /> },
+                { key: "prev", label: "Category change", value: (x) => x.bandMove || 0, exportValue: (x) => (x.bandMove ? `${x.prevLabel || ""} → ${x.label || ""}` : "same"), exportAlso: [{ label: "Category move (+ up, - down, bands)", value: (x) => x.bandMove || 0 }], render: (x) => (x.bandMove ? <BandChange small prevCode={x.prevCode} prevLabel={x.prevLabel} code={x.code} label={x.label} /> : <span className="muted">same</span>) },
                 { key: "w", label: "1W avg", num: true, value: (x) => x.w, render: (x) => <Pct v={x.w == null ? null : x.w * 100} /> },
                 { key: "m6", label: "6M", num: true, value: (x) => x.m6, render: (x) => <Pct v={x.m6 == null ? null : x.m6 * 100} /> },
                 { key: "y", label: "1Y", num: true, value: (x) => x.y, render: (x) => <Pct v={x.y == null ? null : x.y * 100} /> },
@@ -157,8 +157,8 @@ function GroupDetail({ hist, name, market, level, rows, onClose }) {
             watchColumn,
             { key: "s", label: "Stock", value: (r) => r.sec.symbol, render: (r) => <StockLink sec={r.sec} /> },
             fieldColumn("capUsd"),
-            { key: "g", label: "GLOCOM", value: (r) => r.flat.glocomCode, render: (r) => <GBadge small code={r.flat.glocomCode} label={r.flat.glocom} /> },
-            { key: "l", label: "Within industry", value: (r) => r.flat.locomCode, render: (r) => <GBadge small code={r.flat.locomCode} label={r.flat.locom} /> },
+            { key: "g", label: "GLOCOM", value: (r) => r.flat.glocomCode, exportValue: (r) => r.flat.glocom || "", exportAlso: [{ label: "GLOCOM code", value: (r) => r.flat.glocomCode ?? "" }], render: (r) => <GBadge small code={r.flat.glocomCode} label={r.flat.glocom} /> },
+            { key: "l", label: "Within industry", value: (r) => r.flat.locomCode, exportValue: (r) => r.flat.locom || "", exportAlso: [{ label: "Within industry code", value: (r) => r.flat.locomCode ?? "" }], render: (r) => <GBadge small code={r.flat.locomCode} label={r.flat.locom} /> },
             { key: "w", label: "1W", num: true, value: (r) => r.flat.ret1W, render: (r) => <Pct v={r.flat.ret1W} /> },
           ]} />
       </div>

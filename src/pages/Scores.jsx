@@ -46,7 +46,8 @@ export default function Scores({ route }) {
   );
 }
 
-export function Explain({ snap, sec, weights }) {
+/** fundamentalOnly: the Fundamental Analysis view shows the fundamental score and its evidence only (owner, 17 Dec 2026: no Technical / Relative / Participation there). */
+export function Explain({ snap, sec, weights, fundamentalOnly = false }) {
   const sc = snap.score;
   const comps = sc.components;
   const avail = SCORE_COMPONENTS.filter((k) => comps[k]?.score != null);
@@ -56,13 +57,14 @@ export function Explain({ snap, sec, weights }) {
     <div className="stack" style={{ gap: 8 }}>
       <b>{sec?.symbol} · {sec?.name}</b>
       {(() => { const sp = splitScores(sc); return (
+        fundamentalOnly ? <div className="card tight"><div className="small muted">Fundamental score</div>{sp.fundamental == null ? <span className="small muted">no data</span> : <ScoreBar v={sp.fundamental} />}</div> :
         <div className="grid g3" style={{ gap: 6 }}>
           <div className="card tight"><div className="small muted">Technical</div><ScoreBar v={sp.technical} /></div>
           <div className="card tight"><div className="small muted">Fundamental</div>{sp.fundamental == null ? <span className="small muted">no data</span> : <ScoreBar v={sp.fundamental} />}</div>
           <div className="card tight"><div className="small muted">Combined</div><ScoreBar v={sp.combined} /><div className="small muted">{sp.combinedBasis}</div></div>
         </div>); })()}
-      <div className="small muted">As of {sc.asOf}. Technical = {Object.entries(TECH_PARTS).map(([k, v]) => `${k} ${Math.round(v * 100)}`).join(" / ")} (re-spread over the parts with data). Combined = {Math.round(COMBINED_MIX.technical * 100)}% technical + {Math.round(COMBINED_MIX.fundamental * 100)}% fundamental. Custom score under your weights: <b>{total ?? "—"}</b>.</div>
-      {SCORE_COMPONENTS.map((k) => {
+      {fundamentalOnly ? <div className="small muted">As of {sc.asOf}. Fundamental score = growth, margins, ROE and their direction.</div> : <div className="small muted">As of {sc.asOf}. Technical = {Object.entries(TECH_PARTS).map(([k, v]) => `${k} ${Math.round(v * 100)}`).join(" / ")} (re-spread over the parts with data). Combined = {Math.round(COMBINED_MIX.technical * 100)}% technical + {Math.round(COMBINED_MIX.fundamental * 100)}% fundamental. Custom score under your weights: <b>{total ?? "—"}</b>.</div>}
+      {SCORE_COMPONENTS.filter((k) => !fundamentalOnly || !["technical", "relative", "participation", "timeframe"].includes(k)).map((k) => {
         const c = comps[k];
         return (
           <div key={k} style={{ borderTop: "1px solid var(--line)", paddingTop: 6 }}>

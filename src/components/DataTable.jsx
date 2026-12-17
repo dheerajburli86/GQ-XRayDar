@@ -79,7 +79,9 @@ export function DataTable({ title, columns: columnsIn, rows, pageSize = 50, init
   const p = Math.min(page, pages - 1);
   const view = sorted.slice(p * pageSize, (p + 1) * pageSize);
   const toggle = (key) => setSort((s) => (s?.key === key ? { key, dir: s.dir === "desc" ? "asc" : "desc" } : { key, dir: "desc" }));
-  const expCols = shownCols.filter((c) => c.export !== false).map((c) => ({ label: c.label, value: c.value }));
+  // exportValue: what goes in the CSV / Excel when the on-screen sort value is a code (GLOCOM / LOCOM category 1-5 exports as its name);
+  // exportAlso: extra columns written right after it (the code beside the name).
+  const expCols = shownCols.filter((c) => c.export !== false).flatMap((c) => [{ label: c.label, value: c.exportValue || c.value }, ...(c.exportAlso || [])]);
 
   // ---- arranging ----
   const save = (patch) => setCfg({ ...cfg, ...patch });

@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { Check, Badge, Seg } from "./ui.jsx";
 import { STUDIES, MA_KINDS, SOURCE_STUDIES, SOURCES, DERIVED_SOURCES, SOURCE_LABEL, CUSTOM_MA_KINDS } from "../../engine/studies.js";
-import { DRAW_TOOLS, alertLevels } from "../../engine/drawings.js";
+import { DRAW_TOOLS, alertLevels, measureStats } from "../../engine/drawings.js";
 import { FORMULA_HELP, parseFormula, isCondition, importFormulas, exportFormulas } from "../../engine/formula.js";
 import { confluenceAcross } from "../../engine/confluence.js";
 import { METHODS, parseProjectionText } from "../../engine/projection.js";
@@ -196,6 +196,29 @@ export function FormulaPanel({ list, setList, onScan }) {
   );
 }
 
+/** Return and CAGR between the two points of a Measure drawing; change either date and the figures update at once (list 43). */
+function MeasureCard({ dw, bars, onPoint }) {
+  const m = measureStats(bars, dw);
+  if (!m) return null;
+  const sg = (x) => (x == null ? "—" : `${x >= 0 ? "+" : ""}${(x * 100).toFixed(2)}%`);
+  const first = bars.time[0], last = bars.time[bars.time.length - 1];
+  const col = (v) => (v == null ? undefined : v >= 0 ? "var(--up, #16a34a)" : "var(--down, #dc2626)");
+  return (
+    <div className="card tight" style={{ margin: "4px 0 6px 22px" }}>
+      <div className="row small wrap" style={{ gap: 10 }}>
+        <label className="muted">Start <input type="date" className="input sm" min={first} max={last} value={dw.a.time} onChange={(e) => e.target.value && onPoint("a", e.target.value)} /></label>
+        <label className="muted">End <input type="date" className="input sm" min={first} max={last} value={dw.b.time} onChange={(e) => e.target.value && onPoint("b", e.target.value)} /></label>
+      </div>
+      <table className="tbl compact" style={{ marginTop: 4 }}><tbody>
+        <tr><td className="muted">Starting date</td><td className="mono">{m.startDate}</td><td className="muted">Starting price</td><td className="num">{m.startPrice.toFixed(2)}</td></tr>
+        <tr><td className="muted">Ending date</td><td className="mono">{m.endDate}</td><td className="muted">Ending price</td><td className="num">{m.endPrice.toFixed(2)}</td></tr>
+        <tr><td className="muted">Total return</td><td><b style={{ color: col(m.totalReturn) }}>{sg(m.totalReturn)}</b></td><td className="muted">CAGR</td><td><b style={{ color: col(m.cagr) }}>{sg(m.cagr)}</b></td></tr>
+      </tbody></table>
+      <div className="small muted">{m.days} calendar days ({m.years.toFixed(2)} years), {m.bars} candles. Prices are the closes of those candles. CAGR = (end / start)^(1 / years) − 1.{m.short ? " The window is under 30 days, so CAGR is annualised from a very short period: read it with care." : ""} Prices are not adjusted for dividends.</div>
+    </div>
+  );
+}
+
 /** Drawings on this instrument: hide, delete, set an alert. */
 export function DrawingsPanel({ drawings, setDrawings, bars, sec, onAlert, notes = [] }) {
   const label = (t) => DRAW_TOOLS.find((x) => x.value === t)?.label || t;
@@ -206,11 +229,18 @@ export function DrawingsPanel({ drawings, setDrawings, bars, sec, onAlert, notes
       {drawings.map((dw) => {
         const lv = dw.type === "trend" || dw.type === "channel" ? "line" : alertLevels({ ...dw, a: dw.a && { i: indexAt(bars.time, dw.a.time), price: dw.a.price }, b: dw.b && { i: indexAt(bars.time, dw.b.time), price: dw.b.price }, c: dw.c && { i: indexAt(bars.time, dw.c.time), price: dw.c.price } }, bars.time.length - 1);
         return (
-          <div key={dw.id} className="row small" style={{ gap: 6 }}>
+          <div key={dw.id}>
+          <div className="row small" style={{ gap: 6 }}>
             <Check checked={!dw.hidden} onChange={(on) => setDrawings(drawings.map((x) => (x.id === dw.id ? { ...x, hidden: !on } : x)))}><b>{label(dw.type)}</b></Check>
             <span className="muted mono">{[dw.a, dw.b, dw.c].filter(Boolean).map((p) => `${p.time} ${(+p.price).toFixed(2)}`).join(" → ")}{dw.text ? ` "${dw.text}"` : ""}</span>
             {(lv === "line" || lv.length > 0) && <button className="btn sm" title="Alert when the close crosses this drawing" onClick={() => onAlert(dw, lv)}>Alert</button>}
             <button className="btn sm ghost" onClick={() => setDrawings(drawings.filter((x) => x.id !== dw.id))}>✕</button>
+          </div>
+          {dw.type === "measure" && <MeasureCard dw={dw} bars={bars} onPoint={(which, date) => {
+            const t = bars.time; let k = -1; for (let i = 0; i < t.length; i++) { if (t[i] <= date) k = i; else break; }
+            const i = Math.max(0, k);
+            setDrawings(drawings.map((x) => (x.id === dw.id ? { ...x, [which]: { time: t[i], price: +bars.close[i].toFixed(4) } } : x)));
+          }} />}
           </div>
         );
       })}

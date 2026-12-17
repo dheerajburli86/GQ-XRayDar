@@ -188,7 +188,7 @@ export function LiveFuturesBoard() {
     let r = f.data || [];
     if (ex) r = r.filter((x) => x.exch === ex);
     if (near) { const seen = new Set(); r = r.slice().sort((a, b) => (a.expiry < b.expiry ? -1 : 1)).filter((x) => (seen.has(x.und) ? false : (seen.add(x.und), true))); }
-    return r.map((x) => ({ ...x, id: x.token, build: buildUp(x) }));
+    return r.map((x) => ({ ...x, id: x.token }));
   }, [f.data, ex, near]);
   if (f.error && !f.data) return <div className="note warn">{String(f.error.message || f.error)}</div>;
   if (!f.data) return <Loading what="live futures" />;
@@ -208,19 +208,13 @@ export function LiveFuturesBoard() {
         { key: "sp", label: "Spot", num: true, value: (r) => r.spot, render: (r) => fn(r.spot) }, { key: "b", label: "Basis", num: true, value: (r) => r.basis, render: (r) => <FP v={r.basis} d={2} /> },
         { key: "v", label: "Volume", num: true, value: (r) => r.vol, render: (r) => fn(r.vol, 0) }, { key: "vv", label: "Value traded", num: true, value: (r) => (r.vol || 0) * (r.atp || r.ltp || 0), render: (r) => fn((r.vol || 0) * (r.atp || r.ltp || 0), 0) },
         { key: "oi", label: "OI", num: true, value: (r) => r.oi, render: (r) => fn(r.oi, 0) }, { key: "co", label: "OI chg", num: true, value: (r) => r.chgOi, render: (r) => <span className={r.chgOi > 0 ? "pos" : r.chgOi < 0 ? "neg" : ""}>{fn(r.chgOi, 0)}</span> },
-        { key: "bu", label: "Build-up", value: (r) => r.build, render: (r) => (r.build ? <Badge kind={/long build|short cover/i.test(r.build) ? "g" : "r"}>{r.build}</Badge> : "") },
         { key: "hl", label: "Day range", value: (r) => r.high, render: (r) => `${fn(r.low)}–${fn(r.high)}` }, { key: "lt", label: "Last trade", value: (r) => r.ltt, render: (r) => istTime(r.ltt) },
         { key: "st", label: "Feed", value: (r) => (r.streamed ? 1 : 0), render: (r) => <span className="small muted">{r.streamed ? "stream" : "sweep"}</span> },
       ]} />
-      <p className="legend-note">Every listed future on NSE F&O, BSE F&O, MCX and currency, live from Kite. Basis = future / spot − 1 (MCX and currency have no cash market here, so no basis). Build-up compares today's price change with today's OI change against the previous close's OI: an interpretation. Click a row for depth, trades and the minute chart.</p>
+      <p className="legend-note">Every listed future on NSE F&O, BSE F&O, MCX and currency, live from Kite. Basis = future / spot − 1 (MCX and currency have no cash market here, so no basis). Click a row for depth, trades and the minute chart.</p>
     </div>
   );
 }
-function buildUp(r) {
-  if (r.chg == null || r.chgOi == null || !r.chgOi) return "";
-  return r.chg >= 0 ? (r.chgOi > 0 ? "Long build-up" : "Short covering") : r.chgOi > 0 ? "Short build-up" : "Long unwinding";
-}
-
 /** Contracts with unusual live activity: volume against OI, premium traded, OI jumps. */
 export function LiveUnusual({ onPick }) {
   const st = useLiveStatus();

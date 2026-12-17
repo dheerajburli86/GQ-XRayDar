@@ -10,7 +10,7 @@ import { rsi as rsiCalc, macd as macdCalc } from "../../engine/indicators.js";
 import { movingAverage, SOURCE_LABEL } from "../../engine/studies.js";
 
 const RSC_NOTE = "RSC input needs a comparison series: pick one with \"Compare with\" (Chart lab) or open the RSC screens.";
-import { geometry } from "../../engine/drawings.js";
+import { geometry, measureStats, measureText } from "../../engine/drawings.js";
 import { evalFormula, isCondition } from "../../engine/formula.js";
 import { computeProjection } from "../../engine/projection.js";
 import { volumeProfile, valueArea } from "../../engine/chartTools.js";
@@ -389,6 +389,10 @@ export function drawingOverlays(b, drawings = []) {
     }
     if (["trend", "hline", "channel", "note", "callout", "rect", "ellipse", "arrow", "timeband"].includes(dw.type)) continue; // drawn by the chart lab itself
     const g = geometry({ ...dw, a: at(dw.a), b: at(dw.b), c: at(dw.c) }, last);
+    if (dw.type === "measure") { // return and CAGR between the two points, from the real closes (list 43)
+      const m = measureStats(b, dw);
+      if (m) { g.marks = [{ i: m.endIndex, text: `${m.totalReturn >= 0 ? "+" : ""}${(m.totalReturn * 100).toFixed(1)}% · CAGR ${m.cagr == null ? "—" : `${(m.cagr * 100).toFixed(1)}%`}` }]; g.info = measureText(m); }
+    }
     for (const ln of g.lines) {
       const data = [];
       for (const [i, p] of ln.pts) { const tm = tAt(i); if (tm && (!data.length || tm > data[data.length - 1].time)) data.push({ time: tm, value: p }); }
