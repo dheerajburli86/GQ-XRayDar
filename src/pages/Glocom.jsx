@@ -8,7 +8,7 @@ import { navigate } from "../lib/router.js";
 import { PageHead, Select, Seg, Loading, Empty, Pct, StockLink } from "../components/ui.jsx";
 import { fieldColumn, watchColumn } from "../components/pickers.jsx";
 import { DataTable } from "../components/DataTable.jsx";
-import { glocomBand, groupMoves, groupTimeline, smallGroups, GLOCOM_RULES, NEUTRAL } from "../../engine/glocom.js";
+import { glocomBand, groupMoves, allGroupRows, groupTimeline, smallGroups, GLOCOM_RULES, NEUTRAL } from "../../engine/glocom.js";
 import { METHODOLOGY } from "../../engine/methodology.js";
 
 const BACK = [{ value: "1", label: "vs 1 session" }, { value: "5", label: "vs 1 week" }, { value: "21", label: "vs 1 month" }, { value: "63", label: "vs 3 months" }];
@@ -40,6 +40,8 @@ export default function Glocom({ route }) {
 
   const moves = useMemo(() => (hist ? groupMoves(hist, back) : []), [hist, back]);
   const small = useMemo(() => smallGroups(hist), [hist]);
+  // the table and its CSV hold EVERY group, the ranked ones first, then the ones with too few stocks to rank ("Not ranked")
+  const tableRows = useMemo(() => (hist ? allGroupRows(hist, back) : []), [hist, back]);
   // owner (Nov 2026): category (band) changes are what matter. Band upgrades first, then band downgrades,
   // each in rank order; groups that only changed rank inside the same band follow, plainly.
   const movers = useMemo(() => {
@@ -94,14 +96,14 @@ export default function Glocom({ route }) {
             </div>
           )}
           <div className="grid" style={{ gridTemplateColumns: "minmax(0, 2.4fr) minmax(320px, 1fr)" }}>
-            <DataTable exportName={`glocom_${market}_${level}`} rows={moves} rowKey={(x) => x.name} pageSize={50} initialSort={{ key: "rank", dir: "asc" }}
+            <DataTable exportName={`glocom_${market}_${level}`} rows={tableRows} rowKey={(x) => x.name} pageSize={50} initialSort={{ key: "rank", dir: "asc" }}
               onRowClick={(x) => set({ g: x.name })} selectedId={sel}
               columns={[
                 { key: "rank", label: "Rank", num: true, value: (x) => x.rank },
-                { key: "jump", label: "Move", num: true, value: (x) => x.jump, render: (x) => <Jump v={x.jump} /> },
+                { key: "jump", label: "Move", num: true, value: (x) => x.jump, render: (x) => (x.unranked ? <span className="muted">—</span> : <Jump v={x.jump} />) },
                 { key: "name", label: noun, value: (x) => x.name, render: (x) => <span style={{ borderLeft: `4px solid ${x.bandMove > 0 ? UP : x.bandMove < 0 ? DOWN : "transparent"}`, paddingLeft: 6, fontWeight: x.bandMove ? 700 : 400 }}>{x.name}</span> },
-                { key: "label", label: nm, value: (x) => x.code, exportValue: (x) => x.label || "", exportAlso: [{ label: `${nm} code`, value: (x) => x.code ?? "" }], render: (x) => <GBadge code={x.code} label={x.label} /> },
-                { key: "prev", label: "Category change", value: (x) => x.bandMove || 0, exportValue: (x) => (x.bandMove ? `${x.prevLabel || ""} → ${x.label || ""}` : "same"), exportAlso: [{ label: "Category move (+ up, - down, bands)", value: (x) => x.bandMove || 0 }], render: (x) => (x.bandMove ? <BandChange small prevCode={x.prevCode} prevLabel={x.prevLabel} code={x.code} label={x.label} /> : <span className="muted">same</span>) },
+                { key: "label", label: nm, value: (x) => x.code, exportValue: (x) => x.label || "", exportAlso: [{ label: `${nm} code`, value: (x) => x.code ?? "" }], render: (x) => (x.unranked ? <span className="muted">Not ranked</span> : <GBadge code={x.code} label={x.label} />) },
+                { key: "prev", label: "Category change", value: (x) => x.bandMove || 0, exportValue: (x) => (x.unranked ? "" : x.bandMove ? `${x.prevLabel || ""} → ${x.label || ""}` : "same"), exportAlso: [{ label: "Category move (+ up, - down, bands)", value: (x) => x.bandMove || 0 }], render: (x) => (x.unranked ? <span className="muted">—</span> : x.bandMove ? <BandChange small prevCode={x.prevCode} prevLabel={x.prevLabel} code={x.code} label={x.label} /> : <span className="muted">same</span>) },
                 { key: "w", label: "1W avg", num: true, value: (x) => x.w, render: (x) => <Pct v={x.w == null ? null : x.w * 100} /> },
                 { key: "m6", label: "6M", num: true, value: (x) => x.m6, render: (x) => <Pct v={x.m6 == null ? null : x.m6 * 100} /> },
                 { key: "y", label: "1Y", num: true, value: (x) => x.y, render: (x) => <Pct v={x.y == null ? null : x.y * 100} /> },

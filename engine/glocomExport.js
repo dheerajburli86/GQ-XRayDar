@@ -21,7 +21,7 @@ export function glocomHistoryRows(scopeKey, history, { withLevel = false } = {})
   history.dates.forEach((date, t) => {
     for (const [group, g] of Object.entries(history.groups)) {
       if (!g.n?.[t]) continue; // group had no stock that day
-      rows.push({ date, market, level, group, band: g.label?.[t] ?? "", band_code: g.code?.[t] ?? "", rank: g.rank?.[t] ?? "", rated_groups: history.of?.[t] ?? "", score: g.score?.[t] ?? "", stocks: g.n[t], ret_1w: g.w?.[t] ?? "", ret_6m: g.m6?.[t] ?? "", ret_1y: g.y?.[t] ?? "", pctile_1w: g.pW?.[t] ?? "", pctile_6m: g.p6m?.[t] ?? "", pctile_1y: g.p1y?.[t] ?? "", ...(levels ? { ew_level: levels[group][t] ?? "" } : {}) });
+      rows.push({ date, market, level, group, band: g.label?.[t] ?? (g.rank?.[t] == null ? "Not ranked" : ""), band_code: g.code?.[t] ?? "", rank: g.rank?.[t] ?? "", rated_groups: history.of?.[t] ?? "", score: g.score?.[t] ?? "", stocks: g.n[t], ret_1w: g.w?.[t] ?? "", ret_6m: g.m6?.[t] ?? "", ret_1y: g.y?.[t] ?? "", pctile_1w: g.pW?.[t] ?? "", pctile_6m: g.p6m?.[t] ?? "", pctile_1y: g.p1y?.[t] ?? "", ...(levels ? { ew_level: levels[group][t] ?? "" } : {}) });
     }
   });
   return rows;

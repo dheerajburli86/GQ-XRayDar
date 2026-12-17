@@ -217,6 +217,21 @@ export function smallGroups(hist) {
 }
 
 /**
+ * groupMoves plus the groups too small to rank (fewer than minGroupStocks stocks): they have no rank or category, so they
+ * are listed after the ranked ones with the label "Not ranked", their stock count and returns. For the table and its CSV.
+ */
+export function allGroupRows(hist, back = 1, at = null) {
+  const ranked = groupMoves(hist, back, at);
+  if (!hist?.dates?.length) return ranked;
+  const t = at ?? hist.dates.length - 1, seen = new Set(ranked.map((x) => x.name));
+  const extra = Object.entries(hist.groups).filter(([name, g]) => !seen.has(name) && (g.n?.[t] || 0) > 0).map(([name, g]) => ({
+    name, rank: null, of: hist.of[t], code: null, label: "Not ranked", score: null, n: g.n[t], w: g.w?.[t] ?? null, m6: g.m6?.[t] ?? null, y: g.y?.[t] ?? null,
+    pW: null, p6m: null, p1y: null, prevRank: null, prevCode: null, prevLabel: null, jump: null, bandMove: null, unranked: true,
+  })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  return [...ranked, ...extra];
+}
+
+/**
  * Movement of every group between two checkpoints of a history (default: the last
  * one against the one `back` positions earlier).
  * jump > 0 = moved UP that many places (rank 9 -> 6 is +3); bandMove > 0 = moved

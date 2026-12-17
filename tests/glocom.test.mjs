@@ -111,3 +111,17 @@ test("group returns are market-cap weighted; a group with no caps falls back to 
   assert.equal(h.groups.Weighted.n[0], 3);
   assert.equal(h.groups.NoCaps.w[0], 0.3);
 });
+
+test("allGroupRows lists every group: ranked first, then the groups too small to rank as 'Not ranked'", async () => {
+  const { allGroupRows } = await import("../engine/glocom.js");
+  const hist = { dates: ["2026-12-10", "2026-12-17"], of: [2, 2], groups: {
+    A: { rank: [1, 1], code: [2, 2], label: ["US 60 60", "US 60 60"], score: [80, 80], n: [9, 9], w: [0.01, 0.02], m6: [0.1, 0.1], y: [0.2, 0.2], pW: [1, 1], p6m: [1, 1], p1y: [1, 1] },
+    B: { rank: [2, 2], code: [4, 4], label: ["UW 30 30", "UW 30 30"], score: [10, 10], n: [7, 7], w: [-0.01, -0.01], m6: [-0.1, -0.1], y: [-0.2, -0.2], pW: [0, 0], p6m: [0, 0], p1y: [0, 0] },
+    Tiny: { rank: [null, null], code: [null, null], label: [null, null], score: [null, null], n: [3, 3], w: [0.05, 0.05], m6: [0.2, 0.2], y: [0.3, 0.3], pW: [null, null], p6m: [null, null], p1y: [null, null] },
+  } };
+  const rows = allGroupRows(hist, 1);
+  assert.deepEqual(rows.map((r) => r.name), ["A", "B", "Tiny"]);
+  assert.equal(rows[2].label, "Not ranked");
+  assert.equal(rows[2].rank, null);
+  assert.equal(rows[2].n, 3);
+});
