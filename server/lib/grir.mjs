@@ -9,7 +9,7 @@ import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import JSZip from "jszip";
 import { jsPDF } from "jspdf";
 import { chooseTimeframes, deriveFromQfr, tordCalc, returnCalc, pfrfStars, boxContents, checkStock, qfrTable, stockResult, GRIR_VERSION } from "../../engine/grir.js";
-import { grirSeries, drawGrirChart, GRIR_W, GRIR_H_ANNOTATED, GRIR_H_CLEAN } from "../../engine/grirRender.js";
+import { grirSeries, drawGrirChart, GRIR_W, GRIR_H_ANNOTATED, GRIR_H_CLEAN, GRIR_H_RSC } from "../../engine/grirRender.js";
 import { qfrFromProwess } from "../../engine/prowessFinancials.js";
 import { investorSheet } from "../../engine/grirSheet.js";
 import { HttpError } from "./http.mjs";
@@ -92,7 +92,7 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
   }
 
   /** Everything one GRIR page needs, plus its PNGs. */
-  async function renderStock(s, { asOf: reqAsOf } = {}) {
+  async function renderStock(s, { asOf: reqAsOf, layout = "classic" } = {}) {
     registerFonts();
     const chk = checkStock(s);
     if (!chk.ok) return { error: chk.errors.join("; "), result: { nse_symbol: s?.nse_symbol || null, isin: s?.isin || null, error: chk.errors.join("; ") } };
@@ -136,7 +136,7 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     if (tfs.warnings) warnings.push(...tfs.warnings);
     const drv = deriveFromQfr(s, qfr);
     let sx = s;
-    if (drv.used.length) { sx = { ...s, the_ipt: { ...s.the_ipt, ...drv.the_ipt }, ipots: drv.ipots || s.ipots }; warnings.push(`THE IPT box figures computed from the QFR rows (${calc.qfrBasis === "consolidated" ? "consolidated" : "standalone, SA"}): ${drv.used.join(", ")}`); }
+    if (drv.used.length) { sx = { ...s, the_ipt: { ...s.the_ipt, ...drv.the_ipt }, ipots: drv.ipots || drv.ipotsAll || s.ipots }; warnings.push(`THE IPT box figures computed from the QFR rows (${calc.qfrBasis === "consolidated" ? "consolidated" : "standalone, SA"}): ${drv.used.join(", ")}`); }
     let sheet = null;
     if (inst.universe === "india_stocks" && fundamentals.raw) {
       try { const rawJ = await fundamentals.raw(inst.id); if (rawJ) sheet = investorSheet(rawJ, { price: latest.price, capLocal: inst.market_cap_local > 0 ? Number(inst.market_cap_local) : null }); }
@@ -157,8 +157,30 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
       if (annotated) audit.placed = out.placed;
       pngs[tf] = cv.toBuffer("image/png");
     }
+    // version 2 of the sheet: RSC (stock / relevant index) Weekly and Monthly in the space the tight layout frees
+    if (layout === "rsc") {
+      try {
+        const bench = inst.universe === "india_stocks" ? (await pool.query(`select id::text, name from instruments where universe = 'india_indices' and symbol = 'BSE500' limit 1`)).rows[0] : null;
+        const bb = bench ? await data.api.bars(bench.id) : null;
+        if (bb?.time?.length) {
+          const ratio = { time: [], open: [], high: [], low: [], close: [], volume: [] };
+          let j = -1;
+          for (let i = 0; i < daily.time.length; i++) {
+            while (j + 1 < bb.time.length && bb.time[j + 1] <= daily.time[i]) j++;
+            if (j < 0 || !(bb.close[j] > 0) || !(daily.close[i] > 0)) continue;
+            const v = daily.close[i] / bb.close[j];
+            ratio.time.push(daily.time[i]); ratio.open.push(v); ratio.high.push(v); ratio.low.push(v); ratio.close.push(v); ratio.volume.push(0);
+          }
+          for (const [tf, key] of [["W", "rscW"], ["M", "rscM"]]) {
+            const cv = createCanvas(GRIR_W, GRIR_H_RSC), ctx = cv.getContext("2d");
+            drawGrirChart(ctx, grirSeries(ratio, tf), { tf, symbol, name: s.company_name || inst.name, fonts: GRIR_FONTS, compact: true, rscOf: bench.name });
+            pngs[key] = cv.toBuffer("image/png");
+          }
+        } else warnings.push("RSC charts not drawn: no index history for this market");
+      } catch (e) { warnings.push(`RSC charts not drawn: ${e.message}`); }
+    }
     const result = { ...stockResult(s, calc, tfs), symbol, company_name: s.company_name || inst.name, layout: audit.placed || null, grir_version: GRIR_VERSION };
-    return { stock: s, inst, symbol, calc, tfs, pngs, qfr, result, ccy, sheet };
+    return { stock: s, inst, symbol, calc, tfs, pngs, qfr, result, ccy, sheet, layout: layout === "rsc" && pngs.rscW ? "rsc" : layout === "classic" ? "classic" : "tight" };
   }
 
   // ---- 1-page GRIR sheet (section 9) ----
@@ -177,9 +199,33 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     const nCharts = Object.keys(sh.charts).filter((k) => k !== "years").length;
     return BLOCK_GAP + (nCharts ? CH + BLOCK_GAP : 0) + (t.length ? Math.max(...t.map((x) => x.rows.length + 1)) * ROW + BLOCK_GAP : 0) + 30;
   }
+  const HB = 100; // header band: the company name, big and white, in the centre
+  const XR = M * 2 + GRIR_W;
+  /** Positions of every chart and panel for the three sheet layouts (classic, tight, rsc). */
+  function geom(r) {
+    const lay = r.layout || "classic", y1 = HB + LBL, g = { lay, y1 };
+    if (lay === "classic") { g.end = y1 + GRIR_H_ANNOTATED + M + LBL + GRIR_H_CLEAN; return g; }
+    g.yY = y1 + GRIR_H_ANNOTATED + M + LBL;                       // left column: Weekly, then Yearly / Half-yearly (tight) or RSC Weekly (rsc)
+    if (lay === "tight") {
+      g.yQ = y1 + GRIR_H_CLEAN + M + LBL;                            // right column: Monthly, Quarterly, then description + QFR
+      g.panel = { x: XR, y: g.yQ + GRIR_H_CLEAN + M };
+      g.end = g.yY + GRIR_H_CLEAN; g.panel.h = g.end - g.panel.y;
+    } else {
+      g.yRW = g.yY; g.yRM = y1 + GRIR_H_CLEAN + M + LBL;           // RSC Weekly (left) under Weekly, RSC Monthly (right) under Monthly
+      g.panel = { x: XR, y: g.yRM + GRIR_H_RSC + M };
+      g.panel.h = g.yRW + GRIR_H_RSC - g.panel.y;
+      g.yQ3 = g.yRW + GRIR_H_RSC + M + LBL;                          // Quarterly | Yearly on a full-width row
+      g.end = g.yQ3 + GRIR_H_CLEAN;
+    }
+    return g;
+  }
   function sheetHeight(r) {
-    const tbl = qfrTable(r.qfr);
-    return 56 + 2 * LBL + GRIR_H_ANNOTATED + M + GRIR_H_CLEAN + M + (tbl ? 46 + (tbl.body.length + 1) * 30 + 52 : 60) + blockHeight(r.sheet) + M;
+    const g = geom(r);
+    if (g.lay === "classic") {
+      const tbl = qfrTable(r.qfr);
+      return HB + LBL + GRIR_H_ANNOTATED + M + LBL + GRIR_H_CLEAN + M + (tbl ? 46 + (tbl.body.length + 1) * 30 + 52 : 60) + blockHeight(r.sheet) + M;
+    }
+    return g.end + M + 30 + (r.sheet ? blockHeight(r.sheet) : 0) + 24;
   }
   const chartNum = (v, pct) => (v == null ? "" : pct ? `${Math.round(v)}%` : Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en-IN") : Math.abs(v) >= 10 ? String(+v.toFixed(1)) : String(+v.toFixed(2)));
   function drawChartCard(doc, c, years, x, y, w, h) {
@@ -237,60 +283,88 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     doc.setFont("DejaVu", "normal"); doc.setFontSize(9); doc.setTextColor(110, 110, 120);
     doc.text(doc.splitTextToSize(sh.notes.join(" "), w), x, y + (tabs.length ? Math.max(...tabs.map(([t]) => t.rows.length + 1)) * ROW + 14 : 14));
   }
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const asOfText = (d) => (d ? ` as of ${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}` : "");
+  /** QFR band + table inside a box (x, y, w); fs scales the type. Returns the y after the table. */
+  function drawQfr(doc, r, x, y, w, { band = 40, row = 30, fs = 18, w0 = 250, bandFs = 20 } = {}) {
+    const tbl = qfrTable(r.qfr), latest = r.calc.latest?.date;
+    doc.setFillColor(43, 58, 143); doc.rect(x, y, w, band, "F");
+    doc.setFont("DejaVu", "bold"); doc.setFontSize(bandFs); doc.setTextColor(255, 255, 255);
+    doc.text(`QFR${r.calc.qfrBasis === "SA" ? " (standalone, SA)" : " (consolidated)"}${asOfText(latest)}`, x + 12, y + band * 0.68);
+    if (!tbl) { doc.setFont("DejaVu", "normal"); doc.setFontSize(14); doc.setTextColor(90, 90, 90); doc.text("No QFR rows were supplied or found.", x + 10, y + band + 24); return y + band + 30; }
+    const colW = Math.min(170, (w - 20 - w0) / Math.max(1, tbl.head.length - 1)), x0 = x + 10;
+    let yy = y + band + 8;
+    doc.setFillColor(43, 58, 143); doc.rect(x0, yy, w0 + colW * (tbl.head.length - 1), row, "F");
+    doc.setTextColor(255, 255, 255); doc.setFontSize(fs);
+    tbl.head.forEach((h, i) => doc.text(h, i ? x0 + w0 + colW * i - 6 : x0 + 8, yy + row * 0.7, { align: i ? "right" : "left" }));
+    doc.setFont("DejaVu", "normal"); doc.setTextColor(20, 20, 20);
+    tbl.body.forEach((rw, k) => {
+      yy += row;
+      if (k % 2) { doc.setFillColor(238, 241, 250); doc.rect(x0, yy, w0 + colW * (tbl.head.length - 1), row, "F"); }
+      rw.forEach((c, i) => doc.text(String(c), i ? x0 + w0 + colW * i - 6 : x0 + 8, yy + row * 0.7, { align: i ? "right" : "left" }));
+    });
+    return yy + row;
+  }
   function drawSheet(doc, r, idx, total) {
-    const H = sheetHeight(r), s = r.stock, t = r.calc.tord;
+    const H = sheetHeight(r), s = r.stock, t = r.calc.tord, g = geom(r);
     doc.setFillColor(13, 13, 13); doc.rect(0, 0, PAGE_W, H, "F");
-    // header
-    doc.setFont("DejaVu", "bold"); doc.setFontSize(22); doc.setTextColor(255, 255, 255);
-    const rank = s.rank != null ? `#${s.rank}  ` : "";
-    doc.text(`${rank}${s.company_name || r.inst.name}`, M, 32);
-    const nameW = doc.getTextWidth(`${rank}${s.company_name || r.inst.name}`);
-    doc.setFont("DejaVu", "normal"); doc.setFontSize(14); doc.setTextColor(200, 200, 200);
+    // header: the company name, big, white, centred in the black band; the facts under it
+    const name = s.company_name || r.inst.name;
+    doc.setFont("DejaVu", "bold"); doc.setFontSize(42); doc.setTextColor(255, 255, 255);
+    doc.text(name, PAGE_W / 2, 52, { align: "center" });
+    doc.setFont("DejaVu", "normal"); doc.setFontSize(16); doc.setTextColor(205, 205, 205);
     const bits = [r.symbol, `THE IPT ${s.the_ipt.quarter}`, Number.isFinite(s.the_ipt.grade) ? `IPT ${s.the_ipt.grade}/5` : null,
       s.ipots_score != null ? `IPOTS ${s.ipots_score}` : (s.ipots?.length ? `IPOTS ×${s.ipots.length}` : null),
       t ? `TORD* ${t.stars}/5` : null, s.composite != null ? `Composite ${s.composite}` : null].filter(Boolean);
-    doc.text(bits.join(" · "), M + nameW + 24, 32);
-    if (s.rank != null && s.rank_of != null) { doc.text(`Rank ${s.rank} of ${s.rank_of}`, PAGE_W - M, 32, { align: "right" }); }
-    else if (total > 1) doc.text(`${idx + 1} of ${total}`, PAGE_W - M, 32, { align: "right" });
-    // charts at original size (1 px = 1 pt)
-    const y1 = 56 + LBL, [tfA, tfB, tfC, tfD] = r.tfs.charts;
-    const tab = (tf, x, y) => { doc.setFont("DejaVu", "bold"); doc.setFontSize(20); doc.setTextColor(255, 212, 0); doc.text(`${tf === "HY" ? "HY" : tf} · ${TF_LABEL[tf]}`, x, y - 8); };
-    const put = (tf, x, y, h) => { doc.addImage(new Uint8Array(r.pngs[tf]), "PNG", x, y, GRIR_W, h, undefined, "FAST"); };
-    tab(tfA, M, y1); tab(tfB, M * 2 + GRIR_W, y1);
-    put(tfA, M, y1, GRIR_H_ANNOTATED);
-    put(tfB, M * 2 + GRIR_W, y1, GRIR_H_CLEAN);
-    // description in the free space under the Monthly chart
+    doc.text(bits.join(" · "), PAGE_W / 2, 82, { align: "center" });
+    doc.setFontSize(14); doc.setTextColor(170, 170, 170);
+    if (s.rank != null && s.rank_of != null) doc.text(`Rank ${s.rank} of ${s.rank_of}`, PAGE_W - M, 26, { align: "right" });
+    else if (total > 1) doc.text(`${idx + 1} of ${total}`, PAGE_W - M, 26, { align: "right" });
+    const [tfA, tfB, tfC, tfD] = r.tfs.charts, y1 = g.y1;
+    const tab = (label, x, y) => { doc.setFont("DejaVu", "bold"); doc.setFontSize(20); doc.setTextColor(255, 212, 0); doc.text(label, x, y - 8); };
+    const tabTf = (tf, x, y) => tab(`${tf} · ${TF_LABEL[tf]}`, x, y);
+    const put = (png, x, y, h) => { doc.addImage(new Uint8Array(png), "PNG", x, y, GRIR_W, h, undefined, "FAST"); };
     const d = r.calc.description;
-    const dx = M * 2 + GRIR_W, dy = y1 + GRIR_H_CLEAN + M;
-    doc.setFont("DejaVu", "normal"); doc.setFontSize(22); doc.setTextColor(235, 235, 235);
-    if (d?.description_text) doc.text(doc.splitTextToSize(d.description_text, GRIR_W - 16), dx + 8, dy + 26, { lineHeightFactor: 1.35 });
-    if (d && !d.verified_by) { doc.setFontSize(11); doc.setTextColor(255, 170, 0); doc.text("Description: unverified auto-draft", dx + 8, y1 + GRIR_H_ANNOTATED - 6); }
-    const y2 = y1 + GRIR_H_ANNOTATED + M + LBL;
-    tab(tfC, M, y2); tab(tfD, M * 2 + GRIR_W, y2);
-    put(tfC, M, y2, GRIR_H_CLEAN);
-    put(tfD, M * 2 + GRIR_W, y2, GRIR_H_CLEAN);
-    // consolidated QFR table across the bottom
-    let y3 = y2 + GRIR_H_CLEAN + M;
-    const tbl = qfrTable(r.qfr);
-    doc.setFillColor(255, 255, 255); doc.rect(M, y3, PAGE_W - 2 * M, H - y3 - M, "F");
-    doc.setFillColor(43, 58, 143); doc.rect(M, y3, PAGE_W - 2 * M, 40, "F");
-    doc.setFont("DejaVu", "bold"); doc.setFontSize(20); doc.setTextColor(255, 255, 255);
-    const latest = r.calc.latest?.date;
-    doc.text(`QFR${r.calc.qfrBasis === "SA" ? " (standalone, SA)" : " (consolidated)"}${latest ? ` as of ${+latest.slice(8, 10)} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+latest.slice(5, 7) - 1]} ${latest.slice(0, 4)}` : ""}`, M + 12, y3 + 27);
-    if (tbl) {
-      const x0 = M + 10, w0 = 250, colW = Math.min(170, (PAGE_W - 2 * M - 20 - w0) / Math.max(1, tbl.head.length - 1));
-      let y = y3 + 58;
-      doc.setFillColor(43, 58, 143); doc.rect(x0, y, w0 + colW * (tbl.head.length - 1), 30, "F");
-      doc.setTextColor(255, 255, 255); doc.setFontSize(18);
-      tbl.head.forEach((h, i) => doc.text(h, i ? x0 + w0 + colW * i - 8 : x0 + 8, y + 21, { align: i ? "right" : "left" }));
-      doc.setFont("DejaVu", "normal"); doc.setTextColor(20, 20, 20);
-      tbl.body.forEach((row, k) => {
-        y += 30;
-        if (k % 2) { doc.setFillColor(238, 241, 250); doc.rect(x0, y, w0 + colW * (tbl.head.length - 1), 30, "F"); }
-        row.forEach((c, i) => doc.text(String(c), i ? x0 + w0 + colW * i - 8 : x0 + 8, y + 21, { align: i ? "right" : "left" }));
-      });
-    } else { doc.setFont("DejaVu", "normal"); doc.setFontSize(16); doc.setTextColor(90, 90, 90); doc.text("No QFR rows were supplied or found.", M + 10, y3 + 56); }
-    if (r.sheet) drawInvestorBlock(doc, r.sheet, M + 10, y3 + 58 + (tbl ? (tbl.body.length + 1) * 30 : 30), PAGE_W - 2 * M - 20);
+    const describe = (x, y, w, fs) => {
+      doc.setFont("DejaVu", "normal"); doc.setFontSize(fs); doc.setTextColor(235, 235, 235);
+      if (d?.description_text) doc.text(doc.splitTextToSize(d.description_text, w - 16), x + 8, y + fs + 4, { lineHeightFactor: 1.3 });
+      if (d && !d.verified_by) { doc.setFontSize(10); doc.setTextColor(255, 170, 0); doc.text("Description: unverified auto-draft", x + 8, y + 112); }
+    };
+    tabTf(tfA, M, y1); tabTf(tfB, XR, y1);
+    put(r.pngs[tfA], M, y1, GRIR_H_ANNOTATED);
+    put(r.pngs[tfB], XR, y1, GRIR_H_CLEAN);
+    let yBlock;
+    if (g.lay === "classic") {
+      describe(XR, y1 + GRIR_H_CLEAN + M, GRIR_W, 22);
+      const y2 = y1 + GRIR_H_ANNOTATED + M + LBL;
+      tabTf(tfC, M, y2); tabTf(tfD, XR, y2);
+      put(r.pngs[tfC], M, y2, GRIR_H_CLEAN); put(r.pngs[tfD], XR, y2, GRIR_H_CLEAN);
+      const y3 = y2 + GRIR_H_CLEAN + M;
+      doc.setFillColor(255, 255, 255); doc.rect(M, y3, PAGE_W - 2 * M, H - y3 - M, "F");
+      const tbl = qfrTable(r.qfr);
+      drawQfr(doc, r, M, y3, PAGE_W - 2 * M);
+      if (r.sheet) drawInvestorBlock(doc, r.sheet, M + 10, y3 + 58 + (tbl ? (tbl.body.length + 1) * 30 : 30), PAGE_W - 2 * M - 20);
+      doc.setFont("DejaVu", "normal"); doc.setFontSize(12); doc.setTextColor(90, 90, 90);
+      doc.text("* TORD* basis: 30% CAGR 5-year target (3.71293 × the IPT price). Figures in ₹ crore. GQ XRayDar GRIR sheet.", M + 10, H - M - 8);
+      return;
+    }
+    // tight / rsc: no dead space. The right-hand slot under the charts holds the description and the QFR table.
+    const p = g.panel;
+    describe(p.x, p.y, GRIR_W, 15);
+    doc.setFillColor(255, 255, 255); doc.rect(p.x, p.y + 120, GRIR_W, p.h - 120, "F");
+    drawQfr(doc, r, p.x, p.y + 120, GRIR_W, { band: 30, row: 25, fs: 11.5, w0: 112, bandFs: 14 });
+    if (g.lay === "tight") {
+      tabTf(tfC, XR, g.yQ); put(r.pngs[tfC], XR, g.yQ, GRIR_H_CLEAN);
+      tabTf(tfD, M, g.yY); put(r.pngs[tfD], M, g.yY, GRIR_H_CLEAN);
+    } else {
+      tab(`RSC · Weekly (vs ${r.pngs.rscBench || "index"})`.replace(" (vs index)", ""), M, g.yRW); put(r.pngs.rscW, M, g.yRW, GRIR_H_RSC);
+      tab("RSC · Monthly", XR, g.yRM); put(r.pngs.rscM, XR, g.yRM, GRIR_H_RSC);
+      tabTf(tfC, M, g.yQ3); put(r.pngs[tfC], M, g.yQ3, GRIR_H_CLEAN);
+      tabTf(tfD, XR, g.yQ3); put(r.pngs[tfD], XR, g.yQ3, GRIR_H_CLEAN);
+    }
+    yBlock = g.end + M;
+    doc.setFillColor(255, 255, 255); doc.rect(M, yBlock, PAGE_W - 2 * M, H - yBlock - M, "F");
+    if (r.sheet) drawInvestorBlock(doc, r.sheet, M + 10, yBlock, PAGE_W - 2 * M - 20);
     doc.setFont("DejaVu", "normal"); doc.setFontSize(12); doc.setTextColor(90, 90, 90);
     doc.text("* TORD* basis: 30% CAGR 5-year target (3.71293 × the IPT price). Figures in ₹ crore. GQ XRayDar GRIR sheet.", M + 10, H - M - 8);
   }
@@ -335,9 +409,11 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     if (stocks.length > MAX_BATCH) throw new HttpError(400, `at most ${MAX_BATCH} stocks per request`);
     const output = String(body.output || "pdf").toLowerCase();
     if (!["pdf", "zip", "json"].includes(output)) throw new HttpError(400, "output must be pdf, zip or json");
+    // layout: "classic" (the original sheet), "tight" (no dead space), "rsc" (tight + RSC Weekly / Monthly charts); default classic until the Sirs choose
+    const layout = ["classic", "tight", "rsc"].includes(String(body.layout || "").toLowerCase()) ? String(body.layout).toLowerCase() : "classic";
     const t0 = Date.now(), renders = [];
     for (const s of stocks) {
-      try { renders.push(await renderStock(s, { asOf: body.as_of })); }
+      try { renders.push(await renderStock(s, { asOf: body.as_of, layout })); }
       catch (e) { log(`[grir] ${s?.nse_symbol || s?.isin}: ${e.stack || e.message}`); renders.push({ error: e.message, result: { nse_symbol: s?.nse_symbol || null, isin: s?.isin || null, error: e.message } }); }
     }
     const results = renders.map((r) => r.result);

@@ -8,8 +8,11 @@ import { barIndexAt, GRIR_COLOURS } from "./grir.js";
 export const GRIR_W = 818;
 export const GRIR_H_ANNOTATED = 868;
 export const GRIR_H_CLEAN = 520;
-const G = { x0: 4, x1: 776, pTop: 48, pBot: 324, rTop: 334, rBot: 488, axisY: 503, band: 516 };
-export const GRIR_GEOMETRY = G;
+export const GRIR_H_RSC = 348;
+const G0 = { x0: 4, x1: 776, pTop: 48, pBot: 324, rTop: 334, rBot: 488, axisY: 503, band: 516 };
+// the compact pane (RSC charts): same look, shorter panels
+const GC = { x0: 4, x1: 776, pTop: 44, pBot: 212, rTop: 222, rBot: 322, axisY: 337, band: 346 };
+export const GRIR_GEOMETRY = G0;
 const BIG_LABEL = 35.6; // THE IPT label: DejaVu Sans Bold, measured to the approved Coforge label (5,144)-(371,199)
 export const ROCKET = { w: 28.5, gap: 6 }; // one rocket icon's advance, and the gap before a run of them
 const BOX = { font: 19, border: 3, padX: 8, padY: 3, lh: 19, lhStar: 19, lhBig: 30, starScale: 1.35, big: 27 };
@@ -50,7 +53,8 @@ const axisLabel = (v) => (v >= 100000 ? `${+(v / 100000).toFixed(1)}L` : v >= 10
  */
 export function drawGrirChart(ctx, series, opts = {}) {
   const fonts = { text: "Asap Condensed", star: "DejaVu Sans", mono: "DejaVu Sans Mono", ...(opts.fonts || {}) };
-  const H = opts.annotate ? GRIR_H_ANNOTATED : GRIR_H_CLEAN;
+  const G = opts.compact ? GC : G0;
+  const H = opts.compact ? GRIR_H_RSC : opts.annotate ? GRIR_H_ANNOTATED : GRIR_H_CLEAN;
   ctx.save();
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, GRIR_W, H);
   const { agg } = series, n = agg.time.length;
@@ -58,9 +62,9 @@ export function drawGrirChart(ctx, series, opts = {}) {
   // ---- header (like the RSIMMA screen) ----
   ctx.textBaseline = "alphabetic";
   ctx.font = `bold 12px ${fonts.text}`; ctx.fillStyle = C.head;
-  ctx.fillText(`${opts.symbol || ""} · ${opts.name || opts.symbol || ""} · RSIMMA`, 6, 14);
+  ctx.fillText(opts.rscOf ? `${opts.symbol || ""} vs ${opts.rscOf} · RSC · RSCMMA` : `${opts.symbol || ""} · ${opts.name || opts.symbol || ""} · RSIMMA`, 6, 14);
   ctx.font = `11px ${fonts.text}`; ctx.fillStyle = C.sub;
-  ctx.fillText(`${tfName} | ${tfName} · RSI 14 · data to ${dmy(agg.time[n - 1])} · GQ XRayDar · Averages only`, 6, 28);
+  ctx.fillText(`${tfName} | ${tfName} · ${opts.rscOf ? "RSC = price ÷ index · RSI of RSC 14" : "RSI 14"} · data to ${dmy(agg.time[n - 1])} · GQ XRayDar · Averages only`, 6, 28);
   if (n) {
     const i = n - 1, chg = i > 0 && agg.close[i - 1] ? (agg.close[i] / agg.close[i - 1] - 1) * 100 : null;
     ctx.fillStyle = C.head;
@@ -194,7 +198,7 @@ function arrow(ctx, from, to, colour, width) {
   ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - L * Math.cos(a - 0.4), ty - L * Math.sin(a - 0.4)); ctx.lineTo(tx - L * Math.cos(a + 0.4), ty - L * Math.sin(a + 0.4)); ctx.closePath(); ctx.fill();
 }
 /** First blank spot in the price panel for a w x h box, at least `clear` px from every drawn pixel, scanning from x0. */
-export function findBlank(ctx, w, h, { x0, y0 = 50, x1 = G.x1, y1 = G.pBot, clear = 8 }) {
+export function findBlank(ctx, w, h, { x0, y0 = 50, x1 = G0.x1, y1 = G0.pBot, clear = 8 }) {
   const W = x1 - x0, H = y1 - y0;
   if (W < w || H < h) return null;
   const img = ctx.getImageData(x0, y0, W, H).data;
@@ -219,13 +223,13 @@ function annotate(ctx, series, opts, { x, yP, fonts }) {
     const k = barIndexAt(agg, date, series.tf);
     if (k < 0) return null;
     const v = short3[k] ?? agg.close[k];
-    return { k, x: x(k), y: Math.max(G.pTop + 2, Math.min(G.pBot - 2, yP(v))) };
+    return { k, x: x(k), y: Math.max(G0.pTop + 2, Math.min(G0.pBot - 2, yP(v))) };
   };
   // 4.3 positions. The band boxes are measured first, the arrows drawn, then the boxes on top: an arrow that passes
   // behind a box above it is hidden by that box's black fill, so no arrow ever crosses box text.
   if (boxes.tord) placed.tord = drawBox(ctx, boxes.tord, 5, 50, fonts);
   if (boxes.iptLabel) placed.iptLabel = drawBox(ctx, boxes.iptLabel, 5, placed.tord ? placed.tord[3] + 6 : 144, fonts, true);
-  const at = {}; let y = G.band;
+  const at = {}; let y = G0.band;
   const put = (b) => { const m = measureBox(ctx, b, fonts); return [m.w, m.h]; };
   if (boxes.ipt) { const [w, h] = put(boxes.ipt); at.ipt = [3, y, 3 + w, y + h]; y += h + 6; }
   if (boxes.ret) { const [w, h] = put(boxes.ret); at.ret = [3, y, 3 + w, y + h]; y += h + 6; }
@@ -245,7 +249,7 @@ function annotate(ctx, series, opts, { x, yP, fonts }) {
   if (boxes.ret) placed.ret = drawBox(ctx, boxes.ret, at.ret[0], at.ret[1], fonts);
   placed.ipots = (boxes.ipots || []).map((b, i) => drawBox(ctx, b, at.ipots[i][0], at.ipots[i][1], fonts));
   if (rbpP) { ctx.fillStyle = GRIR_COLOURS.blue; ctx.beginPath(); ctx.arc(rbpP.x, rbpP.y, 4, 0, 6.2832); ctx.fill(); }
-  if (rbpP) { ctx.font = `bold 11px ${fonts.text}`; ctx.fillStyle = GRIR_COLOURS.blue; ctx.textAlign = "right"; ctx.fillText("RBP Strong", Math.max(60, rbpP.x - 6), Math.max(G.pTop + 10, rbpP.y - 8)); ctx.textAlign = "left"; }
+  if (rbpP) { ctx.font = `bold 11px ${fonts.text}`; ctx.fillStyle = GRIR_COLOURS.blue; ctx.textAlign = "right"; ctx.fillText("RBP Strong", Math.max(60, rbpP.x - 6), Math.max(G0.pTop + 10, rbpP.y - 8)); ctx.textAlign = "left"; }
   // PFRF: first blank area of the price panel right of the TORD box, 8 px clear of every drawn pixel (lines, arrows, boxes)
   if (boxes.pfrf) {
     const tryBox = (b) => { const m = measureBox(ctx, b, fonts); const p = findBlank(ctx, m.w, m.h, { x0: (placed.tord ? placed.tord[2] : 5) + 6 }); return p ? drawBox(ctx, b, p.x, p.y, fonts) : null; };

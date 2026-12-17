@@ -252,6 +252,15 @@ export function deriveFromQfr(stock, rows) {
     if (!ipt.ebitda_margin_pct && Number.isFinite(cur.ebitda_margin_pct) && Number.isFinite(old.ebitda_margin_pct)) { out.the_ipt.ebitda_margin_pct = [r1(cur.ebitda_margin_pct), r1(old.ebitda_margin_pct)]; out.used.push("ebitda_margin_pct"); }
     if (!ipt.pat_margin_pct && Number.isFinite(cur.pat_margin_pct) && Number.isFinite(old.pat_margin_pct)) { out.the_ipt.pat_margin_pct = [r1(cur.pat_margin_pct), r1(old.pat_margin_pct)]; out.used.push("pat_margin_pct"); }
   }
+  // an IPOTS label the payload gave without its Sales YoY gets it from the QFR rows
+  const given = (stock.ipots || []).map((p) => {
+    if (Number.isFinite(p.sales_yoy_pct)) return p;
+    const cur = by.get(key(p.quarter)), old = by.get(prior(p.quarter)), v = cur && old ? yoy(cur.sales, old.sales) : null;
+    if (v == null) return p;
+    if (!out.used.includes("ipots_sales")) out.used.push("ipots_sales");
+    return { ...p, sales_yoy_pct: v };
+  });
+  if (given.length) out.ipotsAll = given;
   if (!(stock.ipots || []).length) {
     const q = key(ipt.quarter).match(/^Q([1-4]) FY(\d\d)$/);
     if (q) {
