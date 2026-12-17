@@ -10,8 +10,9 @@ export const GRIR_H_ANNOTATED = 868;
 export const GRIR_H_CLEAN = 520;
 const G = { x0: 4, x1: 776, pTop: 48, pBot: 324, rTop: 334, rBot: 488, axisY: 503, band: 516 };
 export const GRIR_GEOMETRY = G;
-const BIG_LABEL = 35.3; // THE IPT label: DejaVu Sans Bold, measured to the approved Coforge label (5,144)-(371,199)
-const BOX = { font: 19, border: 3, padX: 8, padY: 3, lh: 19, lhStar: 21, lhBig: 30, starScale: 1.35, big: 27 };
+const BIG_LABEL = 35.6; // THE IPT label: DejaVu Sans Bold, measured to the approved Coforge label (5,144)-(371,199)
+export const ROCKET = { w: 28.5, gap: 6 }; // one rocket icon's advance, and the gap before a run of them
+const BOX = { font: 19, border: 3, padX: 8, padY: 3, lh: 19, lhStar: 19, lhBig: 30, starScale: 1.35, big: 27 };
 const C = { bg: "#000000", head: "#ececec", sub: "#9a9a9a", yellow: "#FFD400", red: "#FF2A2A", grid: "#3a3a3a", level: "#8a8a8a", axis: "#b5b5b5" };
 const TF_NAME = { D: "Daily", W: "Weekly", M: "Monthly", Q: "Quarterly", H: "Half-yearly", HY: "Half-yearly", Y: "Yearly" };
 const TF_SHORT = { W: "W", M: "M", Q: "Q", H: "HY", HY: "HY", Y: "Y" };
@@ -34,19 +35,13 @@ export function grirSeries(daily, tf, { asOf = null, rsiPeriod = 14 } = {}) {
   return { tf: t, agg, price: lines(agg.close), rsi: lines(r), rsiRaw: r };
 }
 
-function niceLogTicks(lo, hi) {
-  const out = [];
-  for (let e = Math.floor(Math.log10(lo)) - 1; e <= Math.ceil(Math.log10(hi)) + 1; e++) {
-    for (const m of [1, 2, 5]) { const v = m * 10 ** e; if (v >= lo && v <= hi) out.push(v); }
-  }
-  if (out.length < 3) {
-    out.length = 0;
-    for (let e = Math.floor(Math.log10(lo)) - 1; e <= Math.ceil(Math.log10(hi)) + 1; e++) for (const m of [1, 1.5, 2, 3, 4, 5, 6, 8]) { const v = m * 10 ** e; if (v >= lo && v <= hi) out.push(v); }
-  }
-  while (out.length > 9) { for (let i = out.length - 2; i > 0; i -= 2) out.splice(i, 1); }
-  return out;
+/** n ticks equally spaced in log space, rounded to 2 significant figures (the reference axes: 10K 4000 1600 600 200 80 30 13 5.50). */
+function evenLogTicks(lo, hi, n) {
+  const a = Math.log(hi), b = Math.log(lo), out = [];
+  for (let i = 0; i < n; i++) { const v = Math.exp(a - ((a - b) * (i + 0.3)) / n); out.push(+v.toPrecision(2)); }
+  return [...new Set(out)];
 }
-const axisLabel = (v) => (v >= 100000 ? `${+(v / 100000).toFixed(1)}L` : v >= 10000 ? `${+(v / 1000).toFixed(1)}K` : v >= 100 ? String(Math.round(v)) : String(+v.toPrecision(3)));
+const axisLabel = (v) => (v >= 100000 ? `${+(v / 100000).toFixed(1)}L` : v >= 10000 ? `${+(v / 1000).toFixed(1)}K` : v >= 100 ? String(Math.round(v)) : v >= 10 ? String(Math.round(v)) : v.toFixed(2));
 
 /**
  * Draw one chart. opts: { tf, symbol, name, asOf, fonts: {text, star}, annotate: boxes from engine/grir.js boxContents
@@ -54,7 +49,7 @@ const axisLabel = (v) => (v >= 100000 ? `${+(v / 100000).toFixed(1)}L` : v >= 10
  * GRIR_H_ANNOTATED (annotated) or GRIR_H_CLEAN high. Returns { placed: {box: [x0,y0,x1,y1]}, iptBar, ... } for audits.
  */
 export function drawGrirChart(ctx, series, opts = {}) {
-  const fonts = { text: "Asap Condensed", star: "DejaVu Sans", ...(opts.fonts || {}) };
+  const fonts = { text: "Asap Condensed", star: "DejaVu Sans", mono: "DejaVu Sans Mono", ...(opts.fonts || {}) };
   const H = opts.annotate ? GRIR_H_ANNOTATED : GRIR_H_CLEAN;
   ctx.save();
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, GRIR_W, H);
@@ -82,7 +77,7 @@ export function drawGrirChart(ctx, series, opts = {}) {
   const llo = Math.log(lo) - pad, lhi = Math.log(hi) + pad;
   const yP = (v) => G.pBot - ((Math.log(v) - llo) / (lhi - llo)) * (G.pBot - G.pTop);
   ctx.font = `10px ${fonts.text}`; ctx.fillStyle = C.axis; ctx.textAlign = "left";
-  for (const t of niceLogTicks(Math.exp(llo), Math.exp(lhi))) { const y = yP(t); if (y > G.pTop + 4 && y < G.pBot - 2) ctx.fillText(axisLabel(t), G.x1 + 6, y + 3); }
+  for (const t of evenLogTicks(Math.exp(llo), Math.exp(lhi), 9)) { const y = yP(t); if (y > G.pTop + 4 && y < G.pBot - 2) ctx.fillText(axisLabel(t), G.x1 + 6, y + 3); }
   ctx.font = `10px ${fonts.text}`; ctx.fillStyle = C.sub; ctx.fillText("Price", 6, G.pTop + 10);
   const line = (vals, y, colour, w) => {
     ctx.beginPath(); let on = false;
@@ -94,8 +89,14 @@ export function drawGrirChart(ctx, series, opts = {}) {
   ctx.restore();
   // ---- RSI panel (0-100, averages of RSI 14 only) ----
   ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(G.x0, G.rTop - 5); ctx.lineTo(G.x1, G.rTop - 5); ctx.stroke();
-  const yR = (v) => G.rBot - (v / 100) * (G.rBot - G.rTop);
-  for (const lv of [30, 50, 70]) { ctx.strokeStyle = lv === 50 ? C.grid : C.level; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(G.x0, yR(lv)); ctx.lineTo(G.x1, yR(lv)); ctx.stroke(); ctx.fillStyle = C.axis; ctx.fillText(String(lv), G.x1 + 6, yR(lv) + 3); }
+  // RSI panel is on a log scale like every pane of the RSIMMA screens (reference: 5 ... 200, lines at 30 / 50 / 70)
+  let rlo = 30, rhi = 70;
+  for (const l of series.rsi) for (const v of l.v) if (v > 0) { if (v < rlo) rlo = v; if (v > rhi) rhi = v; }
+  const rpad = (Math.log(rhi) - Math.log(rlo)) * 0.06, rl0 = Math.log(rlo) - rpad, rl1 = Math.log(rhi) + rpad;
+  const yR = (v) => G.rBot - ((Math.log(Math.max(v, 1e-6)) - rl0) / (rl1 - rl0)) * (G.rBot - G.rTop);
+  ctx.font = `10px ${fonts.text}`; ctx.textAlign = "left";
+  for (const t of evenLogTicks(Math.exp(rl0), Math.exp(rl1), 6)) { const y = yR(t); if (y > G.rTop + 3 && y < G.rBot - 2) { ctx.fillStyle = C.axis; ctx.fillText(axisLabel(t), G.x1 + 6, y + 3); } }
+  for (const lv of [30, 50, 70]) { ctx.strokeStyle = lv === 50 ? C.grid : C.level; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(G.x0, yR(lv)); ctx.lineTo(G.x1, yR(lv)); ctx.stroke(); }
   ctx.fillStyle = C.sub; ctx.fillText(`RSI 14${TF_SHORT[series.tf] || series.tf} of Close`, 6, G.rTop + 9);
   ctx.save(); ctx.beginPath(); ctx.rect(G.x0, G.rTop, G.x1 - G.x0, G.rBot - G.rTop); ctx.clip();
   for (const l of series.rsi) line(l.v, yR, l.g === "short" ? C.yellow : C.red, 1.1);
@@ -126,14 +127,28 @@ function segFont(seg, fonts) {
   if (seg.k === "big") return `bold ${BOX.big}px ${fonts.text}`;
   return `bold ${BOX.font}px ${fonts.text}`;
 }
+const segW = (ctx, s) => (s.k === "rocket" ? ROCKET.gap + s.n * ROCKET.w : ctx.measureText(s.t).width);
+/** A small vector rocket (so it looks the same on every machine, no emoji font needed): body, nose, fins, window, flame. */
+function drawRocket(ctx, x, base) {
+  const cx = x + 13.5, cy = base - 8;
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = "#FF8C1A"; ctx.beginPath(); ctx.moveTo(-3, 9); ctx.lineTo(0, 15); ctx.lineTo(3, 9); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#E23B2E"; ctx.beginPath(); ctx.moveTo(-4, 4); ctx.lineTo(-9, 11); ctx.lineTo(-4, 9); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(4, 4); ctx.lineTo(9, 11); ctx.lineTo(4, 9); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#E9EDF2"; ctx.beginPath(); ctx.moveTo(0, -12); ctx.quadraticCurveTo(6, -5, 4.5, 9); ctx.lineTo(-4.5, 9); ctx.quadraticCurveTo(-6, -5, 0, -12); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#E23B2E"; ctx.beginPath(); ctx.moveTo(0, -12); ctx.quadraticCurveTo(3.5, -9, 4, -6); ctx.lineTo(-4, -6); ctx.quadraticCurveTo(-3.5, -9, 0, -12); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#3FA9F5"; ctx.beginPath(); ctx.arc(0, -1, 2.4, 0, 6.2832); ctx.fill();
+  ctx.restore();
+}
 function lineMetrics(ctx, line, fonts, lh = BOX.lh) {
   let w = 0, h = lh;
-  for (const s of line) { ctx.font = segFont(s, fonts); w += ctx.measureText(s.t).width; if (s.k === "star") h = Math.max(h, BOX.lhStar, lh); if (s.k === "big") h = Math.max(h, BOX.lhBig); }
+  for (const s of line) { if (s.k === "rocket") { w += segW(ctx, s); h = Math.max(h, 24); continue; } ctx.font = segFont(s, fonts); w += ctx.measureText(s.t).width; if (s.k === "star") h = Math.max(h, BOX.lhStar, lh); if (s.k === "big") h = Math.max(h, BOX.lhBig); }
   return { w, h };
 }
 function drawLine(ctx, line, x, top, h, colour, fonts) {
   const base = top + h - Math.round(h * 0.22);
   for (const s of line) {
+    if (s.k === "rocket") { x += ROCKET.gap; for (let i = 0; i < s.n; i++) { drawRocket(ctx, x, base + 3); x += ROCKET.w; } continue; }
     ctx.font = segFont(s, fonts);
     ctx.fillStyle = s.k === "star" ? GRIR_COLOURS.gold : s.c || colour;
     ctx.fillText(s.t, x, s.k === "star" ? base + 1 : base);
@@ -144,7 +159,7 @@ function drawLine(ctx, line, x, top, h, colour, fonts) {
 function measureBox(ctx, box, fonts, bigText = false) {
   const colGap = 26;
   if (bigText) {
-    const s = box.lines[0][0]; ctx.font = `bold ${BIG_LABEL}px ${fonts.star}`;
+    const s = box.lines[0][0]; ctx.font = `bold ${BIG_LABEL}px ${fonts.mono}`;
     return { w: Math.ceil(ctx.measureText(s.t).width + 2 * BOX.padX + 2 * BOX.border), h: 43 + 2 * BOX.padY + 2 * BOX.border };
   }
   const cols = box.columns || [box.lines];
@@ -162,7 +177,7 @@ function drawBox(ctx, box, x0, y0, fonts, bigText = false) {
   ctx.strokeStyle = box.colour; ctx.lineWidth = BOX.border; ctx.strokeRect(x0 + BOX.border / 2, y0 + BOX.border / 2, m.w - BOX.border, m.h - BOX.border);
   const ix = x0 + BOX.border + BOX.padX, iy = y0 + BOX.border + BOX.padY;
   if (bigText) {
-    ctx.font = `bold ${BIG_LABEL}px ${fonts.star}`; ctx.fillStyle = box.colour; ctx.fillText(box.lines[0][0].t, ix, iy + 43 - 8);
+    ctx.font = `bold ${BIG_LABEL}px ${fonts.mono}`; ctx.fillStyle = box.colour; ctx.fillText(box.lines[0][0].t, ix, iy + 43 - 8);
   } else {
     const cols = box.columns || [box.lines];
     let cx = ix;
@@ -225,11 +240,11 @@ function annotate(ctx, series, opts, { x, yP, fonts }) {
   const iptP = pointAt(marks.iptDate), rbpP = pointAt(marks.rbpStrongDate);
   if (iptP && at.ipt) arrow(ctx, from(at.ipt), [iptP.x, iptP.y], GRIR_COLOURS.green, 3);
   else if (!iptP) warnings.push("THE IPT date is outside the price history: no IPT arrow");
-  if (rbpP && at.ret) arrow(ctx, from(at.ret), [rbpP.x, rbpP.y], GRIR_COLOURS.blue, 2);
   (boxes.ipots || []).forEach((b, i) => { const p = pointAt(b.filed); if (p && at.ipots[i]) arrow(ctx, from(at.ipots[i]), [p.x, p.y], GRIR_COLOURS.green, 2); });
   if (boxes.ipt) placed.ipt = drawBox(ctx, boxes.ipt, at.ipt[0], at.ipt[1], fonts);
   if (boxes.ret) placed.ret = drawBox(ctx, boxes.ret, at.ret[0], at.ret[1], fonts);
   placed.ipots = (boxes.ipots || []).map((b, i) => drawBox(ctx, b, at.ipots[i][0], at.ipots[i][1], fonts));
+  if (rbpP) { ctx.fillStyle = GRIR_COLOURS.blue; ctx.beginPath(); ctx.arc(rbpP.x, rbpP.y, 4, 0, 6.2832); ctx.fill(); }
   if (rbpP) { ctx.font = `bold 11px ${fonts.text}`; ctx.fillStyle = GRIR_COLOURS.blue; ctx.textAlign = "right"; ctx.fillText("RBP Strong", Math.max(60, rbpP.x - 6), Math.max(G.pTop + 10, rbpP.y - 8)); ctx.textAlign = "left"; }
   // PFRF: first blank area of the price panel right of the TORD box, 8 px clear of every drawn pixel (lines, arrows, boxes)
   if (boxes.pfrf) {

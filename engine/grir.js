@@ -117,13 +117,21 @@ export function halfStars(x) {
 // A line is a list of segments: {t: text, k: "text" | "star" | "big"}; colour comes from the box unless a segment has c.
 const T = (t, extra) => ({ t, k: "text", ...extra });
 const S = (t) => ({ t, k: "star" });
+const R = (n) => ({ t: "", k: "rocket", n });
+// Rocket count (0-3) shown after a strong figure, as in the approved Coforge reference (spec 4.5). The spec text does not
+// define the thresholds: these are ASSUMED from the reference (31/66/117% = 3, margin +4.2pt = 2, +6pt = 3) and can be
+// overridden per figure in the payload (the_ipt.rockets / ipots[].rockets). Decoration only, never a score.
+export const rocketsForGrowth = (pct) => (!Number.isFinite(pct) ? 0 : pct >= 25 ? 3 : pct >= 15 ? 2 : pct >= 5 ? 1 : 0);
+export const rocketsForMargin = (a) => (Array.isArray(a) && a.length === 2 && Number.isFinite(a[0]) && Number.isFinite(a[1]) ? (a[0] - a[1] >= 5 ? 3 : a[0] - a[1] >= 2 ? 2 : a[0] > a[1] ? 1 : 0) : 0);
+export const rocketsForReturn = (pct) => (!Number.isFinite(pct) ? 0 : pct >= 40 ? 3 : pct >= 20 ? 2 : pct >= 5 ? 1 : 0);
+const withR = (line, n) => (n > 0 ? [...line, R(Math.min(3, Math.round(n)))] : line);
 const stars5 = (n) => `${"★".repeat(n)}${"☆".repeat(Math.max(0, 5 - n))}`;
 
 export const GRIR_COLOURS = { green: "#39FF14", blue: "#1E90FF", lavender: "#C8A2FF", orange: "#FF8C00", gold: "#C89B1C", red: "#FF4D4D" };
 
 /** Every box drawn on the Weekly chart, as lines of segments. The renderer places and sizes them. */
 export function boxContents(stock, calc, ccy = "INR") {
-  const ipt = stock.the_ipt || {}, t = calc.tord;
+  const ipt = stock.the_ipt || {}, t = calc.tord, rk = ipt.rockets || {};
   const boxes = {};
   if (t) {
     boxes.tord = { colour: GRIR_COLOURS.lavender, lines: [
@@ -137,9 +145,9 @@ export function boxContents(stock, calc, ccy = "INR") {
   const left = [
     [T(`THE IPT: ${ipt.quarter || "—"}${ipt.period ? ` (${ipt.period})` : ""}`)],
     ipt.filed_at && [T(`Filed ${fmtFiled(ipt.filed_at)}`)],
-    Number.isFinite(ipt.sales_yoy_pct) && [T(`Sales ${sgn(ipt.sales_yoy_pct)} YoY`)],
-    Number.isFinite(ipt.ebitda_yoy_pct) && [T(`EBITDA ${sgn(ipt.ebitda_yoy_pct)} YoY`)],
-    Number.isFinite(ipt.pat_yoy_pct) && [T(`PAT ${sgn(ipt.pat_yoy_pct)} YoY`)],
+    Number.isFinite(ipt.sales_yoy_pct) && withR([T(`Sales ${sgn(ipt.sales_yoy_pct)} YoY`)], rk.sales ?? rocketsForGrowth(ipt.sales_yoy_pct)),
+    Number.isFinite(ipt.ebitda_yoy_pct) && withR([T(`EBITDA ${sgn(ipt.ebitda_yoy_pct)} YoY`)], rk.ebitda ?? rocketsForGrowth(ipt.ebitda_yoy_pct)),
+    Number.isFinite(ipt.pat_yoy_pct) && withR([T(`PAT ${sgn(ipt.pat_yoy_pct)} YoY`)], rk.pat ?? rocketsForGrowth(ipt.pat_yoy_pct)),
     ipt.rbp_strong && (ipt.rbp_strong.psc_session != null || ipt.rbp_strong.lead_pts != null) && [T(`RBP Strong: PSC session ${ipt.rbp_strong.psc_session ?? "—"}, lead ${Number.isFinite(ipt.rbp_strong.lead_pts) ? `${ipt.rbp_strong.lead_pts >= 0 ? "+" : ""}${ipt.rbp_strong.lead_pts}` : "—"}`)],
     ipt.status && [T(`Status: ${ipt.status}`)],
   ].filter(Boolean);
@@ -149,8 +157,8 @@ export function boxContents(stock, calc, ccy = "INR") {
     ipt.ipt_price > 0 && [T(`Price at IPT ${money(ipt.ipt_price, ccy)}${ipt.ipt_price_date ? ` (${fmtDate(ipt.ipt_price_date)})` : ""}`)],
     ipt.rbp_weak?.price > 0 && [T(`RBP Weak ${money(ipt.rbp_weak.price, ccy)}${ipt.rbp_weak.date ? ` (${fmtDate(ipt.rbp_weak.date, true)})` : ""}`)],
     ipt.rbp_strong?.price > 0 && [T(`RBP Strong ${money(ipt.rbp_strong.price, ccy)}${ipt.rbp_strong.date ? ` (${fmtDate(ipt.rbp_strong.date, true)})` : ""}`)],
-    mg(ipt.ebitda_margin_pct) && [T(`EBITDA margin ${mg(ipt.ebitda_margin_pct)}`)],
-    mg(ipt.pat_margin_pct) && [T(`PAT margin ${mg(ipt.pat_margin_pct)}`)],
+    mg(ipt.ebitda_margin_pct) && withR([T(`EBITDA margin ${mg(ipt.ebitda_margin_pct)}`)], rk.ebitda_margin ?? rocketsForMargin(ipt.ebitda_margin_pct)),
+    mg(ipt.pat_margin_pct) && withR([T(`PAT margin ${mg(ipt.pat_margin_pct)}`)], rk.pat_margin ?? rocketsForMargin(ipt.pat_margin_pct)),
   ].filter(Boolean);
   const ts = ipt.test_stars || {};
   const testNames = [["sales_yoy", "Sales YoY"], ["qoq", "QoQ"], ["ebitda_m", "EBITDA m"], ["pat_m", "PAT m"], ["pat_gt_sales", "PAT>Sales"], ["ipots", "IPOTS"]];
@@ -161,13 +169,13 @@ export function boxContents(stock, calc, ccy = "INR") {
   const rs = ipt.rbp_strong, latest = calc.latest;
   if (rs?.price > 0 && latest) {
     boxes.ret = { colour: GRIR_COLOURS.blue, lh: 24, columns: [
-      [[T("Return since RBP Strong")], [T(`Return ${sgn(calc.returns.return_since_rbp_strong_pct)}`)]],
+      [[T("Return since RBP Strong")], withR([T(`Return ${sgn(calc.returns.return_since_rbp_strong_pct)}`)], rk.return ?? rocketsForReturn(calc.returns.return_since_rbp_strong_pct))],
       [[T(`RBP Strong ${money(rs.price, ccy)}${rs.date ? ` (${fmtDate(rs.date)})` : ""}`)], [T(`Latest ${money(latest.price, ccy)} (${fmtDate(latest.date)})`)]],
     ] };
   }
   boxes.ipots = (stock.ipots || []).map((p) => ({ colour: GRIR_COLOURS.green, lh: 24, quarter: p.quarter, filed: p.filed, lines: [
     [T(`IPOTS ${p.quarter}${p.filed ? ` | filed ${fmtDate(p.filed)}` : ""}`)],
-    [T(`Sales ${sgn(p.sales_yoy_pct)} YoY`), ...(Number.isFinite(p.stars) ? [T(` | ${halfStars(p.stars)}`), S("★")] : [])],
+    [...withR([T(`Sales ${sgn(p.sales_yoy_pct)} YoY`)], p.rockets ?? rocketsForGrowth(p.sales_yoy_pct)), ...(Number.isFinite(p.stars) ? [T(` | ${halfStars(p.stars)}`), S("★")] : [])],
   ] }));
   const pf = stock.pfrf;
   if (pf && Number.isFinite(pf.score)) {

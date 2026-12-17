@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tordCalc, tordStars, pfrfStars, returnCalc, dropTest, chooseTimeframes, halfStars, boxContents, checkStock, qfrTable, daysBetween, fmtFiled } from "../engine/grir.js";
+import { rocketsForGrowth, rocketsForMargin, rocketsForReturn, tordCalc, tordStars, pfrfStars, returnCalc, dropTest, chooseTimeframes, halfStars, boxContents, checkStock, qfrTable, daysBetween, fmtFiled } from "../engine/grir.js";
 
 const COFORGE = {
   isin: "INE591G01025", nse_symbol: "COFORGE", company_name: "Coforge", basis: "consolidated",
@@ -100,4 +100,32 @@ test("renderer: Coforge Weekly layout lands on the measured coordinates (spec 4.
   assert.ok(near(out.placed.ipots[0][1], 796, 2), `IPOTS ${out.placed.ipots[0]}`);
   assert.ok(near(out.placed.ipots[1][0] - out.placed.ipots[0][2], 10, 0.5), "IPOTS labels 10 px apart");
   assert.ok(out.placed.pfrf[0] >= out.placed.tord[2], "PFRF box right of the TORD* box");
+});
+
+test("rockets: the reference's counts, payload override, and the layout extents (spec 4.3)", async () => {
+  assert.deepEqual([31, 66, 117, 49.9, 54.8].map(rocketsForGrowth), [3, 3, 3, 3, 3]);
+  assert.equal(rocketsForMargin([19.7, 15.5]), 2);
+  assert.equal(rocketsForMargin([15.0, 9.0]), 3);
+  assert.equal(rocketsForReturn(59.4), 3);
+  assert.equal(rocketsForGrowth(-4), 0);
+  const calc = { tord: tordCalc(1168.80, 2268.50), returns: returnCalc({ iptPrice: 1168.8, iptDate: "2026-05-05", latest: 2268.5, latestDate: "2026-12-08", rbpStrong: { price: 1422.8 } }), latest: { price: 2268.5, date: "2026-12-08" }, pfrfStars: 4 };
+  const b = boxContents({ ...COFORGE, the_ipt: { ...COFORGE.the_ipt, rockets: { sales: 1 } } }, calc, "INR");
+  assert.equal(b.ipt.columns[0][2].find((s) => s.k === "rocket").n, 1);
+  assert.equal(b.ret.columns[0][1].find((s) => s.k === "rocket").n, 3);
+  let canvas; try { canvas = await import("@napi-rs/canvas"); } catch { return; }
+  const { grirSeries, drawGrirChart, GRIR_W, GRIR_H_ANNOTATED } = await import("../engine/grirRender.js");
+  const time = [], close = []; let p = 20;
+  for (let y = 2005; y <= 2026; y++) for (let w = 0; w < 52; w++) { const m = 1 + Math.floor(w / 4.34); const d = 1 + (w % 4) * 7; if (y === 2026 && m === 12 && d > 8) continue; time.push(`${y}-${String(Math.min(12, m)).padStart(2, "0")}-${String(d).padStart(2, "0")}`); p *= 1.003; close.push(p); }
+  const cv = canvas.createCanvas(GRIR_W, GRIR_H_ANNOTATED);
+  const fd = new URL("../server/assets/fonts/", import.meta.url).pathname;
+  canvas.GlobalFonts.registerFromPath(fd + "asap-condensed-latin-700-normal.woff", "T Asap");
+  canvas.GlobalFonts.registerFromPath(fd + "asap-condensed-latin-ext-700-normal.woff", "T Asap");
+  canvas.GlobalFonts.registerFromPath(fd + "DejaVuSans-Bold.ttf", "T Star");
+  canvas.GlobalFonts.registerFromPath(fd + "DejaVuSansMono-Bold.ttf", "T Mono");
+  const out = drawGrirChart(cv.getContext("2d"), grirSeries({ time, open: close, high: close, low: close, close }, "W"), { tf: "W", symbol: "COFORGE", name: "Coforge", fonts: { text: "T Asap", star: "T Star", mono: "T Mono" }, annotate: boxContents(COFORGE, calc, "INR"), marks: { iptDate: "2026-05-05", rbpStrongDate: "2026-05-26" } });
+  const near = (a, b, t) => Math.abs(a - b) <= t;
+  assert.ok(near(out.placed.tord[3], 138, 2) && near(out.placed.tord[2], 286, 3), `TORD ${out.placed.tord}`);
+  assert.ok(near(out.placed.iptLabel[1], 144, 1) && near(out.placed.iptLabel[2], 371, 4), `label ${out.placed.iptLabel}`);
+  assert.ok(near(out.placed.ipt[2], 624, 4) && near(out.placed.ipt[3], 722, 3), `IPT box ${out.placed.ipt}`);
+  assert.ok(near(out.placed.ret[2], 493, 4), `Return box ${out.placed.ret}`);
 });

@@ -14,13 +14,14 @@ import { qfrFromProwess } from "../../engine/prowessFinancials.js";
 import { HttpError } from "./http.mjs";
 
 const FONT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "assets", "fonts");
-export const GRIR_FONTS = { text: "GRIR Asap", star: "GRIR Star" };
+export const GRIR_FONTS = { text: "GRIR Asap", star: "GRIR Star", mono: "GRIR Mono" };
 let fontsReady = false;
 function registerFonts() {
   if (fontsReady) return;
   GlobalFonts.registerFromPath(path.join(FONT_DIR, "asap-condensed-latin-700-normal.woff"), GRIR_FONTS.text);
   GlobalFonts.registerFromPath(path.join(FONT_DIR, "asap-condensed-latin-ext-700-normal.woff"), GRIR_FONTS.text);
   GlobalFonts.registerFromPath(path.join(FONT_DIR, "DejaVuSans-Bold.ttf"), GRIR_FONTS.star);
+  GlobalFonts.registerFromPath(path.join(FONT_DIR, "DejaVuSansMono-Bold.ttf"), GRIR_FONTS.mono);
   fontsReady = true;
 }
 const TF_LABEL = { W: "Weekly", M: "Monthly", Q: "Quarterly", Y: "Yearly", HY: "Half-yearly" };
@@ -141,7 +142,7 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
   }
 
   // ---- 1-page GRIR sheet (section 9) ----
-  const M = 12, PAGE_W = GRIR_W * 2 + M * 3;
+  const LBL = 30, M = 12, PAGE_W = GRIR_W * 2 + M * 3;
   function fontsFor(doc) {
     doc.addFileToVFS("DejaVuSans.ttf", fs.readFileSync(path.join(FONT_DIR, "DejaVuSans.ttf")).toString("base64"));
     doc.addFont("DejaVuSans.ttf", "DejaVu", "normal");
@@ -150,7 +151,7 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
   }
   function sheetHeight(r) {
     const tbl = qfrTable(r.qfr);
-    return 56 + GRIR_H_ANNOTATED + M + GRIR_H_CLEAN + M + (tbl ? 46 + (tbl.body.length + 1) * 30 + 34 : 40) + M;
+    return 56 + 2 * LBL + GRIR_H_ANNOTATED + M + GRIR_H_CLEAN + M + (tbl ? 46 + (tbl.body.length + 1) * 30 + 52 : 60) + M;
   }
   function drawSheet(doc, r, idx, total) {
     const H = sheetHeight(r), s = r.stock, t = r.calc.tord;
@@ -168,29 +169,33 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     if (s.rank != null && s.rank_of != null) { doc.text(`Rank ${s.rank} of ${s.rank_of}`, PAGE_W - M, 32, { align: "right" }); }
     else if (total > 1) doc.text(`${idx + 1} of ${total}`, PAGE_W - M, 32, { align: "right" });
     // charts at original size (1 px = 1 pt)
-    const y1 = 56, [tfA, tfB, tfC, tfD] = r.tfs.charts;
+    const y1 = 56 + LBL, [tfA, tfB, tfC, tfD] = r.tfs.charts;
+    const tab = (tf, x, y) => { doc.setFont("DejaVu", "bold"); doc.setFontSize(20); doc.setTextColor(255, 212, 0); doc.text(`${tf === "HY" ? "HY" : tf} · ${TF_LABEL[tf]}`, x, y - 8); };
     const put = (tf, x, y, h) => { doc.addImage(new Uint8Array(r.pngs[tf]), "PNG", x, y, GRIR_W, h, undefined, "FAST"); };
+    tab(tfA, M, y1); tab(tfB, M * 2 + GRIR_W, y1);
     put(tfA, M, y1, GRIR_H_ANNOTATED);
     put(tfB, M * 2 + GRIR_W, y1, GRIR_H_CLEAN);
     // description in the free space under the Monthly chart
     const d = r.calc.description;
     const dx = M * 2 + GRIR_W, dy = y1 + GRIR_H_CLEAN + M;
-    doc.setFont("DejaVu", "normal"); doc.setFontSize(17); doc.setTextColor(235, 235, 235);
+    doc.setFont("DejaVu", "normal"); doc.setFontSize(22); doc.setTextColor(235, 235, 235);
     if (d?.description_text) doc.text(doc.splitTextToSize(d.description_text, GRIR_W - 16), dx + 8, dy + 26, { lineHeightFactor: 1.35 });
     if (d && !d.verified_by) { doc.setFontSize(11); doc.setTextColor(255, 170, 0); doc.text("Description: unverified auto-draft", dx + 8, y1 + GRIR_H_ANNOTATED - 6); }
-    const y2 = y1 + GRIR_H_ANNOTATED + M;
+    const y2 = y1 + GRIR_H_ANNOTATED + M + LBL;
+    tab(tfC, M, y2); tab(tfD, M * 2 + GRIR_W, y2);
     put(tfC, M, y2, GRIR_H_CLEAN);
     put(tfD, M * 2 + GRIR_W, y2, GRIR_H_CLEAN);
     // consolidated QFR table across the bottom
     let y3 = y2 + GRIR_H_CLEAN + M;
     const tbl = qfrTable(r.qfr);
     doc.setFillColor(255, 255, 255); doc.rect(M, y3, PAGE_W - 2 * M, H - y3 - M, "F");
-    doc.setFont("DejaVu", "bold"); doc.setFontSize(18); doc.setTextColor(30, 42, 120);
+    doc.setFillColor(43, 58, 143); doc.rect(M, y3, PAGE_W - 2 * M, 40, "F");
+    doc.setFont("DejaVu", "bold"); doc.setFontSize(20); doc.setTextColor(255, 255, 255);
     const latest = r.calc.latest?.date;
-    doc.text(`QFR${r.calc.qfrBasis === "SA" ? " (standalone, SA)" : " (consolidated)"}${latest ? ` as of ${latest.slice(8, 10)}-${latest.slice(5, 7)}-${latest.slice(0, 4)}` : ""}`, M + 10, y3 + 28);
+    doc.text(`QFR${r.calc.qfrBasis === "SA" ? " (standalone, SA)" : " (consolidated)"}${latest ? ` as of ${+latest.slice(8, 10)} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+latest.slice(5, 7) - 1]} ${latest.slice(0, 4)}` : ""}`, M + 12, y3 + 27);
     if (tbl) {
       const x0 = M + 10, w0 = 250, colW = Math.min(170, (PAGE_W - 2 * M - 20 - w0) / Math.max(1, tbl.head.length - 1));
-      let y = y3 + 46;
+      let y = y3 + 58;
       doc.setFillColor(43, 58, 143); doc.rect(x0, y, w0 + colW * (tbl.head.length - 1), 30, "F");
       doc.setTextColor(255, 255, 255); doc.setFontSize(18);
       tbl.head.forEach((h, i) => doc.text(h, i ? x0 + w0 + colW * i - 8 : x0 + 8, y + 21, { align: i ? "right" : "left" }));
