@@ -13,6 +13,9 @@ import { navigate } from "../lib/router.js";
 import { Seg, Check, Badge, Loading, Empty, Tabs } from "../components/ui.jsx";
 import { ChartSync } from "../components/TvChart.jsx";
 import { Pane, StudyPane, PRESETS, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
+import { usePaneOrder } from "../lib/paneOrder.js";
+import { useExchange } from "../lib/exchangePref.js";
+import { ExchangePicker } from "../components/ExchangePicker.jsx";
 import { useIndSettings, listLabel } from "../lib/indSettings.js";
 import { IndicatorSettingsButton } from "../components/IndicatorSettings.jsx";
 import { StudiesPanel, FormulaPanel, ProjectionPanel } from "../components/ChartLabPanels.jsx";
@@ -28,7 +31,7 @@ import { usePersistent } from "../lib/storage.js";
 import { SendChartButton } from "../components/SendToChat.jsx";
 import { captureStack, savePng, savePdf } from "../lib/snapshot.js";
 import { tfLabel } from "../../engine/calendar.js";
-import { applyWhatIf, nextWeekday } from "../../engine/whatif.js";
+import { applyWhatIf, nextWeekday, keepWhatIf } from "../../engine/whatif.js";
 import { ANALYST_MODES, buildAnalystColumn, analystDate } from "../../engine/analyst.js";
 
 const fmt = (v) => (v == null ? "—" : v.toFixed(2));
@@ -46,6 +49,7 @@ export default function StackedScreens({ route }) {
   const inst = useMemo(() => decodeRef(instKey, d), [instKey, d]);
   const secId = inst?.kind === "sec" ? inst.id : null;
   const sec = secId ? d.secById.get(secId) : null;
+  const exch = useExchange(sec);
   const instLabel = sec ? `${sec.symbol} · ${sec.name}` : inst?.label || "";
   // company basics beside the close in each window's ribbon (stocks: market cap, industry, TTM P/E; ETFs: AUM and type)
   const peTtm = secId ? d.rowById?.get(secId)?.flat?.pe : null;
@@ -83,10 +87,12 @@ export default function StackedScreens({ route }) {
   // switching screen inside full screen remounts the page; carry the full-screen choice over so it stays open
   const [focus, setFocus] = useState(() => { const f = carryFocus; carryFocus = null; return f; });
   const [toolsOpen, setToolsOpen] = useState(false); // phone: the second toolbar row folds away
-  // what-if price: hypothetical closes added to the daily candles (never stored); cleared when the instrument changes
-  const [wiState, setWiState] = useState({ key: "", list: [], open: false });
-  const wiList = useMemo(() => (wiState.key === instKey ? wiState.list : []), [wiState, instKey]);
-  const setWiList = (list) => setWiState((s) => ({ ...s, key: instKey, list }));
+  // what-if price: hypothetical closes added to the daily candles (never written to the data). A saved price stays saved for that instrument
+  // (list 44f, 17 Dec 2026): it survives switching to another chart or security and coming back, until the person edits or deletes it, or the
+  // actual price for that day arrives in the stored data (then it is retired and the real close is shown).
+  const [wiStore, setWiStore] = usePersistent("whatif.prices", {}); // { [instrument key]: [{ date, close, base }] }
+  const [wiState, setWiState] = useState({ open: false });
+  const wiSaved = useMemo(() => wiStore?.[instKey] || [], [wiStore, instKey]);
   useEffect(() => {
     if (focus == null) return undefined;
     const h = (e) => { if (e.key === "Escape") setFocus(null); };
@@ -95,6 +101,7 @@ export default function StackedScreens({ route }) {
   }, [focus]);
   // studies, own formulas and projections on the price row (the same stores the chart lab uses)
   const [studies, setStudies] = usePersistent("analyst.studies", {});
+  const paneOrd = usePaneOrder("stacked");
   const [customs, setCustoms] = usePersistent("customIndicators", []);
   const [allProj, setAllProj] = usePersistent("projections", {});
   const projKey = secId || instKey || "";
@@ -128,7 +135,7 @@ export default function StackedScreens({ route }) {
       if (bench) aligned = await alignCurrency(d.api, bars, bench);
     }
     return { inst: bars, bench, aligned };
-  }, [instKey, cfg.base, benchRef.kind, benchRef.key, benchRef.id]);
+  }, [instKey, cfg.base, benchRef.kind, benchRef.key, benchRef.id, exch.key]);
 
   useEffect(() => { setRangeKey((k) => k + 1); }, [instKey, mode, left, right, from, to, anchor]);
 
@@ -136,6 +143,11 @@ export default function StackedScreens({ route }) {
   const rsiPer = Number.isInteger(rsiN) && rsiN >= 2 && rsiN <= 200 ? rsiN : ind.rsi;
   const m = useMemo(() => ({ ...m0, rsiPeriod: rsiPer, rscRebase: ind.rscBase, mmaShort: ind.mmaShort, mmaLong: ind.mmaLong, acc: ind.acc }), [m0, rsiPer, ind]);
   // one memo per side: changing the left timeframe does not rebuild (and redraw) the right column
+  const lastStored = data?.inst?.time?.at(-1) || null;
+  // retired = the stored data now holds the actual price for that day (a session newer than the one the price was saved against)
+  const wiList = useMemo(() => keepWhatIf(wiSaved, lastStored), [wiSaved, lastStored]);
+  const setWiList = (list) => setWiStore((st) => { const o = { ...(st || {}) }; if (list.length) o[instKey] = list.map((e) => ({ date: e.date, close: e.close, base: e.base || lastStored || e.date })); else delete o[instKey]; return o; });
+  useEffect(() => { if (wiSaved.length && wiList.length !== wiSaved.length) setWiList(wiList); }, [wiSaved.length, wiList.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const wf = useMemo(() => (data?.inst && wiList.length ? applyWhatIf(data.inst, wiList, data.aligned?.a) : null), [data, wiList]);
   const wiOn = !!wf?.applied.length;
   const buildCol = (tf, base = false) => {
@@ -216,8 +228,8 @@ export default function StackedScreens({ route }) {
           <Pane key={`${full ? "f" : ""}${ci}-${ri}`} row={row} ri={ri} last={ri === col.rows.length - 1 && !(extras[ci]?.panes?.length)} mode={mode} overlay={cfg.overlay} v={v} tf={col.tf} from={from}
             height={Math.round(rowsH[ri] * k)} sync={(full ? fullSyncs : syncs)[ci]} rangeKey={`${rangeKey}|${ci}${full ? "f" : ""}`} extra={ri === 0 ? extras[ci] : null} dw={dwOf(col)} timeline={timelines[ci]} />
         ))}
-        {(extras[ci]?.panes || []).map((pn, pi, all) => (
-          <StudyPane key={`${full ? "f" : ""}${pn.key}`} pane={pn} time={col.rows[0].time} last={pi === all.length - 1} tf={col.tf} from={from} height={Math.round(exH[pi] * k)} sync={(full ? fullSyncs : syncs)[ci]} rangeKey={`${rangeKey}|${ci}${full ? "f" : ""}`} dw={dwOf(col)} timeline={timelines[ci]} />
+        {paneOrd.apply(extras[ci]?.panes || []).map((pn, pi, all) => (
+          <StudyPane key={`${full ? "f" : ""}${pn.key}`} onMove={paneOrd.mover(all, pi)} pane={pn} time={col.rows[0].time} last={pi === all.length - 1} tf={col.tf} from={from} height={Math.round(exH[pi] * k)} sync={(full ? fullSyncs : syncs)[ci]} rangeKey={`${rangeKey}|${ci}${full ? "f" : ""}`} dw={dwOf(col)} timeline={timelines[ci]} />
         ))}
       </div>
     );
@@ -253,9 +265,11 @@ export default function StackedScreens({ route }) {
         <button className="btn sm" onClick={() => setRangeKey((k) => k + 1)} title="Back to the default window">⇥ Latest</button>
         <button className={`btn sm ${tray.open ? "primary" : ""}`} onClick={() => setTray({ ...tray, open: !tray.open })} title="Indicators, your own formulas and projections on the price row">
           Indicators{nStudies + customs.filter((c) => c.on).length + projs.filter((p) => !p.hidden).length ? ` (${nStudies + customs.filter((c) => c.on).length + projs.filter((p) => !p.hidden).length})` : ""}</button>
-        <button className={`btn sm ${wiOn || wiState.open ? "primary" : ""}`} onClick={() => setWiState((x) => ({ ...x, key: instKey, open: !x.open }))} title="Type a price (today's, or a later session's) and see the charts and indicators as if it had printed">
+        <button className={`btn sm ${wiOn || wiState.open ? "primary" : ""}`} onClick={() => setWiState((x) => ({ ...x, open: !x.open }))} title="Type a price (today's, or a later session's) and see the charts and indicators as if it had printed">
           What-if price{wiOn ? ` (${wf.applied.length})` : ""}</button>
         {wiOn && <Badge kind="r">HYPOTHETICAL price in charts</Badge>}
+        {wiOn && <Badge kind="a" title="Saved prices stay for this instrument when you open another chart and come back. They end when you edit or delete them, or when the actual price for that day arrives.">Saved prices kept</Badge>}
+        {sec && exch.india && exch.chosen && <span className="small"><span className="muted">Data:</span> {exch.dual ? <Seg value={exch.chosen} options={["NSE", "BSE"].map((v) => ({ value: v, label: v }))} onChange={exch.choose} /> : <Badge kind="g">{exch.chosen}</Badge>}</span>}
         {sec && <a className="btn sm" href={`#/stock/${sec.id}`}>Stock page</a>}
         <a className="btn sm" href={`#/tiles?inst=${encodeURIComponent(instKey)}&mode=${mode}`} title="Open this instrument's peers in the multi-tile screen">Tiles</a>
         {columns && <SendChartButton title={shotMeta().title} getBlob={sendBlob} link={sendLink} />}
@@ -265,6 +279,7 @@ export default function StackedScreens({ route }) {
         {data?.inst?.adjustments?.length > 0 && <Badge kind="b">split-adjusted ({data.inst.adjustments.length})</Badge>}
   </>);
   const panelsEls = (<>
+      {sec && exch.needsPrompt && <ExchangePicker sec={sec} ex={exch} inst={data?.inst} />}
       {wiState.open && data?.inst && <WhatIfPanel bars={data.inst} list={wiList} setList={setWiList} wf={wf} columns={columns} baseCols={baseCols} to={to} />}
       {tray.open && (
         <div className="card" style={{ padding: 8 }}>
@@ -370,7 +385,7 @@ function WhatIfPanel({ bars, list, setList, wf, columns, baseCols, to }) {
               <tr key={ci}><td>{tfLabel(c.tf)}</td><td>{f(bc?.header?.close)}</td><td>{f(c.header?.close)}</td><td>{ri >= 0 ? c.rows[ri].label : ""}</td><td>{f(at(bc, ri))}</td><td>{f(at(c, ri))}</td></tr>); })}
           </tbody>
         </table>)}
-      <div className="small muted" style={{ marginTop: 4 }}>Hypothetical: nothing is saved, the stored data is unchanged, and the charts, RSIs and averages on both windows are recalculated with the typed price. Exchange holidays are not known here, so a weekday that is a holiday is still accepted. Changing the instrument clears it.</div>
+      <div className="small muted" style={{ marginTop: 4 }}>Hypothetical: the stored data is never changed, and the charts, RSIs and averages on both windows are recalculated with the typed price. A price you add stays saved for this instrument (also after you open another chart and come back) until you edit or delete it, or the actual price for that day is in the stored data: then it is retired and the real close shows. Exchange holidays are not known here, so a weekday that is a holiday is still accepted.</div>
     </div>
   );
 }

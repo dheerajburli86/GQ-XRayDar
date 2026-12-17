@@ -33,8 +33,11 @@ export default function Workspace() {
   const [cur, setCur] = usePersistent("workspace.current", null);
   const panels = cur?.panels || top.map((r) => newPanel({ kind: "sec", id: r.id, label: `${r.sec.symbol} · ${r.sec.name}` }));
   const cols = cur?.cols || 2;
-  const linked = cur?.linked ?? true;
-  const update = (patch) => setCur({ panels, cols, linked, ...patch });
+  // synchronisation (owner's list 44b): "stock" = Scrip (every panel shows the same instrument), "time" = Time (scroll, zoom and date range together), "none"
+  const syncMode = cur?.syncMode || (cur?.linked === false ? "none" : "time");
+  const linked = syncMode === "time";
+  const update = (patch) => setCur({ panels, cols, linked, syncMode, ...patch });
+  const setSyncMode = (m) => update({ syncMode: m, linked: m === "time", ...(m === "stock" && panels.length > 1 ? { panels: panels.map((x) => ({ ...x, inst: panels[0].inst })) } : {}) });
   const [sync] = useState(() => new ChartSync());
   const [name, setName] = useState("");
   const [wls] = usePersistent("watchlists", {});
@@ -57,14 +60,14 @@ export default function Workspace() {
       <PageHead title="Multi-chart workspace" sub="Several instruments, benchmarks and indicator panels at once. Layouts are saved in this browser.">
         <div className="seg" title="Period pairs: the panels take the left and right period in turn">{PRESETS.map(([a, b]) => <button key={a + b} className={panels.length > 0 && panels.every((x, k) => x.tf === (k % 2 ? b : a)) ? "on" : ""} onClick={() => update({ panels: panels.map((x, k) => ({ ...x, tf: k % 2 ? b : a })) })}>{`${tfLabel(a)} | ${tfLabel(b)}`}</button>)}</div>
         <Seg value={cols} options={[1, 2, 3].map((c) => ({ value: c, label: `${c} col` }))} onChange={(c) => update({ cols: c })} />
-        <Seg value={linked ? "on" : "off"} options={[{ value: "on", label: "Linked scroll" }, { value: "off", label: "Independent" }]} onChange={(v) => update({ linked: v === "on" })} />
+        <Seg value={syncMode} options={[{ value: "stock", label: "Scrip Synchronisation" }, { value: "time", label: "Time Synchronisation" }, { value: "none", label: "None" }]} onChange={setSyncMode} />
         <button className="btn sm" onClick={() => update({ panels: [...panels, newPanel(panels[0]?.inst || { kind: "index", key: "CW|USD|G", label: "Global CW (USD)" })] })}>+ Panel</button>
         <select className="input sm" value="" title="One panel per stock of a watchlist (up to 12)" onChange={(e) => e.target.value && fromWatchlist(e.target.value)}>
           <option value="">From watchlist…</option>
           {Object.entries(wls || {}).map(([k, w]) => <option key={k} value={k}>{w.name || k} ({(w.ids || []).length})</option>)}
         </select>
         <input placeholder="Layout name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 130 }} />
-        <button className="btn sm" disabled={!name} onClick={() => { setLayouts({ ...layouts, [name]: { panels, cols, linked } }); setName(""); }}>Save</button>
+        <button className="btn sm" disabled={!name} onClick={() => { setLayouts({ ...layouts, [name]: { panels, cols, linked, syncMode } }); setName(""); }}>Save</button>
         <Select label="Load" value="" options={Object.keys(layouts)} onChange={(v) => { if (v) { setCur(layouts[v]); setLoaded(v); } }} allowEmpty="—" />
         {loaded && layouts[loaded] && <ShareButton sourceKey="workspaces" item={loaded} title={loaded} label={`Share "${loaded}"`} />}
         <SendChartButton title={loaded || "Multi-chart workspace"} getBlob={sendBlob} link={() => window.location.hash || "#/workspace"} />
@@ -73,7 +76,7 @@ export default function Workspace() {
       <div className="grid" ref={gridRef} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {panels.map((p, i) => (
           <ChartPanel key={p.id} p={p} sync={linked ? sync : null}
-            onChange={(patch) => update({ panels: panels.map((x, k) => (k === i ? { ...x, ...patch } : x)) })}
+            onChange={(patch) => update({ panels: panels.map((x, k) => (k === i || (syncMode === "stock" && patch.inst) ? { ...x, ...(k === i ? patch : { inst: patch.inst }) } : x)) })}
             onRemove={() => update({ panels: panels.filter((_, k) => k !== i) })} />
         ))}
       </div>

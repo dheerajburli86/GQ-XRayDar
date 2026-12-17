@@ -302,7 +302,6 @@ function studyOverlaysOne(b, studies = {}, tf = "D") {
     pane("rvolAvg", `Volume and ${n}-bar average`, [{ type: "histogram", data: t.map((tt, i) => (num(v[i]) ? { time: tt, value: v[i], color: i > 0 && c[i] < c[i - 1] ? DNC("rvol") : UPC("rvol") } : null)).filter(Boolean), options: { title: "Volume", priceFormat: { type: "volume" } } }, line(L(t, x.avg), "#f59e0b", { title: "Avg", lineWidth: 2, priceFormat: { type: "volume" } })], "rvol");
     pane("rvol", "Relative volume (RVOL)", [main(x.rvol, "#38bdf8", "RVOL", [{ price: 1, color: "#6b7280" }, { price: N("rvol", "hi", 2), color: DNC("rvol") }])]);
   } style("rvol", p0, q0); }
-  if (on("rsi2")) { const p0 = out.price.length, q0 = out.panes.length; { const n = N("rsi2", "n", 14), r1 = rsiCalc(c, n); pane("rsi2", "RSI of RSI", [main(rsiCalc(r1, n), "#c084fc", "RSI of RSI", lv("rsi2", 70, 30))]); } style("rsi2", p0, q0); }
   if (on("lrchannel")) { const p0 = out.price.length, q0 = out.panes.length; {
     const x = linRegChannel(c, N("lrchannel", "n", 100), N("lrchannel", "k", 2));
     if (x) {

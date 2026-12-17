@@ -1211,3 +1211,10 @@ body.fs-picking, body.fs-picking * { cursor: crosshair !important; }
 /* the % under a summary figure: as big as a reading, green / red like the figure (Portfolio, 15 Dec 2026) */
 .kpi .kpi-pct { font-size: calc(26px * var(--fs, 1)); font-weight: 700; color: var(--text); }
 .kpi .kpi-pct.pos { color: var(--pos); } .kpi .kpi-pct.neg { color: var(--neg); }
+
+/* move an indicator pane up / down (owner's list 44d) */
+.pane-move { position: absolute; top: 2px; right: 56px; z-index: 5; display: flex; gap: 2px; opacity: .55; }
+.anl-pane:hover .pane-move, .pane-move:focus-within { opacity: 1; }
+.pane-move button { background: #1f1f1f; color: #ddd; border: 1px solid #555; border-radius: 3px; font-size: calc(10px * var(--fs, 1)); line-height: 1; padding: 2px 5px; cursor: pointer; }
+.pane-move button:hover:not(:disabled) { background: var(--act, #7c3aed); color: #fff; }
+.pane-move button:disabled { opacity: .3; cursor: default; }

@@ -24,6 +24,10 @@ import { useIndSettings } from "../lib/indSettings.js";
 import { studyOverlays } from "../lib/chartOverlays.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
 import { StudyPane } from "../components/AnalystPane.jsx";
+import { usePaneOrder } from "../lib/paneOrder.js";
+import { useLiveLine } from "../lib/livePrice.js";
+import { useExchange } from "../lib/exchangePref.js";
+import { ExchangePicker } from "../components/ExchangePicker.jsx";
 import { StudySets } from "../components/StudySets.jsx";
 import { StockOverview } from "../components/StockOverview.jsx";
 import { HeroFundamentals } from "../components/HeroFundamentals.jsx";
@@ -55,6 +59,7 @@ export default function Stock({ route }) {
   const d = useData();
   const id = route.args[0];
   const sec = d.secById.get(id);
+  const exch = useExchange(sec);
   useEffect(() => { if (sec) setAgentContext({ page: "stock", instrumentId: id, symbol: sec.symbol, name: sec.name }); return () => setAgentContext(null); }, [id, sec]);
   const [tf, setTf] = useState("D");
   const [ind] = useIndSettings();
@@ -81,7 +86,7 @@ export default function Stock({ route }) {
     const bench = inst && bRef ? await loadInstrument(d.api, bRef, d).catch(() => null) : null;
     const aligned = inst && bench ? await alignCurrency(d.api, inst, bench).catch(() => null) : null;
     return { snap, inst, events, ww, bench, aligned };
-  }, [id]);
+  }, [id, exch.key]);
 
   const charts = useMemo(() => {
     if (!data?.inst) return null;
@@ -110,6 +115,9 @@ export default function Stock({ route }) {
       vol: [{ type: "histogram", data: b.time.map((t, i) => ({ time: t, value: b.volume[i], color: (i && b.close[i] >= b.close[i - 1] ? ind.colors.up : ind.colors.down) + "99" })), options: { priceFormat: { type: "volume" } } }],
     };
   }, [data, tf, ind, studies]);
+  const paneOrd = usePaneOrder("stock");
+  const liveLine = useLiveLine(sec);
+  const paneList = charts ? paneOrd.apply(charts.panes) : [];
   const wwChild = data?.ww?.children.find((c) => c.key === id);
 
   if (!sec) return <div className="empty">Unknown security</div>;
@@ -133,7 +141,7 @@ export default function Stock({ route }) {
         <div className="sh-main">
           <h1 className="sh-title"><span className="sh-sym">{sec.symbol}</span> {sec.name}</h1>
           <div className="sh-tags">
-            {sec.exchange && <span className="sh-tag" title="Exchange">{sec.exchange}</span>}
+            {(exch.chosen || sec.exchange) && <span className="sh-tag" title="Exchange the charts use">{exch.chosen || sec.exchange}</span>}
             <span className="sh-tag" title="Asset class">{sec.assetClass || "Stock"}</span>
             {sec.isin && <span className="sh-tag mono" title="ISIN (international security number)">ISIN {sec.isin}</span>}
             <span className="sh-tag" title="Country · currency">{sec.country}{sec.currency ? ` · ${sec.currency}` : ""}</span>
@@ -166,6 +174,7 @@ export default function Stock({ route }) {
         <>
           {sec.assetClass === "ETF" && <EtfDetails sec={sec} />}
           {sec.assetClass === "ETF" && <FundPerformancePanel sec={sec} />}
+          <ExchangePicker sec={sec} ex={exch} inst={data?.inst} />
           <div className="sv-bar" role="tablist" aria-label="Analysis view">
             {VIEWS.filter(([k]) => isStock || k !== "fa").map(([k, l, tip]) => <button key={k} role="tab" aria-selected={curView === k} className={`sv-btn ${curView === k ? "on" : ""}`} onClick={() => setView(k)} title={tip}>{l}</button>)}
             <span className="grow" />
@@ -183,9 +192,9 @@ export default function Stock({ route }) {
               <Seg value={tf} options={CHART_TFS} onChange={setTf} />
             </div>
             {showInd && <div className="stack" style={{ gap: 6, padding: "0 4px 8px" }}><div className="row"><StudySets kind="studies" value={studies} onLoad={setStudies} /></div><StudiesPanel studies={studies} onChange={setStudies} /></div>}
-            <TvChart height={380} title={sec.symbol} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}`} />
+            <TvChart height={380} live={liveLine} title={exch.india && exch.chosen ? `${sec.symbol} · ${exch.chosen}` : sec.symbol} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}`} />
             <TvChart height={90} series={charts.vol} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}:v`} />
-            {charts.panes.map((pn) => <StudyPane key={pn.key} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
+            {paneList.map((pn, pi) => <StudyPane key={pn.key} onMove={paneOrd.mover(paneList, pi)} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>)}
                 <ReturnsStrip sn={sn} sec={sec} ww={data.snap.ww} />
@@ -201,9 +210,9 @@ export default function Stock({ route }) {
               <Seg value={tf} options={CHART_TFS} onChange={setTf} />
             </div>
             {showInd && <div className="stack" style={{ gap: 6, padding: "0 4px 8px" }}><div className="row"><StudySets kind="studies" value={studies} onLoad={setStudies} /></div><StudiesPanel studies={studies} onChange={setStudies} /></div>}
-            <TvChart height={380} title={sec.symbol} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}`} />
+            <TvChart height={380} live={liveLine} title={exch.india && exch.chosen ? `${sec.symbol} · ${exch.chosen}` : sec.symbol} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}`} />
             <TvChart height={90} series={charts.vol} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}:v`} />
-            {charts.panes.map((pn) => <StudyPane key={pn.key} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
+            {paneList.map((pn, pi) => <StudyPane key={pn.key} onMove={paneOrd.mover(paneList, pi)} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>))}
           {curView === "ta" && <ReturnsStrip sn={sn} sec={sec} ww={data.snap.ww} />}

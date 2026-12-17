@@ -1,6 +1,7 @@
 // lightweight-charts wrapper. One <TvChart> = one chart instance; charts that
 // belong to a ChartSync share horizontal scroll / zoom (by TIME, so a weekly
 // and a daily window stay on the same dates) and the crosshair.
+import { syncLiveLines } from "../lib/liveLines.js";
 import { SendChartButton } from "./SendToChat.jsx";
 import { OhlcvLegend } from "./DataWindow.jsx";
 import { reportHover } from "../lib/dataWindow.js";
@@ -129,7 +130,7 @@ export function cleanSeriesData(data) {
  * each pane keeps its last-value label, every other line and every price level shows its name and value next to the
  * pointer when the cursor is on it. axisLabels = true restores the old axis labels for a chart that needs them.
  */
-export function TvChart({ series, height = 300, sync, onReady, logScale = false, scaleMargins, visibleRange, fit = true, rangeKey, theme, hoverNames = true, axisLabels = false, downloadName, ohlcv = null, legend = false, timeline = null, title = null }) {
+export function TvChart({ series, height = 300, sync, onReady, logScale = false, scaleMargins, visibleRange, fit = true, rangeKey, theme, hoverNames = true, axisLabels = false, downloadName, ohlcv = null, legend = false, timeline = null, title = null, live = null }) {
   const el = useRef(null), chartRef = useRef(null), seriesRef = useRef([]), memberRef = useRef(null), regRef = useRef(newHoverRegistry());
   const [hover, setHover] = useState(null);
   // bumped whenever the chart instance is (re)created, e.g. when `sync` changes, so the series
@@ -173,6 +174,8 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
 
   useEffect(() => { chartRef.current?.applyOptions({ height }); }, [height]);
   // a theme changed after the chart was made (e.g. Settings -> Colours on the black screens)
+  const liveRef = useRef({});
+  useEffect(() => { syncLiveLines(liveRef.current, seriesRef.current[0] || null, live); }); // every render: cheap, and picks up a rebuilt chart
   const themeKey = theme ? JSON.stringify(theme, (k, v) => (typeof v === "function" ? undefined : v)) : "";
   useEffect(() => { if (theme) try { chartRef.current?.applyOptions(withTheme(themeOptions(), theme)); } catch { /* removed */ } }, [themeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 

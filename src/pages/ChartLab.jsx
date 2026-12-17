@@ -42,6 +42,11 @@ import { priceSeries } from "../lib/chartStyle.js";
 import { Tabs } from "../components/ui.jsx";
 import { StudiesPanel, FormulaPanel, DrawingsPanel, ProjectionPanel, ReplayPanel, SeasonalityPanel, TpoView, ConfluencePanel, EventsPanel, eventColor } from "../components/ChartLabPanels.jsx";
 import { studyOverlays, drawingOverlays, formulaOverlays, projectionOverlays, indexAt } from "../lib/chartOverlays.js";
+import { usePaneOrder } from "../lib/paneOrder.js";
+import { useLiveLine } from "../lib/livePrice.js";
+import { syncLiveLines } from "../lib/liveLines.js";
+import { useExchange } from "../lib/exchangePref.js";
+import { ExchangePicker } from "../components/ExchangePicker.jsx";
 import { DRAW_TOOLS, ANNOTATIONS, annotationShape, safeColor, shade } from "../../engine/drawings.js";
 import { evalFormula } from "../../engine/formula.js";
 import { seasonality, seasonalOverlay } from "../../engine/seasonality.js";
@@ -86,6 +91,7 @@ export default function ChartLab({ route }) {
   // only the address picks the chart: Back to the plain Chart lab page shows the empty "pick an instrument" state, not the last stock
   const id = route.args[0] || null;
   const sec = d.secById.get(id);
+  const exch = useExchange(sec);
   useEffect(() => { if (id && lastInst !== `s:${id}`) setLastInst(`s:${id}`); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [picking, setPicking] = useState(null);
   const [view, setView] = usePersistent("chartlab", DEFAULT_VIEW);
@@ -124,7 +130,7 @@ export default function ChartLab({ route }) {
     if (cmp && !cmp.label) cmp.label = rscRef.label || d.secById.get(rscRef.id)?.symbol || rscRef.key;
     const aligned = inst && cmp ? await alignCurrency(d.api, inst, cmp) : null;
     return { inst, snap, cmp, aligned, picked: !!cmpSel };
-  }, [id, rscRef?.id, rscRef?.key]);
+  }, [id, rscRef?.id, rscRef?.key, exch.key]);
 
   const fullBars0 = useMemo(() => (data?.inst ? aggregate({ ...data.inst, volume: data.inst.volume || data.inst.close.map(() => 0) }, v.tf) : null), [data, v.tf]);
   // relative strength vs the "Compare with" series on these candles (formula name: rsc)
@@ -159,6 +165,8 @@ export default function ChartLab({ route }) {
   const everyEvents = useMemo(() => Object.values(allEvents).flat().filter((e) => e.all), [allEvents]);
   const [toolTab, setToolTab] = usePersistent("chartlab.toolTab", "studies");
   const [scan, setScan] = useState(null);
+  const paneOrd = usePaneOrder("lab");
+  const liveLine = useLiveLine(sec);
   const overlays = useMemo(() => {
     if (!bars || !TIME_STYLES.has(v.style)) return null;
     const so = studyOverlays(bars, v.studies, v.tf), dw = drawingOverlays(bars, drawings), fo = formulaOverlays(bars, customs), pj = projectionOverlays(bars, projs, v.tf);
@@ -171,8 +179,8 @@ export default function ChartLab({ route }) {
     const evMarks = [...events, ...everyEvents.filter((e) => !events.some((x) => x.id === e.id))].filter((e) => e.date >= bars.time[0] && e.date <= bars.time.at(-1))
       .map((e) => ({ time: bars.time[indexAt(bars.time, e.date)], position: "aboveBar", shape: "circle", color: eventColor(e.kind), text: e.label.slice(0, 18) }));
     const markers = [...(so.markers || []), ...dw.markers, ...fo.markers, ...evMarks, ...(replay?.trades || []).map((t) => ({ time: t.date, position: t.side === "buy" ? "belowBar" : "aboveBar", shape: t.side === "buy" ? "arrowUp" : "arrowDown", color: t.side === "buy" ? "#16a34a" : "#dc2626", text: `${t.side} ${t.price.toFixed(2)}` }))];
-    return { price, panes: [...so.panes, ...fo.panes], markers, levels: [...so.levels, ...dw.levels, ...pj.levels], notes: [...so.notes, ...dw.notes], errors: fo.errors, projections: pj.results, paneMas: so.paneMas || [] };
-  }, [bars, v.style, v.studies, v.tf, drawings, customs, projs, seasonOn, data, replay?.trades, events, everyEvents]);
+    return { price, panes: paneOrd.apply([...so.panes, ...fo.panes]), markers, levels: [...so.levels, ...dw.levels, ...pj.levels], notes: [...so.notes, ...dw.notes], errors: fo.errors, projections: pj.results, paneMas: so.paneMas || [] };
+  }, [bars, v.style, v.studies, v.tf, drawings, customs, projs, seasonOn, data, replay?.trades, events, everyEvents, paneOrd.saved]); // eslint-disable-line react-hooks/exhaustive-deps
   const levels = useMemo(() => (bars && v.sr ? supportResistance(bars, { lookback: ind.srLookback || (v.tf === "D" ? 250 : 150) }) : []), [bars, v.sr, v.tf, ind.srLookback]);
   const lastPatterns = useMemo(() => (bars ? candlePatternsAt(bars, bars.time.length - 1).map((p) => CANDLE_PATTERNS[p]) : []), [bars]);
   const fib = useMemo(() => (bars && v.fib ? fibonacci(bars, { lookback: ind.fibLookback || (v.tf === "D" ? 250 : 120), ratios: ind.fibRatios }) : null), [bars, v.fib, v.tf, ind.fibLookback, ind.fibRatios]);
@@ -332,11 +340,20 @@ export default function ChartLab({ route }) {
           gannfan: "Click the origin, then a point that sets the 1x1.", ganngrid: "Click two points: span and slope of the grid.", rr: "Click entry, then stop, then target.", measure: "Click the start and the end: return, CAGR, dates and prices appear on the chart and under Drawings (change either date there).",
           avwap: "Click the candle to anchor the VWAP on.", avp: "Click the candle the volume profile starts from." })[tool]}</div>}
       </div>
+      <ExchangePicker sec={sec} ex={exch} inst={data?.inst} />
       {loading || !bars ? <Loading what="prices" /> : v.style === "tpo" ? <div className="card"><TpoView bars={bars} /></div> : (
         <div className="card" style={{ padding: 6, position: "relative" }}>
-          <ChartCanvas key={`${id}|${v.style}`} name={sec.symbol} bars={bars} v={v} levels={levels} extraLines={extraLines} patterns={patterns} cmp={data.picked ? data.cmp : null} rscLabel={data.cmp?.label || null} drawings={timeStyle ? drawings.filter((x) => !x.hidden) : []} tool={timeStyle ? tool : "none"}
+          <ChartCanvas live={liveLine} key={`${id}|${v.style}`} name={exch.india && exch.chosen ? `${sec.symbol} · ${exch.chosen}` : sec.symbol} bars={bars} v={v} levels={levels} extraLines={extraLines} patterns={patterns} cmp={data.picked ? data.cmp : null} rscLabel={data.cmp?.label || null} drawings={timeStyle ? drawings.filter((x) => !x.hidden) : []} tool={timeStyle ? tool : "none"}
             onDraw={(dw) => setDrawings([...drawings, { id: uid(), ...dw }])} onChart={(c) => { chartRef.current = c; }} extra={overlays} />
           {overlays?.errors?.length > 0 && <div className="note warn small">{overlays.errors.join(" · ")}</div>}
+          {(overlays?.panes?.length || 0) >= 2 && <div className="row small" style={{ gap: 6, flexWrap: "wrap", marginTop: 4 }} title="Move an indicator pane up or down; the indicators and their settings stay as they are">
+            <span className="muted">Pane order (top to bottom)</span>
+            {overlays.panes.map((pn, i, all) => { const mv = paneOrd.mover(all, i); return (
+              <span key={pn.key} className="badge" style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>{i + 1}. {String(pn.title || pn.key).slice(0, 28)}
+                <a style={{ cursor: mv.canUp ? "pointer" : "default", opacity: mv.canUp ? 1 : .3 }} title="Move up" onClick={() => mv.canUp && mv.up()}>▲</a>
+                <a style={{ cursor: mv.canDown ? "pointer" : "default", opacity: mv.canDown ? 1 : .3 }} title="Move down" onClick={() => mv.canDown && mv.down()}>▼</a></span>); })}
+            {paneOrd.arranged && <button className="btn sm ghost" onClick={paneOrd.reset} title="Back to the default order">Reset order</button>}
+          </div>}
           {replay && <div className="note small">Replay: candles after {bars.time.at(-1)} are hidden.</div>}
           <div className="row small" style={{ gap: 8, marginTop: 4, flexWrap: "wrap" }}>
             <span className="muted">{bars.time.length} candles · {bars.time[0]} → {bars.time.at(-1)} · Home / End = first / latest candle</span>
@@ -383,7 +400,7 @@ export default function ChartLab({ route }) {
 }
 
 /** The chart itself. Re-created when the instrument or style changes; series are rebuilt on option changes. */
-function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [], cmp, rscLabel = null, drawings, tool, onDraw, onChart, extra = null }) {
+function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [], patterns = [], cmp, rscLabel = null, drawings, tool, onDraw, onChart, extra = null }) {
   const [ind] = useIndSettings();
   const el = useRef(null), chartRef = useRef(null), mainRef = useRef(null), seriesRef = useRef([]), pending = useRef([]), regRef = useRef(newHoverRegistry()), cmpRef = useRef(null), baseRef = useRef(null);
   const [hover, setHover] = useState(null);
@@ -449,6 +466,8 @@ function ChartCanvas({ name = "", bars, v, levels, extraLines = [], patterns = [
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { pending.current = []; }, [tool]);
+  const liveRef = useRef({});
+  useEffect(() => { syncLiveLines(liveRef.current, mainRef.current, live, { up: ind.colors?.up, down: ind.colors?.down }); }); // live price and previous close, updated in place (list 44e)
   useEffect(() => { chartRef.current?.applyOptions({ height }); }, [height]);
 
   useEffect(() => {

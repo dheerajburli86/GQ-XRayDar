@@ -103,7 +103,7 @@ export function Pane({ row, ri, last, mode, overlay, v, tf, from, height, sync, 
 }
 
 /** A study that needs its own pane (stochastic, ADX, ATR, OBV ...), drawn under the Analyst rows. */
-export function StudyPane({ pane, time, last, height, sync, rangeKey, tf, from, dw = null, timeline = null }) {
+export function StudyPane({ pane, time, last, height, sync, rangeKey, tf, from, dw = null, timeline = null, onMove = null }) {
   const [ind] = useIndSettings();
   const visibleRange = useMemo(() => {
     const n = time.length;
@@ -116,6 +116,10 @@ export function StudyPane({ pane, time, last, height, sync, rangeKey, tf, from, 
   return (
     <div className="anl-pane">
       <div className="anl-label">{pane.title}</div>
+      {onMove && (onMove.canUp || onMove.canDown) && <div className="pane-move" data-html2canvas-ignore>
+        <button disabled={!onMove.canUp} title="Move this pane up" onClick={onMove.up}>▲</button>
+        <button disabled={!onMove.canDown} title="Move this pane down" onClick={onMove.down}>▼</button>
+      </div>}
       <TvChart height={height} series={series} sync={sync} visibleRange={visibleRange} rangeKey={rangeKey} fit theme={darkTheme(ind.colors, last)} ohlcv={dw} timeline={timeline || time} title={dw?.name} />
     </div>
   );

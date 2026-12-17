@@ -48,3 +48,12 @@ export function applyWhatIf(bars, entries, rscCloses = null) {
   }
   return { bars: out, rscCloses: rc, applied, ignored };
 }
+
+/**
+ * Saved what-if prices (owner's list 44f): a price stays saved for its instrument until the person edits or deletes it, or until the actual price
+ * for that day is in the stored data. entries carry `base` = the last stored session when the price was saved. An entry is retired once the stored
+ * data holds a session NEWER than that one which also reaches the entry's date (the real close for that day has arrived).
+ */
+export function keepWhatIf(entries, lastStored) {
+  return (entries || []).filter((e) => !(lastStored && e.base && lastStored > e.base && lastStored >= e.date));
+}

@@ -1,5 +1,6 @@
 // Loading instruments as bar series (securities or indices), with caching and
 // currency alignment for relative-strength comparisons.
+import { getExchangePref, barsForPref, exchangeOptions } from "./exchangePref.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { countryFamily } from "../../engine/geography.js";
 import { fixExtraKey } from "./instruments.js";
@@ -28,11 +29,19 @@ export function loadInstrument(api, ref, d) {
       return { kind: "index", key: ref.key, label: meta?.name || ref.key, currency: meta?.currencyCode || "USD", time: s.dates, open: s.level, high: s.level, low: s.level, close: s.level, volume: null, n: s.n, nStale: s.nStale };
     });
   }
-  return memo(`s:${ref.id}`, async () => {
-    const b = await api.bars(ref.id);
+  // an Indian stock listed on both exchanges can show the other exchange's history when the person chose it (list 44g): the pick is part of the key
+  return memo(`s:${ref.id}@${getExchangePref(ref.id) || ""}`, async () => {
+    let b = await api.bars(ref.id);
     if (!b) return null;
     const sec = d.secById.get(ref.id);
-    return { kind: "sec", id: ref.id, label: sec ? `${sec.symbol} · ${sec.name}` : ref.id, currency: b.currency || sec?.currency || "USD", ...b };
+    let exchange = null, exchangeError = null;
+    if (sec?.universe === "india_stocks") {
+      const alt = await barsForPref(sec);
+      if (alt?.error) exchangeError = alt.error;
+      else if (alt) { b = { ...b, time: alt.time, open: alt.open, high: alt.high, low: alt.low, close: alt.close, volume: alt.volume, adjustments: undefined }; exchange = alt.exchange; }
+      if (!exchange) exchange = (await exchangeOptions(sec))?.stored || sec.exchange || null;
+    }
+    return { kind: "sec", id: ref.id, label: sec ? `${sec.symbol} · ${sec.name}` : ref.id, currency: b.currency || sec?.currency || "USD", ...b, exchange, exchangeError };
   });
 }
 

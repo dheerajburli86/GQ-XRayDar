@@ -15,6 +15,7 @@ import { ChartSync } from "../components/TvChart.jsx";
 import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
 import { QuickTicker } from "../components/QuickTicker.jsx";
 import { Pane, StudyPane, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
+import { usePaneOrder } from "../lib/paneOrder.js";
 import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
 import { usePersistent } from "../lib/storage.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
@@ -35,8 +36,9 @@ import { useIndSettings } from "../lib/indSettings.js";
 const TFS = ["D", "W", "M", "Q", "H", "Y"];
 const EXAMPLE = "Show us the Semiconductor sector in US, top 8 market cap companies relative to the semiconductor sector index, daily charts in MMA format";
 const DEFAULT = { refs: [], tf: "D", format: "MMA", relative: false, bench: null, cols: 4, price: "line", log: true, rsi: false, title: "", syncMode: "time", tileStudies: {} };
-// no sync, time (zoom / scroll together), stock (every tile shows the same instrument; each keeps its own period) or both (owner 2026-12-08)
-const SYNC_MODES = [{ value: "none", label: "No sync" }, { value: "time", label: "Time sync" }, { value: "stock", label: "Stock sync" }, { value: "both", label: "Time + stock" }];
+// three modes (owner's list 44b, 17 Dec 2026): Scrip (every tile shows the same instrument; each keeps its own period), Time (zoom / scroll
+// and date range together) or None. The older "both" mode is read as Time.
+const SYNC_MODES = [{ value: "stock", label: "Scrip Synchronisation" }, { value: "time", label: "Time Synchronisation" }, { value: "none", label: "None" }];
 
 export default function Tiles({ route }) {
   const d = useData();
@@ -82,13 +84,14 @@ export default function Tiles({ route }) {
   const [max, setMax] = useState([]); // indexes of maximised tiles (0, 1 or 2)
   const [picking, setPicking] = useState(null); // {index|null, initial}
   const [sync] = useState(() => new ChartSync());
-  const timeSync = s.syncMode === "time" || s.syncMode === "both";
-  const stockSync = s.syncMode === "stock" || s.syncMode === "both";
+  const syncMode = s.syncMode === "both" ? "time" : s.syncMode;
+  const timeSync = syncMode === "time";
+  const stockSync = syncMode === "stock";
   const [tileInd, setTileInd] = useState(null); // index of the tile whose own indicators are being edited
   const setSyncMode = (m) => {
     const next = { syncMode: m };
     // stock sync: every tile takes the first tile's instrument (periods stay as they are)
-    if ((m === "stock" || m === "both") && s.refs.length > 1) next.refs = s.refs.map(() => s.refs[0]);
+    if (m === "stock" && s.refs.length > 1) next.refs = s.refs.map(() => s.refs[0]);
     set(next);
   };
 
@@ -139,7 +142,22 @@ export default function Tiles({ route }) {
   const shown = max.length ? max.filter((i) => i < refs.length) : refs.map((_, i) => i).slice(pg * PER, pg * PER + PER);
   const cols = max.length ? max.length : Math.min(s.cols, Math.max(1, shown.length));
   const rowsN = Math.max(1, Math.ceil(shown.length / cols));
-  const tileH = Math.max(150, Math.floor((vh - top - 16) / rowsN) - 6);
+  // tile size (owner's list 44a): the width of the grid is measured, so a change of tiles per row re-sizes every tile at once. Tiles fill the window
+  // when that leaves them a usable height (>= 300 px); otherwise they keep the proportion of their own width (about 2 : 3) and the page scrolls,
+  // so 2 / 3 / 4 per row give the same shape of chart instead of squashed or cut-off ones.
+  const [gw, setGw] = useState(0);
+  useLayoutEffect(() => {
+    const el = gridRef.current; if (!el) return undefined;
+    const measure = () => { const r = el.getBoundingClientRect(); setGw(Math.round(r.width)); setTop(r.top + window.scrollY); };
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [refs.length > 0, cols, max.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tileW = gw > 0 ? (gw - 6 - 4 * (cols - 1)) / cols : 400;
+  const propH = Math.min(560, Math.max(240, Math.round(tileW * 0.68)));
+  const fitH = Math.floor((vh - top - 16) / rowsN) - 6;
+  const tileH = max.length ? Math.max(300, fitH) : fitH >= 300 ? fitH : propH;
 
   // ⤢ maximises a tile; Shift + ⤢ marks it, so the next ⤢ opens the marked tile and that one
   // side by side. A maximised tile can also take a second one beside it from the list.
@@ -213,7 +231,7 @@ export default function Tiles({ route }) {
         {!s.relative && <select className="input sm" value={s.price} onChange={(e) => set({ price: e.target.value })} title="Price as a line (green up / red down), bars or candles">{PRICE_STYLES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>}
         <Check checked={s.log} onChange={(x) => set({ log: x })}>Log</Check>
         <Check checked={s.rsi} onChange={(x) => set({ rsi: x })}>RSI pane</Check>
-        <Seg value={s.syncMode} options={SYNC_MODES} onChange={setSyncMode} />
+        <Seg value={syncMode} options={SYNC_MODES} onChange={setSyncMode} />
         <button className="btn sm" onClick={() => setPicking({ index: null, initial: "" })} disabled={refs.length >= 48}>+ Tile</button>
         {max.length > 0 && <button className="btn sm primary" onClick={() => setMax([])}>Back to all tiles</button>}
         {max.length === 1 && refs.length > 1 && <select className="input sm" value="" title="Open a second tile beside this one" onChange={(e) => e.target.value !== "" && setMax([max[0], +e.target.value])}>
@@ -241,7 +259,7 @@ export default function Tiles({ route }) {
         <StudiesPanel studies={s.tileStudies?.[tileInd] || {}} onChange={(v) => set({ tileStudies: { ...(s.tileStudies || {}), [tileInd]: v } })} />
         <div className="small muted">These indicators replace the screen-wide ones on this tile. Saved with the screen.</div>
       </div>}
-      {stockSync && <div className="note small">Stock sync is on: every tile shows the same instrument. Change it on any tile (✎ or C) and all follow; give each tile its own period with its period box.</div>}
+      {stockSync && <div className="note small">Scrip synchronisation is on: every tile shows the same instrument. Change it on any tile (✎ or C) and all follow; give each tile its own period with its period box.</div>}
       {note && <div className={`note small ${note.kind}`}>{note.text}</div>}
       {!refs.length ? <Empty>Choose a country and a sector above and press “Show tiles”, fill from a watchlist, type a command, or add tiles one by one.</Empty> : (
         <div ref={gridRef} className="anl tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
@@ -259,6 +277,7 @@ export default function Tiles({ route }) {
 
 function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownStudies, onStudies, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
   const [ind] = useIndSettings();
+  const paneOrd = usePaneOrder("tiles");
   const d = useData();
   const sec = r.kind === "sec" ? d.secById.get(r.id) : null;
   // relative tiles with no comparison picked: each stock against its own benchmark (it used to load no comparison at all)
@@ -318,8 +337,8 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
             height={Math.max(60, hs[j])} sync={sync} rangeKey={`${tf}|${mode}|${r.id || r.key}`} extra={col.rows[k].kind === "price" ? extra : null}
             dw={rowBars(col.rows.find((x) => x.kind === "price")) ? { name: sec?.symbol || r.label || r.key || "", tf, bars: rowBars(col.rows.find((x) => x.kind === "price")), overlay: mode.endsWith("ACC") ? "acc" : "mma" } : null} />
         ))}
-      {extra?.panes?.map((pn, pi, all) => (
-        <StudyPane key={pn.key} pane={pn} time={col.rows.find((x) => x.kind === "price").time} last={pi === all.length - 1} tf={tf} from="" height={exEach} sync={sync} rangeKey={`${tf}|${mode}|${r.id || r.key}|${pn.key}`}
+      {paneOrd.apply(extra?.panes || []).map((pn, pi, all) => (
+        <StudyPane key={pn.key} onMove={paneOrd.mover(all, pi)} pane={pn} time={col.rows.find((x) => x.kind === "price").time} last={pi === all.length - 1} tf={tf} from="" height={exEach} sync={sync} rangeKey={`${tf}|${mode}|${r.id || r.key}|${pn.key}`}
           dw={{ name: sec?.symbol || r.label || r.key || "", tf, bars: rowBars(col.rows.find((x) => x.kind === "price")) }} />
       ))}
       {relative && col && !col.rows[1]?.time?.length && <Badge kind="r">no comparison series</Badge>}

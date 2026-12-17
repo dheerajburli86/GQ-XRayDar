@@ -54,6 +54,7 @@ import { createAudit } from "./lib/audit.mjs";
 import { createTokens, API_SCOPES } from "./lib/tokens.mjs";
 import { createGrir } from "./lib/grir.mjs";
 import { ingestDocuments } from "./lib/grirIngest.mjs";
+import { createExchangeHistory } from "./lib/exchangeHistory.mjs";
 import { createChannels, webhookAllowed } from "./lib/channels.mjs";
 import { registerPublicApi, attachStream, API_ENDPOINTS } from "./lib/publicApi.mjs";
 import { ROLES, need, can } from "./lib/rbac.mjs";
@@ -592,6 +593,10 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     return { who: a.user?.email || (a.agent ? "agent" : null) };
   };
   r.post("/api/grir/export", async (req) => { await grirAuth(req); return withTimeout(grir.exportGrir(await readJson(req, 8_000_000)), 280_000, "GRIR export"); });
+  // NSE / BSE history choice for dual-listed Indian stocks (owner's list 44g): which exchange is stored, and the other exchange's history on request.
+  const exch = createExchangeHistory({ pool, log });
+  r.get("/api/exchange/options", async (req, _p, url) => { await auth.any(req); return exch.options(url.searchParams.get("id") || ""); });
+  r.get("/api/exchange/bars", async (req, _p, url) => { await auth.any(req); return withTimeout(exch.bars(url.searchParams.get("id") || "", url.searchParams.get("ex") || ""), 120_000, "exchange history"); });
   // Document receiver: upload the portfolio sheet / PDF, get the GRIR payload back with a read-out of what was found and what is missing.
   // Rule-based reading, no external LLM. "apply": true also renders (output pdf | zip | json) in the same call, for bots and the API.
   r.post("/api/grir/ingest", async (req) => {
