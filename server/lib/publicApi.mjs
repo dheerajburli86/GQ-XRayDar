@@ -32,6 +32,7 @@ export const API_ENDPOINTS = [
   ["GET", "/v1/deriv/screen?preset=&conds=", "deriv", "Run a preset or JSON conditions on the latest session"],
   ["GET", "/v1/deriv/market?from=", "deriv", "Exchange participant-wise OI, ban list and MWPL by session"],
   ["GET", "/v1/indices/:key?from=", "indices", "House CW / EW index series (level and daily return)"],
+  ["GET", "/v1/series?symbol=&q=&from=", "indices", "Chart-only series with full history: GQ index sets, industry groups (GQGRP:), USD copies, extra indices / commodities / FX. No symbol = search list"],
   ["GET", "/v1/stock/:ref", "market", "Analysis of one instrument (symbol or id)"],
   ["GET", "/v1/newstv?region=&segment=&lang=&live=1", "market", "News TV: ~85 broadcasters' official YouTube channels, what is live now, with links"],
   ["GET", "/v1/newstv/search?q=&region=&segment=&hours=72", "market", "News TV: search live titles and recent clips (titles + descriptions) across channels"],
@@ -113,6 +114,21 @@ export function registerPublicApi({ r, pool, tokens, audit, analysis, newsTv, ru
     const { rows } = await pool.query(`select * from tas_index_series($1) where date >= $2`, [params.key, from]);
     if (!rows.length) throw new HttpError(404, `no index ${params.key} (keys look like CW|USD|G or EW|LCL|C:India)`);
     return { key: params.key, rows: rows.map((x) => ({ ...x, date: iso(x.date) })) };
+  }));
+  r.get("/v1/series", call("indices", async ({ url }) => {
+    const sym = url.searchParams.get("symbol");
+    if (!sym) {
+      const qq = (url.searchParams.get("q") || "").trim();
+      const { rows } = await pool.query(`select symbol, label, category, region, country, currency, dates[1] start_date, dates[array_length(dates, 1)] last_date, array_length(dates, 1) n
+        from tas_extra_series where ($1 = '' or symbol ilike '%' || $1 || '%' or label ilike '%' || $1 || '%') order by symbol limit 500`, [qq]);
+      return { n: rows.length, rows: rows.map((x) => ({ ...x, start_date: iso(x.start_date), last_date: iso(x.last_date) })), note: "pass ?symbol=<symbol> for the whole history" };
+    }
+    const from = dateQ(url.searchParams.get("from")) || "1900-01-01";
+    const { rows } = await pool.query(`select symbol, label, category, source, currency, dates, close from tas_extra_series where symbol = $1`, [sym]);
+    if (!rows.length) throw new HttpError(404, `no series ${sym}`);
+    const x = rows[0], out = [];
+    for (let i = 0; i < x.dates.length; i++) { const d = iso(x.dates[i]); if (d >= from) out.push({ date: d, close: x.close[i] }); }
+    return { symbol: x.symbol, label: x.label, category: x.category, currency: x.currency, source: x.source, rows: out };
   }));
   if (newsTv) {
     const p = (url, k, d = "") => url.searchParams.get(k) ?? d;

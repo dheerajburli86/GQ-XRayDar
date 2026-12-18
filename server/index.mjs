@@ -67,6 +67,7 @@ import { createCommunity, AGENT_SOURCES, SHARE_KINDS, normaliseAccess } from "./
 import { MODEL_VERSIONS, ENGINE_VERSION } from "../engine/versions.js";
 import { createAi, importPortfolio, importWatchlist } from "./lib/importer.mjs";
 import { createHistoryImport } from "./lib/historyImport.mjs";
+import { chainLevels } from "../engine/groupSeries.js";
 import { glocomHistoryRows, toCsv, scopeParts, GLOCOM_EXPORT_COLUMNS, GLOCOM_WEEKLY_COLUMNS } from "../engine/glocomExport.js";
 
 const log = (m) => console.log(`${new Date().toISOString().slice(0, 19)} ${m}`);
@@ -958,6 +959,19 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const body = Buffer.from(toCsv(rows, cols));
     const name = weekly ? "glocom_locom_weekly_history.csv" : "glocom_locom_band_history.csv";
     return { __raw: { status: 200, body, headers: { "content-type": "text/csv; charset=utf-8", "content-length": body.length, "cache-control": "no-store", "content-disposition": `attachment; filename="${name}"` } } };
+  });
+  // One group's whole weekly history (since 2010) for the GLOCOM page: market-cap weighted level (100 at the first week), rank, band, score.
+  r.get("/api/glocom-group-history", async (req, _, url) => {
+    const who = await auth.any(req);
+    if (who?.user?.audience === "outside" || outside(req)) throw new HttpError(403, "GLOCOM history is available to in-house members only");
+    const scope = q(url, "scope"), group = q(url, "group");
+    if (!scope || !group) throw new HttpError(400, "scope and group are required");
+    const h = await data.api.glocomWeekly(scope), g = h?.groups?.[group];
+    if (!g) throw new HttpError(404, "no weekly history for this group");
+    const lv = chainLevels(h.dates, g.w);
+    const at = new Map(lv.dates.map((d, i) => [d, lv.close[i]]));
+    return { scope, group, dates: h.dates, level: h.dates.map((d) => at.get(d) ?? null), rank: g.rank, code: g.code, label: g.label, score: g.score, stocks: g.n, rated_groups: h.of,
+      note: "market-cap weighted weekly level chained from the group's weekly returns; today's membership and industry mapping, so not point in time" };
   });
   r.get("/api/files/:id", async (req, { id }) => {
     const f = await community.download(await auth.web(req), id);

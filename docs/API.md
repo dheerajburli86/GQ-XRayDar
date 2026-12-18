@@ -33,6 +33,7 @@ Authorization: Token xr_...
 | GET | `/v1/deriv/screen?preset=…` or `?conds=[…]` | deriv | derivatives screener on the latest session |
 | GET | `/v1/deriv/market?from=` | deriv | participant-wise OI, ban list, MWPL |
 | GET | `/v1/indices/:key?from=` | indices | house index level and daily return (`CW\|USD\|G`, `EW\|LCL\|C:India`, …) |
+| GET | `/v1/series?symbol=&q=&from=` | indices | chart-only series with full history (GQ index sets, industry groups `GQGRP:<country>:<group>`, USD copies, extra indices): no symbol = search list |
 | GET | `/v1/stock/:ref` | market | one instrument's analysis |
 | GET | `/v1/newstv?region=&segment=&lang=&live=1` | market | News TV: what ~85 broadcasters' official YouTube channels have live now, with watch and app links |
 | GET | `/v1/newstv/search?q=&region=&segment=&lang=&hours=72&limit=25` | market | News TV: search live titles and recent clips (titles + YouTube descriptions; nothing said on air) |

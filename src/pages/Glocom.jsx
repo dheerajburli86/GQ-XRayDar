@@ -1,7 +1,8 @@
 // GLOCOM / LOCOM: industry and sector bands from the heatmap's rule sheet, the
 // rank of every group, and every move up or down (how many places, which band).
-import { useMemo, useState } from "react";
-import { downloadFromServer, SERVER_ON } from "../lib/server.js";
+import { useEffect, useMemo, useState } from "react";
+import { api, downloadFromServer, SERVER_ON } from "../lib/server.js";
+import { TvChart } from "../components/TvChart.jsx";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate } from "../lib/router.js";
@@ -135,9 +136,33 @@ export default function Glocom({ route }) {
 
 function GroupDetail({ hist, name, market, level, rows, onClose }) {
   const tl = useMemo(() => groupTimeline(hist, name), [hist, name]);
+  const [wk, setWk] = useState(null), [wkErr, setWkErr] = useState(null);
+  useEffect(() => {
+    if (level === "country") { setWk(null); return; }
+    let live = true; setWk(null); setWkErr(null);
+    const scope = `${market === "G" ? "G" : market}|${level}`;
+    api("GET", `/api/glocom-group-history?scope=${encodeURIComponent(scope)}&group=${encodeURIComponent(name)}`).then((r) => { if (live) setWk(r); }).catch((e) => { if (live) setWkErr(e.message); });
+    return () => { live = false; };
+  }, [market, level, name]);
+  const wkSeries = useMemo(() => (wk ? [{ id: "lvl", name: `${name} (market-cap weighted, 100 = first week)`, type: "line", data: wk.dates.map((t, i) => (wk.level[i] == null ? null : { time: t, value: wk.level[i] })).filter(Boolean), options: { color: "#16a34a", lineWidth: 2 } }] : []), [wk, name]);
   const stocks = useMemo(() => rows.filter((r) => (r.sec.assetClass || "Stock") === "Stock" && (market === "G" || r.sec.country === market.slice(2)) && (level === "industry" ? r.sec.industryGroup : level === "country" ? r.sec.country : r.sec.sector) === name), [rows, market, level, name]);
   return (
     <>
+      {level !== "country" && (
+        <div className="card">
+          <h3>{name}: level and band history since 2010 (weekly)</h3>
+          {wkErr && <div className="small muted">{wkErr}</div>}
+          {!wk && !wkErr && <div className="small muted">Loading the weekly history…</div>}
+          {wk && <>
+            <TvChart height={300} series={wkSeries} downloadName={`glocom_${name}`} />
+            <div className="small muted" style={{ margin: "6px 0 2px" }}>Band by week (hover for the rank). Green = stronger bands, red = weaker.</div>
+            <div style={{ display: "flex", flexWrap: "nowrap", overflow: "hidden", height: 16 }}>
+              {wk.dates.map((dt, t) => <span key={dt} title={`${dt}: ${wk.rank[t] != null ? `#${wk.rank[t]} of ${wk.rated_groups?.[t] ?? "?"}` : "not ranked"} ${wk.label?.[t] ?? ""}`} style={{ flex: "1 1 0", minWidth: 0, background: wk.code?.[t] ? glocomBand(wk.code[t]).bg : "var(--line)" }} />)}
+            </div>
+            <div className="small muted" style={{ marginTop: 6 }}>{wk.note}</div>
+          </>}
+        </div>
+      )}
       <div className="card">
         <div className="row between"><h3>{name}</h3><button className="btn sm" onClick={onClose}>Close</button></div>
         <div className="small muted" style={{ marginBottom: 6 }}>Every change of rank or band, newest first.</div>
