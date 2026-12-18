@@ -62,9 +62,9 @@ export function drawGrirChart(ctx, series, opts = {}) {
   // ---- header (like the RSIMMA screen) ----
   ctx.textBaseline = "alphabetic";
   ctx.font = `bold 12px ${fonts.text}`; ctx.fillStyle = C.head;
-  ctx.fillText(opts.rscOf ? `${opts.symbol || ""} vs ${opts.rscOf} · RSC · RSCMMA` : `${opts.symbol || ""} · ${opts.name || opts.symbol || ""} · RSIMMA`, 6, 14);
+  ctx.fillText(opts.rscSeries ? `${opts.symbol || ""} · ${opts.name || opts.symbol || ""} · RSCMMA` : `${opts.symbol || ""} · ${opts.name || opts.symbol || ""} · RSIMMA`, 6, 14);
   ctx.font = `11px ${fonts.text}`; ctx.fillStyle = C.sub;
-  ctx.fillText(`${tfName} | ${tfName} · ${opts.rscOf ? "RSC = price ÷ index · RSI of RSC 14" : "RSI 14"} · data to ${dmy(agg.time[n - 1])} · GQ XRayDar · Averages only`, 6, 28);
+  ctx.fillText(`${tfName} | ${tfName} · ${opts.rscSeries ? `RSC = price ÷ ${opts.rscOf || "index"}` : "RSI 14"} · data to ${dmy(agg.time[n - 1])} · GQ XRayDar · Averages only`, 6, 28);
   if (n) {
     const i = n - 1, chg = i > 0 && agg.close[i - 1] ? (agg.close[i] / agg.close[i - 1] - 1) * 100 : null;
     ctx.fillStyle = C.head;
@@ -94,16 +94,18 @@ export function drawGrirChart(ctx, series, opts = {}) {
   // ---- RSI panel (0-100, averages of RSI 14 only) ----
   ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(G.x0, G.rTop - 5); ctx.lineTo(G.x1, G.rTop - 5); ctx.stroke();
   // RSI panel is on a log scale like every pane of the RSIMMA screens (reference: 5 ... 200, lines at 30 / 50 / 70)
-  let rlo = 30, rhi = 70;
-  for (const l of series.rsi) for (const v of l.v) if (v > 0) { if (v < rlo) rlo = v; if (v > rhi) rhi = v; }
+  const lower = opts.rscSeries ? opts.rscSeries.price : series.rsi;   // RSCMMA screen: the lower pane is the RSC line with its own MMA ribbon (no RSI)
+  let rlo = opts.rscSeries ? Infinity : 30, rhi = opts.rscSeries ? -Infinity : 70;
+  for (const l of lower) for (const v of l.v) if (v > 0) { if (v < rlo) rlo = v; if (v > rhi) rhi = v; }
+  if (!Number.isFinite(rlo)) { rlo = 1; rhi = 10; }
   const rpad = (Math.log(rhi) - Math.log(rlo)) * 0.06, rl0 = Math.log(rlo) - rpad, rl1 = Math.log(rhi) + rpad;
   const yR = (v) => G.rBot - ((Math.log(Math.max(v, 1e-6)) - rl0) / (rl1 - rl0)) * (G.rBot - G.rTop);
   ctx.font = `10px ${fonts.text}`; ctx.textAlign = "left";
   for (const t of evenLogTicks(Math.exp(rl0), Math.exp(rl1), 6)) { const y = yR(t); if (y > G.rTop + 3 && y < G.rBot - 2) { ctx.fillStyle = C.axis; ctx.fillText(axisLabel(t), G.x1 + 6, y + 3); } }
-  for (const lv of [30, 50, 70]) { ctx.strokeStyle = lv === 50 ? C.grid : C.level; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(G.x0, yR(lv)); ctx.lineTo(G.x1, yR(lv)); ctx.stroke(); }
-  ctx.fillStyle = C.sub; ctx.fillText(`RSI 14${TF_SHORT[series.tf] || series.tf} of Close`, 6, G.rTop + 9);
+  for (const lv of opts.rscSeries ? [] : [30, 50, 70]) { ctx.strokeStyle = lv === 50 ? C.grid : C.level; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(G.x0, yR(lv)); ctx.lineTo(G.x1, yR(lv)); ctx.stroke(); }
+  ctx.fillStyle = C.sub; ctx.fillText(opts.rscSeries ? `RSC vs ${opts.rscOf || "index"}` : `RSI 14${TF_SHORT[series.tf] || series.tf} of Close`, 6, G.rTop + 9);
   ctx.save(); ctx.beginPath(); ctx.rect(G.x0, G.rTop, G.x1 - G.x0, G.rBot - G.rTop); ctx.clip();
-  for (const l of series.rsi) line(l.v, yR, l.g === "short" ? C.yellow : C.red, 1.1);
+  for (const l of lower) line(l.v, yR, l.g === "short" ? C.yellow : C.red, 1.1);
   ctx.restore();
   // ---- time axis ----
   if (n) {

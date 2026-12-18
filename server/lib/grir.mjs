@@ -171,9 +171,13 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
             const v = daily.close[i] / bb.close[j];
             ratio.time.push(daily.time[i]); ratio.open.push(v); ratio.high.push(v); ratio.low.push(v); ratio.close.push(v); ratio.volume.push(0);
           }
+          // price pane = the stock itself, lower pane = the RSC line (stock / index) with its own MMA ribbon; both on the same dates
+          const keep = new Set(ratio.time), sd = { time: [], open: [], high: [], low: [], close: [], volume: [] };
+          for (let i = 0; i < daily.time.length; i++) if (keep.has(daily.time[i])) { sd.time.push(daily.time[i]); sd.open.push(daily.open[i]); sd.high.push(daily.high[i]); sd.low.push(daily.low[i]); sd.close.push(daily.close[i]); sd.volume.push(daily.volume?.[i] || 0); }
+          const benchLabel = String(bench.name || "BSE 500").replace(/\s+/g, "");
           for (const [tf, key] of [["W", "rscW"], ["M", "rscM"]]) {
             const cv = createCanvas(GRIR_W, GRIR_H_RSC), ctx = cv.getContext("2d");
-            drawGrirChart(ctx, grirSeries(ratio, tf), { tf, symbol, name: s.company_name || inst.name, fonts: GRIR_FONTS, compact: true, rscOf: bench.name });
+            drawGrirChart(ctx, grirSeries(sd, tf), { tf, symbol, name: s.company_name || inst.name, fonts: GRIR_FONTS, compact: true, rscOf: benchLabel, rscSeries: grirSeries(ratio, tf) });
             pngs[key] = cv.toBuffer("image/png");
           }
         } else warnings.push("RSC charts not drawn: no index history for this market");
@@ -206,17 +210,10 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     const lay = r.layout || "classic", y1 = HB + LBL, g = { lay, y1 };
     if (lay === "classic") { g.end = y1 + GRIR_H_ANNOTATED + M + LBL + GRIR_H_CLEAN; return g; }
     g.yY = y1 + GRIR_H_ANNOTATED + M + LBL;                       // left column: Weekly, then Yearly / Half-yearly (tight) or RSC Weekly (rsc)
-    if (lay === "tight") {
-      g.yQ = y1 + GRIR_H_CLEAN + M + LBL;                            // right column: Monthly, Quarterly, then description + QFR
-      g.panel = { x: XR, y: g.yQ + GRIR_H_CLEAN + M };
-      g.end = g.yY + GRIR_H_CLEAN; g.panel.h = g.end - g.panel.y;
-    } else {
-      g.yRW = g.yY; g.yRM = y1 + GRIR_H_CLEAN + M + LBL;           // RSC Weekly (left) under Weekly, RSC Monthly (right) under Monthly
-      g.panel = { x: XR, y: g.yRM + GRIR_H_RSC + M };
-      g.panel.h = g.yRW + GRIR_H_RSC - g.panel.y;
-      g.yQ3 = g.yRW + GRIR_H_RSC + M + LBL;                          // Quarterly | Yearly on a full-width row
-      g.end = g.yQ3 + GRIR_H_CLEAN;
-    }
+    g.yQ = y1 + GRIR_H_CLEAN + M + LBL;                              // right column: Monthly, Quarterly, then description + QFR
+    g.panel = { x: XR, y: g.yQ + GRIR_H_CLEAN + M };
+    g.end = g.yY + GRIR_H_CLEAN; g.panel.h = g.end - g.panel.y;
+    if (lay === "rsc") { g.yR = g.end + M + LBL; g.end = g.yR + GRIR_H_RSC; }   // RSC Weekly | RSC Monthly, side by side, below the description and table
     return g;
   }
   function sheetHeight(r) {
@@ -353,14 +350,11 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
     describe(p.x, p.y, GRIR_W, 15);
     doc.setFillColor(255, 255, 255); doc.rect(p.x, p.y + 120, GRIR_W, p.h - 120, "F");
     drawQfr(doc, r, p.x, p.y + 120, GRIR_W, { band: 30, row: 25, fs: 11.5, w0: 112, bandFs: 14 });
-    if (g.lay === "tight") {
-      tabTf(tfC, XR, g.yQ); put(r.pngs[tfC], XR, g.yQ, GRIR_H_CLEAN);
-      tabTf(tfD, M, g.yY); put(r.pngs[tfD], M, g.yY, GRIR_H_CLEAN);
-    } else {
-      tab(`RSC · Weekly (vs ${r.pngs.rscBench || "index"})`.replace(" (vs index)", ""), M, g.yRW); put(r.pngs.rscW, M, g.yRW, GRIR_H_RSC);
-      tab("RSC · Monthly", XR, g.yRM); put(r.pngs.rscM, XR, g.yRM, GRIR_H_RSC);
-      tabTf(tfC, M, g.yQ3); put(r.pngs[tfC], M, g.yQ3, GRIR_H_CLEAN);
-      tabTf(tfD, XR, g.yQ3); put(r.pngs[tfD], XR, g.yQ3, GRIR_H_CLEAN);
+    tabTf(tfC, XR, g.yQ); put(r.pngs[tfC], XR, g.yQ, GRIR_H_CLEAN);
+    tabTf(tfD, M, g.yY); put(r.pngs[tfD], M, g.yY, GRIR_H_CLEAN);
+    if (g.lay === "rsc") {                                              // RSC Weekly and RSC Monthly side by side, below the description and table
+      tab("RSC · Weekly", M, g.yR); put(r.pngs.rscW, M, g.yR, GRIR_H_RSC);
+      tab("RSC · Monthly", XR, g.yR); put(r.pngs.rscM, XR, g.yR, GRIR_H_RSC);
     }
     yBlock = g.end + M;
     doc.setFillColor(255, 255, 255); doc.rect(M, yBlock, PAGE_W - 2 * M, H - yBlock - M, "F");
