@@ -42,6 +42,7 @@ import { buildFinancials } from "../engine/prowessFinancials.js";
 import { createExtBots } from "./lib/extBots.mjs";
 import { runXasset } from "../cli/xassetJob.mjs";
 import { runExtra } from "../cli/extraJob.mjs";
+import { runGroupSeries } from "../cli/groupSeriesJob.mjs";
 import { runIndexSets } from "../cli/indexSetsJob.mjs";
 import { runGp } from "../cli/gpJob.mjs";
 import { runEtfInfo } from "../cli/etfInfoJob.mjs";
@@ -1045,6 +1046,16 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     };
     timers.push(setInterval(guard("index-sets", indexSets), 3 * 3600_000));
     setTimeout(guard("index-sets", indexSets), 150_000);
+    // one chart series per GLOCOM industry group (so Auto Components, Capital Goods ... can be searched and drawn like an index)
+    const groupSeries = async () => {
+      const { rows } = await pool.query(`select (select max(updated_at) from tas_extra_series where symbol like 'GQGRP:%') s, (select count(*) from tas_glocom_weekly) w`).catch(() => ({ rows: [] }));
+      const r = rows[0] || {};
+      if (!r.w || Number(r.w) === 0) return;
+      if (r.s && Date.now() - new Date(r.s).getTime() < 20 * 3600_000) return;
+      await runGroupSeries(pool, { log });
+    };
+    timers.push(setInterval(guard("group-series", groupSeries), 3 * 3600_000));
+    setTimeout(guard("group-series", groupSeries), 100_000);
     // ETF details (asset class, AUM, holdings, sector / country weights): a slice of stale ETFs every hour
     const etfInfo = async () => { await runEtfInfo(pool, { log, fetchImpl }); };
     timers.push(setInterval(guard("etf-info", etfInfo), 3600_000));
