@@ -44,7 +44,18 @@ export const FIELDS = {
   latest_date: ["latestdate", "asof", "pricedate", "closedate", "latestclosedate", "cmpdate"],
 };
 const LOOKUP = (() => { const m = new Map(); for (const [f, list] of Object.entries(FIELDS)) for (const h of list) if (!m.has(h)) m.set(h, f); return m; })();
-export const fieldOf = (heading) => LOOKUP.get(norm(heading)) || null;
+// Headings often carry a unit or a model version: "IPT Price (Rs)", "RBP Strong (Rs)", "PFRF V16 Score". Try the plain form, then without
+// the version tag, then without a trailing unit, then both.
+const UNIT_TAIL = /(rs|inr|rupees|rupee|rscr)$/;
+const noVersion = (k) => k.replace(/v\d+/g, "");
+export function fieldOf(heading) {
+  const k = norm(heading); if (!k) return null;
+  for (const c of [k, noVersion(k), k.replace(UNIT_TAIL, ""), noVersion(k).replace(UNIT_TAIL, "")]) { const f = LOOKUP.get(c); if (f) return f; }
+  return null;
+}
+/** Columns the sheet carries that the system works out itself (never read, never reported as unknown). */
+const IGNORED = new Set(["", "sno", "srno", "slno", "no", "changefromipt", "30cagrtarget", "cagrtarget", "oftord", "tord", "tordstars", "tordstar", "pfrfstars5", "rank", "weight", "qty", "quantity", "avgcost", "invested", "currentvalue", "pl", "pnl"]);
+const isIgnored = (c) => { const k = norm(c).replace(/^\d+/, (m) => m); return IGNORED.has(k) || IGNORED.has(k.replace(/^\d+/, "")); };
 
 const DATE_FIELDS = new Set(["filed_at", "ipt_price_date", "rbp_weak_date", "rbp_strong_date", "latest_date"]);
 const NUM_FIELDS = new Set(["ipt_price", "grade", "sales_yoy_pct", "ebitda_yoy_pct", "pat_yoy_pct", "rbp_weak_price", "rbp_strong_price", "psc_session", "lead_pts", "ipots_score", "pfrf_score", "pfrf_stars", "latest_price"]);
@@ -120,14 +131,17 @@ export function parseIpots(text) {
 }
 
 /** raw = { field: text } -> one GRIR payload stock. Only fields that were found are set. */
-export function buildStock(raw) {
+export function buildStock(raw0) {
+  let raw = raw0;
   const g = (k) => (raw[k] == null || String(raw[k]).trim() === "" ? null : raw[k]);
   const n = (k) => num(g(k));
   const d = (k) => parseDate(g(k));
   const s = {};
   const isin = g("isin") && String(g("isin")).toUpperCase().match(/[A-Z]{2}[A-Z0-9]{9}[0-9]/)?.[0];
   if (isin) s.isin = isin;
-  if (g("nse_symbol")) s.nse_symbol = String(g("nse_symbol")).trim().toUpperCase().replace(/^NSE[:\s]+/, "").replace(/\.(NS|BO)$/, "");
+  const sym = g("nse_symbol") ? String(g("nse_symbol")).trim().toUpperCase().replace(/^(NSE|BSE)[:\s]+/, "").replace(/\.(NS|BO)$/, "") : null;
+  if (sym && /^\d{5,6}$/.test(sym)) { if (!g("bse_code")) raw = { ...raw, bse_code: sym }; } // a symbol column that holds a number is a BSE scrip code
+  else if (sym) s.nse_symbol = sym;
   if (g("bse_code") && /^\d{5,6}$/.test(String(g("bse_code")).trim())) s.bse_code = String(g("bse_code")).trim();
   if (g("company_name")) s.company_name = String(g("company_name")).trim();
   s.basis = /stand/i.test(String(g("basis") || "")) ? "standalone" : "consolidated";
@@ -170,7 +184,7 @@ export function fromRows(rows) {
     if (known.size >= 3 && [...known].some((k) => ["isin", "nse_symbol", "bse_code", "company_name"].includes(k))) { hi = i; map = m; break; }
   }
   if (hi < 0) return null;
-  const unknown = grid[hi].filter((c, j) => String(c ?? "").trim() && !map[j]).map(String);
+  const unknown = grid[hi].filter((c, j) => String(c ?? "").trim() && !map[j] && !isIgnored(c)).map(String);
   const stocks = [];
   for (let i = hi + 1; i < grid.length; i++) {
     const raw = {};

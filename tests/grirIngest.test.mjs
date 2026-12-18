@@ -79,3 +79,10 @@ test("merge fills blanks across files without overwriting; the report names what
   assert.equal(rep[0].ok, false); assert.ok(rep[0].missing.length >= 1); assert.equal(rep[1].ok, true);
   assert.equal(fieldOf("Price at IPT"), "ipt_price");
 });
+
+test("headings with a unit or a model version are read; a number in the symbol column is a BSE code; computed columns are not reported as unknown (Sir's V7 buy list)", () => {
+  const rows = [["Current Holdings"], ["A", "B", null, "C"], ["#", "Company", "Symbol", "IPT Qtr", "IPT Price (Rs)", "IPT Date", "RBP Strong (Rs)", "RBP Strong Date", "CMP", "% Change from IPT", "30% CAGR Target", "% Of TORD", "TORD Stars", "PFRF V16 Score", "PFRF V16 Stars", "ISIN"],
+    ["8", "Titan Biotech", "524717", "Q1 FY27", "313.24", "13 Aug 2026", "348.16", "03 Sep 2026", "367.65", 0.17, 1163, 0.31, "3", "97.28", "5", "INE150C01029"]];
+  const r = fromRows(rows); assert.equal(r.stocks.length, 1); assert.deepEqual(r.unknown, []);
+  const s = r.stocks[0]; assert.equal(s.bse_code, "524717"); assert.equal(s.nse_symbol, undefined); assert.equal(s.the_ipt.ipt_price, 313.24); assert.equal(s.the_ipt.rbp_strong.price, 348.16); assert.equal(s.pfrf.score, 97.28); assert.equal(s.latest_close.price, 367.65);
+});
