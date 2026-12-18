@@ -36,6 +36,10 @@ export const TABLES = {
   limit_breach: { cols: "id t, limit_id t, portfolio_id t, severity t, value n, opened_at ts, resolved_at ts, owner t", unique: [], mutable: true },
   outbox: { cols: "id t, type t, aggregate_id t, payload j, status t, attempts i, next_run_at ts, lease_until ts, last_error t, dedupe_key t", unique: [["dedupe_key"]], mutable: true },
   audit_event: { cols: "id t, actor t, action t, subject_kind t, subject_id t, portfolio_id t, detail j, request_id t", unique: [], mutable: false },
+  investor: { cols: "id t, portfolio_id t, name t, ref t, status t", unique: [["portfolio_id", "ref"]], mutable: true },
+  unit_txn: { cols: "id t, portfolio_id t, investor_id t, kind t, trade_date d, amount n, nav_run_id t, nav_per_unit n, units n, state t, idempotency_key t, requested_by t, approved_by t, reason t", unique: [["idempotency_key"]], mutable: true },
+  fee_schedule: { cols: "id t, portfolio_id t, mgmt_pct n, perf_pct n, hurdle_pct n, hwm n, crystallise t, effective_from d, updated_by t", unique: [["portfolio_id"]], mutable: true },
+  fee_accrual: { cols: "id t, portfolio_id t, accrual_date d, kind t, amount n, basis n, nav_run_id t, version t", unique: [["portfolio_id", "accrual_date", "kind"]], mutable: false },
   dead_letter: { cols: "id t, outbox_id t, type t, payload j, error t, attempts i", unique: [], mutable: true },
 };
 export const TYPE = { t: "text", n: "numeric", d: "date", ts: "timestamptz", j: "jsonb", b: "boolean", i: "integer" };

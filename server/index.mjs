@@ -117,7 +117,18 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const limiter = new RateLimiter(cfg.rateLimitPerMin);
   const r = createRouter();
   // Institutional PMS backend (/api/v1): ledger, cash, positions, NAV, performance, risk, reconciliation. Needs the 20261218 migration.
-  const pms = createPms({ store: pgStore(pool, pg), log });
+  // Nifty 500 constituents (NSE list) with the heatmap's market cap and the last close on or before each date. Read only.
+  const pmsMarket = { benchmarkRows: async ({ benchmark = "NIFTY500", from, to }) => {
+    if (benchmark !== "NIFTY500") throw new HttpError(422, "only NIFTY500 is available as an attribution benchmark", { code: "BAD_BENCHMARK" });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from || "") || !/^\d{4}-\d{2}-\d{2}$/.test(to || "") || from >= to) throw new HttpError(400, "from and to must be ISO dates with from before to", { code: "BAD_DATES" });
+    const { rows } = await pool.query(`select n.isin, n.industry sector, i.market_cap_local::float8 cap, a.close::float8 a, b.close::float8 b
+      from niftyindices_constituents n join instruments i on i.isin = n.isin and i.universe = 'india_stocks' and i.is_active
+      join lateral (select close from price_history h where h.instrument_id = i.id and h.date <= $1 order by h.date desc limit 1) a on true
+      join lateral (select close from price_history h where h.instrument_id = i.id and h.date <= $2 order by h.date desc limit 1) b on true
+      where n.file = 'ind_nifty500list.csv'`, [from, to]);
+    return { name: "Nifty 500", source: "NSE constituent list x heatmap market cap (estimate of the free-float weights)", rows: rows.filter((r) => r.a > 0 && r.b > 0).map((r) => ({ isin: r.isin, sector: r.sector, cap: r.cap, ret: r.b / r.a - 1 })) };
+  } };
+  const pms = createPms({ store: pgStore(pool, pg), log, market: pmsMarket });
   let pmsInstalled = null;
   const pmsReady = async () => { if (pmsInstalled) return true; try { const { rows } = await pool.query("select to_regclass('tas_pms_txn') t"); pmsInstalled = !!rows[0]?.t; } catch { pmsInstalled = false; } return pmsInstalled; };
   registerPmsRoutes(r, { svc: pms, auth, readJson, need, ready: pmsReady });

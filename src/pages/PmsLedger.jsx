@@ -1,0 +1,104 @@
+// PMS Ledger: the screens for the institutional PMS backend (/api/v1). Everything shown here is computed and stored by the server
+// (ledger, cash, NAV, units, fees); this page only asks and displays. In-house members only.
+import { useCallback, useEffect, useState } from "react";
+import { PageHead, Select, Tabs, Empty, Loading, ErrorBox } from "../components/ui.jsx";
+import { api } from "../lib/server.js";
+import { usePersistent } from "../lib/storage.js";
+
+const TABS = [["tx", "Transactions"], ["cash", "Cash"], ["pos", "Positions"], ["nav", "NAV"], ["units", "Units"], ["fees", "Fees"], ["attr", "Attribution"], ["audit", "Audit"]].map(([value, label]) => ({ value, label }));
+const today = () => new Date().toISOString().slice(0, 10);
+const f2 = (v) => (v == null || v === "" || Number.isNaN(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }));
+const A = (p) => `/api/v1${p}`;
+
+function Table({ rows, cols }) {
+  if (!rows?.length) return <Empty>Nothing here yet.</Empty>;
+  return <div className="tbl-wrap"><table className="tbl"><thead><tr>{cols.map(([, h]) => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={r.id || i}>{cols.map(([k, , fmt]) => <td key={k}>{fmt ? fmt(r[k], r) : String(r[k] ?? "—")}</td>)}</tr>)}</tbody></table></div>;
+}
+function Row({ children }) { return <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "end", margin: "8px 0" }}>{children}</div>; }
+function Field({ label, value, onChange, type = "text", width = 120 }) { return <label className="lbl-ctl">{label}<input type={type} value={value ?? ""} onChange={(e) => onChange(e.target.value)} style={{ width }} /></label>; }
+
+export default function PmsLedger() {
+  const [ui, setUi] = usePersistent("pmsbe.ui", {});
+  const u = ui || {};
+  const [pfs, setPfs] = useState(null), [err, setErr] = useState(null), [msg, setMsg] = useState(null), [data, setData] = useState(null), [busy, setBusy] = useState(false), [f, setF] = useState({});
+  const tab = u.tab || "tx", pf = u.pf, set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const call = useCallback(async (method, path, body) => { setErr(null); setMsg(null); try { return await api(method, A(path), body); } catch (e) { setErr(e.message); return null; } }, []);
+  useEffect(() => { call("GET", "/portfolios").then((r) => { if (r) setPfs(r.portfolios); }); }, [call]);
+  const asOf = f.asOf || today();
+  const load = useCallback(async () => {
+    if (!pf) return; setBusy(true); setData(null);
+    const path = { tx: `/portfolios/${pf}/transactions`, cash: `/portfolios/${pf}/cash?as_of=${asOf}`, pos: `/portfolios/${pf}/positions?as_of=${asOf}`, nav: `/portfolios/${pf}/nav-runs`, units: `/portfolios/${pf}/units?as_of=${asOf}`, fees: `/portfolios/${pf}/fees?as_of=${asOf}`, audit: `/portfolios/${pf}/audit` }[tab];
+    if (path) setData(await call("GET", path)); setBusy(false);
+  }, [pf, tab, asOf, call]);
+  useEffect(() => { load(); }, [load]);
+  const act = async (method, path, body, ok) => { const r = await call(method, path, body); if (r) { setMsg(ok || "Done."); load(); } return r; };
+
+  if (pfs && !pfs.length) return <div className="stack"><PageHead title="PMS Ledger" sub="Ledger, cash, NAV, units and fees from the PMS backend." /><div className="card"><Row><Field label="New portfolio name" value={f.name} onChange={(v) => set("name", v)} width={220} /><button className="btn" onClick={async () => { const r = await call("POST", "/portfolios", { name: f.name, base_currency: "INR" }); if (r) location.reload(); }}>Create portfolio</button></Row>{err && <ErrorBox>{err}</ErrorBox>}</div></div>;
+  return (
+    <div className="stack">
+      <PageHead title="PMS Ledger" sub="Ledger, cash, NAV, units and fees from the PMS backend. Entries cannot be edited: a mistake is fixed by a reversal." />
+      <div className="card">
+        <Row>
+          <Select label="Portfolio" value={pf} options={(pfs || []).map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => setUi({ ...u, pf: v })} />
+          <Field label="As of" type="date" value={f.asOf || ""} onChange={(v) => set("asOf", v)} />
+          <button className="btn" onClick={load}>Reload</button>
+        </Row>
+        <Tabs tabs={TABS} value={tab} onChange={(v) => setUi({ ...u, tab: v })} />
+        {err && <ErrorBox>{err}</ErrorBox>}{msg && <div className="pos">{msg}</div>}
+      </div>
+      {!pf ? <Empty>Choose a portfolio.</Empty> : busy ? <Loading /> : <div className="card">
+        {tab === "tx" && <>
+          <Row>
+            <Select label="Type" value={f.type || "DEPOSIT"} options={["DEPOSIT", "WITHDRAWAL", "BUY", "SELL", "DIVIDEND", "INTEREST", "FEE"]} onChange={(v) => set("type", v)} />
+            <Field label="Account id" value={f.acc} onChange={(v) => set("acc", v)} width={170} />
+            <Field label="Date" type="date" value={f.td} onChange={(v) => set("td", v)} />
+            <Field label="Amount" value={f.amt} onChange={(v) => set("amt", v)} width={100} />
+            <Field label="Currency" value={f.ccy || "INR"} onChange={(v) => set("ccy", v)} width={60} />
+            {["BUY", "SELL"].includes(f.type) && <><Field label="Instrument id" value={f.ins} onChange={(v) => set("ins", v)} width={170} /><Field label="Quantity" value={f.qty} onChange={(v) => set("qty", v)} width={80} /><Field label="Price" value={f.px} onChange={(v) => set("px", v)} width={80} /></>}
+            <button className="btn" onClick={() => { const trade = ["BUY", "SELL"].includes(f.type); act("POST", `/portfolios/${pf}/transactions`, { transaction_type: f.type || "DEPOSIT", account_id: f.acc, trade_date: f.td, currency: f.ccy || "INR", source_system: "MANUAL", ...(trade ? { instrument_id: f.ins, quantity: f.qty, price: f.px, price_currency: f.ccy || "INR", gross_amount: String(Number(f.qty) * Number(f.px)), charges: [] } : { amount: f.amt }) }, "Submitted. Manual entries wait for a second person to approve."); }}>Submit</button>
+          </Row>
+          <Table rows={data?.transactions} cols={[["trade_date", "Date"], ["type", "Type"], ["state", "State"], ["currency", "Ccy"], ["gross_amount", "Amount", f2], ["source_system", "Source"], ["id", "Actions", (id, r) => <span className="row" style={{ gap: 6 }}>
+            {r.state === "PENDING_APPROVAL" && <><button className="btn" onClick={() => act("POST", `/transactions/${id}/approve`, {}, "Approved and posted.")}>Approve</button><button className="btn" onClick={() => { const reason = prompt("Reason for rejecting"); if (reason) act("POST", `/transactions/${id}/reject`, { reason }); }}>Reject</button></>}
+            {r.state === "POSTED" && <button className="btn" onClick={() => { const reason = prompt("Reason for reversing"); if (reason) act("POST", `/transactions/${id}/reverse`, { reason }, "Reversed."); }}>Reverse</button>}</span>]]} />
+        </>}
+        {tab === "cash" && <Table rows={data?.accounts} cols={[["currency", "Ccy"], ["ledger", "Ledger", f2], ["settled", "Settled", f2], ["unsettled", "Unsettled", f2], ["blocked", "Blocked", f2], ["available_to_trade", "Available to trade", f2], ["withdrawable", "Withdrawable", f2]]} />}
+        {tab === "pos" && <Table rows={data?.positions} cols={[["symbol", "Instrument"], ["quantity", "Quantity", f2], ["book_cost_base", "Cost", f2], ["market_value_base", "Value", f2]]} />}
+        {tab === "nav" && <>
+          <Row><button className="btn" onClick={() => act("POST", `/portfolios/${pf}/nav-runs`, { as_of: asOf }, "NAV calculated.")}>Calculate NAV for {asOf}</button></Row>
+          <Table rows={data?.runs} cols={[["as_of", "Date"], ["status", "Status"], ["nav", "NAV", f2], ["id", "Actions", (id, r) => <span className="row" style={{ gap: 6 }}>
+            {["CALCULATED", "PROVISIONAL"].includes(r.status) && <button className="btn" onClick={() => act("POST", `/nav-runs/${id}/submit`, {}, "Sent for approval.")}>Submit</button>}
+            {r.status === "PENDING_APPROVAL" && <button className="btn" onClick={() => act("POST", `/nav-runs/${id}/approve`, {}, "Approved and frozen.")}>Approve</button>}
+            {r.status === "APPROVED" && <button className="btn" onClick={() => { const reason = prompt("Reason for restating"); if (reason) act("POST", `/nav-runs/${id}/restate`, { reason }); }}>Restate</button>}</span>]]} />
+          {data?.runs?.some((r) => r.status === "BLOCKED") && <p className="muted">A BLOCKED run is missing a price or an FX rate. Its detail lists what.</p>}
+        </>}
+        {tab === "units" && <>
+          <p>NAV per unit: <b>{f2(data?.nav_per_unit)}</b> · Units outstanding: <b>{f2(data?.units_outstanding)}</b> · NAV date {data?.nav_date || "—"}</p>
+          <Row><Field label="Investor name" value={f.inv} onChange={(v) => set("inv", v)} width={160} /><button className="btn" onClick={() => act("POST", `/portfolios/${pf}/investors`, { name: f.inv }, "Investor added.")}>Add investor</button></Row>
+          <Row>
+            <Select label="Investor" value={f.iid} allowEmpty options={(data?.investors || []).map((i) => ({ value: i.investor_id, label: i.name || i.investor_id }))} onChange={(v) => set("iid", v)} />
+            <Field label="Investor id" value={f.iid} onChange={(v) => set("iid", v)} width={170} />
+            <Select label="Kind" value={f.kind || "SUBSCRIPTION"} options={["SUBSCRIPTION", "REDEMPTION"]} onChange={(v) => set("kind", v)} />
+            <Field label="Date" type="date" value={f.ud} onChange={(v) => set("ud", v)} /><Field label="Amount" value={f.uamt} onChange={(v) => set("uamt", v)} width={100} />
+            <button className="btn" onClick={() => act("POST", `/portfolios/${pf}/unit-transactions`, { investor_id: f.iid, kind: f.kind || "SUBSCRIPTION", trade_date: f.ud, amount: f.uamt }, "Requested at the approved NAV of that date.")}>Request</button>
+          </Row>
+          <Table rows={data?.investors} cols={[["name", "Investor"], ["units", "Units", f2], ["value", "Value", f2]]} />
+          <Table rows={data?.transactions} cols={[["trade_date", "Date"], ["kind", "Kind"], ["amount", "Amount", f2], ["nav_per_unit", "NAV/unit", f2], ["units", "Units", f2], ["state", "State"], ["id", "Actions", (id, r) => r.state === "PENDING_APPROVAL" ? <span className="row" style={{ gap: 6 }}><button className="btn" onClick={() => act("POST", `/unit-transactions/${id}/approve`, {}, "Approved.")}>Approve</button><button className="btn" onClick={() => act("POST", `/unit-transactions/${id}/reject`, {}, "Rejected.")}>Reject</button></span> : null]]} />
+        </>}
+        {tab === "fees" && <>
+          <Row><Field label="Management % (0.02 = 2%)" value={f.mg} onChange={(v) => set("mg", v)} width={110} /><Field label="Performance %" value={f.pf} onChange={(v) => set("pf", v)} width={90} /><Field label="Hurdle %" value={f.hu} onChange={(v) => set("hu", v)} width={80} /><Field label="Starts" type="date" value={f.fs} onChange={(v) => set("fs", v)} />
+            <button className="btn" onClick={() => act("POST", `/portfolios/${pf}/fees/schedule`, { mgmt_pct: f.mg || 0, perf_pct: f.pf || 0, hurdle_pct: f.hu || 0, effective_from: f.fs || undefined }, "Schedule saved.")}>Save schedule</button>
+            <button className="btn" onClick={() => act("POST", `/portfolios/${pf}/fees/accrue`, { up_to: asOf }, "Accrued.")}>Accrue to {asOf}</button></Row>
+          {data && <p>Management fee accrued: <b>{f2(data.management_accrued)}</b> · NAV {f2(data.nav)} · Net of fees {f2(data.net_nav)}<br />Performance fee if charged now: <b>{f2(data.performance_fee_if_crystallised?.fee)}</b><br /><span className="muted">{data.note}</span></p>}
+        </>}
+        {tab === "attr" && <>
+          <Row><Field label="From" type="date" value={f.af} onChange={(v) => set("af", v)} /><Field label="To" type="date" value={f.at} onChange={(v) => set("at", v)} />
+            <button className="btn" onClick={async () => { const r = await call("GET", `/portfolios/${pf}/attribution?from=${f.af}&to=${f.at}&benchmark=NIFTY500`); if (r) setData(r); }}>Run against Nifty 500</button></Row>
+          {data?.rows && <><p>Portfolio {(data.portfolio * 100).toFixed(2)}% · Nifty 500 {(data.benchmark * 100).toFixed(2)}% · Active {(data.active * 100).toFixed(2)}% (allocation {(data.allocation * 100).toFixed(2)}%, selection {(data.selection * 100).toFixed(2)}%, interaction {(data.interaction * 100).toFixed(2)}%)</p>
+            <Table rows={data.rows} cols={[["key", "Sector"], ["allocation", "Allocation", (v) => `${(v * 100).toFixed(2)}%`], ["selection", "Selection", (v) => `${(v * 100).toFixed(2)}%`], ["interaction", "Interaction", (v) => `${(v * 100).toFixed(2)}%`], ["total", "Total", (v) => `${(v * 100).toFixed(2)}%`]]} />
+            {data.notes?.map((n) => <p key={n} className="muted">{n}</p>)}</>}
+        </>}
+        {tab === "audit" && <Table rows={data?.events} cols={[["created_at", "When"], ["actor", "Who"], ["action", "What"], ["subject_kind", "On"]]} />}
+      </div>}
+    </div>
+  );
+}

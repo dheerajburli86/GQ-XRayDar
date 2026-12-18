@@ -16,5 +16,11 @@ Backend only (no new screens). Code: `engine/pmsbe/*` (pure maths and rules), `s
 ## Defaults for Sir to confirm (all `PROPOSED_DEFAULT`, listed by `GET /api/v1/policy`)
 The ten decisions of blueprint section 18, each applied as the sensible default in `engine/pmsbe/defaults.js` `DECISIONS`: trade-date accounting, FIFO cost basis with shorting off, charges capitalised into cost, available-cash rule (unsettled receivables excluded, payables, blocked and margin deducted), FX hierarchy and 4-day staleness, end-of-day flow timing for TWRR, T+1 equity / T+0 futures settlement, stale price blocks NAV, monthly period close with maker-checker, base currency INR.
 
+## Phase 2 (same day)
+- **Units**: subscriptions and redemptions are struck at the APPROVED NAV of the trade date over the units outstanding before it (first issue at 10 per unit); maker-checker; over-redemption refused. Capital moves are still booked by DEPOSIT / WITHDRAWAL transactions.
+- **Fees**: management fee accrues daily on the approved NAV (one row per day); performance fee over a high-water mark and optional hurdle. Accruals are records and a net NAV is shown; charging them is a FEE transaction.
+- **Sector attribution** against Nifty 500 (`GET /api/v1/portfolios/:id/attribution?from=&to=`): benchmark weights are CAP weights of the NSE constituent list (an estimate of the free-float weights); the portfolio is the holdings at the start date held to the end.
+- **PMS Ledger page** (in-house only, next to PMS): transactions with approve / reject / reverse, cash, positions, NAV, units, fees, attribution, audit.
+
 ## Not built (stated, not hidden)
-Live broker / exchange connectors, SPAN margin (margin is an estimate), Brinson by sector, fee accrual, NAV unit accounting for subscriptions and redemptions, alert delivery of limit breaches, and any UI.
+Live broker / exchange connectors, SPAN margin (margin is an estimate), alert delivery of limit breaches, charging fees automatically, attribution benchmarks other than Nifty 500.

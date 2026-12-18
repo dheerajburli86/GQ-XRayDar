@@ -15,10 +15,13 @@ import { riskRun, evaluateLimits } from "../../engine/pmsbe/risk.js";
 import { runRecon, resolveException } from "../../engine/pmsbe/recon.js";
 import { afterFailure, claimable, RETRY, nextEvents } from "../../engine/pmsbe/jobs.js";
 import { uid } from "./pmsStore.mjs";
+import { strike, unitsOutstanding, unitsOf, registerView, navPerUnit, UnitError } from "../../engine/pmsbe/units.js";
+import { validateSchedule, managementAccrual, performanceFee, netOfFees, FeeError } from "../../engine/pmsbe/fees.js";
+import { benchmarkGroups, portfolioGroups, sectorAttribution } from "../../engine/pmsbe/attribution.js";
 
 const LEVEL = { READ: 1, WRITE: 2, APPROVE: 3, ADMIN: 4 };
 const NEEDS_APPROVAL = ["WITHDRAWAL", "JOURNAL", "TRANSFER_PORTFOLIO", "CORPORATE_ACTION"];
-const domainErr = (e) => (e instanceof LedgerError || e instanceof NavError || e instanceof PerfError || e?.name === "PositionError" || e?.name === "FxError" || e?.name === "DerivError" || (e?.code && typeof e.code === "string" && /^[A-Z_]+$/.test(e.code)));
+const domainErr = (e) => (e instanceof UnitError || e instanceof FeeError || e instanceof LedgerError || e instanceof NavError || e instanceof PerfError || e?.name === "PositionError" || e?.name === "FxError" || e?.name === "DerivError" || (e?.code && typeof e.code === "string" && /^[A-Z_]+$/.test(e.code)));
 const asHttp = (e) => {
   if (e instanceof HttpError) return e;
   if (e?.code === "23505") return new HttpError(409, "duplicate", { code: "DUPLICATE", detail: e.message });
@@ -27,7 +30,7 @@ const asHttp = (e) => {
   return e;
 };
 
-export function createPms({ store, now = () => new Date(), policy = POLICY } = {}) {
+export function createPms({ store, now = () => new Date(), policy = POLICY, market = null } = {}) {
   const today = () => now().toISOString().slice(0, 10);
   const stamp = () => now().toISOString();
   const calendarFor = (p) => makeCalendar({ id: p?.calendar_id || "DEFAULT", holidays: p?.meta?.holidays || [] });
@@ -602,6 +605,116 @@ export function createPms({ store, now = () => new Date(), policy = POLICY } = {
     catch (e) { throw e.code === "SELF_REVIEW" ? new HttpError(403, e.message, { code: e.code }) : e.code === "REASON_REQUIRED" ? new HttpError(400, e.message, { code: e.code }) : e; }
   }
 
+  // ------------------------------------------------------------ investors, units, subscriptions and redemptions
+  async function addInvestor(user, portfolioId, b) {
+    await need(user, portfolioId, "WRITE");
+    if (!b.name) throw new HttpError(400, "name is required", { code: "BAD_REQUEST" });
+    return store.tx(async (s) => { const r = await s.insert("investor", { portfolio_id: portfolioId, name: b.name, ref: b.ref || b.name, status: "ACTIVE" }); await audit(s, user, "investor.add", "investor", r.id, portfolioId, { name: b.name }); return r; });
+  }
+  async function approvedNavOn(s, portfolioId, date) {
+    const snaps = (await s.find("nav_snapshot", { portfolio_id: portfolioId })).filter((x) => x.as_of === date);
+    if (!snaps.length) throw new HttpError(422, `there is no approved NAV for ${date}; run and approve one first`, { code: "NO_APPROVED_NAV" });
+    return snaps[0];
+  }
+  /** Units are struck at the approved NAV of the trade date, over the units outstanding BEFORE this transaction. */
+  async function requestUnitTxn(user, portfolioId, b, { idempotencyKey = null } = {}) {
+    await need(user, portfolioId, "WRITE");
+    const key = idempotencyKey || b.idempotency_key || `UNIT:${portfolioId}:${b.investor_id}:${b.kind}:${b.trade_date}:${D(b.amount).toString()}`;
+    return store.tx(async (s) => {
+      const ex = (await s.find("unit_txn", { idempotency_key: key }))[0]; if (ex) return { unit_txn: ex, replayed: true };
+      const inv = await s.get("investor", b.investor_id); if (!inv || inv.portfolio_id !== portfolioId) throw new HttpError(404, "investor not found", { code: "NOT_FOUND" });
+      const snap = await approvedNavOn(s, portfolioId, b.trade_date), reg = await s.find("unit_txn", { portfolio_id: portfolioId });
+      const approvedBefore = reg.filter((u) => u.state === "APPROVED");
+      const priced = strike({ kind: b.kind, amount: b.amount, nav: snap.nav, outstanding: unitsOutstanding(approvedBefore), investorUnits: unitsOf(approvedBefore, b.investor_id) });
+      const row = await s.insert("unit_txn", { portfolio_id: portfolioId, investor_id: b.investor_id, kind: b.kind, trade_date: b.trade_date, amount: D(b.amount).toString(), nav_run_id: snap.run_id, nav_per_unit: priced.nav_per_unit, units: priced.units, state: "PENDING_APPROVAL", idempotency_key: key, requested_by: user.id, reason: b.reason || null });
+      await audit(s, user, "unit.request", "unit_txn", row.id, portfolioId, { kind: b.kind, amount: row.amount }); return { unit_txn: row };
+    }).catch((e) => { throw asHttp(e); });
+  }
+  async function decideUnitTxn(user, id, approve, { reason = null } = {}) {
+    const u0 = await store.get("unit_txn", id); if (!u0) throw new HttpError(404, "unit transaction not found", { code: "NOT_FOUND" });
+    await need(user, u0.portfolio_id, "APPROVE");
+    return store.tx(async (s) => {
+      const u = await s.get("unit_txn", id); if (u.state !== "PENDING_APPROVAL") throw new HttpError(409, `unit transaction is ${u.state}`, { code: "BAD_TRANSITION" });
+      if (policy.approval.makerChecker && !policy.approval.selfApproval && u.requested_by === user.id) throw new HttpError(403, "the person who requested a unit transaction cannot approve it", { code: "SELF_APPROVAL" });
+      let row = u;
+      if (approve) {
+        // the units were struck at request time; re-check against the register as it stands now so two requests cannot over-redeem
+        const approved = (await s.find("unit_txn", { portfolio_id: u.portfolio_id })).filter((x) => x.state === "APPROVED");
+        if (u.kind === "REDEMPTION" && D(u.units).gt(unitsOf(approved, u.investor_id))) throw new HttpError(422, "the investor no longer holds enough units", { code: "INSUFFICIENT_UNITS" });
+      }
+      row = await s.update("unit_txn", id, { state: approve ? "APPROVED" : "REJECTED", approved_by: user.id, reason: reason || u.reason });
+      await s.insert("approval", { subject_kind: "unit_txn", subject_id: id, requested_by: u.requested_by, decided_by: user.id, decision: approve ? "APPROVED" : "REJECTED", reason, decided_at: stamp() });
+      await audit(s, user, approve ? "unit.approve" : "unit.reject", "unit_txn", id, u.portfolio_id, { reason }); return { unit_txn: row };
+    }).catch((e) => { throw asHttp(e); });
+  }
+  async function unitRegister(user, portfolioId, asOf = today()) {
+    await need(user, portfolioId, "READ");
+    const reg = (await store.find("unit_txn", { portfolio_id: portfolioId })).filter((u) => u.trade_date <= asOf), ok = reg.filter((u) => u.state === "APPROVED");
+    const snaps = (await store.find("nav_snapshot", { portfolio_id: portfolioId })).filter((x) => x.as_of <= asOf).sort((a, b) => (a.as_of < b.as_of ? 1 : -1)), last = snaps[0];
+    const out = unitsOutstanding(ok), npu = last && !out.isZero() ? navPerUnit(last.nav, out) : null;
+    const investors = await store.find("investor", { portfolio_id: portfolioId });
+    return { as_of: asOf, units_outstanding: out.toString(), nav_date: last?.as_of || null, nav: last?.nav || null, nav_per_unit: npu ? npu.toString() : null, investors: npu ? registerView(ok, npu).map((r) => ({ ...r, name: investors.find((i) => i.id === r.investor_id)?.name })) : [], transactions: reg };
+  }
+
+  // ------------------------------------------------------------ fees
+  async function setFeeSchedule(user, portfolioId, b) {
+    await need(user, portfolioId, "APPROVE");
+    const errs = validateSchedule(b); if (errs.length) throw new HttpError(422, errs.join("; "), { code: "BAD_SCHEDULE" });
+    return store.tx(async (s) => {
+      const ex = (await s.find("fee_schedule", { portfolio_id: portfolioId }))[0];
+      const row = { portfolio_id: portfolioId, mgmt_pct: D(b.mgmt_pct || 0).toString(), perf_pct: D(b.perf_pct || 0).toString(), hurdle_pct: D(b.hurdle_pct || 0).toString(), hwm: b.hwm != null ? D(b.hwm).toString() : ex?.hwm ?? null, crystallise: b.crystallise || ex?.crystallise || "YEARLY", effective_from: b.effective_from || ex?.effective_from || today(), updated_by: user.id };
+      const r = ex ? await s.update("fee_schedule", ex.id, row) : await s.insert("fee_schedule", row);
+      await audit(s, user, "fee.schedule", "fee_schedule", r.id, portfolioId, b); return { schedule: r };
+    }).catch((e) => { throw asHttp(e); });
+  }
+  /** Accrues the management fee for every APPROVED NAV day not yet accrued. Idempotent: one row per day (unique key). */
+  async function accrueFees(user, portfolioId, upTo = today()) {
+    await need(user, portfolioId, "WRITE");
+    return store.tx(async (s) => {
+      const sch = (await s.find("fee_schedule", { portfolio_id: portfolioId }))[0]; if (!sch) throw new HttpError(422, "set a fee schedule first", { code: "NO_SCHEDULE" });
+      const snaps = (await s.find("nav_snapshot", { portfolio_id: portfolioId })).filter((x) => x.as_of >= sch.effective_from && x.as_of <= upTo).sort((a, b) => (a.as_of < b.as_of ? -1 : 1));
+      const have = new Set((await s.find("fee_accrual", { portfolio_id: portfolioId, kind: "MGMT" })).map((a) => a.accrual_date)); let made = 0, prev = null;
+      for (const sn of snaps) {
+        if (prev && !have.has(sn.as_of)) {
+          const days = Math.max(1, Math.round((Date.parse(sn.as_of) - Date.parse(prev.as_of)) / 86400000));
+          const amt = managementAccrual({ nav: prev.nav, mgmtPct: sch.mgmt_pct, days });
+          await s.insert("fee_accrual", { portfolio_id: portfolioId, accrual_date: sn.as_of, kind: "MGMT", amount: amt.toString(), basis: prev.nav, nav_run_id: sn.run_id, version: "1.0.0" }); made++;
+        }
+        prev = sn;
+      }
+      await audit(s, user, "fee.accrue", "fee_accrual", null, portfolioId, { made, upTo }); return { accrued_days: made };
+    }).catch((e) => { throw asHttp(e); });
+  }
+  async function feeView(user, portfolioId, asOf = today()) {
+    await need(user, portfolioId, "READ");
+    const sch = (await store.find("fee_schedule", { portfolio_id: portfolioId }))[0] || null;
+    const acc = (await store.find("fee_accrual", { portfolio_id: portfolioId })).filter((a) => a.accrual_date <= asOf), mgmt = sum(acc.filter((a) => a.kind === "MGMT").map((a) => a.amount));
+    const reg = await unitRegister(user, portfolioId, asOf); let perf = null;
+    if (sch && reg.nav_per_unit && sch.perf_pct) { const hwm = sch.hwm ?? navPerUnit(reg.nav, reg.units_outstanding).toString(); perf = performanceFee({ navPerUnit: reg.nav_per_unit, hwm, units: reg.units_outstanding, perfPct: sch.perf_pct, hurdlePct: sch.hurdle_pct }); }
+    return { as_of: asOf, schedule: sch, management_accrued: mgmt.toString(2), performance_fee_if_crystallised: perf, nav: reg.nav, net_nav: reg.nav ? netOfFees({ nav: reg.nav, accrued: mgmt }).toString(2) : null, note: "accruals are records; a FEE transaction charges them to the portfolio" };
+  }
+
+  // ------------------------------------------------------------ sector attribution against an index
+  async function attribution(user, portfolioId, { from, to, benchmark = "NIFTY500" }) {
+    await need(user, portfolioId, "READ");
+    if (!market?.benchmarkRows) throw new HttpError(503, "market data is not connected to this server", { code: "NO_MARKET" });
+    const bm = await market.benchmarkRows({ benchmark, from, to }); if (!bm.rows.length) throw new HttpError(422, "no benchmark data for these dates", { code: "NO_BENCHMARK" });
+    const sectorBy = new Map(bm.rows.filter((r) => r.isin).map((r) => [r.isin, r.sector]));
+    const prices = async (date) => priceMap(store, date);
+    const [p0, p1] = [await prices(from), await prices(to)];
+    const lots = (await store.find("lot", { portfolio_id: portfolioId })).filter((l) => l.open_date <= from && !l.closed);
+    const qty = {}; for (const l of lots) qty[l.instrument_id] = (qty[l.instrument_id] || ZERO).add(l.quantity);
+    const rows = [], missing = [];
+    for (const [id, q] of Object.entries(qty)) {
+      const ins = await store.get("instrument", id), a = p0[id], b = p1[id];
+      if (!a || !b) { missing.push({ instrument_id: id, symbol: ins?.symbol, reason: "no price on one of the dates" }); continue; }
+      rows.push({ sector: sectorBy.get(ins?.isin) || ins?.meta?.sector || "Not in index", mv0: Number(q.mul(a.price)), mv1: Number(q.mul(b.price)) });
+    }
+    if (!rows.length) throw new HttpError(422, "no holdings with prices on both dates at the start date", { code: "NO_HOLDINGS" });
+    const res = sectorAttribution(portfolioGroups(rows), benchmarkGroups(bm.rows.map((r) => ({ sector: r.sector, cap: r.cap, ret: r.ret }))));
+    return { from, to, benchmark: bm.name || benchmark, benchmark_source: bm.source, ...res, missing };
+  }
+
   // ------------------------------------------------------------ outbox worker (asynchronous, idempotent, retried, dead-lettered)
   async function processOutbox({ handlers = {}, max = 50, nowMs = Date.now() } = {}) {
     const jobs = (await store.find("outbox")).filter((j) => claimable(j, nowMs)).slice(0, max), done = [];
@@ -637,6 +750,6 @@ export function createPms({ store, now = () => new Date(), policy = POLICY } = {
     listPortfolios, createPortfolio, grant, addAccount, addCashAccount, upsertInstrument, need, level,
     loadFx, loadPrices, submitTransaction, approveTransaction, rejectTransaction, reverseTransaction, getTransaction, listTransactions, journalsOf,
     importBatch, approveImport, cashView, cashForecast, addHold, settle, positions, addCorporateAction, applyCorporateAction, closePeriod, reopenPeriod, trial,
-    runNav, submitNav, approveNav, restateNav, getNav, listNav, runPerformance, runRisk, setLimit, reconcile, resolveRecon, processOutbox, outboxStatus, auditLog, asHttp,
+    runNav, submitNav, approveNav, restateNav, getNav, listNav, addInvestor, requestUnitTxn, decideUnitTxn, unitRegister, setFeeSchedule, accrueFees, feeView, attribution, runPerformance, runRisk, setLimit, reconcile, resolveRecon, processOutbox, outboxStatus, auditLog, asHttp,
   };
 }

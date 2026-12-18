@@ -15,7 +15,7 @@ const NAV_RAW = [
     ["macro", "🌐", "Macro", [["macro?m=India", "🇮🇳", "India"], ["macro?m=Global", "🌐", "Global"]]],
     ["mktmacro", "📊", "Market Macro Analytics"],
     ["heatmap", "▦", "Heatmaps"],
-    ["portfolio", "₹", "Your Portfolio Manager & Watchlist", [["portfolio", "₹", "Your Portfolio Manager"], ["watchlists", "☰", "Watchlists"], ["pms", "▣", "PMS"], ["paper", "◈", "Practice Portfolio"]]],
+    ["portfolio", "₹", "Your Portfolio Manager & Watchlist", [["portfolio", "₹", "Your Portfolio Manager"], ["watchlists", "☰", "Watchlists"], ["pms", "▣", "PMS"], ["pmsledger", "▤", "PMS Ledger"], ["paper", "◈", "Practice Portfolio"]]],
   ]],
   ["Indices", [["idx", "≋", "Indices", [["idx?t=ex", "🏛", "Exchange Indices"], ["idx?t=gq", "≋", "GQ Indices"], ["indices", "⌗", "CW / EW Hierarchy & Weights"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["etfperf", "◴", "ETF Fund Performance"], ["myindex", "✚", "My Indices"]]]]],
   // Data (owner, 2026-12-11): a section of its own, everything coming soon, each for India / US / Global
@@ -182,6 +182,7 @@ export const WHAT = {
   alerts: "Telegram and phone alerts on price moves and technical signals.",
   tasks: "Your task list inside the dashboard.",
   watchlists: "Your own stock lists with live prices, notes, targets and stops, sections and any column you like. Alerts and views can follow them.",
+  pmsledger: "The PMS backend: enter and approve transactions, see cash and positions, approve NAV, issue units and accrue fees. Nothing can be edited; mistakes are reversed.",
   pms: "Fund-style view of your portfolios: NAV, performance against a benchmark, risk, exposure, attribution, limits, factsheet and comparison.",
   portfolio: "Your Portfolio Manager: your holdings, buys, sells and dividends, profit and loss, returns over time, risk, allocation and rebalancing.",
   brp: "Up to 30 stocks, ETFs or indices on one chart, all starting at 0% on the date you pick (Basket Relative Performance).",

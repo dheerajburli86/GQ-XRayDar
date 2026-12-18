@@ -10,6 +10,7 @@ export const INHOUSE_ONLY = new Set([
   "imbeti",      // IMB / ETI characteristics
   "grir",        // GRIR pages of IMB runs
   "pms",         // PMS
+  "pmsledger",   // PMS Ledger (backend screens)
   "paper",       // Practice portfolio
   "ww",          // Weight Watcher
   "etfperf",     // ETF fund performance

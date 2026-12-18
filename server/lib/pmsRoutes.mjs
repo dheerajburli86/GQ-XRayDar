@@ -58,6 +58,17 @@ export function registerPmsRoutes(r, { svc, auth, readJson, need, ready }) {
   R("post", "/portfolios/:id/risk-runs", "pms_write", async (u, req, p) => svc.runRisk(u, p.id, (await body(req)).as_of || undefined));
   R("post", "/portfolios/:id/limits", "pms_write", async (u, req, p) => ({ limit: await svc.setLimit(u, p.id, await body(req)) }));
 
+  // investors, units, fees, attribution
+  R("post", "/portfolios/:id/investors", "pms_write", async (u, req, p) => ({ investor: await svc.addInvestor(u, p.id, await body(req)) }));
+  r.post(`${P}/portfolios/:id/unit-transactions`, wrap(async (req, p) => svc.requestUnitTxn(await user(req, "pms_write"), p.id, await body(req), { idempotencyKey: req.headers["idempotency-key"] || null })));
+  R("post", "/unit-transactions/:id/approve", "pms_write", async (u, req, p) => svc.decideUnitTxn(u, p.id, true, await body(req)));
+  R("post", "/unit-transactions/:id/reject", "pms_write", async (u, req, p) => svc.decideUnitTxn(u, p.id, false, await body(req)));
+  R("get", "/portfolios/:id/units", "pms_read", async (u, req, p, url) => svc.unitRegister(u, p.id, qs(url, "as_of") || undefined));
+  R("post", "/portfolios/:id/fees/schedule", "pms_write", async (u, req, p) => svc.setFeeSchedule(u, p.id, await body(req)));
+  R("post", "/portfolios/:id/fees/accrue", "pms_write", async (u, req, p) => svc.accrueFees(u, p.id, (await body(req)).up_to || undefined));
+  R("get", "/portfolios/:id/fees", "pms_read", async (u, req, p, url) => svc.feeView(u, p.id, qs(url, "as_of") || undefined));
+  R("get", "/portfolios/:id/attribution", "pms_read", async (u, req, p, url) => svc.attribution(u, p.id, { from: qs(url, "from"), to: qs(url, "to"), benchmark: qs(url, "benchmark", "NIFTY500") }));
+
   // reconciliation, audit, operations
   R("post", "/portfolios/:id/reconciliations", "pms_write", async (u, req, p) => svc.reconcile(u, p.id, await body(req)));
   R("post", "/reconciliation-exceptions/:id/resolve", "pms_write", async (u, req, p) => ({ exception: await svc.resolveRecon(u, p.id, await body(req)) }));

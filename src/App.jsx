@@ -67,6 +67,7 @@ const pages = {
   brp: page("brp", () => import("./pages/Brp.jsx")),
   portfolio: page("portfolio", () => import("./pages/Portfolio.jsx")),
   pms: page("pms", () => import("./pages/Pms.jsx")),
+  pmsledger: page("pmsledger", () => import("./pages/PmsLedger.jsx")),
   rs: page("rs", () => import("./pages/RelativeStrength.jsx")),
   weinstein: page("weinstein", () => import("./pages/Weinstein.jsx")),
   screener: page("screener", () => import("./pages/Screener.jsx")),
