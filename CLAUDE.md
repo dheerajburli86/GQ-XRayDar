@@ -1023,3 +1023,13 @@ text, plus a per-company read-out (found / missing / in XRayDar). `apply: true` 
 ## PMS backend (added 2026-12-18, Sir's blueprint v1.0)
 
 `engine/pmsbe/` (pure), `server/lib/pmsBackend.mjs` + `pmsRoutes.mjs` + `pmsStore.mjs`, `/api/v1/*`, tables `tas_pms_*`; see `docs/PMS_BACKEND.md`. Change the table list only in `engine/pmsbe/schema.js` and regenerate the migration with `node scripts/gen_pmsbe_sql.mjs` (a test fails on drift). Journals, cash entries, lot movements, prices, FX, NAV snapshots, audit are append-only: add a reversing row, never an update path. The existing read-only PMS page (`engine/pms.js`) is unchanged. Defaults are PROPOSED_DEFAULT until Sir confirms. The pg test drops the public schema, so it only runs on a local TEST_DATABASE_URL.
+
+## Industry-group indices with daily history (added 2026-12-18, owner)
+
+- Country-level **industry-group** CW / EW indices, local currency and USD, daily history from the index start: key `CW|LCL|C:<country>|S:<sector>|I:<industry group>`, level `1i`
+  (`levelOf`, `LEVEL_LABEL`), built in `IndexBuilder.addCountry` (the cell key now includes the industry group, so the aggregates of every other scope are unchanged).
+  An industry group becomes an index only when it holds >= 3 stocks at some date; `|` and `,` are removed from the group name in the key (chart addresses list series separated by commas).
+  No Global / region / classification roll-up (industry vocabularies differ by market), no regime row, no EW-vs-CW row (`pipeline.js`). Adds ~35% more index rows after the next engine run.
+- The weekly `GQGRP:<country>:<group>` series (`engine/groupSeries.js`, `cli/groupSeriesJob.mjs`, tas_extra_series) stay: they are the GLOCOM group levels since 2010 and are searchable now; the daily house indices replace them for chart use once an engine run has written them.
+- GLOCOM page: a group's weekly level + band strip since 2010 (`GET /api/glocom-group-history`, in-house only). `GET /v1/series` returns any chart-only series in full.
+- The local integration script's stub schema is behind the migrations: apply `supabase/migrations/2026111*..202612*` and add `finxray_*` columns to the stub `instruments` before `node cli/run.mjs`.

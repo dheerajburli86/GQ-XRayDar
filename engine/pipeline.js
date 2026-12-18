@@ -157,13 +157,14 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
       if (!byScope.has(pk)) byScope.set(pk, {});
       byScope.get(pk)[rec.family] = { meta, lite };
       const equalOnly = rec.family === "EW" && CAP_UNRELIABLE_COUNTRIES.has(rec.country); // no CW exists for it
-      if ((rec.family === "CW" || equalOnly) && (!rec.cap) && (rec.ccy === "USD" || rec.scopeType === "C")) {
+      const industryIdx = (rec.scopeKey || "").includes("|I:"); // industry-group indices have history only: no regime / EW-vs-CW rows
+      if (!industryIdx && (rec.family === "CW" || equalOnly) && (!rec.cap) && (rec.ccy === "USD" || rec.scopeType === "C")) {
         const rg = regime(lite, m.regime);
         if (rg) regimeRows[rec.key] = { ...rg, name: meta.name };
       }
     }
     for (const [pk, pair] of byScope) {
-      if (!pair.CW || !pair.EW) continue;
+      if (!pair.CW || !pair.EW || pair.CW.meta.industry) continue;
       const e = ewcw(pair.EW.lite, pair.CW.lite);
       if (e.summary) ewcwRows.push({ pairKey: pk, ccy: pair.CW.meta.ccy, scopeKey: pair.CW.meta.scopeKey, name: pair.CW.meta.name.replace(/ CW/, ""), level: pair.CW.meta.level, ...e.summary });
     }

@@ -13,7 +13,7 @@ export function buildTree(items, countryRegion, countryClass) {
   const add = (parent, it) => { if (!kids.has(parent)) kids.set(parent, []); kids.get(parent).push(it); };
   for (const it of items) {
     const p = parseScope(it.scopeKey);
-    const extra = p.sector || p.cap || p.tech;
+    const extra = p.sector || p.cap || p.tech || p.industry;
     if (p.scopeType === "G") { if (extra) add("G", it); continue; }
     if (!extra) {
       if (p.scopeType === "R" || p.scopeType === "M") add("G", it);
@@ -26,7 +26,8 @@ export function buildTree(items, countryRegion, countryClass) {
       continue;
     }
     const base = p.scope;                       // "C:India", "R:Europe", ...
-    if (p.sector && p.cap) { const sk = `${base}|S:${p.sector}`; add(byScope.has(sk) ? sk : base, it); }
+    if (p.industry && p.sector) { const sk = `${base}|S:${p.sector}`; add(byScope.has(sk) ? sk : base, it); } // industry group sits under its country sector
+    else if (p.sector && p.cap) { const sk = `${base}|S:${p.sector}`; add(byScope.has(sk) ? sk : base, it); }
     else add(base, it);
   }
   const rank = (it) => {

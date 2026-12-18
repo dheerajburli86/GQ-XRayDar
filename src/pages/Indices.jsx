@@ -13,7 +13,7 @@ import { changeOver, HBARS, changeYtd } from "../lib/indexMath.js";
 import { exportXlsx } from "../lib/exporters.js";
 import { fmtInr, fmtMoney } from "../lib/format.js";
 
-const LEVELS = ["1", "1s", "2", "3", "4", "4s", "5", "5s", "6", "6s"];
+const LEVELS = ["1", "1s", "1i", "2", "3", "4", "4s", "5", "5s", "6", "6s"];
 
 export default function Indices({ route }) {
   const d = useData();

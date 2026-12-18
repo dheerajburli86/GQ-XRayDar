@@ -26,6 +26,7 @@ import { techGroup } from "./reference/techGroup.js";
 import { METHODOLOGY } from "./methodology.js";
 import { CAP_UNRELIABLE_COUNTRIES } from "./geography.js";
 import { indexFullName } from "./indexNomenclature.js";
+import { UNCLASSIFIED } from "./classification.js";
 
 export const CAPS = ["Large", "Mid", "Small"];
 
@@ -42,11 +43,12 @@ export const indexKey = (family, ccy, scope) => `${family}|${ccy}|${scope}`;
 
 export function parseScope(sk) {
   const parts = sk.split("|");
-  const out = { scope: parts[0], sector: null, cap: null, tech: null };
+  const out = { scope: parts[0], sector: null, cap: null, tech: null, industry: null };
   for (const p of parts.slice(1)) {
     if (p.startsWith("S:")) out.sector = p.slice(2);
     if (p.startsWith("K:")) out.cap = p.slice(2);
     if (p.startsWith("T:")) out.tech = p.slice(2);
+    if (p.startsWith("I:")) out.industry = p.slice(2);
   }
   const [t, v] = out.scope.includes(":") ? out.scope.split(/:(.*)/s) : ["G", null];
   out.scopeType = t; out.scopeValue = v;
@@ -62,19 +64,20 @@ const SCOPE_NAME = { G: "Global", R: "", M: "", C: "" };
 export function scopeName(sk) {
   const p = parseScope(sk);
   const base = p.scopeType === "G" ? SCOPE_NAME.G : p.scopeValue;
-  return [base, p.cap ? `${p.cap} Cap` : null, p.sector, p.tech].filter(Boolean).join(" ");
+  return [base, p.cap ? `${p.cap} Cap` : null, p.sector, p.industry, p.tech].filter(Boolean).join(" ");
 }
 
 /** Hierarchy level per the spec (1..6), plus supplementary levels. */
 export function levelOf(sk) {
   const p = parseScope(sk);
+  if (p.scopeType === "C" && p.industry) return "1i"; // country sector > industry group, all caps (daily history, added 2026-12-18)
   if (p.scopeType === "C") return p.sector && p.cap ? "1" : p.cap ? "2" : p.sector || p.tech ? "1s" : "3";
   if (p.scopeType === "R") return p.sector || p.cap || p.tech ? "4s" : "4";
   if (p.scopeType === "M") return p.sector || p.cap || p.tech ? "5s" : "5";
   return p.sector || p.cap || p.tech ? "6s" : "6";
 }
 export const LEVEL_LABEL = {
-  1: "L1 Country sector by cap", "1s": "Country sector (all caps)", 2: "L2 Country cap segment", 3: "L3 Country",
+  1: "L1 Country sector by cap", "1i": "Country industry group (all caps)", "1s": "Country sector (all caps)", 2: "L2 Country cap segment", 3: "L3 Country",
   4: "L4 Region", "4s": "Region sector / cap", 5: "L5 Market classification", "5s": "Classification sector / cap",
   6: "L6 Global", "6s": "Global sector / cap",
 };
@@ -225,12 +228,14 @@ export class IndexBuilder {
         // country scopes use the published sector (FinXray-style for India / US, as the heatmap); cross-market scopes
         // (Global, region, classification) need one vocabulary for every market, so they use the GICS sector
         const gs = e.s.sec.gicsSector || e.s.sec.sector;
-        const key = `${e.s.sec.sector}|${gs}|${e.seg}|${tg}`;
+        const igRaw = e.s.sec.industryGroup, ig = igRaw && igRaw !== UNCLASSIFIED ? String(igRaw).replace(/[|,]/g, "") : null; // no "|" or "," in a key (chart addresses list series separated by commas) // industry group index (country level only)
+        const key = `${e.s.sec.sector}|${gs}|${e.seg}|${tg}|${ig || ""}`;
         let c = cells.get(key);
         if (!c) {
           c = { sector: e.s.sec.sector, seg: e.seg, mem: [], GL: 1, GU: 1 };
           const targetsL = capless ? [cS, `${cS}|S:${e.s.sec.sector}`, `${cS}|T:${tg}`]
             : [cS, `${cS}|K:${e.seg}`, `${cS}|S:${e.s.sec.sector}`, `${cS}|S:${e.s.sec.sector}|K:${e.seg}`, `${cS}|T:${tg}`];
+          if (ig) targetsL.push(`${cS}|S:${e.s.sec.sector}|I:${ig}`);
           c.loc = targetsL.map(loc);
           const sec = gs;
           c.hi = capless ? [] : ["G", `G|S:${sec}`, `G|K:${e.seg}`, `R:${region}`, `R:${region}|S:${sec}`, `R:${region}|K:${e.seg}`,
@@ -318,6 +323,8 @@ export class IndexBuilder {
     // ---- emit country-level series (local + USD) ----
     for (const [sk, a] of local) {
       if (!a.U.used) continue;
+      // an industry group needs at least 3 stocks at some date to be an index (a one-stock "index" is just the stock)
+      if (sk.includes("|I:")) { let mx = 0; for (let t = 0; t < T; t++) if (a.U.n[t] > mx) mx = a.U.n[t]; if (mx < 3) continue; }
       const sL = accToSeries(a.L, start0, m.baseLevel), sU = accToSeries(a.U, start0, m.baseLevel);
       const meta = { scopeKey: sk, country, region, classification: cls, currencyCode: countryCurrency };
       if (!capless) this._emit("CW", "LCL", sk, sL.cw, sL, meta, countryCurrency);
@@ -332,7 +339,7 @@ export class IndexBuilder {
     const p = parseScope(sk);
     this.series.set(key, {
       key, family, ccy, currencyCode, scopeKey: sk, name: indexFullName(key, currencyCode),
-      level: levelOf(sk), scopeType: p.scopeType, scopeValue: p.scopeValue, sector: p.sector, cap: p.cap, tech: p.tech,
+      level: levelOf(sk), scopeType: p.scopeType, scopeValue: p.scopeValue, sector: p.sector, cap: p.cap, tech: p.tech, industry: p.industry,
       country: meta.country || null, region: meta.region || null, classification: meta.classification || null,
       start: s.start, values: s.level, rets: s.ret, n: src.n, nStale: src.nStale, capSeries: src.cap,
     });
