@@ -192,6 +192,23 @@ function drawBox(ctx, box, x0, y0, fonts, bigText = false) {
   }
   return [x0, y0, x0 + m.w, y0 + m.h];
 }
+/**
+ * The IPT details as a stand-alone panel (tight / rsc sheet layouts): the green THE IPT block, the IPOTS blocks, the
+ * return block, TORD* and PFRF stacked in one column, scaled down if a block is wider than `w`. Returns { h, scale }.
+ * Pass draw = false to measure only.
+ */
+export function drawIptPanel(ctx, boxes, fonts, w, draw = true) {
+  const list = [boxes?.ipt, ...(boxes?.ipots || []), boxes?.ret, boxes?.tord, boxes?.pfrf].filter(Boolean);
+  const gap = 12, ms = list.map((b) => measureBox(ctx, b, fonts));
+  const maxW = Math.max(1, ...ms.map((m) => m.w)), sc = Math.min(1, w / maxW);
+  const h = Math.ceil((ms.reduce((a, m) => a + m.h, 0) + gap * Math.max(0, list.length - 1)) * sc);
+  if (draw) {
+    ctx.save(); ctx.scale(sc, sc);
+    let y = 0; list.forEach((b, i) => { drawBox(ctx, b, 0, y, fonts); y += ms[i].h + gap; });
+    ctx.restore();
+  }
+  return { h, scale: sc };
+}
 function arrow(ctx, from, to, colour, width) {
   const [fx, fy] = from, [tx, ty] = to;
   ctx.strokeStyle = colour; ctx.fillStyle = colour; ctx.lineWidth = width;
