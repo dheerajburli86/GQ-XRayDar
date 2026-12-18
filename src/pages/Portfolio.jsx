@@ -78,7 +78,7 @@ function drawdownLine(dates, idx) {
 // The % under a summary figure: big, and green / red like the figure (owner, 15 Dec 2026)
 const KpiPct = ({ v }) => (v == null || !Number.isFinite(v) ? null : <span className={`kpi-pct ${v > 0 ? "pos" : v < 0 ? "neg" : ""}`}>{pc(v)}</span>);
 const tradeResolver = (d) => sharedResolver(d.secs, { closeOf: (id) => d.rowById?.get(id)?.flat?.close ?? d.rowById?.get(id)?.close ?? null });
-const newPortfolio = (name, base = "INR") => ({ id: uid(), name, base, benchmark: null, targets: {}, txs: [], createdAt: new Date().toISOString() });
+const newPortfolio = (name, base = "INR") => ({ id: uid(), name, base, benchmark: null, targets: {}, txs: [], cashAccount: true, createdAt: new Date().toISOString() });
 
 // A listed fund the engine files under Currency (UUP) is still a US-listed ETF in a portfolio.
 const holdingSector = (sec) => (sec && sec.assetClass === "Currency" && /\b(fund|etf|trust)\b/i.test(sec.name || "") ? "ETF" : sec?.sector || "");
@@ -158,7 +158,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
   const ccyOf = (r) => px?.series.get(r)?.currency || d.secById.get(r.slice(2))?.currency || px?.unknown?.[r.slice(2)]?.currency || base;
 
   // ---- live quotes for open India / US holdings
-  const ledger = useMemo(() => runLedger(txs, { ccyOf, fxAt }), [txs, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ledger = useMemo(() => runLedger(txs, { ccyOf, fxAt, cashAccount: pf.cashAccount === true }), [txs, px, fxAt, pf.cashAccount]); // eslint-disable-line react-hooks/exhaustive-deps
   const openSecIds = [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)).filter((id) => marketOf(d.secById.get(id) || px?.unknown?.[id]));
   const { quotes, markets } = useLiveQuotes(openSecIds);
   // Price rule (audit 16 Dec 2026): a live tick is used only while that market is trading. Once it has closed the price is the
@@ -182,7 +182,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
     return { price: bar.close, prevClose: n > 1 ? s.close[n - 2] : null, currency: s.currency, date: bar.date, live: false, note: "official close" };
   };
   const hold = useMemo(() => holdings(ledger, { quote, fxNow: (c) => fxAt(c, today()) }), [ledger, quotes, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt }) : null), [txs, px, fxAt]);
+  const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt, cashAccount: pf.cashAccount === true }) : null), [txs, px, fxAt, pf.cashAccount]);
 
   // benchmark in the base currency on the history's dates
   const bench = useMemo(() => {
@@ -241,6 +241,9 @@ function PortfolioBody({ pf, put, tab, setTab }) {
         </div>
       )}
 
+      {(pf.cashAccount === true || ledger.cashMode) && <CashAccount put={put} cash={t.cash} base={base} />}
+      {pf.cashAccount !== true && !ledger.cashMode && txs.length > 0 && <div className="small muted"><button className="btn sm" onClick={() => put({ cashAccount: true })} title="Keep a Cash position: buys take cash out, sales put it back, deposits and withdrawals are the only money in / out">＋ Turn on the Cash account</button> Without it every buy counts as money you put in.</div>}
+      {hist?.undefinedDays?.length > 0 && <div className="note small">⚠ Time-weighted return is not defined on {hist.undefinedDays.length} day(s) where the portfolio had no equity (cash and holdings netted to zero or less); those days are left flat in the TWRR.</div>}
       {txs.length > 0 && (
         <div className="kpis">
           <Kpi label={`Value (${base})`} value={money(t.value, base)} sub={t.cash != null ? `incl. cash ${money(t.cash, base)}` : `${t.positions} holdings`} />
@@ -297,7 +300,7 @@ function holdingColumns(base, setPanel) {
   const C = (key, label, o) => ({ key, label, ...o });
   return [
     C("sl", "Sl No", { num: true, value: (r) => r.sl }),
-    C("symbol", "Symbol", { value: (r) => r.sec?.symbol || r.label, render: (r) => (r.sec ? <span><StockLink sec={r.sec} /><HoldingButtons sec={r.sec} onOpen={(p) => setPanel({ ...p, price: r.price })} /></span> : r.label) }),
+    C("symbol", "Symbol", { value: (r) => r.sec?.symbol || r.label, render: (r) => (r.sec ? <span><StockLink sec={r.sec} /><HoldingButtons sec={r.sec} onOpen={(p) => setPanel({ ...p, price: r.price })} />{!r.open && <span className="badge" style={{ marginLeft: 6 }} title="Squared off: no shares left. Realised P&L and dividends stay in the totals.">Sold</span>}</span> : <span>{r.label}{!r.open && <span className="badge" style={{ marginLeft: 6 }}>Sold</span>}</span>) }),
     C("name", "Name", { value: (r) => r.sec?.name || "", render: (r) => <span className="small">{r.sec?.name || "—"}</span> }),
     C("alloc", "Allocation (%)", { num: true, value: (r) => r.weight, render: (r) => (r.weight != null ? `${(r.weight * 100).toFixed(2)}%` : "—") }),
     C("totpct", "Total PnL %", { num: true, title: "Total P&L (unrealised + realised + dividends) over the money put into the holding", value: (r) => (r.buysBase > 0 ? r.totalBase / r.buysBase : null), render: (r) => <P v={r.buysBase > 0 ? r.totalBase / r.buysBase : null} /> }),
@@ -355,8 +358,32 @@ function ColumnPicker({ all, shown, onChange }) {
   );
 }
 
+/** The Cash position: balance (may be negative = overdraft), Deposit and Withdraw. Buys and sales move it by themselves. */
+function CashAccount({ put, cash, base }) {
+  const [amt, setAmt] = useState(""), [date, setDate] = useState(today());
+  const go = (type) => {
+    const a = +amt;
+    if (!(a > 0)) return alert("Enter an amount above 0.");
+    put((p) => ({ cashAccount: true, txs: [...(p.txs || []), { id: uid(), date, type, amount: a, note: type === "cash_in" ? "deposit" : "withdrawal" }] }));
+    setAmt("");
+  };
+  const neg = (cash ?? 0) < -1e-9;
+  return (
+    <div className="card row wrap" style={{ gap: 10, alignItems: "center" }}>
+      <b>Cash</b>
+      <span className={`mono ${neg ? "neg" : ""}`} style={{ fontSize: "1.1em" }}>{money(cash ?? 0, base)}</span>
+      {neg && <span className="badge r" title="Buys were paid for with money not yet deposited">Overdraft</span>}
+      <label className="lbl-ctl">Amount ({base})<input type="number" min="0" step="any" value={amt} onChange={(e) => setAmt(e.target.value)} style={{ width: 120 }} /></label>
+      <label className="lbl-ctl">Date<input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>
+      <button className="btn sm primary" onClick={() => go("cash_in")}>Deposit</button>
+      <button className="btn sm" onClick={() => go("cash_out")}>Withdraw</button>
+      <span className="small muted">A buy takes its amount (with charges) out of Cash, a sale puts the proceeds back; Cash may go below zero. Deposits and withdrawals are the only money in or out in the returns.</span>
+    </div>
+  );
+}
+
 function Holdings({ rows, base, stops }) {
-  const [showClosed, setShowClosed] = useState(false);
+  const [showClosed, setShowClosed] = usePersistent("portfolio.showSold", true);   // squared-off positions stay visible, tagged Sold
   const [charts, setCharts] = usePersistent("portfolio.showCharts", false);
   const [panel, setPanel] = useState(null);
   const [saved, setSaved] = usePersistent("portfolio.cols", DEFAULT_COLS);
@@ -695,7 +722,7 @@ function Transactions({ pf, put, ledger, labelOf }) {
           <button className="btn sm primary" onClick={submit}>{editId ? "Save" : "Add"}</button>
           {editId && <button className="btn sm ghost" onClick={() => { setEditId(null); setF(BLANK); setInst(null); }}>Cancel</button>}
         </div>
-        <div className="small muted">Cash in / out is optional. Without it, every buy counts as money you put in and every sale, dividend or fee as money that left; with it, a cash balance is kept.</div>
+        <div className="small muted">With the Cash account on (the default for new portfolios) a buy takes cash out and a sale puts it back; Cash can go negative (overdraft). Use Deposit / Withdraw above the holdings. With it off, every buy counts as money you put in and every sale, dividend or fee as money that left.</div>
       </div>
 
       <div className="card stack" style={{ gap: 8 }}>

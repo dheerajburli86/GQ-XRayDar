@@ -63,10 +63,12 @@ export function cleanTxs(list) {
  * Returns {positions: Map(ref -> {qty, costLocal, costBase, lots, realisedLocal, realisedBase, divLocal, divBase, buysBase, sellsBase, feesBase}),
  *          realised: [{ref, buyDate, sellDate, qty, costBase, proceedsBase, gainBase, gainLocal, longTerm}], warnings, cashMode}
  */
-export function runLedger(list, { ccyOf = () => null, fxAt = () => 1 } = {}) {
+export function runLedger(list, { ccyOf = () => null, fxAt = () => 1, cashAccount = null } = {}) {
   const { txs, errors } = cleanTxs(list);
   const pos = new Map(), realised = [], warnings = errors.map((e) => `Transaction ${e.index + 1}: ${e.why}`);
-  const cashMode = txs.some((t) => t.type === "cash_in" || t.type === "cash_out");
+  // cashAccount true = a Cash position always exists (buys take cash out, sales put it back, the balance may go negative = overdraft);
+  // null / undefined = the old rule (a cash balance only once a deposit or withdrawal exists)
+  const cashMode = cashAccount === true || txs.some((t) => t.type === "cash_in" || t.type === "cash_out");
   let feesBase = 0, cashIn = 0, cashOut = 0;
   const P = (ref) => { if (!pos.has(ref)) pos.set(ref, { ref, qty: 0, costLocal: 0, costBase: 0, lots: [], realisedLocal: 0, realisedBase: 0, divLocal: 0, divBase: 0, buysBase: 0, sellsBase: 0, feesLocal: 0, firstBuy: null }); return pos.get(ref); };
   for (const t of txs) {
@@ -189,11 +191,11 @@ function lastLE(a, d, from = 0) { let i = from; while (i + 1 < a.length && a[i +
  * series: Map(ref -> {time, close, currency}); fxAt(ccy, date) -> base per unit; end: last date (default the newest close).
  * Returns {dates, value, cash, netIn, extIn, extOut, ret, twr, missing}
  */
-export function valueHistory(list, series, { fxAt = () => 1, end = null } = {}) {
+export function valueHistory(list, series, { fxAt = () => 1, end = null, cashAccount = null } = {}) {
   const { txs } = cleanTxs(list);
   if (!txs.length) return { dates: [], value: [], cash: [], netIn: [], extIn: [], extOut: [], ret: [], twr: [], missing: [] };
   const first = txs[0].date;
-  const cashMode = txs.some((t) => t.type === "cash_in" || t.type === "cash_out");
+  const cashMode = cashAccount === true || txs.some((t) => t.type === "cash_in" || t.type === "cash_out");
   const set = new Set(txs.map((t) => t.date));
   let newest = first;
   for (const s of series.values()) for (const d of s.time || []) { if (d >= first) set.add(d); if (d > newest) newest = d; }
@@ -205,7 +207,7 @@ export function valueHistory(list, series, { fxAt = () => 1, end = null } = {}) 
   const qty = new Map(refs.map((r) => [r, 0])), ptr = new Map(refs.map((r) => [r, 0]));
   const lastTradePx = new Map();
   let cash = 0, k = 0, cumIn = 0, cumOut = 0;
-  const out = { dates, value: [], cash: [], netIn: [], extIn: [], extOut: [], ret: [], twr: [], missing };
+  const out = { dates, value: [], cash: [], netIn: [], extIn: [], extOut: [], ret: [], twr: [], missing, undefinedDays: [] };
   let prevV = 0, idx = 1;
   for (const d of dates) {
     let inn = 0, outt = 0;
@@ -231,10 +233,14 @@ export function valueHistory(list, series, { fxAt = () => 1, end = null } = {}) 
       if (px == null) px = lastTradePx.get(r) ?? null; // no close yet (bought today, or no history): the trade price
       if (px != null) v += q * px * (fxAt(s?.currency, d) ?? 1);
     }
+    // Time-weighted return, flows at the close: r = (V_end - money in + money out) / V_start - 1, where V is cash PLUS holdings.
+    // Buys, sales, dividends and fees move money between cash and holdings and are not flows; only deposits / withdrawals
+    // (or, with no cash account, every buy / sale) are. Cash may be negative (overdraft); equity V is what the return is on.
+    // When the opening equity is zero or negative the day's return is not defined: it is left flat (0) and counted in `undefinedDays`.
     let r;
     if (prevV > 1e-9) r = (v + outt - inn) / prevV - 1;
     else if (inn > 1e-9) r = (v + outt) / inn - 1;
-    else r = 0;
+    else { r = 0; if (cashMode && (Math.abs(v) > 1e-9 || Math.abs(outt) > 1e-9)) out.undefinedDays.push(d); }
     if (!Number.isFinite(r)) r = 0;
     idx *= 1 + r;
     cumIn += inn; cumOut += outt;

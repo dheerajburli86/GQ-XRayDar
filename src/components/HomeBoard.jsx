@@ -269,7 +269,7 @@ function usePfPerf(pf, ccy) {
   }, [refs.join(","), bench?.id, d]); // eslint-disable-line react-hooks/exhaustive-deps
   const perf = useMemo(() => {
     if (!px || !px.series.size) return null;
-    const hist = valueHistory(pf.txs || [], px.series, {});
+    const hist = valueHistory(pf.txs || [], px.series, { cashAccount: pf.cashAccount === true });
     if (!hist?.dates?.length) return null;
     const start = hist.dates[0], end = hist.dates.at(-1);
     const twr = hist.twr.at(-1) - 1, days = (Date.parse(end) - Date.parse(start)) / 86400_000;
@@ -290,7 +290,7 @@ function usePfPerf(pf, ccy) {
       line = hist.dates.map((dt, i) => { while (j + 1 < bt.length && bt[j + 1] <= dt) j++; const bv = bt[j] <= dt ? bc[j] : null; if (b0 == null && bv) b0 = bv; return { t: dt, p: hist.twr[i] - 1, b: b0 && bv ? bv / b0 - 1 : null }; });
     }
     return { twr, xirr: x, bench: b, start, line };
-  }, [px, pf.txs]);
+  }, [px, pf.txs, pf.cashAccount]);
   return { perf, bench };
 }
 
@@ -319,7 +319,7 @@ function PortfolioWidget({ w, set, edit }) {
   const [pfs] = usePersistent("portfolios", []);
   const list = Array.isArray(pfs) ? pfs : [];
   const pf = list.find((p) => p.id === w.pf) || list[0];
-  const ledger = useMemo(() => (pf ? runLedger(pf.txs || []) : null), [pf]);
+  const ledger = useMemo(() => (pf ? runLedger(pf.txs || [], { cashAccount: pf.cashAccount === true }) : null), [pf]);
   const ids = ledger ? [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)) : [];
   const live = useLiveQuotes(ids).quotes;
   // one currency per portfolio here (no FX on the home page): the full page converts properly
@@ -372,7 +372,7 @@ function PfPerfWidget({ w, set, edit }) {
   const [pfs] = usePersistent("portfolios", []);
   const list = Array.isArray(pfs) ? pfs : [];
   const pf = list.find((p) => p.id === w.pf) || list[0];
-  const ledger = useMemo(() => (pf ? runLedger(pf.txs || []) : null), [pf]);
+  const ledger = useMemo(() => (pf ? runLedger(pf.txs || [], { cashAccount: pf.cashAccount === true }) : null), [pf]);
   const ids = ledger ? [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)) : [];
   const live = useLiveQuotes(ids).quotes;
   const hold = useMemo(() => (ledger ? holdings(ledger, { quote: (r) => {

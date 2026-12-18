@@ -50,3 +50,17 @@ test("live price and previous close lines are created once, updated in place, re
   syncLiveLines(h, s2, { price: 1, prevClose: null, live: true }); // a rebuilt chart (new series) gets fresh lines
   assert.deepEqual(Object.keys(h.lines), ["live"]);
 });
+
+test("an RSI whose input is another RSI sits BELOW the base RSI (18 Dec 2026)", () => {
+  const panes = [{ key: "rsi~b", chain: "rsi" }, { key: "macd" }, { key: "rsi" }];
+  assert.deepEqual(orderPanes(panes).map((p) => p.key), ["macd", "rsi", "rsi~b"]);
+});
+
+import { indicatorSources } from "../src/lib/indicatorSources.js";
+test("moving-average input: only Price until an indicator is on the chart, then that indicator", () => {
+  assert.deepEqual(indicatorSources({}, ""), []);
+  assert.deepEqual(indicatorSources({ ma: { on: true } }, "ma"), []);
+  assert.deepEqual(indicatorSources({ rsi: { on: true } }, ""), [["rsi", "RSI"]]);
+  assert.deepEqual(indicatorSources({ rsi: { on: true }, "rsi~x": { on: true, params: { source: "rsi" } } }, "").map((x) => x[0]), ["rsi", "rsi2"]);
+  assert.deepEqual(indicatorSources({ rsi: { on: true } }, "rsi"), []); // an RSI cannot be built on itself
+});

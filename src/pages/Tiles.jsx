@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { navigate } from "../lib/router.js";
+import { isInhouse } from "../lib/audience.js";
 import { ChartLayoutToggle } from "../components/ChartLayoutToggle.jsx";
 import { Seg, Check, Badge, Loading, Empty } from "../components/ui.jsx";
 import { ChartSync } from "../components/TvChart.jsx";
@@ -122,13 +123,17 @@ export default function Tiles({ route }) {
     if (!sec) { set({ refs: [route.query.inst] }); return; }
     const peers = selectTiles(d.secs, { country: sec.country, group: { level: "industryGroup", name: sec.industryGroup }, n: 8 }).filter((x) => x.id !== sec.id).slice(0, 7);
     const n = Math.max(2, Math.min(4, +route.query.cols || 0)) || null;
-    set({ ...(route.query.cols ? { cols: n } : {}), ...(route.query.tf ? { tf: route.query.tf, tileTf: {} } : {}), refs: [`s:${sec.id}`, ...peers.map((x) => `s:${x.id}`)], title: `${sec.symbol} and its ${sec.industryGroup} peers · ${sec.country}`, format: route.query.mode?.includes("ACC") ? "ACC" : "MMA", relative: route.query.mode?.startsWith("RSC") || s.relative });
+    // the layout buttons on a chart (2 / 3 / 4 per row) ask for exactly that many charts: that stock and the next largest peers, never the whole peer list
+    const wanted = route.query.cols ? peers.slice(0, n - 1) : peers;
+    set({ ...(route.query.cols ? { cols: n } : {}), ...(route.query.tf ? { tf: route.query.tf, tileTf: {} } : {}), refs: [`s:${sec.id}`, ...wanted.map((x) => `s:${x.id}`)], title: `${sec.symbol} and its ${sec.industryGroup} peers · ${sec.country}`, format: route.query.mode?.includes("ACC") ? "ACC" : "MMA", relative: route.query.mode?.startsWith("RSC") || s.relative });
   }, [route.query.inst]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refs = useMemo(() => s.refs.map((k) => decodeRef(k, d)).filter(Boolean), [s.refs, d]);
   const benchRef = useMemo(() => (s.bench ? decodeRef(s.bench, d) : null), [s.bench, d]);
-  const mode = s.relative ? (s.format === "ACC" ? "RSCACC" : "RSCMMA") : (s.format === "ACC" ? "RSIACC" : "RSIMMA");
-  const view = useMemo(() => ({ ...DEFAULT_VIEW, log: s.log, price: s.price, short: s.format !== "PLAIN", long: s.format !== "PLAIN" }), [s.log, s.price, s.format]);
+  // RSI MMA / ACC are internal set-ups: outside members get plain price tiles only
+  const fmt = isInhouse() ? s.format : "PLAIN";
+  const mode = s.relative ? (fmt === "ACC" ? "RSCACC" : "RSCMMA") : (fmt === "ACC" ? "RSIACC" : "RSIMMA");
+  const view = useMemo(() => ({ ...DEFAULT_VIEW, log: s.log, price: s.price, short: fmt !== "PLAIN", long: fmt !== "PLAIN" }), [s.log, s.price, fmt]);
 
   useChartKeys({ onTf: (tf) => set({ tf, tileTf: {} }), onSearch: (ch) => setPicking({ index: null, initial: ch }) });
 
@@ -179,7 +184,7 @@ export default function Tiles({ route }) {
   const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: s.title || "Multi-tile screen", subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` }).toBlob(res, "image/png"); });
   const savePicture = async (kind) => {
     if (!gridRef.current) return;
-    const title = `${s.title || "Multi-tile screen"} · ${tfLabel(s.tf)} · ${s.relative ? `relative to ${benchRef?.label || "comparison"}` : "absolute"} · ${s.format}`;
+    const title = `${s.title || "Multi-tile screen"} · ${tfLabel(s.tf)} · ${s.relative ? `relative to ${benchRef?.label || "comparison"}` : "absolute"} · ${fmt}`;
     const c = captureStack(gridRef.current, { title, subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` });
     const name = `tiles_${(s.title || "screen").replace(/[^\w]+/g, "_").slice(0, 40)}_${s.tf}`;
     if (kind === "png") await savePng(c, `${name}.png`); else await savePdf(c, `${name}.pdf`, { footer: title });
@@ -227,7 +232,7 @@ export default function Tiles({ route }) {
         <button className={`btn sm ${Object.values(studies).some((x) => x?.on) ? "primary" : ""}`} onClick={() => setTrayOpen(!trayOpen)} title="Add any indicator from the library to every tile (ƒ on a tile gives that tile its own)">Indicators (all tiles){Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""} ▾</button>
         <Seg value={s.relative ? "rel" : "abs"} options={[{ value: "abs", label: "Absolute price" }, { value: "rel", label: "Relative" }]} onChange={(x) => set({ relative: x === "rel" })} />
         {s.relative && <><span className="small muted">vs</span><InstrumentPicker value={benchRef ? { label: benchRef.label } : null} onChange={(r) => set({ bench: r ? encodeRef(r) : null })} placeholder="Each stock's benchmark (BSE 500 / S&P 500)" width={240} category={false} />{benchRef && <button className="btn sm ghost" title="Back to each stock's own benchmark" onClick={() => set({ bench: null })}>✕</button>}</>}
-        <Seg value={s.format} options={[{ value: "MMA", label: "MMA" }, { value: "ACC", label: "ACC" }, { value: "PLAIN", label: "Plain" }]} onChange={(format) => set({ format })} />
+        {isInhouse() && <Seg value={s.format} options={[{ value: "MMA", label: "MMA" }, { value: "ACC", label: "ACC" }, { value: "PLAIN", label: "Plain" }]} onChange={(format) => set({ format })} />}
         {!s.relative && <select className="input sm" value={s.price} onChange={(e) => set({ price: e.target.value })} title="Price as a line (green up / red down), bars or candles">{PRICE_STYLES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>}
         <Check checked={s.log} onChange={(x) => set({ log: x })}>Log</Check>
         <Check checked={s.rsi} onChange={(x) => set({ rsi: x })}>RSI pane</Check>

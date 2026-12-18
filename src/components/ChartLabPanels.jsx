@@ -20,12 +20,19 @@ const HIST_ONLY = new Set(["cmf", "elder", "force", "chaikinOsc", "coppock", "vo
 const UPDOWN = (s) => ["psar", "supertrend", "pivots", "ppo", "macd"].includes(s.key) || HIST_ONLY.has(s.key) || ("hi" in (s.params || {}));
 const UP_TITLE = (s) => (["psar", "supertrend"].includes(s.key) ? "Colour when the trend is up / down" : s.key === "pivots" ? "Support (S) / resistance (R) lines" : HIST_ONLY.has(s.key) || s.key === "ppo" ? "Bars above / below zero" : "Lower / upper level lines");
 import { indexAt, baseKey, isCopyKey } from "../lib/chartOverlays.js";
+import { indicatorSources } from "../lib/indicatorSources.js";
 import { ShareButton } from "./Share.jsx";
 
 const pct = (v, d = 2) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(d)}%`);
 
+/** Indicators a moving average / indicator can be built on: none until another indicator is on the chart, then only those on it (plus the
+ *  one already chosen, so an old saved layout still reads). Price is always offered by the caller. */
+function IndicatorSources({ studies = {}, selfKey = "", current }) {
+  const items = indicatorSources(studies, selfKey, current);
+  return items.length ? <optgroup label="Indicator">{items.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup> : null;
+}
 /** One indicator's settings: its periods / levels, price source, line width and colours. */
-function StudySettings({ s, st, set }) {
+function StudySettings({ s, st, set, studies = {}, selfKey = "" }) {
   const params = { ...s.params, ...(st.params || {}) };
   const keys = Object.keys(params);
   return (
@@ -41,7 +48,7 @@ function StudySettings({ s, st, set }) {
       })}
       {SOURCE_STUDIES.has(s.key) && <label className="small muted stack" style={{ gap: 2 }} title={s.pane === "price" ? "Price used" : "What the indicator is computed on: price, the RSI, the RSI of RSI, or RSC against the comparison series"}>{s.pane === "price" ? "price used" : "input"}<select className="input sm" value={params.source || "close"} onChange={(e) => set(s.key, { params: { ...params, source: e.target.value } })}>
         <optgroup label="Price">{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</optgroup>
-        {(s.pane !== "price" || /^ma\d?$/.test(s.key)) && <optgroup label="Indicator">{DERIVED_SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup>}
+        {(s.pane !== "price" || /^ma\d?$/.test(s.key)) && <IndicatorSources studies={studies} selfKey={selfKey} current={params.source} />}
       </select></label>}
       {!HIST_ONLY.has(s.key) && s.key !== "pivots" && <label className="small muted stack" style={{ gap: 2 }} title="Line width">line width<select className="input sm" value={st.width || ""} onChange={(e) => set(s.key, { width: e.target.value })}><option value="">auto</option>{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select></label>}
       {!["psar", "supertrend"].includes(s.key) && !HIST_ONLY.has(s.key) && <label className="small muted stack" style={{ gap: 2 }}>colour<input type="color" value={st.color || (s.key === "pivots" ? "#e5e7eb" : "#38bdf8")} onChange={(e) => set(s.key, { color: e.target.value })} title={s.key === "pivots" ? "Colour of the pivot (P) line" : "Colour of the main line"} /></label>}
@@ -63,7 +70,7 @@ export function StudiesPanel({ studies = {}, onChange }) {
   const setMas = (list) => onChange({ ...studies, mas: list });
   const list = STUDIES.filter((s) => s.key !== "avwap");
   // ma2 / ma3 were the second and third moving average before copies existed: still drawn and listed when on, not offered
-  const offered = list.filter((s) => !["ma2", "ma3"].includes(s.key) || studies[s.key]?.on);
+  const offered = list.filter((s) => !["ma2", "ma3", "rsi2"].includes(s.key) || studies[s.key]?.on);   // rsi2 (stand-alone RSI of RSI) is not offered: add an RSI and pick RSI as its input
   const byKey = new Map(list.map((x) => [x.key, x]));
   const activeKeys = Object.keys(studies).filter((k) => k !== "mas" && studies[k]?.on && byKey.has(baseKey(k)));
   const copiesOf = (base) => activeKeys.filter((k) => baseKey(k) === base);
@@ -96,14 +103,14 @@ export function StudiesPanel({ studies = {}, onChange }) {
       </div>
       <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
         <div className="small" style={{ marginBottom: 6 }}><b>Indicator settings · {isOn ? labelOf(selK) : s.label}</b> <span className="muted">{s.pane === "price" ? "(drawn on the price chart)" : "(drawn in its own panel)"}{isOn ? "" : " · not on the chart yet"}</span></div>
-        <StudySettings s={s} st={st} set={(_k, patch) => set(selK, patch)} />
+        <StudySettings s={s} st={st} set={(_k, patch) => set(selK, patch)} studies={studies} selfKey={selK} />
       </div>
       {activeKeys.length > 0 && <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
         <span className="small muted">On the chart:</span>
         {activeKeys.map((k) => <span key={k} className={`badge${k === selK ? " g" : ""}`} style={{ cursor: "pointer", display: "inline-flex", gap: 6, alignItems: "center" }} onClick={() => setSelK(k)} title="Click to change its settings">{labelOf(k)}<a href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); drop(k); }} title="Remove">✕</a></span>)}
         <button className="btn sm ghost" onClick={() => { onChange(Object.fromEntries(Object.entries(studies).filter(([k]) => !isCopyKey(k)).map(([k, v]) => [k, k === "mas" ? [] : { ...v, on: false }]))); setSelK(base); }}>Remove all</button>
       </div>}
-      <CustomMas mas={mas} setMas={setMas} />
+      <CustomMas mas={mas} setMas={setMas} studies={studies} />
       <div className="small muted">Calculated on the candles of the chart's timeframe (a weekly ADX uses weekly candles). Anchored VWAP and anchored volume profile are drawing tools in the Chart lab.</div>
     </div>
   );
@@ -111,7 +118,7 @@ export function StudiesPanel({ studies = {}, onChange }) {
 
 const MA_COLOURS = ["#38bdf8", "#f59e0b", "#a78bfa", "#22c55e", "#f43f5e", "#e5e7eb", "#14b8a6", "#eab308"];
 /** Custom moving averages on the price chart: add as many as wanted, each Simple / Exponential (or another type), any period and colour. */
-function CustomMas({ mas, setMas }) {
+function CustomMas({ mas, setMas, studies = {} }) {
   // nothing is pre-filled: the type, the period and the price used are the user's own choice (owner 2026-12-08)
   const [draft, setDraft] = useState({ kind: "", n: "", source: "" });
   const upd = (id, patch) => setMas(mas.map((m) => (m.id === id ? { ...m, ...patch } : m)));
@@ -120,7 +127,7 @@ function CustomMas({ mas, setMas }) {
   const ready = !!draft.kind && !!draft.source && periods.length > 0 && periods.every((n) => n >= 1 && n <= 2000);
   const add = () => { if (!ready) return; setMas([...mas, ...periods.map((n, i) => ({ id: uid(), on: true, kind: draft.kind, n, source: draft.source, color: MA_COLOURS[(mas.length + i) % MA_COLOURS.length], width: 2 }))]); setDraft({ kind: "", n: "", source: "" }); };
   const kindSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}{CUSTOM_MA_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>;
-  const srcSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}<optgroup label="Price">{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</optgroup><optgroup label="Indicator (own pane)">{DERIVED_SOURCES.map(([x, l]) => <option key={x} value={x}>{l}</option>)}</optgroup></select>;
+  const srcSel = (v, on, blank) => <select className="input sm" value={v} onChange={(e) => on(e.target.value)}>{blank && <option value="">Choose…</option>}<optgroup label="Price">{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</optgroup><IndicatorSources studies={studies} current={v} /></select>;
   return (
     <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
       <div className="small" style={{ marginBottom: 6 }}><b>Moving averages (as many as you like)</b> <span className="muted">(on the price chart, or on the RSI / RSC pane when the price used is RSI / RSC; add as many as you like, they all share that pane. Saved to your account.)</span></div>

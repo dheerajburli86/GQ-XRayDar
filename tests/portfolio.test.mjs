@@ -311,3 +311,67 @@ test("IB Trade Confirmation Flex: title line above the header, 20241001;093629 d
   assert.equal(r.txs[0].qty, 5);
   assert.equal(r.txs[0].fees, 1.0003);
 });
+
+// ---- Cash account (18 Dec 2026): buys take cash out, sales put it back, overdraft allowed, TWRR on equity ----
+const S = (px) => new Map([["A", { time: px.map((x) => x[0]), close: px.map((x) => x[1]), currency: "INR" }]]);
+test("cash account: deposit, buy and sell move cash; a buy beyond the cash is an overdraft", () => {
+  const txs = [
+    { date: "2026-01-01", type: "cash_in", amount: 1000 },
+    { date: "2026-01-02", type: "buy", ref: "A", qty: 20, price: 100 },     // 2000 out of cash: -1000
+    { date: "2026-01-05", type: "sell", ref: "A", qty: 10, price: 110 },    // +1100: 100
+  ];
+  const led = runLedger(txs, { cashAccount: true });
+  const h = holdings(led, { quote: () => ({ price: 110, currency: "INR" }) });
+  assert.ok(near(h.totals.cash, 100));
+  const led2 = runLedger(txs.slice(0, 2), { cashAccount: true });
+  assert.ok(near(holdings(led2, { quote: () => ({ price: 100 }) }).totals.cash, -1000));
+});
+
+test("cash account without any deposit: cash is shown (negative) even when no cash in / out exists", () => {
+  const led = runLedger([{ date: "2026-01-02", type: "buy", ref: "A", qty: 1, price: 50 }], { cashAccount: true });
+  assert.equal(led.cashMode, true);
+  assert.ok(near(holdings(led, { quote: () => ({ price: 50 }) }).totals.cash, -50));
+  assert.equal(runLedger([{ date: "2026-01-02", type: "buy", ref: "A", qty: 1, price: 50 }]).cashMode, false);
+});
+
+test("TWRR: a deposit or withdrawal is not performance, buys / sells are not flows", () => {
+  const px = S([["2026-01-01", 100], ["2026-01-02", 100], ["2026-01-03", 110], ["2026-01-04", 110], ["2026-01-05", 110]]);
+  const txs = [
+    { date: "2026-01-01", type: "cash_in", amount: 1000 },
+    { date: "2026-01-02", type: "buy", ref: "A", qty: 10, price: 100 },   // 1000: cash 0, holdings 1000
+    { date: "2026-01-03", type: "cash_in", amount: 1000 },                // deposit on the +10% day, at the close
+    { date: "2026-01-04", type: "sell", ref: "A", qty: 10, price: 110 },  // sale: cash only
+    { date: "2026-01-05", type: "cash_out", amount: 500 },
+  ];
+  const h = valueHistory(txs, px, { cashAccount: true });
+  const last = h.twr[h.twr.length - 1];
+  assert.ok(near(last, 1.1, 1e-9), `twr ${last}`);                       // +10% on the first 1000, nothing else
+  assert.deepEqual(h.undefinedDays, []);
+});
+
+test("TWRR with overdraft: return is on equity (holdings + negative cash), closed positions keep their result", () => {
+  const px = S([["2026-01-01", 100], ["2026-01-02", 100], ["2026-01-03", 120], ["2026-01-04", 120]]);
+  const txs = [
+    { date: "2026-01-01", type: "cash_in", amount: 1000 },
+    { date: "2026-01-02", type: "buy", ref: "A", qty: 20, price: 100 },   // 2000: cash -1000, equity 1000
+    { date: "2026-01-03", type: "sell", ref: "A", qty: 20, price: 120 },  // closed: cash 1400, equity 1400
+  ];
+  const h = valueHistory(txs, px, { cashAccount: true });
+  assert.ok(near(h.value[h.value.length - 1], 1400));
+  assert.ok(near(h.twr[h.twr.length - 1], 1.4, 1e-9));                   // 20 shares x +20 on 1000 of equity = +40%
+  assert.ok(near(h.cash[h.cash.length - 1], 1400));
+});
+
+test("TWRR with no equity at all (only an overdraft) is left flat and reported, never NaN", () => {
+  const px = S([["2026-01-02", 100], ["2026-01-03", 110]]);
+  const h = valueHistory([{ date: "2026-01-02", type: "buy", ref: "A", qty: 10, price: 100 }], px, { cashAccount: true });
+  assert.ok(h.twr.every(Number.isFinite));
+  assert.ok(h.undefinedDays.length >= 1);
+});
+
+test("import: a symbol that is not in the database is reported and the other rows still import", () => {
+  const csv = "Date,Symbol,Type,Quantity,Price\n2026-01-02,AAA,buy,10,100\n2026-01-02,ZZZNOTHERE,buy,5,50\n2026-01-03,AAA,sell,5,110\n";
+  const r = parseTradesCsv(csv, (x) => (x.symbol === "AAA" ? "s:1" : null));
+  assert.equal(r.txs.length, 2);
+  assert.ok(r.missing.includes("ZZZNOTHERE"));
+});

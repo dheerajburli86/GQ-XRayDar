@@ -6,18 +6,20 @@ import { usePersistent } from "./storage.js";
 
 const base = (k) => String(k).split("~")[0];
 const isRsi = (k) => base(k) === "rsi" || base(k) === "avg-rsi";
-const isRsiOfRsi = (k) => base(k) === "rsi2";
+const isBaseRsi = (p) => isRsi(p.key) && p.chain !== "rsi";
+// a chained RSI (an RSI whose input is another RSI) carries chain: "rsi"; the old stand-alone rsi2 pane counts the same
+const isRsiOfRsi = (p) => base(p.key) === "rsi2" || p.chain === "rsi";
 
 /** panes: [{ key, ... }] -> the same panes in display order. saved = keys the person has arranged (unknown keys are ignored). */
 export function orderPanes(panes, saved = []) {
   let list = (panes || []).slice();
   // RSI of RSI right after the last RSI pane
-  const lastRsi = list.reduce((a, p, i) => (isRsi(p.key) ? i : a), -1);
+  const lastRsi = list.reduce((a, p, i) => (isBaseRsi(p) ? i : a), -1);
   if (lastRsi >= 0) {
-    const mis = list.filter((p, i) => isRsiOfRsi(p.key) && i < lastRsi);
+    const mis = list.filter((p, i) => isRsiOfRsi(p) && i < lastRsi);
     if (mis.length) {
       const rest = list.filter((p) => !mis.includes(p));
-      const at = rest.reduce((a, p, i) => (isRsi(p.key) ? i : a), -1);
+      const at = rest.reduce((a, p, i) => (isBaseRsi(p) ? i : a), -1);
       rest.splice(at + 1, 0, ...mis);
       list = rest;
     }
