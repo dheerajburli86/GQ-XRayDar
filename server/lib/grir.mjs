@@ -82,10 +82,15 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
       if (rows[0]) return rows[0];
     }
     // cache miss: draft once from the heatmap's stored "about" text, flagged unverified until Shankar's office audits it
-    const about = String(inst?.company_about || "").replace(/\s+/g, " ").trim();
+    let about = String(inst?.company_about || "").replace(/\s+/g, " ").trim();
+    let from = "the company's stored profile";
+    if (!about && inst?.id) {   // no stored "about" text: the FMP company profile description
+      const { rows } = await pool.query(`select profile->>'description' as d from fundamentals where instrument_id = $1::uuid and profile->>'description' is not null limit 1`, [inst.id]).catch(() => ({ rows: [] }));
+      about = String(rows[0]?.d || "").replace(/\s+/g, " ").trim(); from = "the FMP company profile";
+    }
     if (!about || !key) return null;
     const words = about.split(" "), text = words.length > 80 ? `${words.slice(0, 80).join(" ").replace(/[,;:]$/, "")}…` : about;
-    const draft = { isin: key, description_text: text, source: "auto-draft from the company's stored profile (unverified)", verified_by: null };
+    const draft = { isin: key, description_text: text, source: `auto-draft from ${from} (unverified)`, verified_by: null };
     await pool.query(`insert into tas_company_description (isin, nse_symbol, description_text, source, verified_by, updated_at)
                       values ($1, $2, $3, $4, null, now()) on conflict (isin) do nothing`, [key, inst?.symbol?.replace(/-(EQ|BE|BZ|ST|SM)$/, "") || null, text, draft.source]).catch(() => {});
     return draft;
