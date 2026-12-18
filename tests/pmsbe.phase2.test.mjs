@@ -52,3 +52,15 @@ test("delete: archive hides the portfolio, reverse-all reverses everything, both
   await assert.rejects(() => svc.archivePortfolio(other, p.id, { reason: "x" }), (e) => e.status === 403);
   await svc.archivePortfolio(m, p.id, { reason: "not needed" }); assert.equal((await svc.listPortfolios(m)).length, 0);
 });
+
+test("provision: period close needs a second person only when the policy switch is on; fees are 0 by default", async () => {
+  const on = { ...(await import("../engine/pmsbe/defaults.js")).POLICY }; on.approval = { ...on.approval, periodCloseSecondApprover: true };
+  const svc = createPms({ store: memoryStore(), policy: on, now: () => new Date("2026-12-18T10:00:00Z"), log() {} });
+  const a = { id: "a", role: "analyst" }, b = { id: "b", role: "analyst" };
+  const p = await svc.createPortfolio(a, { name: "C" }); await svc.grant(a, p.id, { user_id: "b", level: "APPROVE" });
+  assert.equal((await svc.closePeriod(a, p.id, { start: "2026-11-01", end: "2026-11-30" })).state, "CLOSE_REQUESTED");
+  await svc.submitTransaction(a, { portfolio_id: p.id, transaction_type: "DEPOSIT", account_id: (await svc.addAccount(a, p.id, { name: "Z", cash_currencies: ["INR"] })).id, trade_date: "2026-11-15", amount: "10", currency: "INR", source_system: "BROKER", source_transaction_id: "X" }); // still open: posts
+  await assert.rejects(() => svc.closePeriod(a, p.id, { start: "2026-11-01", end: "2026-11-30" }), (e) => e.body?.code === "SELF_APPROVAL");
+  assert.equal((await svc.closePeriod(b, p.id, { start: "2026-11-01", end: "2026-11-30" })).state, "CLOSED");
+  assert.equal((await svc.accrueFees(a, p.id)).accrued_days, 0);
+});

@@ -69,7 +69,7 @@ export const POLICY = {
   derivatives: { mark: "OFFICIAL_SETTLEMENT", theoreticalAsOfficial: false, margin: "BROKER_STATEMENT", variationMarginDaily: true },
   prices: { hierarchy: ["OFFICIAL_CLOSE", "EVALUATED", "NAV", "LAST_TRADED", "MANUAL_FAIR_VALUE"], maxAgeDays: 4, outlierMovePct: 25, staleIsBlocking: true },
   risk: { lookback: 252, perYear: 252, confidence: [0.95, 0.99], horizons: [1, 10], limits: { maxPosition: 0.1, maxTop5: 0.45, maxSector: 0.3, minHoldings: 15, maxCash: 0.1, maxDrawdown: 0.2 } },
-  approval: { makerChecker: true, selfApproval: false, navApproval: true, importBatchApproval: "BATCH", closeCadence: "MONTHLY" },
+  approval: { makerChecker: true, selfApproval: false, navApproval: true, importBatchApproval: "BATCH", closeCadence: "MANUAL", periodCloseSecondApprover: false },
   nav: { movementWarnPct: 5, materialReconBreaks: 1 },
   settlement: { defaultDays: 2, rules: { EQUITY: 1, ETF: 1, BOND: 1, MF: 1, FUT: 0, OPT: 0, FX: 2 } },
 };

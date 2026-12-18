@@ -215,7 +215,7 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
     if (!ca) throw new LedgerError("NO_CASH_ACCOUNT", `no ${currency} cash account on account ${accountId}`);
     return ca;
   }
-  async function periodsOf(s, portfolioId) { return (await s.find("period", { portfolio_id: portfolioId })).map((p) => ({ start_date: p.period_start, end_date: p.period_end, status: p.state })); }
+  async function periodsOf(s, portfolioId) { return (await s.find("period", { portfolio_id: portfolioId })).map((p) => ({ start_date: p.period_start, end_date: p.period_end, status: p.state === "CLOSE_REQUESTED" ? "OPEN" : p.state })); }
 
   /** Posts an APPROVED transaction inside the caller's DB transaction. Every write below is part of ONE atomic unit with a unique key behind it. */
   async function postInTx(s, txn, user) {
@@ -438,12 +438,20 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
   }
 
   // ------------------------------------------------------------ periods
+  /** Closing is manual (Sir, 18 Dec 2026: no monthly rule for now). Provision: when policy.approval.periodCloseSecondApprover is true,
+   *  the first person only REQUESTS the close and a different person completes it. */
   async function closePeriod(user, portfolioId, { start, end, lock = false }) {
     await need(user, portfolioId, "APPROVE");
     return store.tx(async (s) => {
-      const ex = (await s.find("period", { portfolio_id: portfolioId, period_start: start }))[0];
-      const state = lock ? "LOCKED" : "CLOSED", pr = ex ? await s.update("period", ex.id, { state, closed_by: user.id, closed_at: stamp() }) : await s.insert("period", { portfolio_id: portfolioId, period_start: start, period_end: end, state, closed_by: user.id, closed_at: stamp() });
-      await audit(s, user, lock ? "period.lock" : "period.close", "period", pr.id, portfolioId, { start, end }); return pr;
+      const ex = (await s.find("period", { portfolio_id: portfolioId, period_start: start }))[0], second = policy.approval.periodCloseSecondApprover;
+      let state = lock ? "LOCKED" : "CLOSED";
+      if (second) {
+        if (ex?.state === "CLOSE_REQUESTED") { if (ex.closed_by === user.id) throw new HttpError(403, "a different person must complete the close", { code: "SELF_APPROVAL" }); }
+        else state = "CLOSE_REQUESTED";
+      }
+      const row = { portfolio_id: portfolioId, period_start: start, period_end: end, state, closed_by: ex?.state === "CLOSE_REQUESTED" ? ex.closed_by : user.id, closed_at: stamp() };
+      const pr = ex ? await s.update("period", ex.id, row) : await s.insert("period", row);
+      await audit(s, user, state === "CLOSE_REQUESTED" ? "period.close_requested" : lock ? "period.lock" : "period.close", "period", pr.id, portfolioId, { start, end }); return pr;
     });
   }
   async function reopenPeriod(user, portfolioId, { start, reason }) {
@@ -671,7 +679,7 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
   async function accrueFees(user, portfolioId, upTo = today()) {
     await need(user, portfolioId, "WRITE");
     return store.tx(async (s) => {
-      const sch = (await s.find("fee_schedule", { portfolio_id: portfolioId }))[0]; if (!sch) throw new HttpError(422, "set a fee schedule first", { code: "NO_SCHEDULE" });
+      const sch = (await s.find("fee_schedule", { portfolio_id: portfolioId }))[0]; if (!sch) return { accrued_days: 0, note: "no fee schedule set: fees are 0 by default" };
       const snaps = (await s.find("nav_snapshot", { portfolio_id: portfolioId })).filter((x) => x.as_of >= sch.effective_from && x.as_of <= upTo).sort((a, b) => (a.as_of < b.as_of ? -1 : 1));
       const have = new Set((await s.find("fee_accrual", { portfolio_id: portfolioId, kind: "MGMT" })).map((a) => a.accrual_date)); let made = 0, prev = null;
       for (const sn of snaps) {

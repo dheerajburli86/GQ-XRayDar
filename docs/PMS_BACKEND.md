@@ -31,3 +31,5 @@ Live broker / exchange connectors, SPAN margin (margin is an estimate), alert de
 - **Short selling** is wanted. NOT built: the ledger has no short-position accounts yet, so a sale beyond holdings is still refused.
 - **Monthly close with a second approver**: no answer yet, still a proposed default.
 - **Delete**: every delete in the app asks twice (`src/lib/confirmTwice.js`). Portfolio Manager and Watchlists etc. truly delete; the PMS ledger never erases, so "delete portfolio" archives it (hidden, records kept) and "delete all transactions" reverses every one with a reason (admin only, audited).
+- **Period close** (Sir, 18 Dec): not a monthly rule for now. The close is manual. Provision kept: `policy.approval.periodCloseSecondApprover` (default false); when true, one person requests the close and a different person completes it.
+- **Fees** are 0 by default; the user sets management %, performance % and hurdle % per portfolio. With no schedule nothing accrues.
