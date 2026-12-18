@@ -58,6 +58,9 @@ import { createExchangeHistory } from "./lib/exchangeHistory.mjs";
 import { createChannels, webhookAllowed } from "./lib/channels.mjs";
 import { registerPublicApi, attachStream, API_ENDPOINTS } from "./lib/publicApi.mjs";
 import { ROLES, need, can } from "./lib/rbac.mjs";
+import { createPms } from "./lib/pmsBackend.mjs";
+import { pgStore } from "./lib/pmsStore.mjs";
+import { registerPmsRoutes } from "./lib/pmsRoutes.mjs";
 import { createAuthAdmin } from "./lib/authAdmin.mjs";
 import { createCommunity, AGENT_SOURCES, SHARE_KINDS, normaliseAccess } from "./lib/community.mjs";
 import { MODEL_VERSIONS, ENGINE_VERSION } from "../engine/versions.js";
@@ -113,6 +116,11 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const liveIdx = live.ingest ? createLiveIndices({ pool, live, apiKey: (cfg.env || process.env).FMP_API_KEY, fetchImpl, log }) : null;
   const limiter = new RateLimiter(cfg.rateLimitPerMin);
   const r = createRouter();
+  // Institutional PMS backend (/api/v1): ledger, cash, positions, NAV, performance, risk, reconciliation. Needs the 20261218 migration.
+  const pms = createPms({ store: pgStore(pool, pg), log });
+  let pmsInstalled = null;
+  const pmsReady = async () => { if (pmsInstalled) return true; try { const { rows } = await pool.query("select to_regclass('tas_pms_txn') t"); pmsInstalled = !!rows[0]?.t; } catch { pmsInstalled = false; } return pmsInstalled; };
+  registerPmsRoutes(r, { svc: pms, auth, readJson, need, ready: pmsReady });
   const started = Date.now();
   const httpStats = new Map(); // route -> {n, errors, ms: [recent latencies]}
   let stream = null;
@@ -994,6 +1002,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const guard = (k, fn) => async () => { if (busy[k]) return; busy[k] = true; try { await fn(); } catch (e) { log(`[jobs] ${k}: ${e.message}`); } finally { busy[k] = false; } };
   function startJobs() {
     if (!cfg.jobsEnabled) { log("[jobs] JOBS_ENABLED=false: alerts, digests and tasks will not run here"); return; }
+    timers.push(setInterval(guard("pms-outbox", async () => { if (await pmsReady()) await pms.processOutbox(); }), 60_000)); // PMS outbox worker: retry, dead-letter, idempotent handlers
     groupBot.start(); // Team Group bot: its own token and poller
     shareBot.start(); // the share bot's own getUpdates poller (its own token): one replica only
     for (const b of Object.values(alertBots)) b.start(); // each alert bot polls its own token

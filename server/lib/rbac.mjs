@@ -14,6 +14,8 @@ export const PERMISSIONS = {
   tokens: ["admin", "analyst"],
   agent: ["admin", "analyst", "viewer"],
   audit_own: ["admin", "analyst", "viewer"],
+  pms_read: ["admin", "analyst", "viewer"],
+  pms_write: ["admin", "analyst"],
   admin: ["admin"],
 };
 export const can = (user, perm) => !!user && (PERMISSIONS[perm] || []).includes(user.role || "analyst");
