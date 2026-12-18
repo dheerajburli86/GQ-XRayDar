@@ -90,9 +90,62 @@ export function applyCorporateActions(daily, actions) {
  * The run is dropped (treated as a missing session) and reported; nothing else is changed.
  * Returns { bars, removed: [{ date, close, prev }] }.
  */
-export function removeBadPrints(daily, { jump = 1.8, back = 0.15, maxRun = 5 } = {}) {
+/**
+ * Mixed scales: two different instruments' bars stored under one id (String Metaverse, BSE 534535: closes of
+ * ~12 and ~1,190 alternate day by day for 20 months). A bad print comes straight back; this does not, so
+ * removeBadPrints cannot see it. Rule: flips of x8 or more (either way) that crowd into a window mark a mixed
+ * region; inside it the bars are split at the widest gap in log-close and only the side the LATEST bars sit on
+ * is kept. Bars before the region that belong to the dropped side are another company and are cut too.
+ * A series with fewer than `minFlips` such flips, or no clear gap, is returned untouched.
+ */
+export function dropMixedScale(daily, { factor = 8, window = 60, minFlips = 4 } = {}) {
   const c = daily?.close, n = c?.length || 0;
-  if (n < 3) return { bars: daily, removed: [] };
+  if (n < 30) return { bars: daily, removed: [] };
+  const flips = [];
+  for (let i = 1; i < n; i++) {
+    const p = c[i - 1], q = c[i];
+    if (!(p > 0) || !(q > 0)) continue;
+    const r = q / p;
+    if (r >= factor || r <= 1 / factor) flips.push(i);
+  }
+  if (flips.length < minFlips) return { bars: daily, removed: [] };
+  let s = -1, e = -1;
+  for (let k = 0; k + minFlips - 1 < flips.length; k++) {
+    if (flips[k + minFlips - 1] - flips[k] <= window) { s = flips[k]; break; }
+  }
+  for (let k = flips.length - 1; k - minFlips + 1 >= 0; k--) {
+    if (flips[k] - flips[k - minFlips + 1] <= window) { e = flips[k]; break; }
+  }
+  if (s < 0 || e < s) return { bars: daily, removed: [] };
+  const lo = Math.max(0, s - 1), hi = e; // region = [lo, hi]
+  const logs = [];
+  for (let i = lo; i <= hi; i++) if (c[i] > 0) logs.push(Math.log(c[i]));
+  logs.sort((a, b) => a - b);
+  let gap = 0, cut = 0;
+  for (let i = 1; i < logs.length; i++) if (logs[i] - logs[i - 1] > gap) { gap = logs[i] - logs[i - 1]; cut = (logs[i] + logs[i - 1]) / 2; }
+  if (gap < Math.log(factor)) return { bars: daily, removed: [] };
+  const tail = c.slice(Math.max(0, n - 20)).filter((x) => x > 0).map(Math.log).sort((a, b) => a - b);
+  const refLog = tail[Math.floor(tail.length / 2)];
+  const keepHigh = refLog > cut;
+  const onKept = (x) => (x > 0 && (Math.log(x) > cut) === keepHigh);
+  const drop = new Uint8Array(n);
+  const removed = [];
+  for (let i = lo; i <= hi; i++) if (!onKept(c[i])) { drop[i] = 1; removed.push({ date: daily.time[i], close: c[i], prev: c[i - 1] ?? null, why: "mixed_scale" }); }
+  // bars in front of the region on the dropped side belong to another company
+  if (lo > 0) {
+    const pre = c.slice(Math.max(0, lo - 10), lo).filter((x) => x > 0);
+    if (pre.length && pre.every((x) => !onKept(x))) for (let i = 0; i < lo; i++) { drop[i] = 1; removed.push({ date: daily.time[i], close: c[i], prev: c[i - 1] ?? null, why: "mixed_scale_before" }); }
+  }
+  if (!removed.length) return { bars: daily, removed };
+  const keep = (a) => (a ? Array.from(a).filter((_, j) => !drop[j]) : a);
+  return { bars: { ...daily, time: keep(daily.time), open: keep(daily.open), high: keep(daily.high), low: keep(daily.low), close: keep(daily.close), volume: keep(daily.volume) }, removed };
+}
+
+export function removeBadPrints(daily0, { jump = 1.8, back = 0.15, maxRun = 5 } = {}) {
+  const mixed = dropMixedScale(daily0);
+  const daily = mixed.bars;
+  const c = daily?.close, n = c?.length || 0;
+  if (n < 3) return { bars: daily, removed: mixed.removed };
   const drop = new Uint8Array(n);
   const removed = [];
   let i = 1;
@@ -116,9 +169,9 @@ export function removeBadPrints(daily, { jump = 1.8, back = 0.15, maxRun = 5 } =
     }
     i++;
   }
-  if (!removed.length) return { bars: daily, removed };
+  if (!removed.length) return { bars: daily, removed: mixed.removed };
   const keep = (a) => (a ? Array.from(a).filter((_, j) => !drop[j]) : a);
-  return { bars: { ...daily, time: keep(daily.time), open: keep(daily.open), high: keep(daily.high), low: keep(daily.low), close: keep(daily.close), volume: keep(daily.volume) }, removed };
+  return { bars: { ...daily, time: keep(daily.time), open: keep(daily.open), high: keep(daily.high), low: keep(daily.low), close: keep(daily.close), volume: keep(daily.volume) }, removed: [...mixed.removed, ...removed] };
 }
 
 /**

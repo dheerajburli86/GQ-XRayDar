@@ -85,3 +85,16 @@ test("corporate action is skipped when the prices are already adjusted", () => {
   assert.equal(cons.applied.length, 1);
   assert.equal(cons.bars.close[0], 100);
 });
+test("mixed scales: two instruments under one id are split, the side the latest bars sit on is kept (String Metaverse)", () => {
+  const c = [];
+  for (let i = 0; i < 40; i++) c.push(1500 + i);            // another company, pure high scale
+  for (let i = 0; i < 80; i++) c.push(i % 5 === 4 ? 1200 + i : 10 + i * 0.05); // alternating scales
+  for (let i = 0; i < 30; i++) c.push(8 + (i % 3) * 0.1);   // pure low scale to the end
+  const t = c.map((_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10));
+  const r = removeBadPrints({ time: t, open: [...c], high: [...c], low: [...c], close: [...c], volume: c.map(() => 1) });
+  assert.ok(r.bars.close.every((x) => x < 100), "only the low side stays");
+  assert.equal(r.bars.close.length, 64 + 30);
+  // a normal series with one x10 spike that comes back is not a mixed region
+  const ok = removeBadPrints(mk([10, 10.1, 10.2, 100, 10.3, 10.4, 10.5, 10.6]));
+  assert.deepEqual(ok.bars.close, [10, 10.1, 10.2, 10.3, 10.4, 10.5, 10.6]);
+});
