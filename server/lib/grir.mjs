@@ -9,7 +9,7 @@ import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import JSZip from "jszip";
 import { jsPDF } from "jspdf";
 import { chooseTimeframes, deriveFromQfr, tordCalc, returnCalc, pfrfStars, boxContents, checkStock, qfrTable, stockResult, GRIR_VERSION } from "../../engine/grir.js";
-import { grirSeries, drawGrirChart, drawIptPanel, GRIR_W, GRIR_H_ANNOTATED, GRIR_H_CLEAN, GRIR_H_RSC } from "../../engine/grirRender.js";
+import { grirSeries, drawGrirChart, GRIR_W, GRIR_H_ANNOTATED, GRIR_H_CLEAN, GRIR_H_RSC } from "../../engine/grirRender.js";
 import { qfrFromProwess } from "../../engine/prowessFinancials.js";
 import { investorSheet } from "../../engine/grirSheet.js";
 import { HttpError } from "./http.mjs";
@@ -183,14 +183,8 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
         } else warnings.push("RSC charts not drawn: no index history for this market");
       } catch (e) { warnings.push(`RSC charts not drawn: ${e.message}`); }
     }
-    let iptH = 0;
-    if (layout !== "classic") {                       // IPT details as their own panel (row 2, left)
-      const probe = createCanvas(GRIR_W, 10).getContext("2d");
-      iptH = drawIptPanel(probe, boxes, GRIR_FONTS, GRIR_W, false).h;
-      if (iptH > 0) { const cv = createCanvas(GRIR_W, iptH); drawIptPanel(cv.getContext("2d"), boxes, GRIR_FONTS, GRIR_W, true); pngs.ipt = cv.toBuffer("image/png"); }
-    }
     const result = { ...stockResult(s, calc, tfs), symbol, company_name: s.company_name || inst.name, layout: audit.placed || null, grir_version: GRIR_VERSION };
-    return { stock: s, inst, symbol, calc, tfs, pngs, qfr, result, ccy, sheet, iptH, layout: layout === "rsc" && pngs.rscW ? "rsc" : layout === "classic" ? "classic" : "tight" };
+    return { stock: s, inst, symbol, calc, tfs, pngs, qfr, result, ccy, sheet, layout: layout === "rsc" && pngs.rscW ? "rsc" : layout === "classic" ? "classic" : "tight" };
   }
 
   // ---- 1-page GRIR sheet (section 9) ----
@@ -215,15 +209,14 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
   function geom(r) {
     const lay = r.layout || "classic", y1 = HB + LBL, g = { lay, y1 };
     if (lay === "classic") { g.end = y1 + GRIR_H_ANNOTATED + M + LBL + GRIR_H_CLEAN; return g; }
-    // tight / rsc, row by row (full width, two columns of GRIR_W):
-    //   1 Weekly | Monthly   2 IPT details | About the company + QFR   [3 RSC Weekly | RSC Monthly (rsc only)]   last: Quarterly | Yearly (or Half-yearly)
+    // tight / rsc: two columns. Left: Weekly (annotated), Quarterly. Right: Monthly, About the company + QFR, Yearly (or Half-yearly).
+    // rsc adds RSC Weekly | RSC Monthly in one row underneath.
     const tbl = qfrTable(r.qfr), qfrH = tbl ? 30 + 8 + (tbl.body.length + 1) * 25 + 6 : 60;
-    g.y2 = y1 + GRIR_H_ANNOTATED + M + LBL;                        // row 2 top (Weekly is tall, with its annotations; About the company sits under Monthly)
-    g.qfrH = qfrH; g.h2 = Math.max(r.iptH || 0, qfrH);
-    let y = g.y2 + g.h2 + M;
-    if (lay === "rsc") { g.yR = y + LBL; y = g.yR + GRIR_H_RSC + M; }
-    g.yQ = y + LBL;                                               // Quarterly | Yearly
-    g.end = g.yQ + GRIR_H_CLEAN;
+    g.yQ = y1 + GRIR_H_ANNOTATED + M + LBL;                        // left: Quarterly
+    g.panel = { x: XR, y: y1 + GRIR_H_CLEAN + M, h: 120 + qfrH };  // right: description (120) + QFR table
+    g.yY = g.panel.y + g.panel.h + M + LBL;                        // right: Yearly / Half-yearly
+    g.end = Math.max(g.yQ + GRIR_H_CLEAN, g.yY + GRIR_H_CLEAN);
+    if (lay === "rsc") { g.yR = g.end + M + LBL; g.end = g.yR + GRIR_H_RSC; }
     return g;
   }
   function sheetHeight(r) {
@@ -355,18 +348,17 @@ export function createGrir({ pool, data, log = console.log, provider = null }) {
       doc.text("* TORD* basis: 30% CAGR 5-year target (3.71293 × the IPT price). Figures in ₹ crore. GQ XRayDar GRIR sheet.", M + 10, H - M - 8);
       return;
     }
-    // tight / rsc, row by row. Row 1 (Weekly with its annotations | Monthly) was drawn above.
-    tab("IPT details", M, g.y2); tab("QFR", XR, g.y2); tab("About the company", XR, y1 + GRIR_H_CLEAN + M + LBL);
-    if (r.pngs.ipt) doc.addImage(new Uint8Array(r.pngs.ipt), "PNG", M, g.y2, GRIR_W, r.iptH, undefined, "FAST");
-    describe(XR, y1 + GRIR_H_CLEAN + M + LBL, GRIR_W, 15);                // About the company: in the space under Monthly
-    doc.setFillColor(255, 255, 255); doc.rect(XR, g.y2, GRIR_W, g.qfrH, "F");
-    drawQfr(doc, r, XR, g.y2, GRIR_W, { band: 30, row: 25, fs: 11.5, w0: 112, bandFs: 14 });
-    if (g.lay === "rsc") {                                              // row 3: RSC Weekly | RSC Monthly, directly before Quarterly / Yearly
+    // tight / rsc: Weekly + Monthly are drawn above; Quarterly under Weekly, description + QFR under Monthly, Yearly under them.
+    const p = g.panel;
+    describe(p.x, p.y, GRIR_W, 15);
+    doc.setFillColor(255, 255, 255); doc.rect(p.x, p.y + 120, GRIR_W, g.panel.h - 120, "F");
+    drawQfr(doc, r, p.x, p.y + 120, GRIR_W, { band: 30, row: 25, fs: 11.5, w0: 112, bandFs: 14 });
+    tabTf(tfC, M, g.yQ); put(r.pngs[tfC], M, g.yQ, GRIR_H_CLEAN);
+    tabTf(tfD, XR, g.yY); put(r.pngs[tfD], XR, g.yY, GRIR_H_CLEAN);
+    if (g.lay === "rsc") {
       tab("RSC · Weekly", M, g.yR); put(r.pngs.rscW, M, g.yR, GRIR_H_RSC);
       tab("RSC · Monthly", XR, g.yR); put(r.pngs.rscM, XR, g.yR, GRIR_H_RSC);
     }
-    tabTf(tfC, M, g.yQ); put(r.pngs[tfC], M, g.yQ, GRIR_H_CLEAN);      // last row: Quarterly (left) | Yearly or Half-yearly (right)
-    tabTf(tfD, XR, g.yQ); put(r.pngs[tfD], XR, g.yQ, GRIR_H_CLEAN);
     yBlock = g.end + M;
     doc.setFillColor(255, 255, 255); doc.rect(M, yBlock, PAGE_W - 2 * M, H - yBlock - M, "F");
     if (r.sheet) drawInvestorBlock(doc, r.sheet, M + 10, yBlock, PAGE_W - 2 * M - 20);
