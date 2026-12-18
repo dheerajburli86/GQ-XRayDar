@@ -17,6 +17,7 @@ import { logAi } from "../../lib/audit.js";
 import { enrichChain, oiWalls } from "../../../engine/deriv/chain.js";
 import { TEMPLATES, TEMPLATE_GROUPS, legsFromTemplate, makeLeg, strategyMetrics, positionPnl, positionGreeks, scenarioMatrix, strategyCosts, marginEstimate, recommend, adjustments, legLabel } from "../../../engine/deriv/strategy.js";
 import { settlementInfo } from "../../../engine/deriv/futures.js";
+import { confirmTwice } from "../../lib/confirmTwice.js";
 
 const money = (v) => (v === Infinity ? "Unlimited" : v === -Infinity ? "Unlimited" : fn(v, 0));
 
@@ -259,7 +260,7 @@ function Book({ api }) {
           { key: "n", label: "Name", value: (p) => p.name }, { key: "u", label: "Underlying", value: (p) => p.und }, { key: "o", label: "Opened", value: (p) => p.opened }, { key: "e", label: "First expiry", value: (p) => p.expiry },
           { key: "l", label: "Legs", value: (p) => p.legs.map(legLabel).join(" · ") }, { key: "p", label: "P&L", num: true, value: (p) => p.pnl, render: (p) => (p.missing ? "no data" : <span className={p.pnl >= 0 ? "pos" : "neg"}>{fn(p.pnl, 0)}</span>) },
           { key: "d", label: "Delta", num: true, value: (p) => p.g?.delta, render: (p) => fn(p.g?.delta, 1) },
-          { key: "x", label: "", export: false, value: () => "", render: (p) => <a style={{ cursor: "pointer" }} onClick={() => confirm(`Remove ${p.name}?`) && setPositions(positions.filter((x) => x.id !== p.id))}>remove</a> },
+          { key: "x", label: "", export: false, value: () => "", render: (p) => <a style={{ cursor: "pointer" }} onClick={() => confirmTwice(`Remove ${p.name}?`) && setPositions(positions.filter((x) => x.id !== p.id))}>remove</a> },
         ]} />
         <p className="legend-note">Practice positions only, kept in your account. Greeks per position use Black-76 at today's IV for each leg.</p>
       </div>
@@ -332,7 +333,7 @@ function Journal({ api, rows }) {
           { key: "f", label: "Fees", num: true, value: (x) => x.fees, render: (x) => fn(x.fees, 0) },
           { key: "pnl", label: "P&L", num: true, value: (x) => x.pnl, render: (x) => (x.pnl == null ? <a style={{ cursor: "pointer" }} onClick={() => { const v = prompt("Closed P&L ₹"); if (v != null && v !== "") upd(x.id, { pnl: +v, exitAt: x.exitAt || new Date().toISOString().slice(0, 10) }); }}>close…</a> : <span className={x.pnl >= 0 ? "pos" : "neg"}>{fn(x.pnl, 0)}</span>) },
           { key: "rev", label: "Review", value: (x) => postTradeReview(x), render: (x) => <a style={{ cursor: "pointer" }} onClick={() => setEdit(edit === x.id ? null : x.id)}>{edit === x.id ? "hide" : "review"}</a> },
-          { key: "d", label: "", export: false, value: () => "", render: (x) => <a style={{ cursor: "pointer" }} onClick={() => confirm("Delete this entry?") && setItems(items.filter((y) => y.id !== x.id))}>delete</a> }]} />
+          { key: "d", label: "", export: false, value: () => "", render: (x) => <a style={{ cursor: "pointer" }} onClick={() => confirmTwice("Delete this entry?") && setItems(items.filter((y) => y.id !== x.id))}>delete</a> }]} />
         {edit && (() => { const x = items.find((y) => y.id === edit); return x ? <div className="note small" style={{ marginTop: 8 }}><b>Post-trade review.</b> {postTradeReview(x)}{x.lesson ? ` Your lesson: “${x.lesson}”.` : ""}{(x.adjustments || []).length ? ` Adjustments: ${x.adjustments.map((a) => `${a.at} ${a.text}`).join("; ")}.` : ""}</div> : null; })()}
       </div>
     </div>

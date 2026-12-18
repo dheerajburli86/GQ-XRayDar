@@ -11,6 +11,7 @@ import { api } from "../lib/server.js";
 import { usePersistent, uid } from "../lib/storage.js";
 import { parseCommand } from "../../engine/nl.js";
 import { runScreen, FIELD } from "../../engine/fields.js";
+import { confirmTwice } from "../lib/confirmTwice.js";
 
 const KINDS = [
   { value: "review_list", label: "Which names in a list are rising" },
@@ -101,7 +102,7 @@ export default function Tasks() {
               {remote ? <>
                 <button className="btn sm" onClick={() => act(t, { runNow: true })}>Run now</button>
                 {t.schedule && <button className="btn sm" onClick={() => act(t, { status: t.status === "paused" ? "pending" : "paused" })}>{t.status === "paused" ? "Resume" : "Pause"}</button>}
-                <button className="btn sm ghost" onClick={() => confirm("Delete this task?") && act(t, "delete")}>✕</button>
+                <button className="btn sm ghost" onClick={() => confirmTwice("Delete this task?") && act(t, "delete")}>✕</button>
               </> : <>
                 <button className="btn sm" onClick={() => runLocal(t)}>Run</button>
                 <button className="btn sm ghost" onClick={() => setLocal(local.filter((x) => x.id !== t.id))}>✕</button>

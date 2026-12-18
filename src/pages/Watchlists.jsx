@@ -22,6 +22,7 @@ import { FIELDS, FIELD_GROUPS, fieldValue } from "../../engine/fields.js";
 import { normaliseList, addToList, removeFromList, moveInList, setMeta, readRow, listSummary, groupBySection, FLAGS, DEFAULT_COLS } from "../../engine/watchlist.js";
 import { secRankCmp } from "../../engine/turnover.js";
 import { fmtNum, signClass } from "../lib/format.js";
+import { confirmTwice } from "../lib/confirmTwice.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fr = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : ""}${(v * 100).toFixed(2)}%`);
@@ -79,7 +80,7 @@ export default function Watchlists() {
     pick(id); setNewName("");
   };
   const rename = () => { const nm = prompt("New name for this list", wl.name); if (nm?.trim()) put({ ...wl, name: nm.trim() }); };
-  const del = () => { if (!confirm(`Delete "${wl.name}"?`)) return; const n = { ...wls }; delete n[cur]; setWls(n); pick(Object.keys(n)[0] || null); };
+  const del = () => { if (!confirmTwice(`Delete "${wl.name}"?`)) return; const n = { ...wls }; delete n[cur]; setWls(n); pick(Object.keys(n)[0] || null); };
   const addIds = (ids) => {
     const { list, added } = addToList(wl, ids, { date: today(), priceOf: (id) => { const q = quotes[id], row = d.rowById.get(id); return q?.price ?? (row ? fieldValue("close", row) : null) ?? null; }, section: addSection || null });
     put(list);
@@ -127,7 +128,7 @@ export default function Watchlists() {
   };
   const cycleFlag = (id) => { const curF = wl.meta[id]?.flag || null; const next = FLAG_ORDER[(FLAG_ORDER.indexOf(curF) + 1) % FLAG_ORDER.length]; put(setMeta(wl, id, { flag: next || undefined })); };
   const newSection = () => { const nm = prompt("Name of the new section (for example: Breakouts, Core, Watch)"); if (nm?.trim() && !wl.sections.includes(nm.trim())) put({ ...wl, sections: [...(wl.sections.length ? wl.sections : ["List"]), nm.trim()] }); };
-  const removeSection = (nm) => { if (!confirm(`Remove the section "${nm}"? Its stocks move to the first section.`)) return; const meta = { ...wl.meta }; for (const id of wl.ids) if (meta[id]?.section === nm) meta[id] = { ...meta[id], section: undefined }; put({ ...wl, sections: wl.sections.filter((s) => s !== nm), meta }); };
+  const removeSection = (nm) => { if (!confirmTwice(`Remove the section "${nm}"? Its stocks move to the first section.`)) return; const meta = { ...wl.meta }; for (const id of wl.ids) if (meta[id]?.section === nm) meta[id] = { ...meta[id], section: undefined }; put({ ...wl, sections: wl.sections.filter((s) => s !== nm), meta }); };
   const toggleCol = (k, on) => put({ ...wl, cols: on ? [...wl.cols, k] : wl.cols.filter((c) => c !== k) });
 
   // ---- columns

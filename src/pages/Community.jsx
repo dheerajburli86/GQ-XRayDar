@@ -22,6 +22,7 @@ import { startTelegramLink } from "../components/TelegramLink.jsx";
 import { CHAT_ONLY } from "../lib/chatOnly.js";
 import { BotsInRoom, MyBots } from "../components/ExtBots.jsx";
 import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, chartHref, saveCopy, fmtSize, bumpUnread } from "../lib/community.js";
+import { confirmTwice } from "../lib/confirmTwice.js";
 
 const KIND_LABEL = { room: "Room", board: "Board", group: "Group", dm: "Direct" };
 const POLL_MS = 3000;
@@ -613,7 +614,7 @@ function RoomSettings({ info, onClose, onChanged }) {
   const [vis, setVis] = useState(info.visibility);
   const [msg, setMsg] = useState(null);
   const save = async () => { try { await api("PATCH", `/api/rooms/${info.id}`, { name, description: desc, visibility: vis }); await onChanged(false); onClose(); } catch (e) { setMsg(e.message); } };
-  const del = async () => { if (!confirm(`Delete ${info.name} and every message in it? This cannot be undone.`)) return; try { await api("DELETE", `/api/rooms/${info.id}`); onClose(); await onChanged(true); } catch (e) { setMsg(e.message); } };
+  const del = async () => { if (!confirmTwice(`Delete ${info.name} and every message in it? This cannot be undone.`)) return; try { await api("DELETE", `/api/rooms/${info.id}`); onClose(); await onChanged(true); } catch (e) { setMsg(e.message); } };
   return (
     <Modal title={`Settings: ${info.name}`} onClose={onClose}>
       <label className="stack" style={{ gap: 4 }}><span className="small muted">Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>

@@ -24,3 +24,10 @@ The ten decisions of blueprint section 18, each applied as the sensible default 
 
 ## Not built (stated, not hidden)
 Live broker / exchange connectors, SPAN margin (margin is an estimate), alert delivery of limit breaches, charging fees automatically, attribution benchmarks other than Nifty 500.
+
+## Sir's answers, 18 Dec 2026
+- **Confirmed**: trade-date accounting; FIFO always; charges added to the cost of a purchase; settlement T+1 equity / same day futures; a stale price blocks NAV.
+- **Base currency** is per portfolio and can differ for the same person (Global in USD, India in INR). It is set when a portfolio is created. A consolidated view across portfolios in INR or USD is NOT built yet.
+- **Short selling** is wanted. NOT built: the ledger has no short-position accounts yet, so a sale beyond holdings is still refused.
+- **Monthly close with a second approver**: no answer yet, still a proposed default.
+- **Delete**: every delete in the app asks twice (`src/lib/confirmTwice.js`). Portfolio Manager and Watchlists etc. truly delete; the PMS ledger never erases, so "delete portfolio" archives it (hidden, records kept) and "delete all transactions" reverses every one with a reason (admin only, audited).

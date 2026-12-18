@@ -58,6 +58,9 @@ export function registerPmsRoutes(r, { svc, auth, readJson, need, ready }) {
   R("post", "/portfolios/:id/risk-runs", "pms_write", async (u, req, p) => svc.runRisk(u, p.id, (await body(req)).as_of || undefined));
   R("post", "/portfolios/:id/limits", "pms_write", async (u, req, p) => ({ limit: await svc.setLimit(u, p.id, await body(req)) }));
 
+  R("post", "/portfolios/:id/archive", "pms_write", async (u, req, p) => svc.archivePortfolio(u, p.id, await body(req)));
+  R("post", "/portfolios/:id/reverse-all", "pms_write", async (u, req, p) => svc.reverseAll(u, p.id, await body(req)));
+
   // investors, units, fees, attribution
   R("post", "/portfolios/:id/investors", "pms_write", async (u, req, p) => ({ investor: await svc.addInvestor(u, p.id, await body(req)) }));
   r.post(`${P}/portfolios/:id/unit-transactions`, wrap(async (req, p) => svc.requestUnitTxn(await user(req, "pms_write"), p.id, await body(req), { idempotencyKey: req.headers["idempotency-key"] || null })));

@@ -6,6 +6,7 @@ import { Kpi, Badge, Empty } from "./ui.jsx";
 import { DataTable } from "./DataTable.jsx";
 import { usePersistent } from "../lib/storage.js";
 import { newDerivBook, placeOrder, markBook, quoteFrom, contractName, contractKey, PAPER_DERIV_START } from "../../engine/deriv/paperBook.js";
+import { confirmTwice } from "../lib/confirmTwice.js";
 
 const inr = (v) => (v == null ? "—" : `₹${Math.round(v).toLocaleString("en-IN")}`);
 
@@ -71,7 +72,7 @@ export default function DerivPaper() {
         <span className="small muted">{quote ? `${quote.price} × ${quote.lot} per lot · ${quote.traded ? "last traded" : "settlement price"}` : "no stored price for this contract"}</span>
         <button className="btn sm primary" disabled={!quote} onClick={() => trade(1)}>Buy</button>
         <button className="btn sm" disabled={!quote} onClick={() => trade(-1)}>Sell</button>
-        <button className="btn sm ghost" onClick={() => confirm("Reset the futures and options practice book? Every practice trade is removed.") && setBook(newDerivBook())}>Reset</button>
+        <button className="btn sm ghost" onClick={() => confirmTwice("Reset the futures and options practice book? Every practice trade is removed.") && setBook(newDerivBook())}>Reset</button>
         {err && <span className="small neg">{err}</span>}
       </div>
       {open.length ? (

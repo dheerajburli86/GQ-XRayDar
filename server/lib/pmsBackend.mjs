@@ -52,7 +52,7 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
     return p;
   }
   async function listPortfolios(user) {
-    const all = await store.find("portfolio");
+    const all = (await store.find("portfolio")).filter((p) => p.status !== "ARCHIVED");
     const out = []; for (const p of all) if ((await level(user, p.id)) >= LEVEL.READ) out.push(p); return out;
   }
 
@@ -715,6 +715,26 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
     return { from, to, benchmark: bm.name || benchmark, benchmark_source: bm.source, ...res, missing };
   }
 
+  // ------------------------------------------------------------ delete: the ledger is never edited, so "delete" archives or reverses
+  /** Archive = the portfolio disappears from lists and takes no new entries; every record stays for audit. Needs ADMIN on the portfolio. */
+  async function archivePortfolio(user, portfolioId, { reason }) {
+    await need(user, portfolioId, "ADMIN"); if (!reason) throw new HttpError(400, "a reason is required", { code: "REASON_REQUIRED" });
+    return store.tx(async (s) => { const r = await s.update("portfolio", portfolioId, { status: "ARCHIVED" }); await audit(s, user, "portfolio.archive", "portfolio", portfolioId, portfolioId, { reason }); return { portfolio: r }; });
+  }
+  /** Reverse every posted transaction and reject every pending one, in one go. Each reversal is its own audited mirror entry. */
+  async function reverseAll(user, portfolioId, { reason }) {
+    await need(user, portfolioId, "ADMIN"); if (!reason) throw new HttpError(400, "a reason is required", { code: "REASON_REQUIRED" });
+    const all = await store.find("txn", { portfolio_id: portfolioId }, { order: "created_at desc" }); let reversed = 0, rejected = 0; const failed = [];
+    for (const t of all) {
+      try {
+        if (t.state === "POSTED") { await reverseTransaction(user, t.id, { reason }); reversed++; }
+        else if (t.state === "PENDING_APPROVAL") { await rejectTransaction(user, t.id, { reason }); rejected++; }
+      } catch (e) { failed.push({ id: t.id, error: e.message }); }
+    }
+    await store.tx(async (s) => audit(s, user, "portfolio.reverse_all", "portfolio", portfolioId, portfolioId, { reason, reversed, rejected, failed: failed.length }));
+    return { reversed, rejected, failed };
+  }
+
   // ------------------------------------------------------------ outbox worker (asynchronous, idempotent, retried, dead-lettered)
   async function processOutbox({ handlers = {}, max = 50, nowMs = Date.now() } = {}) {
     const jobs = (await store.find("outbox")).filter((j) => claimable(j, nowMs)).slice(0, max), done = [];
@@ -750,6 +770,6 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
     listPortfolios, createPortfolio, grant, addAccount, addCashAccount, upsertInstrument, need, level,
     loadFx, loadPrices, submitTransaction, approveTransaction, rejectTransaction, reverseTransaction, getTransaction, listTransactions, journalsOf,
     importBatch, approveImport, cashView, cashForecast, addHold, settle, positions, addCorporateAction, applyCorporateAction, closePeriod, reopenPeriod, trial,
-    runNav, submitNav, approveNav, restateNav, getNav, listNav, addInvestor, requestUnitTxn, decideUnitTxn, unitRegister, setFeeSchedule, accrueFees, feeView, attribution, runPerformance, runRisk, setLimit, reconcile, resolveRecon, processOutbox, outboxStatus, auditLog, asHttp,
+    runNav, submitNav, approveNav, restateNav, getNav, listNav, archivePortfolio, reverseAll, addInvestor, requestUnitTxn, decideUnitTxn, unitRegister, setFeeSchedule, accrueFees, feeView, attribution, runPerformance, runRisk, setLimit, reconcile, resolveRecon, processOutbox, outboxStatus, auditLog, asHttp,
   };
 }

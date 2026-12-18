@@ -17,6 +17,7 @@ import { buildBrp } from "../../engine/brp.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { secRankCmp } from "../../engine/turnover.js";
 import { fmtNum } from "../lib/format.js";
+import { confirmTwice } from "../lib/confirmTwice.js";
 
 export const BRP_MAX = 30;
 const SEP = "~";
@@ -199,7 +200,7 @@ export default function Brp({ route }) {
     setStart(s.start || start); setEnd(s.end || ""); setMode(s.mode || "pct"); setFreq(s.freq || "D"); setCcy(s.ccy || "auto");
     setBasket(!!s.basket); setBase100(!!s.base100); setHidden(new Set()); setCurId(id); setMsg("");
   };
-  const deleteBasket = () => { if (!cur || !confirm(`Delete the saved basket “${cur.name}”?`)) return; setSaved(savedList.filter((s) => s.id !== cur.id)); setCurId(null); };
+  const deleteBasket = () => { if (!cur || !confirmTwice(`Delete the saved basket “${cur.name}”?`)) return; setSaved(savedList.filter((s) => s.id !== cur.id)); setCurId(null); };
   const copyLink = async () => setMsg((await copyText(window.location.href)) ? "Link copied." : "Could not copy the link.");
 
   const rows = useMemo(() => {

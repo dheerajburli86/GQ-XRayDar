@@ -11,6 +11,7 @@ import { usePersistent, uid } from "../lib/storage.js";
 import { fmtMoney } from "../lib/format.js";
 import { paperStats } from "../../engine/paperStats.js";
 import DerivPaper from "../components/DerivPaper.jsx";
+import { confirmTwice } from "../lib/confirmTwice.js";
 
 const START = 100000;
 
@@ -64,7 +65,7 @@ export default function Paper() {
     <div className="stack">
       <PageHead title="Practice portfolio" sub={`Imaginary money: start with ${fmtMoney(START)}, buy and sell at the latest stored close (data to ${d.info.asOf}). No costs, no slippage; for practice only.`}>
         <button className="btn sm" onClick={() => setTab("deriv")}>Futures &amp; options</button>
-        <button className="btn sm ghost" onClick={() => confirm("Reset the practice portfolio to the starting cash? Every practice trade is removed.") && setBook({ cash: START, start: START, trades: [], createdAt: new Date().toISOString() })}>Reset</button>
+        <button className="btn sm ghost" onClick={() => confirmTwice("Reset the practice portfolio to the starting cash? Every practice trade is removed.") && setBook({ cash: START, start: START, trades: [], createdAt: new Date().toISOString() })}>Reset</button>
       </PageHead>
       <div className="grid" style={{ gridTemplateColumns: "repeat(4, minmax(0,1fr))" }}>
         <Kpi label="Total value" value={fmtMoney(equity)} sub={<Pct v={(equity / book.start - 1) * 100} />} />

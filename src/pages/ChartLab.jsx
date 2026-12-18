@@ -55,6 +55,7 @@ import { alignCurrency, stockBenchmark } from "../lib/series.js";
 import { useIndSettings, linesLabel, listLabel } from "../lib/indSettings.js";
 import { IndicatorSettingsButton } from "../components/IndicatorSettings.jsx";
 import { movingAverage } from "../../engine/studies.js";
+import { confirmTwice } from "../lib/confirmTwice.js";
 
 const UP = "#16a34a", DOWN = "#dc2626";
 const STYLES = [["candles", "Candles"], ["hollow", "Hollow candles"], ["bar", "Bars (OHLC)"], ["line", "Line"], ["area", "Area"], ["baseline", "Baseline"], ["ha", "Heikin-Ashi"], ["renko", "Renko"], ["rangebar", "Range bars"], ["kagi", "Kagi"], ["pnf", "Point & Figure"], ["linebreak", "Line Break (3)"], ["tpo", "Market profile"]];
@@ -323,7 +324,7 @@ export default function ChartLab({ route }) {
             {DRAW_TOOLS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
           </select>
           {drawings.length > 0 && <button className="btn sm ghost" onClick={() => setDrawings(drawings.slice(0, -1))} title="Undo last drawing">↶</button>}
-          {drawings.length > 0 && <button className="btn sm ghost" onClick={() => confirm("Remove every drawing on this chart?") && setDrawings([])}>Clear</button>}
+          {drawings.length > 0 && <button className="btn sm ghost" onClick={() => confirmTwice("Remove every drawing on this chart?") && setDrawings([])}>Clear</button>}
           <span className="sep" />
           <button className="btn sm primary" onClick={doExplain}>Explain this chart</button>
           <button className="btn sm" onClick={() => openAgent(`Read the ${v.tf === "W" ? "weekly" : v.tf === "M" ? "monthly" : "daily"} chart of ${sec.symbol} and explain what it shows`, { page: "chart", instrumentId: id, symbol: sec.symbol, tf: v.tf })}>Ask GQ Agent</button>

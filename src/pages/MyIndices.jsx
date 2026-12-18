@@ -15,6 +15,7 @@ import { buildCustomIndex, seriesReturns } from "../../engine/customIndex.js";
 import { WW_TREND_LABEL } from "../../engine/weightWatcher.js";
 import { quarterLabel } from "../../engine/calendar.js";
 import { ShareButton } from "../components/Share.jsx";
+import { confirmTwice } from "../lib/confirmTwice.js";
 
 const METHODS = [{ value: "CW", label: "Market-cap weighted" }, { value: "EW", label: "Equal weighted" }, { value: "CUSTOM", label: "My own weights" }];
 const blank = () => ({ id: uid(), name: "My index", method: "CW", ccy: "USD", members: [] });
@@ -26,7 +27,7 @@ export default function MyIndices() {
   const cur = list.find((x) => x.id === selId) || null;
   const update = (patch) => setList(list.map((x) => (x.id === cur.id ? { ...x, ...patch } : x)));
   const create = () => { const n = blank(); n.name = `My index ${list.length + 1}`; setList([...list, n]); setSelId(n.id); };
-  const remove = () => { if (!cur || !confirm(`Delete "${cur.name}"?`)) return; const rest = list.filter((x) => x.id !== cur.id); setList(rest); setSelId(rest[0]?.id || null); };
+  const remove = () => { if (!cur || !confirmTwice(`Delete "${cur.name}"?`)) return; const rest = list.filter((x) => x.id !== cur.id); setList(rest); setSelId(rest[0]?.id || null); };
 
   return (
     <div>

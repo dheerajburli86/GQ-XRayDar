@@ -33,6 +33,7 @@ import {
 } from "../../engine/portfolio.js";
 import { fmtNum, signClass } from "../lib/format.js";
 import { sizeText, sizeValue } from "../lib/etfAum.js";
+import { confirmTwice } from "../lib/confirmTwice.js";
 
 const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
 const SYMBOL = { INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
@@ -107,7 +108,8 @@ export default function Portfolio() {
     setPfs([...pfs, p]); pick(p.id);
   };
   const rename = () => { const nm = prompt("New name", pf.name); if (nm?.trim()) put({ name: nm.trim() }); };
-  const del = () => { if (!confirm(`Delete the portfolio “${pf.name}” and all its transactions?`)) return; const rest = pfs.filter((p) => p.id !== pf.id); setPfs(rest); pick(rest[0]?.id || null); };
+  const delAllTx = () => { const n = (pf.txs || []).length; if (!n) return; if (!confirmTwice(`Delete all ${n} transactions of “${pf.name}”? The portfolio itself stays.`)) return; put({ txs: [] }); };
+  const del = () => { if (!confirmTwice(`Delete the portfolio “${pf.name}” and all its transactions?`)) return; const rest = pfs.filter((p) => p.id !== pf.id); setPfs(rest); pick(rest[0]?.id || null); };
 
   return (
     <div className="stack pf-page">
@@ -119,7 +121,8 @@ export default function Portfolio() {
         {!hasImb && <button className="btn sm" onClick={createImb} title="Creates the portfolio from the desk's two trade files (27 and 30 Nov 2026)">＋ {IMB_V7_NAME} (from the 2 trade files)</button>}
         {pf && <ShareButton sourceKey="portfolios" item={pf.id} title={pf.name} />}
         {pf && <button className="btn sm" onClick={rename}>Rename</button>}
-        {pf && <button className="btn sm ghost" onClick={del} title="Delete this portfolio">🗑</button>}
+        {pf && (pf.txs || []).length > 0 && <button className="btn sm ghost" onClick={delAllTx} title="Delete every transaction of this portfolio in one go (asks twice)">Delete all transactions</button>}
+        {pf && <button className="btn sm ghost" onClick={del} title="Delete this portfolio (asks twice)">🗑 Delete portfolio</button>}
       </PageHead>
       {!pf ? (
         <div className="card stack">
@@ -655,7 +658,7 @@ function Transactions({ pf, put, ledger, labelOf }) {
     setF({ ...BLANK, type: f.type, date: f.date }); setEditId(null);
   };
   const edit = (t) => { setEditId(t.id); setF({ ...BLANK, ...t, qty: t.qty ?? "", price: t.price ?? "", fees: t.fees ?? "", amount: t.amount ?? "", ratio: t.ratio ?? "", note: t.note || "" }); setInst(t.ref ? decodeRef(t.ref, d) : null); window.scrollTo({ top: 0, behavior: "smooth" }); };
-  const remove = (id) => { if (confirm("Delete this transaction?")) put((p) => ({ txs: p.txs.filter((x) => x.id !== id) })); };
+  const remove = (id) => { if (confirmTwice("Delete this transaction?")) put((p) => ({ txs: p.txs.filter((x) => x.id !== id) })); };
   const resolve = useMemo(() => tradeResolver(d), [d]);
   const parseAll = (files, text, dayFirst, date) => {
     const parts = [...files.map((f) => ({ text: f.text, date: f.date || date || null })), ...(text.trim() ? [{ text, date: date || null }] : [])];
@@ -666,7 +669,7 @@ function Transactions({ pf, put, ledger, labelOf }) {
   const doImport = () => {
     const add = imp.preview.txs.map((t) => ({ ...t, id: uid(), note: t.note || undefined }));
     const replace = !!imp.replace;
-    if (replace && (pf.txs || []).length && !confirm(`Replace all ${pf.txs.length} existing transactions of “${pf.name}” with the ${add.length} from the file?`)) return;
+    if (replace && (pf.txs || []).length && !confirmTwice(`Replace all ${pf.txs.length} existing transactions of “${pf.name}” with the ${add.length} from the file?`)) return;
     // A portfolio whose trades are all in one currency is shown in that currency (owner 2026-12-03: a US fund showed INR)
     const all = replace ? add : [...(pf.txs || []), ...add];
     const ccys = new Set(all.filter((t) => t.ref?.startsWith("s:")).map((t) => majorCurrency(d.secById.get(t.ref.slice(2))?.currency || "").major).filter(Boolean));

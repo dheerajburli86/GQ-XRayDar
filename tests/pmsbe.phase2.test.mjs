@@ -40,3 +40,15 @@ test("service: unit requests need an approved NAV and a different approver; fees
   const hold = createPms({ store: memoryStore(), market: { benchmarkRows: async () => ({ name: "Nifty 500", source: "t", rows: [{ isin: "X", sector: "IT", cap: 1, ret: 0.1 }] }) } });
   assert.ok(hold.attribution);
 });
+
+test("delete: archive hides the portfolio, reverse-all reverses everything, both need a reason and ADMIN", async () => {
+  const svc = createPms({ store: memoryStore(), now: () => new Date("2026-12-18T10:00:00Z"), log() {} });
+  const m = { id: "m", role: "analyst" }, other = { id: "o", role: "analyst" };
+  const p = await svc.createPortfolio(m, { name: "D" }); const acc = await svc.addAccount(m, p.id, { name: "Z", cash_currencies: ["INR"] });
+  await svc.submitTransaction(m, { portfolio_id: p.id, transaction_type: "DEPOSIT", account_id: acc.id, trade_date: "2026-12-01", amount: "1000", currency: "INR", source_system: "BROKER", source_transaction_id: "D1" });
+  await assert.rejects(() => svc.reverseAll(m, p.id, {}), (e) => e.body?.code === "REASON_REQUIRED");
+  await assert.rejects(() => svc.reverseAll(other, p.id, { reason: "x" }), (e) => e.status === 403);
+  const r = await svc.reverseAll(m, p.id, { reason: "test clean-up" }); assert.equal(r.reversed, 1); assert.equal((await svc.trial(m, p.id)).balanced, true);
+  await assert.rejects(() => svc.archivePortfolio(other, p.id, { reason: "x" }), (e) => e.status === 403);
+  await svc.archivePortfolio(m, p.id, { reason: "not needed" }); assert.equal((await svc.listPortfolios(m)).length, 0);
+});
