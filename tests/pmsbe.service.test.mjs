@@ -50,10 +50,15 @@ test("5 a sale relieves FIFO lots and books realised P&L", async () => {
   const lines = (await w.svc.journalsOf(r.transaction.id)).flatMap((j) => j.lines), pnl = lines.find((l) => l.account_code === "6100");
   assert.equal(pnl.side, "C"); assert.equal(D(pnl.amount).toString(2), "3980.00"); // 64000 - 60 x 1500.50 x 0.4... = 64000 - 40*1500.5
 });
-test("6 selling more than held is refused and leaves no partial rows", async () => {
+test("6 selling more than held opens a short (allowed by policy); with shorting off it is refused and leaves no partial rows", async () => {
   const w = await world(); await w.svc.submitTransaction(w.maker, { ...buy(w), portfolio_id: w.p.id });
-  await assert.rejects(() => w.svc.submitTransaction(w.maker, { ...sell(w, { quantity: "500", gross_amount: "800000" }), portfolio_id: w.p.id }), (e) => e.status === 422 && e.body.code === "INSUFFICIENT_POSITION");
-  assert.equal((await w.svc.store.find("journal")).length, 2);
+  await w.svc.submitTransaction(w.maker, { ...sell(w, { quantity: "500", gross_amount: "800000" }), portfolio_id: w.p.id });
+  assert.ok((await w.svc.store.find("lot")).some((l) => D(l.quantity).sign() < 0));
+  const { POLICY } = await import("../engine/pmsbe/defaults.js"); const off = { ...POLICY, costBasis: { ...POLICY.costBasis, allowShort: false } };
+  const w2 = await world(); const strict = createPms({ store: w2.svc.store, policy: off, now: () => new Date("2026-12-18T10:00:00Z"), log() {} });
+  await strict.submitTransaction(w2.maker, { ...buy(w2), portfolio_id: w2.p.id });
+  await assert.rejects(() => strict.submitTransaction(w2.maker, { ...sell(w2, { quantity: "500", gross_amount: "800000" }), portfolio_id: w2.p.id }), (e) => e.status === 422 && e.body.code === "INSUFFICIENT_POSITION");
+  assert.equal((await w2.svc.store.find("journal")).length, 2);
 });
 test("7 a settlement is confirmed exactly once", async () => {
   const w = await world(); const r = await w.svc.submitTransaction(w.maker, { ...buy(w), portfolio_id: w.p.id });

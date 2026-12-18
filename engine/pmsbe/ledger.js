@@ -100,13 +100,22 @@ export function postingMatrix(t, ctx) {
     const ccy = t.price_currency, inst = ctx.instrumentId, cash = ctx.cashAccountId;
     const gross = D(t.gross_amount), charges = (t.charges || []).map((c) => ({ ...c, amount: D(c.amount) })), chargeSum = chargesTotal(t.charges);
     if (type === "BUY") {
-      const cap = pol.accounting.capitaliseBuyCosts;
-      const lines = [];
-      lines.push(L("1200", "D", cap ? gross.add(chargeSum) : gross, ccy, { instrument: inst, memo: "purchase at cost" }));
+      const cap = pol.accounting.capitaliseBuyCosts, q = D(t.quantity), cov = ctx.cover; // cover = {quantity, liabNative, liabBase}: shorts closed by this purchase
+      const covQ = cov ? D(cov.quantity) : ZERO, longQ = q.sub(covQ);
+      const part = (x, portion) => (q.isZero() ? ZERO : x.mul(portion).div(q));
+      const lines = [], pay = gross.add(chargeSum);
+      const longGross = part(gross, longQ), longCharges = part(chargeSum, longQ), covGross = gross.sub(longGross), covCharges = chargeSum.sub(longCharges);
+      if (longQ.sign() > 0) lines.push(L("1200", "D", cap ? longGross.add(longCharges) : longGross, ccy, { instrument: inst, memo: "purchase at cost" }));
       if (!cap) for (const c of charges) if (c.amount.sign() > 0) lines.push(L(CHARGE_ACCOUNT[c.type] || "5100", "D", c.amount, ccy, { memo: c.type }));
-      lines.push(L("2100", "C", gross.add(chargeSum), ccy, { instrument: inst, memo: "payable to broker" }));
+      if (covQ.sign() > 0) {
+        const fxNow = D(fxOf(ccy).rate), coverCostNative = cap ? covGross.add(covCharges) : covGross, coverCostBase = money(coverCostNative.mul(fxNow), base), liabBase = D(cov.liabBase), liabNative = D(cov.liabNative);
+        const secPnl = money(liabNative.sub(coverCostNative).mul(fxNow), base), fxPnl = liabBase.sub(coverCostBase).sub(secPnl);
+        lines.push(L("2600", "D", liabNative, ccy, { instrument: inst, base: liabBase, memo: "short position closed" }));
+        if (!secPnl.isZero()) lines.push(L("6100", secPnl.sign() > 0 ? "C" : "D", secPnl.abs(), base, { instrument: inst, memo: "realised P&L on closing a short" }));
+        if (!fxPnl.isZero()) lines.push(L("6200", fxPnl.sign() > 0 ? "C" : "D", fxPnl.abs(), base, { memo: "realised FX on closing a short" }));
+      }
+      lines.push(L("2100", "C", pay, ccy, { instrument: inst, memo: "payable to broker" }));
       const trade = { event_type: "TRADE", business_date: tradeDate, portfolio_id: t.portfolio_id, lines: balanceJournal(lines, { baseCurrency: base }) };
-      const pay = gross.add(chargeSum);
       // settlement: the payable is cleared at the carrying (trade-date) base amount; the cash leaves at the settlement-date rate, the difference is realised FX
       const payBase = trade.lines.filter((l) => l.account_code === "2100").reduce((a, l) => a.add(l.base_amount), ZERO);
       const cashLine = L("1100", "C", pay, ccy, { cash, memo: "settlement" });
@@ -118,9 +127,13 @@ export function postingMatrix(t, ctx) {
     // SELL: costs reduce proceeds; realised P&L = net proceeds - cost relieved, split into security and FX parts
     const net = gross.sub(chargeSum), cr = ctx.costRelieved;
     if (!cr) throw new LedgerError("COST_MISSING", "a sale needs the cost relieved from the lots engine");
-    const fxNow = D(fxOf(ccy).rate), netBase = money(net.mul(fxNow), base), costBase = D(cr.base), costNative = D(cr.native);
-    const secPnl = money(net.sub(costNative).mul(fxNow), base), totalPnl = netBase.sub(costBase), fxPnl = totalPnl.sub(secPnl);
-    const lines = [L("1400", "D", net, ccy, { instrument: inst, memo: "sale proceeds receivable" }), L("1200", "C", costNative, ccy, { instrument: inst, base: costBase, memo: "cost relieved" })];
+    // a sale beyond holdings opens a short: its share of the net proceeds is a liability until the short is bought back
+    const sq = ctx.shortQuantity ? D(ctx.shortQuantity) : ZERO, qAll = D(t.quantity), netShort = sq.sign() > 0 && !qAll.isZero() ? net.mul(sq).div(qAll) : ZERO, netLong = net.sub(netShort);
+    const fxNow = D(fxOf(ccy).rate), netBase = money(netLong.mul(fxNow), base), costBase = D(cr.base), costNative = D(cr.native);
+    const secPnl = money(netLong.sub(costNative).mul(fxNow), base), totalPnl = netBase.sub(costBase), fxPnl = totalPnl.sub(secPnl);
+    const lines = [L("1400", "D", net, ccy, { instrument: inst, memo: "sale proceeds receivable" })];
+    if (costNative.sign() > 0 || netLong.sign() > 0) lines.push(L("1200", "C", costNative, ccy, { instrument: inst, base: costBase, memo: "cost relieved" }));
+    if (netShort.sign() > 0) lines.push(L("2600", "C", netShort, ccy, { instrument: inst, memo: "short sale: proceeds held as a liability" }));
     if (!secPnl.isZero()) lines.push(L("6100", secPnl.sign() > 0 ? "C" : "D", secPnl.abs(), base, { instrument: inst, memo: "realised security P&L" }));
     if (!fxPnl.isZero()) lines.push(L("6200", fxPnl.sign() > 0 ? "C" : "D", fxPnl.abs(), base, { memo: "realised FX on disposal" }));
     const rel = ctx.valuationAdjRelease ? D(ctx.valuationAdjRelease) : ZERO; // unrealised that becomes realised

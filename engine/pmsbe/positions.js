@@ -10,6 +10,7 @@ export class PositionError extends Error { constructor(code, message) { super(me
 export const quantityOf = (lots, instrumentId) => sum(lots.filter((l) => l.instrument_id === instrumentId && !l.closed).map((l) => l.quantity));
 
 /** Open lots for one instrument, oldest first (FIFO order). */
+const shortLots = (lots, instrumentId) => lots.filter((l) => l.instrument_id === instrumentId && !l.closed && D(l.quantity).sign() < 0).sort((a, b) => (a.open_date === b.open_date ? String(a.id).localeCompare(String(b.id)) : a.open_date < b.open_date ? -1 : 1));
 const openLots = (lots, instrumentId) => lots.filter((l) => l.instrument_id === instrumentId && !l.closed && D(l.quantity).sign() > 0).sort((a, b) => (a.open_date === b.open_date ? String(a.id).localeCompare(String(b.id)) : a.open_date < b.open_date ? -1 : 1));
 
 /**
@@ -22,6 +23,32 @@ export function buyLot({ id, portfolio_id, instrument_id, date, quantity, grossN
   const cost = D(grossNative).add(capitalise ? D(chargesNative) : ZERO);
   const unit = cost.div(qty), fx = D(fxToBase);
   return { id, portfolio_id, instrument_id, open_date: date, quantity: qty.toString(), unit_cost: unit.toString(), unit_cost_base: unit.mul(fx).toString(), currency, source_movement: movement, closed: false };
+}
+
+/**
+ * A purchase that closes short positions first (oldest short first). A short lot holds a NEGATIVE quantity and, per share, the net
+ * proceeds of the sale that opened it. Returns the quantity covered, the proceeds carried by the covered part (liability relieved)
+ * and the lot updates. The rest of the purchase (quantity - covered) is an ordinary long lot.
+ */
+export function coverShorts(lots, { instrument_id, quantity }) {
+  const qty = D(quantity), shorts = shortLots(lots, instrument_id);
+  let left = qty, liabNative = ZERO, liabBase = ZERO;
+  const covered = [], lotUpdates = [];
+  for (const l of shorts) {
+    if (left.isZero()) break;
+    const have = D(l.quantity).abs(), take = left.min(have), rest = have.sub(take);
+    liabNative = liabNative.add(D(l.unit_cost).mul(take)); liabBase = liabBase.add(D(l.unit_cost_base).mul(take));
+    covered.push({ lot_id: l.id, quantity: take.toString(), native: D(l.unit_cost).mul(take).toString(), base: D(l.unit_cost_base).mul(take).toString() });
+    lotUpdates.push({ id: l.id, quantity: rest.neg().toString(), closed: rest.isZero() });
+    left = left.sub(take);
+  }
+  return { covered, lotUpdates, coveredQuantity: qty.sub(left), liabNative, liabBase };
+}
+/** The short lot a sale beyond holdings opens. netProceedsNative is for the short quantity only. */
+export function openShortLot({ id, portfolio_id, instrument_id, date, quantity, netProceedsNative, currency, fxToBase = 1, movement }) {
+  const qty = D(quantity); if (qty.sign() <= 0) throw new PositionError("BAD_QUANTITY", "a short sale needs a positive quantity");
+  const unit = D(netProceedsNative).div(qty);
+  return { id, portfolio_id, instrument_id, open_date: date, quantity: qty.neg().toString(), unit_cost: unit.toString(), unit_cost_base: unit.mul(D(fxToBase)).toString(), currency, source_movement: movement, closed: false };
 }
 
 /**
@@ -130,7 +157,7 @@ export function applyCorporateActionToLots(lots, ev, { newLotId = (i) => `${ev.i
 export function snapshot(lots, prices = {}, fxToBase = () => 1, baseCurrency = POLICY.baseCurrency) {
   const by = {};
   for (const l of lots) {
-    if (l.closed || D(l.quantity).sign() <= 0) continue;
+    if (l.closed || D(l.quantity).isZero()) continue;
     const r = (by[l.instrument_id] ||= { instrument_id: l.instrument_id, currency: l.currency, quantity: ZERO, costNative: ZERO, costBase: ZERO, lots: 0 });
     r.quantity = r.quantity.add(l.quantity); r.costNative = r.costNative.add(D(l.quantity).mul(l.unit_cost)); r.costBase = r.costBase.add(D(l.quantity).mul(l.unit_cost_base)); r.lots++;
   }

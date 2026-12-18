@@ -6,7 +6,7 @@ import { POLICY, POLICY_VERSION, DECISIONS, CHART } from "../../engine/pmsbe/def
 import { makeCalendar, settlementDate } from "../../engine/pmsbe/calendar.js";
 import { TXN_TYPES, TRADE_TYPES, CASH_TYPES, canTransition, fingerprint, idempotencyKeyOf, validateTransaction, chargesTotal } from "../../engine/pmsbe/txn.js";
 import { postingMatrix, reverseLines, assertPostable, LedgerError, trialBalance } from "../../engine/pmsbe/ledger.js";
-import { buyLot, sellFromLots, snapshot, applyCorporateActionToLots, validateCorporateAction } from "../../engine/pmsbe/positions.js";
+import { buyLot, sellFromLots, coverShorts, openShortLot, snapshot, applyCorporateActionToLots, validateCorporateAction } from "../../engine/pmsbe/positions.js";
 import { balances, confirmSettlement, forecast, matchSettlement } from "../../engine/pmsbe/cash.js";
 import { selectRate, checkRates } from "../../engine/pmsbe/fx.js";
 import { computeNav, movementCheck, newNavRun, submitForApproval, approveRun, planRestatement, markProvisional, NavError } from "../../engine/pmsbe/nav.js";
@@ -238,10 +238,22 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
     if (t.transaction_type === "FX_CONVERSION") { ctx.cashAccountId = (await cashAccountFor(s, txn, t.sell_currency)).id; ctx.toCashAccountId = (await cashAccountFor(s, txn, t.buy_currency)).id; }
     // lots
     if (t.transaction_type === "BUY") {
-      const fx = D(ctx.fx(ccy).rate), q = D(t.quantity);
-      const lot = buyLot({ id: uid(), portfolio_id: p.id, instrument_id: t.instrument_id, date: t.trade_date, quantity: q, grossNative: D(t.gross_amount), chargesNative: chargesTotal(t.charges), currency: ccy, fxToBase: fx, movement: `${txn.id}:BUY` });
-      await s.insert("lot", { id: lot.id, portfolio_id: p.id, account_id: txn.account_id, instrument_id: lot.instrument_id, open_date: lot.open_date, quantity: lot.quantity, unit_cost: lot.unit_cost, unit_cost_base: lot.unit_cost_base, currency: ccy, source_txn_id: txn.id, source_movement: lot.source_movement, closed: false });
-      await s.insert("lot_movement", { lot_id: lot.id, txn_id: txn.id, kind: "BUY", quantity: lot.quantity, native_amount: D(t.gross_amount).add(chargesTotal(t.charges)).toString(), base_amount: D(lot.unit_cost_base).mul(lot.quantity).toString(), movement_key: `${txn.id}:BUY:${lot.id}` });
+      const fx = D(ctx.fx(ccy).rate), q = D(t.quantity), gross = D(t.gross_amount), ch = chargesTotal(t.charges);
+      // a purchase closes short positions first (oldest first); only the rest becomes a long lot
+      const allLots = (await s.find("lot", { portfolio_id: p.id, instrument_id: t.instrument_id })).filter((l) => !l.closed);
+      const cv = coverShorts(allLots, { instrument_id: t.instrument_id, quantity: q });
+      if (cv.coveredQuantity.sign() > 0) {
+        for (const u of cv.lotUpdates) await s.update("lot", u.id, { quantity: u.quantity, closed: u.closed });
+        for (const x of cv.covered) await s.insert("lot_movement", { lot_id: x.lot_id, txn_id: txn.id, kind: "COVER", quantity: x.quantity, native_amount: x.native, base_amount: x.base, movement_key: `${txn.id}:COVER:${x.lot_id}` });
+        ctx.cover = { quantity: cv.coveredQuantity.toString(), liabNative: cv.liabNative.toString(), liabBase: cv.liabBase.toString() };
+      }
+      const longQ = q.sub(cv.coveredQuantity);
+      if (longQ.sign() > 0) {
+        const share = (x) => x.mul(longQ).div(q);
+        const lot = buyLot({ id: uid(), portfolio_id: p.id, instrument_id: t.instrument_id, date: t.trade_date, quantity: longQ, grossNative: share(gross), chargesNative: share(ch), currency: ccy, fxToBase: fx, movement: `${txn.id}:BUY` });
+        await s.insert("lot", { id: lot.id, portfolio_id: p.id, account_id: txn.account_id, instrument_id: lot.instrument_id, open_date: lot.open_date, quantity: lot.quantity, unit_cost: lot.unit_cost, unit_cost_base: lot.unit_cost_base, currency: ccy, source_txn_id: txn.id, source_movement: lot.source_movement, closed: false });
+        await s.insert("lot_movement", { lot_id: lot.id, txn_id: txn.id, kind: "BUY", quantity: lot.quantity, native_amount: share(gross).add(share(ch)).toString(), base_amount: D(lot.unit_cost_base).mul(lot.quantity).toString(), movement_key: `${txn.id}:BUY:${lot.id}` });
+      }
     }
     if (t.transaction_type === "SELL") {
       const lots = (await s.find("lot", { portfolio_id: p.id, instrument_id: t.instrument_id })).filter((l) => !l.closed);
@@ -249,6 +261,14 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
       for (const u of r.lotUpdates) await s.update("lot", u.id, { quantity: u.quantity, closed: u.closed });
       for (const x of r.relieved) await s.insert("lot_movement", { lot_id: x.lot_id, txn_id: txn.id, kind: "SELL", quantity: x.quantity, native_amount: x.native, base_amount: x.base, movement_key: `${txn.id}:SELL:${x.lot_id}` });
       ctx.costRelieved = { native: r.costNative, base: money(r.costBase, base) };
+      if (r.shortQuantity.sign() > 0) {
+        // the part of the sale beyond holdings opens a short lot that carries its share of the net proceeds
+        const q = D(t.quantity), net = D(t.gross_amount).sub(chargesTotal(t.charges)), netShort = net.mul(r.shortQuantity).div(q);
+        const lot = openShortLot({ id: uid(), portfolio_id: p.id, instrument_id: t.instrument_id, date: t.trade_date, quantity: r.shortQuantity, netProceedsNative: netShort, currency: ccy, fxToBase: D(ctx.fx(ccy).rate), movement: `${txn.id}:SHORT` });
+        await s.insert("lot", { id: lot.id, portfolio_id: p.id, account_id: txn.account_id, instrument_id: lot.instrument_id, open_date: lot.open_date, quantity: lot.quantity, unit_cost: lot.unit_cost, unit_cost_base: lot.unit_cost_base, currency: ccy, source_txn_id: txn.id, source_movement: lot.source_movement, closed: false });
+        await s.insert("lot_movement", { lot_id: lot.id, txn_id: txn.id, kind: "SHORT_OPEN", quantity: r.shortQuantity.toString(), native_amount: netShort.toString(), base_amount: netShort.mul(ctx.fx(ccy).rate).toString(), movement_key: `${txn.id}:SHORT:${lot.id}` });
+        ctx.shortQuantity = r.shortQuantity.toString();
+      }
     }
     // journals: every business date must be in an open period
     const journals = postingMatrix(t, ctx);
@@ -294,8 +314,9 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
       }
       for (const m of await s.find("lot_movement", { txn_id: id })) {
         const lot = await s.get("lot", m.lot_id);
-        if (m.kind === "BUY") await s.update("lot", lot.id, { quantity: "0", closed: true });
+        if (m.kind === "BUY" || m.kind === "SHORT_OPEN") await s.update("lot", lot.id, { quantity: "0", closed: true });
         else if (m.kind === "SELL") await s.update("lot", lot.id, { quantity: D(lot.quantity).add(m.quantity).toString(), closed: false });
+        else if (m.kind === "COVER") await s.update("lot", lot.id, { quantity: D(lot.quantity).sub(m.quantity).toString(), closed: false });
         await s.insert("lot_movement", { lot_id: lot.id, txn_id: id, kind: `REV:${m.kind}`, quantity: m.quantity, native_amount: m.native_amount, base_amount: m.base_amount, movement_key: `${id}:REV:${m.movement_key}` });
       }
       for (const e of await s.find("cash_entry", { source_txn_id: id })) if (!e.leg.startsWith("REV:")) await s.insert("cash_entry", { cash_account_id: e.cash_account_id, source_txn_id: id, leg: `REV:${e.leg}`, value_date: on, posting_date: on, amount: D(e.amount).neg().toString(), currency: e.currency, movement_type: e.movement_type, settlement_status: "settled" });
@@ -743,6 +764,21 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
     return { reversed, rejected, failed };
   }
 
+  // ------------------------------------------------------------ all portfolios together, in INR or USD (or any currency with a rate)
+  /** Latest APPROVED NAV of every portfolio the person can read, each converted at the reference rate of the date. A portfolio with no
+   *  approved NAV or no usable FX rate is listed but left out of the total, never guessed. */
+  async function consolidated(user, { currency = "INR", asOf = today() } = {}) {
+    const rows = []; let total = ZERO, counted = 0;
+    for (const p of await listPortfolios(user)) {
+      const snaps = (await store.find("nav_snapshot", { portfolio_id: p.id })).filter((x) => x.as_of <= asOf).sort((a, b) => (a.as_of < b.as_of ? 1 : -1)), last = snaps[0];
+      if (!last) { rows.push({ portfolio_id: p.id, name: p.name, base_currency: p.base_currency, included: false, reason: "no approved NAV yet" }); continue; }
+      let rate; try { rate = p.base_currency === currency ? { rate: "1", source: "SAME" } : await fxFor(store, p.base_currency, currency, last.as_of); } catch (e) { rows.push({ portfolio_id: p.id, name: p.name, base_currency: p.base_currency, nav: last.nav, nav_date: last.as_of, included: false, reason: `no ${p.base_currency}/${currency} rate: ${e.message}` }); continue; }
+      const conv = D(last.nav).mul(rate.rate); total = total.add(conv); counted++;
+      rows.push({ portfolio_id: p.id, name: p.name, base_currency: p.base_currency, nav: last.nav, nav_date: last.as_of, fx_rate: D(rate.rate).toString(), fx_source: rate.source, fx_stale: !!rate.stale, value: conv.toString(2), included: true });
+    }
+    return { currency, as_of: asOf, total: total.toString(2), portfolios_counted: counted, portfolios: rows, note: "each NAV is the latest approved one on or before the date, converted at the reference rate of that NAV date" };
+  }
+
   // ------------------------------------------------------------ outbox worker (asynchronous, idempotent, retried, dead-lettered)
   async function processOutbox({ handlers = {}, max = 50, nowMs = Date.now() } = {}) {
     const jobs = (await store.find("outbox")).filter((j) => claimable(j, nowMs)).slice(0, max), done = [];
@@ -778,6 +814,6 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
     listPortfolios, createPortfolio, grant, addAccount, addCashAccount, upsertInstrument, need, level,
     loadFx, loadPrices, submitTransaction, approveTransaction, rejectTransaction, reverseTransaction, getTransaction, listTransactions, journalsOf,
     importBatch, approveImport, cashView, cashForecast, addHold, settle, positions, addCorporateAction, applyCorporateAction, closePeriod, reopenPeriod, trial,
-    runNav, submitNav, approveNav, restateNav, getNav, listNav, archivePortfolio, reverseAll, addInvestor, requestUnitTxn, decideUnitTxn, unitRegister, setFeeSchedule, accrueFees, feeView, attribution, runPerformance, runRisk, setLimit, reconcile, resolveRecon, processOutbox, outboxStatus, auditLog, asHttp,
+    runNav, submitNav, approveNav, restateNav, getNav, listNav, consolidated, archivePortfolio, reverseAll, addInvestor, requestUnitTxn, decideUnitTxn, unitRegister, setFeeSchedule, accrueFees, feeView, attribution, runPerformance, runRisk, setLimit, reconcile, resolveRecon, processOutbox, outboxStatus, auditLog, asHttp,
   };
 }

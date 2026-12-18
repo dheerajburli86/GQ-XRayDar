@@ -27,8 +27,8 @@ Live broker / exchange connectors, SPAN margin (margin is an estimate), alert de
 
 ## Sir's answers, 18 Dec 2026
 - **Confirmed**: trade-date accounting; FIFO always; charges added to the cost of a purchase; settlement T+1 equity / same day futures; a stale price blocks NAV.
-- **Base currency** is per portfolio and can differ for the same person (Global in USD, India in INR). It is set when a portfolio is created. A consolidated view across portfolios in INR or USD is NOT built yet.
-- **Short selling** is wanted. NOT built: the ledger has no short-position accounts yet, so a sale beyond holdings is still refused.
+- **Base currency** is per portfolio and can differ for the same person (Global in USD, India in INR). It is set when a portfolio is created. Consolidated view: `GET /api/v1/consolidated?currency=INR|USD` adds each portfolio's latest approved NAV converted at the reference rate of that NAV's date; a portfolio with no approved NAV or no rate is listed and left out, never guessed.
+- **Short selling** is built (policy `costBasis.allowShort = true`). A sale beyond holdings opens a short lot (negative quantity, carrying its net proceeds, account 2600); a purchase closes shorts first, oldest first, and books the profit or loss; reversal restores the lots. NAV counts a short as a negative market value. NOT modelled: borrow cost, margin on shorts, and dividends owed on a short.
 - **Monthly close with a second approver**: no answer yet, still a proposed default.
 - **Delete**: every delete in the app asks twice (`src/lib/confirmTwice.js`). Portfolio Manager and Watchlists etc. truly delete; the PMS ledger never erases, so "delete portfolio" archives it (hidden, records kept) and "delete all transactions" reverses every one with a reason (admin only, audited).
 - **Period close** (Sir, 18 Dec): not a monthly rule for now. The close is manual. Provision kept: `policy.approval.periodCloseSecondApprover` (default false); when true, one person requests the close and a different person completes it.

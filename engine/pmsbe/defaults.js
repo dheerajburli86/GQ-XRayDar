@@ -20,6 +20,7 @@ export const CHART = [
   { code: "2200", name: "Fees Payable", cls: "LIABILITY", dim: null },
   { code: "2300", name: "Tax Payable", cls: "LIABILITY", dim: null },
   { code: "2400", name: "Accrued Expenses", cls: "LIABILITY", dim: null },
+  { code: "2600", name: "Short Position Liability (at sale proceeds)", cls: "LIABILITY", dim: "instrument_id" },
   { code: "2500", name: "Derivative Fair Value (liability)", cls: "LIABILITY", dim: "instrument_id" },
   { code: "3100", name: "Investor Capital Contributed", cls: "CAPITAL", dim: null },
   { code: "3200", name: "Investor Redemptions and Distributions", cls: "CAPITAL", dim: null },
@@ -53,7 +54,7 @@ export const POLICY = {
     capitaliseBuyCosts: true, // purchase charges go into security cost; sale charges reduce proceeds
     roundingToleranceMinorUnits: 2, // a journal out of balance by <= this many base minor units gets a 5900 rounding line
   },
-  costBasis: { method: "FIFO", allowed: ["FIFO", "WAVG"], allowShort: false },
+  costBasis: { method: "FIFO", allowed: ["FIFO", "WAVG"], allowShort: true },
   tolerance: { grossAbs: "0.05", grossRelBps: "1" }, // quantity x price x multiplier vs stated gross: max(abs, rel x gross)
   availableCash: {
     ruleId: "SETTLED_ONLY", version: "1.0.0",

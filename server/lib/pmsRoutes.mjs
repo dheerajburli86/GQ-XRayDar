@@ -10,6 +10,7 @@ export function registerPmsRoutes(r, { svc, auth, readJson, need, ready }) {
   const R = (m, path, perm, fn) => r[m](`${P}${path}`, wrap(async (req, p, url) => fn(await user(req, perm), req, p, url)));
 
   R("get", "/policy", "pms_read", async () => ({ policy_version: svc.policy.version || "pms-policy-1.0.0-default", decisions: svc.decisions, chart_of_accounts: svc.chart }));
+  R("get", "/consolidated", "pms_read", async (u, req, p, url) => svc.consolidated(u, { currency: qs(url, "currency", "INR"), asOf: qs(url, "as_of") || undefined }));
   R("get", "/portfolios", "pms_read", async (u) => ({ portfolios: await svc.listPortfolios(u) }));
   R("post", "/portfolios", "pms_write", async (u, req) => ({ portfolio: await svc.createPortfolio(u, await body(req)) }));
   R("post", "/portfolios/:id/access", "pms_write", async (u, req, p) => ({ access: await svc.grant(u, p.id, await body(req)) }));

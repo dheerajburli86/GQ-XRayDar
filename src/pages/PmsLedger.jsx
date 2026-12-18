@@ -49,6 +49,13 @@ export default function PmsLedger() {
         <Tabs tabs={TABS} value={tab} onChange={(v) => setUi({ ...u, tab: v })} />
         {err && <ErrorBox>{err}</ErrorBox>}{msg && <div className="pos">{msg}</div>}
       </div>
+      <div className="card">
+        <Row><b>All portfolios together</b>
+          <Select label="In" value={f.cc || "INR"} options={["INR", "USD"]} onChange={(v) => set("cc", v)} />
+          <button className="btn" onClick={async () => { const r = await call("GET", `/consolidated?currency=${f.cc || "INR"}&as_of=${asOf}`); if (r) set("cons", r); }}>Show combined value</button></Row>
+        {f.cons && <><p>Total: <b>{f2(f.cons.total)} {f.cons.currency}</b> from {f.cons.portfolios_counted} portfolio(s) · each at its latest approved NAV</p>
+          <Table rows={f.cons.portfolios} cols={[["name", "Portfolio"], ["base_currency", "Own currency"], ["nav", "NAV", f2], ["nav_date", "NAV date"], ["fx_rate", "Rate"], ["value", `Value in ${f.cons.currency}`, f2], ["reason", "Left out because"]]} /></>}
+      </div>
       {!pf ? <Empty>Choose a portfolio.</Empty> : busy ? <Loading /> : <div className="card">
         {tab === "tx" && <>
           <Row>
