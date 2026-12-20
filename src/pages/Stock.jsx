@@ -33,6 +33,7 @@ import { StockOverview } from "../components/StockOverview.jsx";
 import { HeroFundamentals } from "../components/HeroFundamentals.jsx";
 import { CompanyFinancials } from "../components/CompanyFinancials.jsx";
 import { FundCharts } from "../components/FundCharts.jsx";
+import { StockChecks } from "../components/StockChecks.jsx";
 import { PeerComparison } from "../components/HoldingPanel.jsx";
 import { EVENT_LABEL } from "../../engine/signals.js";
 import { WW_TREND_LABEL } from "../../engine/weightWatcher.js";
@@ -128,11 +129,11 @@ export default function Stock({ route }) {
   // chart and company figures side by side). Each has its own tabs; planned tabs show "Coming soon".
   const curView = view === "fa" && !isStock ? "ta" : view;
   const TABS = {
-    fa: [["fin", "Financial analysis"], ["desc", "Overview"], ["peers", "Relative valuation (peers)"], ["fcharts", "Fundamentals charts"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
+    fa: [["fin", "Financial analysis"], ["desc", "Overview"], ["peers", "Relative valuation (peers)"], ["fcharts", "Fundamentals charts"], ["checks", "Checks: red flags, verdict, delivery"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
     ta: [["tech", "Technical rating & states"], ["weinstein", "Weinstein Stage & Mansfield RS"], ["inflect", "Inflections"], ["score", "Scores & fundamentals"], ["news", "Real-time news"], ["notes", "Notes"]],
-    tf: [...(isStock ? [["fin", "Financial analysis"], ["peers", "Relative valuation (peers)"], ["fcharts", "Fundamentals charts"]] : []), ["tech", "Technical rating & states"], ["weinstein", "Weinstein Stage & Mansfield RS"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["inflect", "Inflections"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
+    tf: [...(isStock ? [["fin", "Financial analysis"], ["peers", "Relative valuation (peers)"], ["fcharts", "Fundamentals charts"], ["checks", "Checks: red flags, verdict, delivery"]] : []), ["tech", "Technical rating & states"], ["weinstein", "Weinstein Stage & Mansfield RS"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["inflect", "Inflections"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
   };
-  const tabs = TABS[curView].filter(([k]) => isStock || !["desc", "fin", "peers", "fcharts", "consensus"].includes(k));
+  const tabs = TABS[curView].filter(([k]) => isStock || !["desc", "fin", "peers", "fcharts", "checks", "consensus"].includes(k));
   const curTab = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
   const sn = data?.snap?.snap;
   const inList = (k) => wls[k]?.ids.includes(id);
@@ -222,6 +223,7 @@ export default function Stock({ route }) {
           {curView === "fa" && curTab === "desc" && <StockOverview sec={sec} inst={data.inst} snap={sn} />}
           {curTab === "fin" && (sec.country === "India" ? <CompanyFinancials sec={sec} /> : <div className="card"><h3>Fundamentals</h3>{data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}</div>)}
           {curTab === "fcharts" && <FundCharts sec={sec} />}
+          {curTab === "checks" && <StockChecks sec={sec} />}
           {curTab === "peers" && <div className="card"><h3>Peer Comparison</h3><PeerComparison sec={sec} /></div>}
           {curTab === "weinstein" && <WeinsteinPanel sec={sec} daily={data?.inst} />}
           {curTab === "tech" && data?.inst && <TechnicalRatingPanel daily={data.inst} />}

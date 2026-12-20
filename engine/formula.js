@@ -6,6 +6,7 @@
 // formula can only use the names listed below. Booleans are 1 / 0; a missing value stays null.
 import { sma, ema, rsi } from "./indicators.js";
 import { atrW } from "./studies.js";
+import { FUND_SERIES } from "./fundSeries.js";
 
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 
@@ -14,6 +15,8 @@ const SERIES = {
   // the comparison series chosen on the chart (aligned to the candles), and close / comparison
   // b.rsc: relative strength vs the chart's comparison series, aligned to the candles (one currency)
   rsc: (b) => { if (!b.rsc) throw new Error("rsc needs a comparison series (pick one with 'Compare with')"); return b.rsc; },
+  // fundamentals (annual statements, stepped forward from 90 days after each year end; b.fund from engine/fundCharts.js alignFundamentals)
+  ...Object.fromEntries(FUND_SERIES.map((k) => [k.toLowerCase(), (b) => { if (!b.fund?.[k]) throw new Error(`${k.toLowerCase()} needs the company's statements (open a stock that has them)`); return b.fund[k]; }])),
   hl2: (b) => b.high.map((h, i) => (h + b.low[i]) / 2), hlc3: (b) => b.high.map((h, i) => (h + b.low[i] + b.close[i]) / 3),
 };
 

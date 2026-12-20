@@ -68,6 +68,12 @@ Errors: `401` no / bad / revoked token, `403` missing scope or disabled account,
 `429` the token's rate limit, `404` nothing stored for that key or date.
 
 
+## Plug-ins (added 20 Dec 2026)
+
+`plugins/sheets/` is a Google Sheets script (`=XRAYDAR(symbol, field)`, `=XRAYDAR_SERIES(key)`, a screen menu); Excel uses the same calls
+from Office Scripts or Power Query. `plugins/mcp/server.mjs` is an MCP server (stock, screen, index_series, news_search) whose answers
+carry a `Source:` line. Both only call the read-only endpoints above with your own token.
+
 ## Importing trades and stocks
 
 `POST /v1/import/portfolio` and `POST /v1/import/watchlist` take whatever the

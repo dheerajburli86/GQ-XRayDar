@@ -1042,3 +1042,23 @@ text, plus a per-company read-out (found / missing / in XRayDar). `apply: true` 
 - **FMP-based charts are US / global only** (`server/lib/fmpExtra.mjs`, routes `/api/fmp/insider|earnings|segments|earnings-calendar`): insider trade arrows, results-date markers, revenue-mix pies, region bubble map, results-calendar density. Cached, read-only, a provider error returns `{error}` and the chart shows it. NOT verified against live FMP from the sandbox (plan-dependent endpoints): check one US stock after deploy.
 - The region map is a bubble map at region centres (no map outlines are held); regions with no centre point are listed under it.
 - Not built: FII / DII flows (needs a new NSE source).
+
+## Forward proof, Time Machine, checks, scan library, plug-ins (added 2026-12-20, owner's list)
+
+- **Forward-return proof** (`engine/forwardProof.js`, `components/ForwardProof.jsx` under the Create Your Own Screener): replays the filter on each
+  stock's STORED bars; occurrence = candle the combination turns true, entry = next close, horizons 5 / 21 / 63 / 252 bars. Only price / volume
+  fields replay (`REPLAYABLE`); fundamentals, scores and GLOCOM have no stored history and are listed as left out, never faked. "Matching today"
+  flatters a filter (survivorship), so the whole-scope view is offered beside it. Capped at the largest 60 stocks.
+- **Market Time Machine** (`engine/timeMachine.js`, page `timemachine`): every input is cut at the date first (a test changes all later values and
+  checks nothing moves); `afterwards()` is the separate reveal step. No market-wide historical valuations are stored, so none are shown; one stock's
+  P/E is the ESTIMATE from `peSeries`.
+- **Checks tab** on the stock page (`components/StockChecks.jsx`): red flags (`engine/redFlags.js`: a missing input reads "not available", never a pass;
+  wording is "look at this", never "avoid"), verdict cards (`engine/verdict.js`, P/E vs its OWN past), NSE / BSE delivery (`engine/delivery.js`,
+  India only, read-only `india_delivery_daily`).
+- **Scan library** (`engine/scanLibrary.js`, `components/ScanLibrary.jsx`): category from the field group, live counts, combine ALL / ANY, rewind
+  (replayable scans only). GLOCOM scans are hidden for outside members.
+- **Formulas can read statements**: `engine/fundSeries.js` adds revenue, netprofit, cfo, fcf, roe, margins, TTM ... (lowercase names) once a stock's statements are
+  loaded (`lib/fundLoad.js`); annual values step in 90 days after year end, TTM 45 days after the quarter (no look-ahead).
+- Merged / split toggle on the Fundamentals charts "at a glance" grid is display only.
+- Plug-ins: `plugins/sheets` and `plugins/mcp` (see docs/API.md). They hold no maths.
+- Not built from the list: the chart-pattern scanner (exists already). Nothing here was exercised in a browser from the sandbox.

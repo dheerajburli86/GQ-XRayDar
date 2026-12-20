@@ -49,6 +49,8 @@ import { useExchange } from "../lib/exchangePref.js";
 import { ExchangePicker } from "../components/ExchangePicker.jsx";
 import { DRAW_TOOLS, ANNOTATIONS, annotationShape, safeColor, shade } from "../../engine/drawings.js";
 import { evalFormula } from "../../engine/formula.js";
+import { alignFundamentals } from "../../engine/fundSeries.js";
+import { loadStatements } from "../lib/fundLoad.js";
 import { seasonality, seasonalOverlay } from "../../engine/seasonality.js";
 import { rsc } from "../../engine/indicators.js";
 import { alignCurrency, stockBenchmark } from "../lib/series.js";
@@ -168,9 +170,10 @@ export default function ChartLab({ route }) {
   const [scan, setScan] = useState(null);
   const paneOrd = usePaneOrder("lab");
   const liveLine = useLiveLine(sec);
+  const { data: stmts } = useAsync(() => loadStatements(d, sec).catch(() => null), [sec?.id]);
   const overlays = useMemo(() => {
     if (!bars || !TIME_STYLES.has(v.style)) return null;
-    const so = studyOverlays(bars, v.studies, v.tf), dw = drawingOverlays(bars, drawings), fo = formulaOverlays(bars, customs), pj = projectionOverlays(bars, projs, v.tf);
+    const so = studyOverlays(bars, v.studies, v.tf), dw = drawingOverlays(bars, drawings), fo = formulaOverlays(stmts ? { ...bars, fund: alignFundamentals(stmts, bars.time) } : bars, customs), pj = projectionOverlays(bars, projs, v.tf);
     const price = [...so.price, ...dw.price, ...fo.price, ...pj.price];
     if (seasonOn && data?.inst) {
       const s = seasonality(data.inst.time, data.inst.close);
@@ -181,7 +184,7 @@ export default function ChartLab({ route }) {
       .map((e) => ({ time: bars.time[indexAt(bars.time, e.date)], position: "aboveBar", shape: "circle", color: eventColor(e.kind), text: e.label.slice(0, 18) }));
     const markers = [...(so.markers || []), ...dw.markers, ...fo.markers, ...evMarks, ...(replay?.trades || []).map((t) => ({ time: t.date, position: t.side === "buy" ? "belowBar" : "aboveBar", shape: t.side === "buy" ? "arrowUp" : "arrowDown", color: t.side === "buy" ? "#16a34a" : "#dc2626", text: `${t.side} ${t.price.toFixed(2)}` }))];
     return { price, panes: paneOrd.apply([...so.panes, ...fo.panes]), markers, levels: [...so.levels, ...dw.levels, ...pj.levels], notes: [...so.notes, ...dw.notes], errors: fo.errors, projections: pj.results, paneMas: so.paneMas || [] };
-  }, [bars, v.style, v.studies, v.tf, drawings, customs, projs, seasonOn, data, replay?.trades, events, everyEvents, paneOrd.saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bars, v.style, v.studies, v.tf, drawings, customs, projs, seasonOn, data, stmts, replay?.trades, events, everyEvents, paneOrd.saved]); // eslint-disable-line react-hooks/exhaustive-deps
   const levels = useMemo(() => (bars && v.sr ? supportResistance(bars, { lookback: ind.srLookback || (v.tf === "D" ? 250 : 150) }) : []), [bars, v.sr, v.tf, ind.srLookback]);
   const lastPatterns = useMemo(() => (bars ? candlePatternsAt(bars, bars.time.length - 1).map((p) => CANDLE_PATTERNS[p]) : []), [bars]);
   const fib = useMemo(() => (bars && v.fib ? fibonacci(bars, { lookback: ind.fibLookback || (v.tf === "D" ? 250 : 120), ratios: ind.fibRatios }) : null), [bars, v.fib, v.tf, ind.fibLookback, ind.fibRatios]);

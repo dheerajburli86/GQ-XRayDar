@@ -35,6 +35,13 @@ export const MODEL_VERSIONS = {
   seasonality: "1.0 close-to-close by weekday and month, average yearly path",
   tpo: "1.0 market profile from candles (one letter per candle), 70% value area",
   weinsteinAlerts: "1.0 stage change / 2A / 2B / MRS cross above zero / became top-down aligned, keyed by calendar week, first sight silent",
+  forwardProof: "1.0 replays price / volume conditions only on stored bars; occurrence = candle the combination turns true, entry next close, horizons 5/21/63/252 bars; fundamentals and scores listed as not replayable",
+  timeMachine: "1.0 every input cut at the date first; index, breadth, sector leaders, stock price; P/E is an estimate; no market-wide historical valuations",
+  redFlags: "1.0 six rules (cash conversion, CFO sign, other income share, debt to equity, pledge, promoter holding change); missing input reads not available",
+  verdict: "1.0 quality / valuation (P/E vs own past) / momentum cards, 0-100, descriptive labels",
+  scanLibrary: "1.0 categories from field groups, live counts, combine ALL / ANY, rewind of replayable scans",
+  delivery: "1.0 NSE + BSE delivered vs traded from exchange end-of-day files",
+  fundSeries: "1.0 statements as formula series: annual stepped 90 days after year end, TTM lag 45 days",
   weinstein: "1.0 weekly 30-week SMA stage (slope over 4 weeks, flat band 0.5%), Mansfield RS on a 52-week base vs country and country-sector index (joined on the calendar week), Stage 2A breakout (prior 12-week high, 1.5x 10-week volume, MRS > 0 rising), Stage 2B pullback (low within 3% of a rising SMA, bullish close, pullback week on below-average volume), top-down gate, score 0.6 / 0.4",
   consolidationBreakout: "1.1 yellow/red fan on log price, on RSC, on RSI (RSIMMA) and on RSI of RSC (RSAACC); first fan after a gap, >= 15 candles of history (calibrated on the owner's dated examples, 43 of 53)",
 };

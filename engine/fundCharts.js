@@ -51,7 +51,7 @@ export function fromProwess(tables) {
   const abs = (a) => a.map((v) => (v == null ? null : Math.abs(v)));
   const a = {
     revenue: pick(pa, ["Sales", "Revenue"]), opProfit: pick(pa, ["Operating Profit", "Financing Profit"]),
-    netProfit: pick(pa, ["Net Profit"]), pbt: pick(pa, ["Profit before tax"]),
+    netProfit: pick(pa, ["Net Profit"]), pbt: pick(pa, ["Profit before tax"]), otherIncome: pick(pa, ["Other Income"]),
     equity: pick(ba, ["Shareholders' funds"]), debt: pick(ba, ["Borrowings"]), assets: pick(ba, ["Total Assets"]),
     cfo: pick(ca, ["Cash from Operating Activity"]), cfi: pick(ca, ["Cash from Investing Activity"]),
     capex: abs(pick(ca, ["Purchase of fixed assets"])), capexSale: pick(ca, ["Sale of fixed assets"]),
@@ -74,7 +74,7 @@ export function fromFmp(f) {
   const dates = [...new Set([...I, ...B, ...C].map((p) => p.date))].sort();
   const by = (rows, k, neg) => dates.map((d) => { const r = rows.find((x) => x.date === d); const v = r ? nn(r[k]) : null; return v == null ? null : neg ? Math.abs(v) : v; });
   const a = {
-    revenue: by(I, "revenue"), grossProfit: by(I, "grossProfit"), ebitda: by(I, "ebitda"), opProfit: by(I, "operatingIncome"), netProfit: by(I, "netIncome"), pbt: by(I, "incomeBeforeTax"), eps: by(I, "epsDiluted"),
+    revenue: by(I, "revenue"), grossProfit: by(I, "grossProfit"), ebitda: by(I, "ebitda"), opProfit: by(I, "operatingIncome"), netProfit: by(I, "netIncome"), pbt: by(I, "incomeBeforeTax"), otherIncome: by(I, "totalOtherIncomeExpensesNet"), eps: by(I, "epsDiluted"),
     equity: by(B, "totalStockholdersEquity"), debt: by(B, "totalDebt"), assets: by(B, "totalAssets"),
     cfo: by(C, "operatingCashFlow"), cfi: by(C, "netCashProvidedByInvestingActivities"), cff: by(C, "netCashProvidedByFinancingActivities"),
     capex: by(C, "capitalExpenditure", true), dividends: by(C, "commonDividendsPaid", true), fcf: by(C, "freeCashFlow"),

@@ -26,7 +26,7 @@ const NAV_RAW = [
   ]],
   // the remaining sections, each one dropdown (Shankar Sir, Dec 2026); clicking the parent opens its first page
   ["More", [
-    ["briefs", "◫", "Markets", [["briefs", "✎", "Market Briefs"], ["explorer", "⇣", "Top Down Explorer"], ["rotation", "↻", "Sector Rotation"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM Category Portfolios"], ["breadth", "▥", "Market Breadth"], ["breadthan", "▤", "Breadth Analyser (CCR)"], ["newstv", "📺", "News TV"]]],
+    ["briefs", "◫", "Markets", [["briefs", "✎", "Market Briefs"], ["explorer", "⇣", "Top Down Explorer"], ["rotation", "↻", "Sector Rotation"], ["timemachine", "⏪", "Market Time Machine"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM Category Portfolios"], ["breadth", "▥", "Market Breadth"], ["breadthan", "▤", "Breadth Analyser (CCR)"], ["newstv", "📺", "News TV"]]],
     ["chart", "📈", "Charts", [["chart", "📈", "Chart Lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket Relative (BRP)"], ["tiles", "▦", "Multi-Tile Screen"], ["orb", "◐", "Opening Range and Sessions"], ["workspace", "⊞", "Multi-Chart Workspace"], ["indicators", "ƒ", "Indicator Library"]]],
     ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"]]],
     ["alerts", "◉", "My Work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research Notes"]]],
@@ -161,6 +161,7 @@ export const WHAT = {
   breadth: "How many stocks sit above their averages; new highs and lows over time.",
   newstv: "Live TV news and past clips from about 85 broadcasters (CNBC-TV18, NDTV, Bloomberg, CNBC, Sky, Al Jazeera ...), watched here one at a time or on a video wall.",
   orb: "The high and low of the first 5 to 60 minutes after the open for any Indian or US stock (or a watchlist), whether price has closed outside it, plus which world markets are open now.",
+  timemachine: "Market Time Machine: pick a past date and see the market as it stood that day, with no hindsight: index, breadth, sector leaders and any one stock. Then reveal what happened next.",
   mktmacro: "Market Macro Analytics: is the market's rise broad or narrow? Nifty 50, the S&P 500 or the world index at each month end against the share of stocks above their 200-day average.",
   etfperf: "Every India and US ETF ranked on 1M to 10-year returns, CAGR since launch, volatility, drawdowns and the difference to its benchmark.",
   indexsets: "GQ Index and US ETF Index, the two index families from the workbook (GQ country / commodity sets and the US ETF baskets): charts, members and what is missing.",

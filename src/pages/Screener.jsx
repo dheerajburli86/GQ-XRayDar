@@ -13,6 +13,8 @@ import { usePersistent, uid } from "../lib/storage.js";
 import { navigate } from "../lib/router.js";
 import { ShareButton } from "../components/Share.jsx";
 import { LIST_PRESETS } from "../../engine/indicatorCatalog.js";
+import { ForwardProof } from "../components/ForwardProof.jsx";
+import { ScanLibrary } from "../components/ScanLibrary.jsx";
 import { SCREEN_CATEGORIES, categoryOf, fieldsIn } from "../lib/screenerCategories.js";
 import { INR_UNITS } from "../../engine/format.js";
 
@@ -108,6 +110,7 @@ export default function Screener({ route }) {
           {saved.map((s) => <span key={s.id} className="chip"><a style={{ cursor: "pointer" }} onClick={() => load(s)}>{s.name}</a><ShareButton sourceKey="screens" item={s.id} title={s.name} label="" /><button className="btn sm ghost" title="Delete" onClick={() => confirm(`Delete "${s.name}"?`) && setSaved(saved.filter((x) => x.id !== s.id))}>✕</button></span>)}
         </div>
       )}
+      <ScanLibrary scans={PRESETS} onLoad={(cs) => { setConds(cs); setMatch("all"); setUnderstood(null); }} />
       {understood && (
         <div className="note">Read "<b>{understood.raw}</b>" as: {understood.understood.length ? understood.understood.map((u) => <Badge key={u} kind="g">{u}</Badge>) : <i>nothing recognised</i>}
           {understood.intent === "unknown" && <span> — try the <a href="#/assistant">assistant</a>.</span>}</div>
@@ -129,6 +132,7 @@ export default function Screener({ route }) {
           <button className="btn sm" onClick={() => navigate("alerts", { fromScreen: JSON.stringify({ conditions: conds, scope }) })} disabled={!conds.length}>Make alert</button>
         </div>
       </div>
+      {conds.length > 0 && <ForwardProof conds={conds} match={match} matched={rows} scoped={applyScope(d.rows, scope)} />}
       <DataTable exportName="screen" tableId="screener" addable={addable} makeColumn={fieldColumn} rows={rows} columns={columns} initialSort={sort ? null : { key: "score", dir: "desc" }} />
     </div>
   );

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { api, SERVER_ON } from "../lib/server.js";
+import { loadStatements } from "../lib/fundLoad.js";
 import { loadInstrument } from "../lib/series.js";
 import { useExtras } from "../lib/instruments.js";
 import { Seg, Select } from "./ui.jsx";
@@ -12,10 +13,7 @@ import { BarChart, BubbleMap, HeatGrid, LineChart, Pie, Radar, Waterfall, Legend
 import * as F from "../../engine/fundCharts.js";
 
 const isIndia = (sec) => sec.country === "India";
-async function loadFs(d, sec) {
-  if (isIndia(sec)) { if (!SERVER_ON) return null; const r = await api("GET", `/api/financials/${encodeURIComponent(sec.id)}`); return r?.tables ? F.fromProwess(r.tables) : null; }
-  const f = await d.api.fundamentals?.(sec.id); return f ? F.fromFmp(f) : null;
-}
+const loadFs = loadStatements;
 const yr = (p) => String(p).slice(0, 7);
 const Note = ({ children }) => <div className="small muted" style={{ margin: "4px 0 10px" }}>{children}</div>;
 const Empty = ({ children }) => <div className="muted small" style={{ padding: 8 }}>{children}</div>;
@@ -24,6 +22,7 @@ function Trends({ fs }) {
   const [metric, setMetric] = useState("revenue");
   const [view, setView] = useState("line");
   const [per, setPer] = useState("annual");
+  const [panel, setPanel] = useState("split");
   const base = per === "annual" ? fs.annual : fs.quarterly;
   const avail = per === "annual" ? F.availableMetrics(fs) : F.METRICS.filter((m) => base.m[m.key]?.some((v) => v != null));
   const key = avail.some((m) => m.key === metric) ? metric : avail[0]?.key;
@@ -51,10 +50,15 @@ function Trends({ fs }) {
       <BarChart labels={labels} series={[{ name: "Year-on-year %", values: gr, color: "#4f46e5" }]} unit="%" title={`${label}: growth on the period before`} note={cg != null && per === "annual" ? `Compound yearly growth over the span shown: ${cg.toFixed(1)}% a year (first to last figure; needs both positive).` : "Growth from a loss is measured against the size of the loss."} />
       {reb.length > 0 && <LineChart labels={labels} series={reb.map((k, i) => ({ name: lbl(k), values: F.rebase0(base.m[k]), color: COLORS[i] }))} unit="%" title="Rebased: each figure as % change from its first value" note="Puts figures of very different size on one scale so you can see which grew faster." />}
       {mg.length > 0 && <><LineChart labels={fs.annual.periods.map(yr)} series={mg.map((m, i) => ({ name: m.label, values: m.values, color: COLORS[i] }))} unit="%" title="Margins (% of revenue)" /></>}
-      <div className="small" style={{ fontWeight: 600, margin: "10px 0 2px" }}>All the main figures at a glance (yearly)</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 6 }}>
-        {grid.map((k, i) => <MiniBars key={k} labels={fs.annual.periods.map(yr)} values={fs.annual.m[k]} title={lbl(k)} color={COLORS[i % COLORS.length]} />)}
+      <div className="row wrap" style={{ gap: 10, margin: "10px 0 2px", alignItems: "center" }}>
+        <span className="small" style={{ fontWeight: 600 }}>All the main figures at a glance (yearly)</span>
+        <Seg value={panel} onChange={setPanel} options={[{ value: "split", label: "Split (one chart each)" }, { value: "merged", label: "Merged (one chart, % change)" }]} />
       </div>
+      {panel === "merged"
+        ? <LineChart labels={fs.annual.periods.map(yr)} series={grid.map((k, i) => ({ name: lbl(k), values: F.rebase0(fs.annual.m[k]), color: COLORS[i % COLORS.length] }))} unit="%" title="Every figure on one axis: % change from its first value" />
+        : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 6 }}>
+            {grid.map((k, i) => <MiniBars key={k} labels={fs.annual.periods.map(yr)} values={fs.annual.m[k]} title={lbl(k)} color={COLORS[i % COLORS.length]} />)}
+          </div>}
     </div>
   );
 }
@@ -84,7 +88,7 @@ function CashFlow({ fs }) {
 }
 
 function usePrice(d, sec) { return useAsync(() => loadInstrument(d.api, { kind: "sec", id: sec.id }, d), [sec.id]); }
-function peInputs(fs, sec) {
+export function peInputs(fs, sec) {
   const q = fs.quarterly, per = fs.source === "fmp" && q.m.eps?.some((v) => v != null);
   const ttm4 = (a) => { const t = a.slice(-4); return t.length === 4 && t.every((v) => v != null) ? t.reduce((s, x) => s + x, 0) : null; };
   const capCr = isIndia(sec) && sec.capLocal ? sec.capLocal / 1e7 : null;

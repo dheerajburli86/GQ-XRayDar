@@ -1,0 +1,90 @@
+// "Checks" tab on the stock page (owner's list, 20 Dec 2026): red-flag checklist (Tijori style), three verdict cards
+// (quality / valuation / momentum, Trendlyne's DVM idea) and the NSE / BSE delivery view (StockEdge / Trendlyne).
+// Maths: engine/redFlags.js, verdict.js, delivery.js. Every card says what it rests on; none of it is advice.
+import { useMemo } from "react";
+import { useData } from "../data/store.jsx";
+import { useAsync } from "../lib/useAsync.js";
+import { loadStatements, loadHolding } from "../lib/fundLoad.js";
+import { loadInstrument } from "../lib/series.js";
+import { peInputs } from "./FundCharts.jsx";
+import { Empty, Badge } from "./ui.jsx";
+import { LineChart } from "./FundSvg.jsx";
+import * as F from "../../engine/fundCharts.js";
+import { splitScores } from "../../engine/scoring.js";
+import { redFlags, redFlagSummary } from "../../engine/redFlags.js";
+import { verdictCards } from "../../engine/verdict.js";
+import { deliverySummary } from "../../engine/delivery.js";
+
+const ICON = { ok: ["✓", "#16a34a", "Fine"], flag: ["✕", "#dc2626", "Look at this"], na: ["–", "var(--muted)", "Not available"] };
+const big = (v) => (v == null ? "—" : Math.round(v).toLocaleString("en-IN"));
+
+function Cards({ cards }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 10 }}>
+      {cards.map((c) => (
+        <div key={c.key} className="card" style={{ margin: 0 }}>
+          <div className="small muted">{c.title}</div>
+          <div style={{ fontSize: "calc(30px * var(--fs, 1))", fontWeight: 700 }}>{c.score == null ? "—" : c.score}<span className="small muted"> / 100</span></div>
+          <div className="small"><b>{c.label}</b></div>
+          <div className="small muted" style={{ marginTop: 4 }}>{c.sentence}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function StockChecks({ sec }) {
+  const d = useData();
+  const india = sec.country === "India";
+  const { data, loading } = useAsync(async () => {
+    const [fs, holding, bars, extras] = await Promise.all([
+      loadStatements(d, sec).catch(() => null), loadHolding(sec).catch(() => null),
+      loadInstrument(d.api, { kind: "sec", id: sec.id }, d).catch(() => null), india ? d.api.stockExtras(sec).catch(() => null) : null,
+    ]);
+    return { fs, holding, bars, extras };
+  }, [sec.id]);
+  const row = d.rowById?.get(sec.id);
+  const out = useMemo(() => {
+    if (!data) return null;
+    const { fs, holding, bars, extras } = data;
+    const pe = fs && bars && !(fs.currency && bars.currency && fs.currency !== bars.currency) ? F.peSeries(bars.time, bars.close, peInputs(fs, sec)) : null;
+    const split = row?.score ? splitScores(row.score) : null;
+    return {
+      flags: fs ? redFlags({ fs, holding }) : null,
+      cards: verdictCards({ fs, pe, split, rets: { ret3M: row?.ret3M, ret1M: row?.ret1M } }),
+      delivery: extras?.delivery?.length ? deliverySummary(extras.delivery) : null,
+    };
+  }, [data, row, sec]);
+  if (loading) return <Empty>Loading statements and prices…</Empty>;
+  if (!out) return <Empty>Nothing to check yet.</Empty>;
+  const sum = out.flags ? redFlagSummary(out.flags) : null;
+  const dv = out.delivery;
+  return (
+    <div className="stack" style={{ gap: 12 }}>
+      <div><h4 style={{ margin: "4px 0" }}>Three quick reads</h4>
+        <Cards cards={out.cards} />
+        <div className="small muted" style={{ marginTop: 4 }}>Each is 0 to 100 (higher is better for someone holding it). They are readings of numbers the app already holds, not advice. Valuation means P/E against the stock's OWN past, not against other companies.</div></div>
+      <div className="card"><h4 style={{ margin: "0 0 4px" }}>Red-flag checklist</h4>
+        {!out.flags ? <Empty>No statements held for this company.</Empty> : <>
+          <div className="small" style={{ marginBottom: 6 }}>{sum.line}</div>
+          <table className="tbl"><tbody>{out.flags.map((f) => { const [ic, col, word] = ICON[f.status]; return (
+            <tr key={f.key}><td style={{ width: 28, color: col, fontWeight: 700 }} title={word}>{ic}</td><td><b>{f.label}</b><div className="small muted">{f.rule}</div></td><td className="small">{f.detail}</td></tr>); })}</tbody></table>
+          <div className="small muted" style={{ marginTop: 4 }}>A cross means "worth a closer look", never "avoid". A dash means the numbers needed are not in the data held. {india ? "India figures are the standalone CMIE Prowess statements." : ""}</div></>}
+      </div>
+      {india && <div className="card"><h4 style={{ margin: "0 0 4px" }}>Delivery: shares kept, not squared off</h4>
+        {!dv ? <Empty>No delivery data held for this stock yet.</Empty> : <>
+          <div className="row wrap" style={{ gap: 14 }}>
+            <div><div className="small muted">Latest ({dv.last.date})</div><b>{dv.last.totalPct == null ? "—" : `${dv.last.totalPct.toFixed(1)}%`}</b> delivered</div>
+            <div><div className="small muted">Average of earlier {dv.sessions - 1} days</div><b>{dv.avgPct == null ? "—" : `${dv.avgPct.toFixed(1)}%`}</b></div>
+            <Badge kind={dv.tone === "high" ? "g" : dv.tone === "low" ? "r" : "n"}>{dv.tone === "high" ? "Above its usual" : dv.tone === "low" ? "Below its usual" : "Usual"}</Badge></div>
+          <div className="small" style={{ margin: "6px 0" }}>{dv.note}</div>
+          <table className="tbl"><thead><tr><th>Exchange</th><th className="num">Traded</th><th className="num">Delivered</th><th className="num">Delivery %</th></tr></thead><tbody>
+            <tr><td>NSE</td><td className="num">{big(dv.last.nseTraded)}</td><td className="num">{big(dv.last.nseDelivered)}</td><td className="num">{dv.last.nsePct == null ? "—" : `${dv.last.nsePct.toFixed(1)}%`}</td></tr>
+            <tr><td>BSE</td><td className="num">{big(dv.last.bseTraded)}</td><td className="num">{big(dv.last.bseDelivered)}</td><td className="num">{dv.last.bsePct == null ? "—" : `${dv.last.bsePct.toFixed(1)}%`}</td></tr>
+            <tr><td><b>Both</b></td><td className="num">{big(dv.last.traded)}</td><td className="num">{big(dv.last.delivered)}</td><td className="num">{dv.last.totalPct == null ? "—" : `${dv.last.totalPct.toFixed(1)}%`}</td></tr></tbody></table>
+          {dv.series.length > 2 && <LineChart labels={dv.series.map((s) => s.date.slice(5))} series={[{ name: "Delivery % (both exchanges)", values: dv.series.map((s) => s.totalPct), color: "#2563eb" }]} unit="%" title={`Delivery % over the last ${dv.series.length} sessions`} />}
+          <div className="small muted">From the exchanges' own end-of-day files. A reading of how the day's shares were used, not a signal.</div></>}
+      </div>}
+    </div>
+  );
+}
