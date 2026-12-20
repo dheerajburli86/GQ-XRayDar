@@ -45,7 +45,7 @@ export function darkTheme(c, axis = true) {
 }
 
 
-export function Pane({ row, ri, last, mode, overlay, v, tf, from, height, sync, rangeKey, extra = null, dw = null, timeline = null }) {
+export function Pane({ row, ri, last, mode, overlay, v, tf, from, height, sync, rangeKey, extra = null, dw = null, timeline = null, live = null, onChart = null }) {
   const [ind] = useIndSettings();
   const c = ind.colors;
   const built = useMemo(() => {
@@ -96,7 +96,7 @@ export function Pane({ row, ri, last, mode, overlay, v, tf, from, height, sync, 
   return (
     <div className="anl-pane">
       <div className="anl-label">{row.label}</div>
-      {built ? <TvChart height={height} series={built} sync={sync} logScale={v.log} visibleRange={visibleRange} rangeKey={rangeKey} fit theme={darkTheme(c, last)} ohlcv={dw} legend={row.kind === "price"} timeline={timeline} title={dw?.name} />
+      {built ? <TvChart height={height} series={built} sync={sync} logScale={v.log} visibleRange={visibleRange} rangeKey={rangeKey} fit theme={darkTheme(c, last)} ohlcv={dw} legend={row.kind === "price"} timeline={timeline} title={dw?.name} live={row.kind === "price" ? live : null} onReady={row.kind === "price" ? onChart : undefined} />
         : <div className="anl-empty" style={{ height }}>{row.missing || "no data"}</div>}
     </div>
   );

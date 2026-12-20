@@ -236,6 +236,34 @@ export function brinson(groups) {
   return { rows, portfolio: Rp, benchmark: Rb, active: Rp - Rb, allocation: rows.reduce((a, r) => a + r.allocation, 0), selection: rows.reduce((a, r) => a + r.selection, 0), interaction: rows.reduce((a, r) => a + r.interaction, 0) };
 }
 
+/**
+ * Brinson-Fachler by sector against a HOUSE benchmark: the cap-weighted stocks of the chosen universe (not an official index,
+ * whose sector weights are not held). One period, buy-and-hold: the holdings' weights today and the period return each earned
+ * (price returns, no dividends). holdings: [{sector, weight, ret}]; universe: [{sector, cap, ret}] (cap > 0). Returns are fractions.
+ * A sector the portfolio does not hold takes the benchmark's own return (no selection); a held sector the universe lacks has
+ * benchmark weight 0 and the portfolio's own return. `note` lists both cases so the page can say so.
+ */
+export function brinsonVsUniverse(holdings, universe) {
+  const H = (holdings || []).filter((h) => Number.isFinite(h.weight) && h.weight > 0 && Number.isFinite(h.ret));
+  const U = (universe || []).filter((u) => Number.isFinite(u.cap) && u.cap > 0 && Number.isFinite(u.ret));
+  const wpTot = H.reduce((a, h) => a + h.weight, 0), cbTot = U.reduce((a, u) => a + u.cap, 0);
+  if (!(wpTot > 0) || !(cbTot > 0)) return null;
+  const g = new Map();
+  const grp = (k) => { if (!g.has(k)) g.set(k, { key: k, wp: 0, rpN: 0, wb: 0, rbN: 0 }); return g.get(k); };
+  for (const h of H) { const x = grp(h.sector || "Unclassified"); x.wp += h.weight / wpTot; x.rpN += (h.weight / wpTot) * h.ret; }
+  for (const u of U) { const x = grp(u.sector || "Unclassified"); x.wb += u.cap / cbTot; x.rbN += (u.cap / cbTot) * u.ret; }
+  const groups = [], notHeld = [], notInUniverse = [];
+  for (const x of g.values()) {
+    const rp = x.wp > 0 ? x.rpN / x.wp : null, rb = x.wb > 0 ? x.rbN / x.wb : null;
+    if (rp == null) notHeld.push(x.key);
+    if (rb == null) notInUniverse.push(x.key);
+    groups.push({ key: x.key, wp: x.wp, wb: x.wb, rp: rp ?? rb, rb: rb ?? rp });
+  }
+  const out = brinson(groups);
+  out.rows = out.rows.map((r) => { const q = groups.find((x) => x.key === r.key); return { ...r, wp: q.wp, wb: q.wb, rp: q.rp, rb: q.rb }; }).sort((a, b) => Math.abs(b.allocation + b.selection + b.interaction) - Math.abs(a.allocation + a.selection + a.interaction));
+  return { ...out, notHeld, notInUniverse, holdings: H.length, universe: U.length };
+}
+
 /** One-line comparison of several portfolios from their summaries. */
 export function compareSummary(s) {
   return { name: s.name, value: s.value, ytd: s.ytd, oneYear: s.oneYear, sinceInception: s.sinceInception, vol: s.vol, sharpe: s.sharpe, maxDrawdown: s.maxDrawdown, beta: s.beta, trackingError: s.trackingError, holdings: s.holdings };

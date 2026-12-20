@@ -83,6 +83,8 @@ for (const tf of ["D", "W", "M", "Q", "N", "Y"]) {
     add(`chartPatternBull${tf}`, `Bullish chart pattern (${T})`, "Patterns", "bool", (r) => (r.snap?.tf?.[tf]?.chartPatterns || []).some((x) => x.d > 0 || (x.d === 0 && x.s === "broke up")));
     add(`chartPatternBear${tf}`, `Bearish chart pattern (${T})`, "Patterns", "bool", (r) => (r.snap?.tf?.[tf]?.chartPatterns || []).some((x) => x.d < 0 || (x.d === 0 && x.s === "broke down")));
     add(`chartPatternConfirmed${tf}`, `Chart pattern confirmed by a break (${T})`, "Patterns", "bool", (r) => (r.snap?.tf?.[tf]?.chartPatterns || []).some((x) => x.s !== "forming"));
+    add(`chartPatternBreakUp${tf}`, `Bullish chart pattern broke out (${T})`, "Patterns", "bool", (r) => (r.snap?.tf?.[tf]?.chartPatterns || []).some((x) => (x.d > 0 && x.s === "confirmed") || (x.d === 0 && x.s === "broke up")));
+    add(`chartPatternBreakDown${tf}`, `Bearish chart pattern broke down (${T})`, "Patterns", "bool", (r) => (r.snap?.tf?.[tf]?.chartPatterns || []).some((x) => (x.d < 0 && x.s === "confirmed") || (x.d === 0 && x.s === "broke down")));
   }
   add(`mma${tf}`, `MMA state (${T})`, "Trend & MMA", "cat", (r) => r.snap?.tf?.[tf]?.mma, { values: ["bull", "above", "mixed", "below", "bear"] });
   add(`mmaBull${tf}`, `MMA bullish alignment (${T})`, "Trend & MMA", "bool", (r) => r.snap?.tf?.[tf]?.mma === "bull");

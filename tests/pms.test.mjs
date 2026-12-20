@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { periodTable, calendarYears, monthStats, drawdownEpisodes, downsideSuite, riskSuite, rollingRisk, returnHistogram, varTable, stressTable, liquidityProfile, checkPmsLimits, DEFAULT_LIMITS, pnlContribution, brinson } from "../engine/pms.js";
+import { periodTable, calendarYears, monthStats, drawdownEpisodes, downsideSuite, riskSuite, rollingRisk, returnHistogram, varTable, stressTable, liquidityProfile, checkPmsLimits, DEFAULT_LIMITS, pnlContribution, brinson, brinsonVsUniverse } from "../engine/pms.js";
 
 // 3 years of weekdays, +0.04% a day with a dip
 function series(n = 780, drift = 0.0004, wob = 0.01, seed = 3) {
@@ -114,5 +114,25 @@ test("P&L contribution shares add to 100% and groups sum the lines", () => {
 
 test("Brinson: allocation + selection + interaction equals the active return", () => {
   const b = brinson([{ key: "IT", wp: 0.5, wb: 0.3, rp: 0.1, rb: 0.08 }, { key: "Bank", wp: 0.3, wb: 0.4, rp: 0.04, rb: 0.05 }, { key: "Pharma", wp: 0.2, wb: 0.3, rp: 0.02, rb: 0.01 }]);
+  assert.ok(Math.abs(b.allocation + b.selection + b.interaction - b.active) < 1e-12);
+});
+
+test("brinsonVsUniverse: cap-weighted house benchmark, sums add up, gaps are named", () => {
+  const holdings = [{ sector: "IT", weight: 0.6, ret: 0.2 }, { sector: "IT", weight: 0.2, ret: 0.1 }, { sector: "Bank", weight: 0.2, ret: 0.0 }];
+  const universe = [{ sector: "IT", cap: 300, ret: 0.1 }, { sector: "Bank", cap: 500, ret: 0.05 }, { sector: "Pharma", cap: 200, ret: 0.02 }];
+  const b = brinsonVsUniverse(holdings, universe);
+  assert.ok(Math.abs(b.benchmark - (0.3 * 0.1 + 0.5 * 0.05 + 0.2 * 0.02)) < 1e-12);
+  assert.ok(Math.abs(b.portfolio - 0.14) < 1e-12);              // 0.6*0.2 + 0.2*0.1 + 0.2*0
+  assert.ok(Math.abs(b.allocation + b.selection + b.interaction - b.active) < 1e-12);   // the three effects explain the whole difference
+  assert.deepEqual(b.notHeld, ["Pharma"]);
+  const pharma = b.rows.find((r) => r.key === "Pharma");
+  assert.ok(Math.abs(pharma.selection) === 0 && Math.abs(pharma.interaction) === 0);             // not held: no selection effect
+  assert.ok(pharma.allocation !== 0);
+  assert.equal(brinsonVsUniverse([], universe), null);
+});
+
+test("brinsonVsUniverse: a held sector missing from the universe has no benchmark weight", () => {
+  const b = brinsonVsUniverse([{ sector: "Mining", weight: 1, ret: 0.1 }], [{ sector: "IT", cap: 1, ret: 0.0 }]);
+  assert.deepEqual(b.notInUniverse, ["Mining"]);
   assert.ok(Math.abs(b.allocation + b.selection + b.interaction - b.active) < 1e-12);
 });

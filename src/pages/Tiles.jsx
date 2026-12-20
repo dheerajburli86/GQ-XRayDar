@@ -13,12 +13,13 @@ import { isInhouse } from "../lib/audience.js";
 import { ChartLayoutToggle } from "../components/ChartLayoutToggle.jsx";
 import { Seg, Check, Badge, Loading, Empty } from "../components/ui.jsx";
 import { ChartSync } from "../components/TvChart.jsx";
+import { useLiveLine } from "../lib/livePrice.js";
 import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
 import { QuickTicker } from "../components/QuickTicker.jsx";
 import { Pane, StudyPane, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
 import { usePaneOrder } from "../lib/paneOrder.js";
 import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
-import { usePersistent } from "../lib/storage.js";
+import { usePersistent, uid } from "../lib/storage.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
 import { StudySets } from "../components/StudySets.jsx";
 import { studyOverlays, drawingOverlays } from "../lib/chartOverlays.js";
@@ -87,7 +88,8 @@ export default function Tiles({ route }) {
   const [max, setMax] = useState([]); // indexes of maximised tiles (0, 1 or 2)
   const [picking, setPicking] = useState(null); // {index|null, initial}
   const [sync] = useState(() => new ChartSync());
-  const [allDrawings] = usePersistent("drawings", {});
+  const [allDrawings, setAllDrawings] = usePersistent("drawings", {});
+  const addTileDrawing = (secId, dw) => setAllDrawings({ ...allDrawings, [secId]: [...(allDrawings[secId] || []), { id: uid(), ...dw }] });
   useEffect(() => { sync.configure({ zoom: s.syncZoom !== false, crosshair: s.syncCross !== false }); }, [sync, s.syncZoom, s.syncCross]);
   const syncMode = s.syncMode === "both" ? "time" : s.syncMode;
   const timeSync = syncMode === "time";
@@ -276,7 +278,7 @@ export default function Tiles({ route }) {
       {!refs.length ? <Empty>Choose a country and a sector above and press “Show tiles”, fill from a watchlist, type a command, or add tiles one by one.</Empty> : (
         <div ref={gridRef} className="anl tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {shown.map((i) => (
-            <Tile key={s.refs[i] + i} r={refs[i]} i={i} relative={s.relative} benchChoice={benchRef} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set({ tileTf: { ...(s.tileTf || {}), [i]: t } })} studies={s.tileStudies?.[i] || studies} ownStudies={!!s.tileStudies?.[i]} onStudies={() => setTileInd(tileInd === i ? null : i)} drawings={s.showDraw !== false && refs[i]?.kind === "sec" ? allDrawings[refs[i].id] || NO_DRAWINGS : NO_DRAWINGS} v={view} rsiPane={s.rsi} full={max.length > 0}
+            <Tile key={s.refs[i] + i} r={refs[i]} i={i} relative={s.relative} benchChoice={benchRef} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set({ tileTf: { ...(s.tileTf || {}), [i]: t } })} studies={s.tileStudies?.[i] || studies} ownStudies={!!s.tileStudies?.[i]} onStudies={() => setTileInd(tileInd === i ? null : i)} canDraw={s.showDraw !== false && refs[i]?.kind === "sec"} onDraw={addTileDrawing} drawings={s.showDraw !== false && refs[i]?.kind === "sec" ? allDrawings[refs[i].id] || NO_DRAWINGS : NO_DRAWINGS} v={view} rsiPane={s.rsi} full={max.length > 0}
               height={tileH} sync={max.length || !timeSync ? null : sync} maximised={max.includes(i)} marked={marked === i}
               onMax={(e) => toggleMax(i, e)} onChange={() => setPicking({ index: i, initial: "" })} onRemove={() => remove(i)} />
           ))}
@@ -287,11 +289,33 @@ export default function Tiles({ route }) {
   );
 }
 
-function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownStudies, onStudies, drawings = NO_DRAWINGS, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
+function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownStudies, onStudies, drawings = NO_DRAWINGS, canDraw = false, onDraw = null, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
   const [ind] = useIndSettings();
   const paneOrd = usePaneOrder("tiles");
   const d = useData();
   const sec = r.kind === "sec" ? d.secById.get(r.id) : null;
+  const liveLine = useLiveLine(sec);
+  // drawing on a tile: one click for a level, two for a trend line, placed on this tile's own bars (the same shapes the Chart lab saves)
+  const [tool, setTool] = useState("none");
+  const toolRef = useRef(tool), pendingRef = useRef([]), seriesGet = useRef(null), drawRef = useRef(null);
+  useEffect(() => { toolRef.current = tool; pendingRef.current = []; }, [tool]);
+  useEffect(() => { drawRef.current = onDraw && sec ? (dw) => onDraw(sec.id, dw) : null; });
+  const onChart = (chart, getSeries) => {
+    seriesGet.current = getSeries;
+    chart.subscribeClick((p) => {
+      const t = toolRef.current, ser = seriesGet.current?.();
+      if (t === "none" || !drawRef.current || !p.point || p.time == null || !ser) return;
+      const price = ser.coordinateToPrice(p.point.y);
+      if (price == null || !(price > 0)) return;
+      const pt = { time: p.time, price: +price.toFixed(4) };
+      if (t === "hline") { drawRef.current({ type: "hline", a: pt }); setTool("none"); return; }
+      pendingRef.current.push(pt);
+      if (pendingRef.current.length >= 2) {
+        const [a, b] = pendingRef.current; pendingRef.current = [];
+        if (a.time !== b.time) { drawRef.current({ type: "trend", a, b }); setTool("none"); }
+      }
+    });
+  }; // live / delayed price and previous close on the price pane while the market is open
   // relative tiles with no comparison picked: each stock against its own benchmark (it used to load no comparison at all)
   const bench = useMemo(() => (!rel ? null : benchChoice || (sec ? stockBenchmark(sec, d.secs) : { kind: "index", key: "CW|USD|G", label: "Global CW (USD)" })), [rel, benchChoice, sec, d.secs]);
   const { data, loading, error } = useAsync(async () => {
@@ -347,6 +371,8 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
         <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{i + 1}. {name}{head ? `  ${head.close.toFixed(2)}  [${head.chg == null ? "—" : `${head.chg >= 0 ? "+" : ""}${(head.chg * 100).toFixed(2)}%`}]  ${analystDate(head.date)}` : ""}{sec?.capUsdNow ? `  · ${fmtCapOf(sec)}` : ""}</span>
         <span className="tile-tools" data-html2canvas-ignore>
           {sec && <a title="Open in the Analyst screens" onClick={() => navigate(`screens/${mode}/${encodeURIComponent(`s:${sec.id}`)}`, bench ? { bench: bench.kind === "index" ? `idx:${bench.key}` : bench.kind === "x" ? `x:${bench.key}` : bench.id } : undefined)}>↗</a>}
+          {canDraw && !relative && <><a title={tool === "hline" ? "Click a price on the chart to place the level (click here to cancel)" : "Draw a horizontal level: click here, then click a price"} onClick={() => setTool(tool === "hline" ? "none" : "hline")} style={tool === "hline" ? { color: "#22c55e", fontWeight: 700 } : undefined}>━</a>
+          <a title={tool === "trend" ? "Click two points on the chart (click here to cancel)" : "Draw a trend line: click here, then click two points"} onClick={() => setTool(tool === "trend" ? "none" : "trend")} style={tool === "trend" ? { color: "#22c55e", fontWeight: 700 } : undefined}>╱</a></>}
           <TfPicker dark value={tf} onChange={onTf} />
           <a title={ownStudies ? "This tile has its own indicators: edit them" : "Add indicators to this tile only"} onClick={onStudies} style={ownStudies ? { color: "#22c55e", fontWeight: 700 } : undefined}>ƒ</a>
           <a title="Change instrument" onClick={onChange}>✎</a>
@@ -358,7 +384,7 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
         : !col ? <div className="anl-empty" style={{ height: avail }}>no price history</div>
         : rowIdx.map((k, j) => (
           <Pane key={k} row={col.rows[k]} ri={k} last={j === rowIdx.length - 1} mode={mode} overlay={mode.endsWith("ACC") ? "acc" : "mma"} v={v} tf={tf} from=""
-            height={Math.max(60, hs[j])} sync={sync} rangeKey={`${tf}|${mode}|${r.id || r.key}`} extra={col.rows[k].kind === "price" ? extra : null}
+            height={Math.max(60, hs[j])} sync={sync} rangeKey={`${tf}|${mode}|${r.id || r.key}`} extra={col.rows[k].kind === "price" ? extra : null} live={liveLine} onChart={canDraw && !relative ? onChart : null}
             dw={rowBars(col.rows.find((x) => x.kind === "price")) ? { name: sec?.symbol || r.label || r.key || "", tf, bars: rowBars(col.rows.find((x) => x.kind === "price")), overlay: mode.endsWith("ACC") ? "acc" : "mma" } : null} />
         ))}
       {paneOrd.apply(extra?.panes || []).map((pn, pi, all) => (

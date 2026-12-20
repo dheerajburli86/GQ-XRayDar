@@ -162,7 +162,7 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
       else chart.timeScale().subscribeVisibleTimeRangeChange((r) => sync.range(member, r));
       chart.subscribeCrosshairMove((p) => sync.cross(member, p?.time ?? null));
     }
-    onReady?.(chart);
+    onReady?.(chart, () => seriesRef.current[0] || null);
     // report the candle under the cursor to the legend and the Data window (Ctrl+D)
     chart.subscribeCrosshairMove((p) => { if (ohlcvRef.current) reportHover(ohlcvRef.current, p?.time ?? null); });
     if (hoverNames) {

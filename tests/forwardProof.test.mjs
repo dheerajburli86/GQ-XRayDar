@@ -47,3 +47,25 @@ test("a full run over a rising then falling stock", () => {
   const none = runForwardProof(new Map(), { conditions: [{ field: "pe", op: "<", value: 5 }] });
   assert.match(none.error, /None of these/);
 });
+
+test("chart-pattern breakouts replay as one-candle events with no look-ahead", () => {
+  // a double top: two equal peaks, a dip, then a break below the dip
+  const path = [];
+  for (let i = 0; i < 60; i++) path.push(100 + i * 0.5);
+  for (let i = 0; i < 20; i++) path.push(130 - i * 1.2);
+  for (let i = 0; i < 20; i++) path.push(106 + i * 1.2);
+  for (let i = 0; i < 40; i++) path.push(129 - i * 1.5);
+  const b = mk(path);
+  const f = REPLAYABLE.chartPatternBreakDownD;
+  assert.ok(f, "field is replayable");
+  const s = f.build(b);
+  assert.equal(s[10], null);                          // warm-up
+  assert.ok(s.some((v) => v === true), "a bearish break is found");
+  // changing every candle AFTER i must not change the state at or before i
+  const cut = 110, b2 = mk(path.map((v, i) => (i > cut ? v * 1.7 : v)));
+  const s2 = f.build(b2);
+  for (let i = 0; i <= cut - 2; i++) assert.equal(s2[i], s[i]);
+  const proof = runForwardProof(new Map([["a", b]]), { conditions: [{ field: "chartPatternBreakDownD", op: "is true" }], match: "all" });
+  assert.equal(proof.skipped.length, 0);
+  assert.ok(proof.stocks[0].occurrences >= 1);
+});

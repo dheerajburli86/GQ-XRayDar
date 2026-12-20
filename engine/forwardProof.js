@@ -8,8 +8,10 @@
 // An occurrence is the candle where the combination turns true (an edge, not every day it stays true). Entry is the NEXT
 // candle's close, so the signal never uses a price it could not have known (same rule as engine/patternLibrary.js).
 import { ema, sma, rsi, macd } from "./indicators.js";
+import { replayChartPatterns } from "./patternLibrary.js";
+import { PATTERN_INFO } from "./patterns.js";
 
-export const FORWARD_PROOF_VERSION = 1;
+export const FORWARD_PROOF_VERSION = 2;
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 export const PROOF_HORIZONS = [["1W", 5], ["1M", 21], ["3M", 63], ["1Y", 252]];
 
@@ -24,6 +26,29 @@ const pctOf = (a, b) => (num(a) && num(b) && b !== 0 ? (a / b - 1) * 100 : null)
 const lag = (c, n) => c.map((v, i) => (i >= n ? pctOf(v, c[i - n]) : null));
 const crossSign = (a, b) => a.map((v, i) => (i && num(v) && num(b[i]) && num(a[i - 1]) && num(b[i - 1]) ? (v > b[i] && a[i - 1] <= b[i - 1] ? "bull" : v < b[i] && a[i - 1] >= b[i - 1] ? "bear" : null) : null));
 const lastCross = (x, within = 3) => x.map((_, i) => { for (let j = i; j > i - within && j >= 0; j--) if (x[j]) return x[j]; return null; });
+
+
+// Classical chart patterns (engine/patterns.js) replayed with no look-ahead (engine/patternLibrary.js replayChartPatterns): at each
+// candle the detector sees only candles up to it. The field is true on the ONE candle a shape is first seen confirmed / broken out
+// (an event, not a state), which is exactly what the screen's occurrence edge needs. Checked every 2nd candle, so the recorded
+// candle can be one later than the real break, never earlier. Cached per bars object: both sides come from one replay.
+const patCache = new WeakMap();
+const PATTERN_MIN = 60;
+function patternEvents(b) {
+  let r = patCache.get(b);
+  if (r) return r;
+  const n = b.close.length, up = new Array(n).fill(null), down = new Array(n).fill(null);
+  for (let i = PATTERN_MIN - 1; i < n; i++) { up[i] = false; down[i] = false; }
+  const full = { time: b.time, open: b.open || b.close, high: b.high || b.close, low: b.low || b.close, close: b.close };
+  for (const [k, idx] of replayChartPatterns(full, { step: 2, minBars: PATTERN_MIN })) {
+    const [key, status] = k.split("|"), dir = PATTERN_INFO[key]?.dir ?? 0;
+    const side = status === "broke up" || (status === "confirmed" && dir > 0) ? up : status === "broke down" || (status === "confirmed" && dir < 0) ? down : null;
+    if (side) for (const i of idx) side[i] = true;
+  }
+  r = { up, down };
+  patCache.set(b, r);
+  return r;
+}
 
 /** Replayable fields: key -> {label, type, build(bars) -> array}. Definitions mirror engine/signals.js (dayState). */
 export const REPLAYABLE = {
@@ -47,6 +72,8 @@ export const REPLAYABLE = {
   priceCross50: { label: "Price crossed 50-day EMA (3 days)", type: "cat", build: (b) => lastCross(crossSign(b.close, ema(b.close, 50))) },
   priceCross200: { label: "Price crossed 200-day EMA (3 days)", type: "cat", build: (b) => lastCross(crossSign(b.close, ema(b.close, 200)).map((x, i) => (i >= 200 ? x : null))) },
   volRatio: { label: "Volume / 50-day average", type: "num", build: (b) => { if (!b.volume) return b.close.map(() => null); const a = sma(b.volume, 50); return b.volume.map((v, i) => (i > 0 && num(a[i - 1]) && a[i - 1] > 0 && num(v) ? v / a[i - 1] : null)); } },
+  chartPatternBreakUpD: { label: "Bullish chart pattern broke out (daily)", type: "bool", build: (b) => patternEvents(b).up },
+  chartPatternBreakDownD: { label: "Bearish chart pattern broke down (daily)", type: "bool", build: (b) => patternEvents(b).down },
   rsiD: { label: "RSI (14, daily)", type: "num", build: (b) => rsi(b.close, 14) },
   macdBull: { label: "MACD above its signal line", type: "bool", build: (b) => { const m = macd(b.close); return b.close.map((_, i) => (num(m.line[i]) && num(m.signal[i]) ? m.line[i] > m.signal[i] : null)); } },
 };

@@ -14,3 +14,9 @@ export async function loadHolding(sec) {
   const r = await api("GET", `/api/financials/${encodeURIComponent(sec.id)}`);
   return r?.prowess?.holding || null;
 }
+/** India only: the CMIE dividend table ({columns, rows}) from the same /api/financials answer, else null. */
+export async function loadDividends(sec) {
+  if (!sec || sec.country !== "India" || !SERVER_ON) return null;
+  const r = await api("GET", `/api/financials/${encodeURIComponent(sec.id)}`);
+  return r?.prowess?.dividends || null;
+}

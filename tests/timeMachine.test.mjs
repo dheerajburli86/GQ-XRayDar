@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { indexAtOrBefore, cutAt, levelReadings, breadthReadings, leadersAt, stockAt, peAt, marketAt, afterwards } from "../engine/timeMachine.js";
+import { indexAtOrBefore, levelReadings, breadthReadings, leadersAt, stockAt, peAt, marketAt, afterwards } from "../engine/timeMachine.js";
 
 const days = (n, start = "2024-01-01") => Array.from({ length: n }, (_, i) => new Date(Date.parse(start) + i * 864e5).toISOString().slice(0, 10));
 const series = (n, f) => { const dates = days(n); return { dates, level: dates.map((_, i) => f(i)), pct50: dates.map((_, i) => 40 + (i % 20)), pct200: dates.map(() => 50), newHigh: dates.map(() => 3), newLow: dates.map(() => 1), adLine: dates.map((_, i) => i) }; };

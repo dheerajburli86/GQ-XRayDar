@@ -13,9 +13,10 @@ import { exportCsv } from "../lib/exporters.js";
 import { usePmsData } from "../lib/pmsData.js";
 import { money } from "./Portfolio.jsx";
 import { signClass } from "../lib/format.js";
+import { capOf } from "../../engine/turnover.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { allocation, concentration, rollingReturns, historyNeeded, monthlyTable } from "../../engine/portfolio.js";
-import { periodTable, calendarYears, monthStats, drawdownEpisodes, riskSuite, rollingRisk, returnHistogram, varTable, stressTable, liquidityProfile, checkPmsLimits, DEFAULT_LIMITS, pnlContribution, PMS_VERSION } from "../../engine/pms.js";
+import { periodTable, calendarYears, monthStats, drawdownEpisodes, riskSuite, rollingRisk, returnHistogram, varTable, stressTable, liquidityProfile, checkPmsLimits, DEFAULT_LIMITS, pnlContribution, brinsonVsUniverse, PMS_VERSION } from "../../engine/pms.js";
 
 const ALL = "__all__";
 const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
@@ -40,7 +41,7 @@ export default function Pms() {
   const merged = useMemo(() => {
     if (sel === ALL) return { name: "All portfolios (consolidated)", txs: pfs.flatMap((p) => (p.txs || []).map((t, i) => ({ ...t, id: `${p.id}:${t.id ?? i}` }))), base: u.base || pfs[0]?.base || "INR", benchmark: u.bench || pfs.find((p) => p.benchmark)?.benchmark || null };
     if (!one) return null;
-    return { name: one.name, txs: one.txs || [], base: u.base || one.base || "INR", benchmark: u.bench || one.benchmark || null };
+    return { id: one.id, name: one.name, txs: one.txs || [], base: u.base || one.base || "INR", benchmark: u.bench || one.benchmark || null };
   }, [sel, one, pfs, u.base, u.bench]);
   const [asOf, setAsOf] = useState("");
   const tab = u.tab || "dash";
@@ -340,6 +341,37 @@ function Attribution({ m }) {
         <div className="card"><div className="row between"><h3>By Group</h3><Seg value={by} onChange={setBy} options={[{ value: "sector", label: "Sector" }, { value: "country", label: "Country" }, { value: "currency", label: "Currency" }]} /></div>{c.groups.map((g) => bar(g, g.key, g.key))}</div>
         <div className="card"><h3>By Holding</h3>{c.lines.filter((l) => l.pnl !== 0).map((l) => bar(l, l.ref, l.label))}</div>
       </div>
+      <BrinsonCard m={m} />
+    </div>
+  );
+}
+
+function BrinsonCard({ m }) {
+  const d = useData();
+  const { openRows } = m;
+  const countries = useMemo(() => { const c = new Map(); for (const r of openRows) if (r.sec?.country) c.set(r.sec.country, (c.get(r.sec.country) || 0) + (r.weight || 0)); return [...c.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0]); }, [openRows]);
+  const [country, setCountry] = useState("");
+  const [per, setPer] = useState("ret1Y");
+  const ctry = country || countries[0] || "";
+  const res = useMemo(() => {
+    if (!ctry) return null;
+    const hold = openRows.filter((r) => r.sec?.country === ctry && r.sec?.id != null).map((r) => ({ sector: sectorOf(r), weight: r.weight, ret: (d.rowById.get(r.sec.id)?.flat?.[per] ?? NaN) / 100 }));
+    const uni = d.rows.filter((r) => r.sec?.country === ctry && r.sec?.assetClass === "Stock" && r.sec?.sector).map((r) => ({ sector: r.sec.sector, cap: capOf(r.sec), ret: (r.flat?.[per] ?? NaN) / 100 }));
+    return brinsonVsUniverse(hold, uni);
+  }, [openRows, d, ctry, per]);
+  const pp = (v) => `${(v * 100).toFixed(2)}%`;
+  return (
+    <div className="card"><div className="row between wrap"><h3>Against The Market, By Sector</h3>
+      <div className="row"><Select label="Market" value={ctry} options={countries.map((c) => ({ value: c, label: c }))} onChange={setCountry} />
+        <Seg value={per} onChange={setPer} options={[{ value: "ret1M", label: "1M" }, { value: "ret3M", label: "3M" }, { value: "ret6M", label: "6M" }, { value: "ret1Y", label: "1Y" }]} /></div></div>
+      {!res ? <Empty>No holdings with a price return and sector in this market.</Empty> : <>
+        <div className="row wrap" style={{ gap: 18 }}>
+          <Kpi label="Portfolio" value={pp(res.portfolio)} /><Kpi label="Market (cap-weighted)" value={pp(res.benchmark)} /><Kpi label="Difference" value={pp(res.active)} />
+          <Kpi label="Sector allocation" value={pp(res.allocation)} /><Kpi label="Stock selection" value={pp(res.selection)} /><Kpi label="Interaction" value={pp(res.interaction)} />
+        </div>
+        <div className="table-wrap"><table className="tbl"><thead><tr><th>Sector</th><th className="num">Portfolio weight</th><th className="num">Market weight</th><th className="num">Portfolio return</th><th className="num">Market return</th><th className="num">Allocation</th><th className="num">Selection</th><th className="num">Interaction</th></tr></thead>
+          <tbody>{res.rows.map((r) => <tr key={r.key}><td>{r.key}</td><td className="num">{pu(r.wp)}</td><td className="num">{pu(r.wb)}</td><td className="num">{r.wp > 0 ? pp(r.rp) : "—"}</td><td className="num">{r.wb > 0 ? pp(r.rb) : "—"}</td><td className="num mono">{pp(r.allocation)}</td><td className="num mono">{pp(r.selection)}</td><td className="num mono">{pp(r.interaction)}</td></tr>)}</tbody></table></div>
+        <div className="small muted">The market here is every stock of {ctry} held in XRayDar, weighted by market cap ({res.universe} stocks), not an official index (its sector weights are not held). Holdings are taken at today's weights and held for the whole period (buy-and-hold), price returns only, no dividends; it is an approximation, not your actual time-weighted result. {res.notHeld.length > 0 && `Sectors you do not hold: ${res.notHeld.join(", ")}. `}{res.notInUniverse.length > 0 && `Held sectors the market list does not have: ${res.notInUniverse.join(", ")}.`}</div></>}
     </div>
   );
 }
@@ -354,8 +386,15 @@ function useLimitStates(m, s) {
   const maxDays = Math.max(0, ...liq.items.map((i) => i.days ?? 0)) || null;
   return checkPmsLimits({ weights: m.openRows.map((r) => r.weight || 0), sectorWeights: sectors, cashWeight: s.cashW, holdings: m.openRows.length, drawdown: s.rs?.currentDrawdown, vol: s.vol, te: s.trackingError, illiquidDays: maxDays }, l);
 }
-function Limits({ m, s }) {
+function Limits({ m, s, pf }) {
   const [lim, setLim] = usePersistent("pms.limits", DEFAULT_LIMITS);
+  const [rules, setRules] = usePersistent("alerts.rules", []);
+  const myRule = pf?.id ? (rules || []).find((r) => r.kind === "pmslimit" && r.portfolioId === pf.id) : null;
+  const toggleAlert = () => setRules((cur) => {
+    const list = Array.isArray(cur) ? cur : [];
+    if (list.some((r) => r.kind === "pmslimit" && r.portfolioId === pf.id)) return list.filter((r) => !(r.kind === "pmslimit" && r.portfolioId === pf.id));
+    return [...list, { id: `pms-${pf.id}`, kind: "pmslimit", portfolioId: pf.id, enabled: true, priority: "high", name: `PMS limits: ${pf.name}` }];
+  });
   const l = { ...DEFAULT_LIMITS, ...(lim || {}) };
   const res = useLimitStates(m, s);
   const FIELDS = [["maxPosition", "Largest single holding (%)", 100], ["maxTop5", "Top 5 holdings together (%)", 100], ["maxSector", "Largest sector (%)", 100], ["minHoldings", "Minimum number of holdings", 1], ["maxCash", "Cash (%)", 100], ["maxDrawdown", "Drawdown (%)", 100], ["maxVol", "Volatility, a year (%)", 100], ["maxTrackingError", "Tracking error (%)", 100], ["maxIlliquidDays", "Days to sell the slowest holding", 1]];
@@ -368,7 +407,11 @@ function Limits({ m, s }) {
         <div className="small muted">Warning = within 10% of the limit. These are limits you set for your own monitoring; they are not exchange or regulatory rules.</div></div>
       <div className="card"><h3>Your Limits</h3>
         <div className="row wrap" style={{ gap: 12 }}>{FIELDS.map(([k, label, mult]) => <label key={k} className="lbl-ctl">{label}<input type="number" step={mult === 100 ? 1 : 1} value={l[k] == null ? "" : +(l[k] * mult).toFixed(1)} onChange={(e) => setLim({ ...l, [k]: e.target.value === "" ? null : +e.target.value / mult })} style={{ width: 90 }} /></label>)}<button className="btn sm" onClick={() => setLim(DEFAULT_LIMITS)}>Reset</button></div>
-        <div className="small muted" style={{ marginTop: 6 }}>Leave a box empty to switch that check off. Saved in your account. Alerts by Telegram or push for a breach are not wired to this page yet.</div></div>
+        <div className="small muted" style={{ marginTop: 6 }}>Leave a box empty to switch that check off. Saved in your account. </div>
+        <div className="row" style={{ gap: 8, marginTop: 8 }}>
+          {pf?.id ? <label className="chk"><input type="checkbox" checked={!!myRule} onChange={toggleAlert} /> Alert me when a limit is breached</label> : <span className="small muted">Pick one portfolio (not "all") to switch on breach alerts.</span>}
+        </div>
+        <div className="small muted">The alert watches four checks: largest single holding, top 5 together, largest sector and the number of holdings. It fires once when a check moves into breach, not every day it stays there. Cash, drawdown, volatility, tracking error and days-to-sell are shown here but not alerted: they need price history that only this page builds.</div></div>
     </div>
   );
 }

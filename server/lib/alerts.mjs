@@ -6,6 +6,7 @@
 //   template   {template:"rsc_mma"|...|"custom", conditions?, universe}
 //   weinstein  {kind:"weinstein", event, toStage?, target:{ids|watchlistId|country}}  once a week per event
 //   watchlist  {kind:"watchlist", watchlistId, events:{move?,target?,stop?,high52?,low52?}}  every stock on a list (server/lib/watchlistAlerts.mjs)
+//   pmslimit   {kind:"pmslimit", portfolioId}  a PMS limit (largest holding / top 5 / largest sector / number of holdings) moved into breach (engine/pmsAlerts.js)
 //   tsl        {kind:"tsl", portfolioId}  a trailing stop of an open holding of that portfolio was hit (engine/trailingStop.js)
 //              multi-condition screens on the stored snapshot
 //
@@ -25,6 +26,7 @@ import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
 import { runLedger } from "../../engine/portfolio.js";
 import { trailingStop, effectiveTsl, holdingStart, describeTsl } from "../../engine/trailingStop.js";
 import { watchEvents, WL_EVENTS } from "./watchlistAlerts.mjs";
+import { evaluateLimits, limitTransitions } from "../../engine/pmsAlerts.js";
 import { botForKind } from "./alertBots.mjs";
 
 const TF = { D: "daily", W: "weekly", M: "monthly" };
@@ -33,10 +35,12 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
   async function users() {
     const { rows } = await pool.query(
       `select u.*, r.value as rules, w.value as watchlists,
-              case when r.value::text like '%"kind": "tsl"%' or r.value::text like '%"kind":"tsl"%' then p.value end as portfolios
+              case when r.value::text ~ '"kind": ?"(tsl|pmslimit)"' then p.value end as portfolios,
+              case when r.value::text ~ '"kind": ?"pmslimit"' then l.value end as "pmsLimits"
          from tas_user u join tas_user_doc r on r.user_id = u.id and r.key = 'alerts.rules'
          left join tas_user_doc w on w.user_id = u.id and w.key = 'watchlists'
-         left join tas_user_doc p on p.user_id = u.id and p.key = 'portfolios'`);
+         left join tas_user_doc p on p.user_id = u.id and p.key = 'portfolios'
+         left join tas_user_doc l on l.user_id = u.id and l.key = 'pms.limits'`);
     return rows;
   }
 
@@ -256,6 +260,26 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           if (eventId && !silent) fired.push({ eventId, symbol: sec?.symbol || id, text, value: res.trigger.price, asOf: res.trigger.date, priority: r.priority || "high", kind: "tsl" });
         }
       }
+      // ---- PMS limits: a limit set on the PMS page moved into breach (edge only; first sight is recorded silently) ----
+      for (const r of rules.filter((x) => x.kind === "pmslimit" && x.portfolioId)) {
+        const pf = (Array.isArray(u.portfolios) ? u.portfolios : []).find((p) => p.id === r.portfolioId);
+        if (!pf) continue;
+        const prows = [];
+        for (const p of runLedger(pf.txs || []).positions.values()) {
+          if (!(p.qty > 0) || !String(p.ref).startsWith("s:")) continue;
+          const row = st.rowById.get(p.ref.slice(2)), px = row?.flat?.closeUsd;
+          if (px > 0) prows.push({ ref: p.ref, usd: p.qty * px, sector: row.sec?.sector });
+        }
+        const results = evaluateLimits(prows, u.pmsLimits && typeof u.pmsLimits === "object" ? u.pmsLimits : {});
+        if (!results.length) continue;
+        const { rows: seen } = await pool.query(`select distinct on (instrument_id) instrument_id, payload->>'state' as state from tas_alert_event where user_id = $1 and rule_id = $2 and instrument_id like 'pms:%' order by instrument_id, fired_at desc, id desc`, [u.id, r.id]);
+        const last = Object.fromEntries(seen.map((x) => [x.instrument_id.slice(4), x.state]));
+        for (const t of limitTransitions(results, last, st.info.asOf)) {
+          const text = `Limit breached (${pf.name}): ${t.text} Review the portfolio; nothing was changed.`;
+          const eventId = await record(u.id, r.id, `pms:${t.key}`, t.barKey, { kind: "pmslimit", portfolioId: pf.id, state: t.state, text, asOf: st.info.asOf }, !t.fire);
+          if (eventId && t.fire) fired.push({ eventId, symbol: pf.name, text, asOf: st.info.asOf, priority: r.priority || "high", kind: "pmslimit" });
+        }
+      }
       // ---- watchlist rules: big move, target, stop, 52-week high / low for every stock on the list ----
       for (const r of rules.filter((x) => x.kind === "watchlist" && x.watchlistId)) {
         const wl = wls[r.watchlistId];
@@ -275,7 +299,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           }
         }
       }
-      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "watchlist");
+      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "watchlist");
       if (tmpl.length) {
         let sectorCtx = null;
         if (tmpl.some((r) => r.template === "sector_rsc_ewcw")) {

@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
-import { loadStatements, loadHolding } from "../lib/fundLoad.js";
+import { loadStatements, loadHolding, loadDividends } from "../lib/fundLoad.js";
 import { loadInstrument } from "../lib/series.js";
 import { peInputs } from "./FundCharts.jsx";
 import { Empty, Badge } from "./ui.jsx";
@@ -14,6 +14,7 @@ import { splitScores } from "../../engine/scoring.js";
 import { redFlags, redFlagSummary } from "../../engine/redFlags.js";
 import { verdictCards } from "../../engine/verdict.js";
 import { deliverySummary } from "../../engine/delivery.js";
+import { dividendsFromProwess, returnComparison } from "../../engine/totalReturn.js";
 
 const ICON = { ok: ["✓", "#16a34a", "Fine"], flag: ["✕", "#dc2626", "Look at this"], na: ["–", "var(--muted)", "Not available"] };
 const big = (v) => (v == null ? "—" : Math.round(v).toLocaleString("en-IN"));
@@ -37,24 +38,25 @@ export function StockChecks({ sec }) {
   const d = useData();
   const india = sec.country === "India";
   const { data, loading } = useAsync(async () => {
-    const [fs, holding, bars, extras] = await Promise.all([
+    const [fs, holding, bars, extras, divs] = await Promise.all([
       loadStatements(d, sec).catch(() => null), loadHolding(sec).catch(() => null),
-      loadInstrument(d.api, { kind: "sec", id: sec.id }, d).catch(() => null), india ? d.api.stockExtras(sec).catch(() => null) : null,
+      loadInstrument(d.api, { kind: "sec", id: sec.id }, d).catch(() => null), india ? d.api.stockExtras(sec).catch(() => null) : null, loadDividends(sec).catch(() => null),
     ]);
-    return { fs, holding, bars, extras };
+    return { fs, holding, bars, extras, divs };
   }, [sec.id]);
   const row = d.rowById?.get(sec.id);
   const out = useMemo(() => {
     if (!data) return null;
-    const { fs, holding, bars, extras } = data;
+    const { fs, holding, bars, extras, divs } = data;
     const pe = fs && bars && !(fs.currency && bars.currency && fs.currency !== bars.currency) ? F.peSeries(bars.time, bars.close, peInputs(fs, sec)) : null;
     const split = row?.score ? splitScores(row.score) : null;
     return {
       flags: fs ? redFlags({ fs, holding }) : null,
       cards: verdictCards({ fs, pe, split, rets: { ret3M: row?.ret3M, ret1M: row?.ret1M } }),
       delivery: extras?.delivery?.length ? deliverySummary(extras.delivery) : null,
+      totalReturn: india && bars?.time?.length ? returnComparison(bars.time, bars.close, dividendsFromProwess(divs)) : null,
     };
-  }, [data, row, sec]);
+  }, [data, row, sec, india]);
   if (loading) return <Empty>Loading statements and prices…</Empty>;
   if (!out) return <Empty>Nothing to check yet.</Empty>;
   const sum = out.flags ? redFlagSummary(out.flags) : null;
@@ -71,6 +73,11 @@ export function StockChecks({ sec }) {
             <tr key={f.key}><td style={{ width: 28, color: col, fontWeight: 700 }} title={word}>{ic}</td><td><b>{f.label}</b><div className="small muted">{f.rule}</div></td><td className="small">{f.detail}</td></tr>); })}</tbody></table>
           <div className="small muted" style={{ marginTop: 4 }}>A cross means "worth a closer look", never "avoid". A dash means the numbers needed are not in the data held. {india ? "India figures are the standalone CMIE Prowess statements." : ""}</div></>}
       </div>
+      {out.totalReturn && <div className="card"><h4 style={{ margin: "0 0 4px" }}>Price Return Vs Total Return (Dividends Reinvested)</h4>
+        {!out.totalReturn.rows.length ? <Empty>Not enough price history for a 1-year window.</Empty> : <table className="tbl"><thead><tr><th>Period</th><th className="num">Price only</th><th className="num">With dividends</th><th className="num">Difference</th></tr></thead>
+          <tbody>{out.totalReturn.rows.map((r) => <tr key={r.label}><td>{r.label}{r.years > 1 ? " (per year)" : ""}</td><td className="num">{(r.priceAnn * 100).toFixed(2)}%</td><td className="num">{(r.totalAnn * 100).toFixed(2)}%</td><td className="num">{((r.totalAnn - r.priceAnn) * 100).toFixed(2)}%</td></tr>)}</tbody></table>}
+        <div className="small muted">{out.totalReturn.applied ? `${out.totalReturn.applied} dividends in the period, each reinvested at the close of its ex-date, before tax.` : "No dividends on file for this stock, so the two are equal."} Dividend dates come from the CMIE Prowess export (to September 2026). Only India has a stored dividend list; other markets show price returns only.</div>
+      </div>}
       {india && <div className="card"><h4 style={{ margin: "0 0 4px" }}>Delivery: shares kept, not squared off</h4>
         {!dv ? <Empty>No delivery data held for this stock yet.</Empty> : <>
           <div className="row wrap" style={{ gap: 14 }}>

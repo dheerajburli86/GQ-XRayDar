@@ -12,6 +12,7 @@ import { useAsync } from "../lib/useAsync.js";
 import { navigate } from "../lib/router.js";
 import { Seg, Check, Badge, Loading, Empty, Tabs } from "../components/ui.jsx";
 import { ChartSync } from "../components/TvChart.jsx";
+import { useLiveLine } from "../lib/livePrice.js";
 import { Pane, StudyPane, PRESETS, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
 import { usePaneOrder } from "../lib/paneOrder.js";
 import { useExchange } from "../lib/exchangePref.js";
@@ -49,6 +50,7 @@ export default function StackedScreens({ route }) {
   const inst = useMemo(() => decodeRef(instKey, d), [instKey, d]);
   const secId = inst?.kind === "sec" ? inst.id : null;
   const sec = secId ? d.secById.get(secId) : null;
+  const liveLine = useLiveLine(sec);
   const exch = useExchange(sec);
   const instLabel = sec ? `${sec.symbol} · ${sec.name}` : inst?.label || "";
   // company basics beside the close in each window's ribbon (stocks: market cap, industry, TTM P/E; ETFs: AUM and type)
@@ -226,7 +228,7 @@ export default function StackedScreens({ route }) {
         </div>
         {col.rows.map((row, ri) => (
           <Pane key={`${full ? "f" : ""}${ci}-${ri}`} row={row} ri={ri} last={ri === col.rows.length - 1 && !(extras[ci]?.panes?.length)} mode={mode} overlay={cfg.overlay} v={v} tf={col.tf} from={from}
-            height={Math.round(rowsH[ri] * k)} sync={(full ? fullSyncs : syncs)[ci]} rangeKey={`${rangeKey}|${ci}${full ? "f" : ""}`} extra={ri === 0 ? extras[ci] : null} dw={dwOf(col)} timeline={timelines[ci]} />
+            height={Math.round(rowsH[ri] * k)} sync={(full ? fullSyncs : syncs)[ci]} rangeKey={`${rangeKey}|${ci}${full ? "f" : ""}`} extra={ri === 0 ? extras[ci] : null} dw={dwOf(col)} timeline={timelines[ci]} live={liveLine} />
         ))}
         {paneOrd.apply(extras[ci]?.panes || []).map((pn, pi, all) => (
           <StudyPane key={`${full ? "f" : ""}${pn.key}`} onMove={paneOrd.mover(all, pi)} pane={pn} time={col.rows[0].time} last={pi === all.length - 1} tf={col.tf} from={from} height={Math.round(exH[pi] * k)} sync={(full ? fullSyncs : syncs)[ci]} rangeKey={`${rangeKey}|${ci}${full ? "f" : ""}`} dw={dwOf(col)} timeline={timelines[ci]} />
