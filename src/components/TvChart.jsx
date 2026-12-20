@@ -204,6 +204,7 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
         const quiet = axisLabels ? {} : firstInPane ? { title: "" } : { title: "", lastValueVisible: false };
         s = chart.addSeries(TYPES[spec.type || "line"] || LineSeries, { priceLineVisible: false, lastValueVisible: true, ...spec.options, ...quiet }, pane);
         s.setData(data);
+        if (spec.scale) { try { s.priceScale().applyOptions(spec.scale); } catch { /* scale not ready */ } }
         if (!firstInPane || name) hoverSeries(reg, s, name || spec.id, spec.options?.color, pane);
         for (const pl of spec.priceLines || []) if (num(pl?.price)) {
           s.createPriceLine({ lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, ...pl, ...(axisLabels ? {} : { axisLabelVisible: false, title: "" }) });

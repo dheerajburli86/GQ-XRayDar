@@ -25,6 +25,7 @@ import { studyOverlays } from "../lib/chartOverlays.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
 import { StudyPane } from "../components/AnalystPane.jsx";
 import { usePaneOrder } from "../lib/paneOrder.js";
+import { useOverlayAll, overlaySpecs } from "../lib/overlayPanes.js";
 import { useLiveLine } from "../lib/livePrice.js";
 import { useExchange } from "../lib/exchangePref.js";
 import { ExchangePicker } from "../components/ExchangePicker.jsx";
@@ -65,6 +66,7 @@ export default function Stock({ route }) {
   useEffect(() => { if (sec) setAgentContext({ page: "stock", instrumentId: id, symbol: sec.symbol, name: sec.name }); return () => setAgentContext(null); }, [id, sec]);
   const [tf, setTf] = useState("D");
   const [ind] = useIndSettings();
+  const [ovl] = useOverlayAll();
   const [wls, setWls] = usePersistent("watchlists", {});
   const [sync] = useState(() => new ChartSync());
   // the price chart starts bare; indicators are added from the dropdown and saved for this person (synced to the account)
@@ -112,11 +114,12 @@ export default function Stock({ route }) {
       price: [
         { type: "candles", data: b.time.map((t, i) => ({ time: t, open: b.open[i], high: b.high[i], low: b.low[i], close: b.close[i] })), options: { upColor: ind.colors.up, downColor: ind.colors.down, borderVisible: false, wickUpColor: ind.colors.up, wickDownColor: ind.colors.down }, markers, ...(so.levels.length ? { priceLines: so.levels.map((l) => ({ price: l.price, color: l.color, title: l.title || "" })) } : {}) },
         ...so.price,
+        ...(ovl ? overlaySpecs([...so.panes, ...avgPanes]) : []),
       ],
-      panes: [...so.panes, ...avgPanes], notes: so.notes,
+      panes: ovl ? [] : [...so.panes, ...avgPanes], notes: so.notes,
       vol: [{ type: "histogram", data: b.time.map((t, i) => ({ time: t, value: b.volume[i], color: (i && b.close[i] >= b.close[i - 1] ? ind.colors.up : ind.colors.down) + "99" })), options: { priceFormat: { type: "volume" } } }],
     };
-  }, [data, tf, ind, studies]);
+  }, [data, tf, ind, studies, ovl]);
   const paneOrd = usePaneOrder("stock");
   const liveLine = useLiveLine(sec);
   const paneList = charts ? paneOrd.apply(charts.panes) : [];

@@ -15,6 +15,7 @@ import { seasonality } from "../../engine/seasonality.js";
 import { tpoProfiles } from "../../engine/chartTools.js";
 import { exportCsv } from "../lib/exporters.js";
 import { usePersistent, uid } from "../lib/storage.js";
+import { useOverlayAll } from "../lib/overlayPanes.js";
 
 // studies drawn only as green / red bars: their colours are the up / down pair, not a line colour
 const HIST_ONLY = new Set(["cmf", "elder", "force", "chaikinOsc", "coppock", "volosc", "ao", "bop"]);
@@ -77,6 +78,7 @@ export function StudiesPanel({ studies = {}, onChange }) {
   const activeKeys = Object.keys(studies).filter((k) => k !== "mas" && studies[k]?.on && byKey.has(baseKey(k)));
   const copiesOf = (base) => activeKeys.filter((k) => baseKey(k) === base);
   const [selK, setSelK] = useState(() => activeKeys[0] || "ma");
+  const [overlayAll, setOverlayAll] = useOverlayAll();
   const base = byKey.has(baseKey(selK)) ? baseKey(selK) : "ma";
   const s = byKey.get(base);
   const st = studies[selK] || {};
@@ -91,10 +93,12 @@ export function StudiesPanel({ studies = {}, onChange }) {
     setSelK(k);
   };
   const pick = (b) => { const c = copiesOf(b); setSelK(c[0] || b); };
-  const groups = [["On the price chart", offered.filter((x) => x.pane === "price")], ["In its own panel below", offered.filter((x) => x.pane !== "price")]];
+  const groups = [["On the price chart", offered.filter((x) => x.pane === "price")], [overlayAll ? "Own scale, drawn over the price chart" : "In its own panel below", offered.filter((x) => x.pane !== "price")]];
   const labelOf = (k) => { const x = byKey.get(baseKey(k)); const c = copiesOf(baseKey(k)); const i = c.indexOf(k); const name = c.length > 1 ? (x?.label || k).replace(/ \(.*\)$/, "") : x?.label || k; return `${name}${c.length > 1 ? shortParams({ params: { ...(x?.params || {}), ...(studies[k]?.params || {}) } }) || ` #${i + 1}` : shortParams(studies[k])}`; };
   return (
     <div className="stack" style={{ gap: 8 }} data-nohelp="">
+      <label className="small row" style={{ gap: 6 }} title="On: RSI, RSI of RSI, MACD and every other indicator are drawn over the price chart, each on its own hidden scale, so you see everything for the company in one chart. Off: each gets its own panel below.">
+        <input type="checkbox" checked={overlayAll} onChange={(e) => setOverlayAll(e.target.checked)} /> Show every indicator on this one chart (overlap), not in separate panels. Hover to read each one.</label>
       <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
         <label className="small muted stack" style={{ gap: 2 }}>Select indicator
           <select className="input" style={{ minWidth: 280 }} value={base} onChange={(e) => pick(e.target.value)}>

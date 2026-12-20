@@ -18,6 +18,7 @@ import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
 import { QuickTicker } from "../components/QuickTicker.jsx";
 import { Pane, StudyPane, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
 import { usePaneOrder } from "../lib/paneOrder.js";
+import { useOverlayAll, overlaySpecs } from "../lib/overlayPanes.js";
 import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
 import { usePersistent, uid } from "../lib/storage.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
@@ -292,6 +293,7 @@ export default function Tiles({ route }) {
 function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownStudies, onStudies, drawings = NO_DRAWINGS, canDraw = false, onDraw = null, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
   const [ind] = useIndSettings();
   const paneOrd = usePaneOrder("tiles");
+  const [ovl] = useOverlayAll();
   const d = useData();
   const sec = r.kind === "sec" ? d.secById.get(r.id) : null;
   const liveLine = useLiveLine(sec);
@@ -343,8 +345,10 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
     const b = { time: pr.time, open: o.open, high: o.high, low: o.low, close: o.close, volume: o.volume };
     let so = { price: [], levels: [], markers: [], panes: [], notes: [] };
     try { if (studiesOn) so = studyOverlays(b, studies, tf); } catch { /* keep the chart */ }
-    if (!drawings.length) return { bars: b, price: so.price, levels: so.levels, markers: so.markers, panes: so.panes, notes: so.notes };
-    const price = [...(so.price || [])], levels = [...(so.levels || [])], markers = [...(so.markers || [])];
+    const own = ovl ? overlaySpecs(so.panes) : [];   // one chart for everything: panes become lines on the price chart
+    if (ovl) so = { ...so, panes: [] };
+    if (!drawings.length) return { bars: b, price: [...so.price, ...own], levels: so.levels, markers: so.markers, panes: so.panes, notes: so.notes };
+    const price = [...(so.price || []), ...own], levels = [...(so.levels || [])], markers = [...(so.markers || [])];
     try {
       const dw = drawingOverlays(b, drawings), tl = tileDrawings(drawings, b.time);
       price.push(...dw.price); levels.push(...dw.levels); markers.push(...dw.markers);
@@ -353,7 +357,7 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
     } catch { /* a drawing that cannot be placed is left out */ }
     markers.sort((x, y) => (x.time < y.time ? -1 : x.time > y.time ? 1 : 0));
     return { bars: b, price, levels, markers, panes: so.panes || [], notes: so.notes || [] };
-  }, [col, studies, tf, drawings]);
+  }, [col, studies, tf, drawings, ovl]);
   const relative = mode.startsWith("RSC");
   const mainIdx = relative ? 1 : 0;
   // a maximised tile shows its whole Analyst column; a small one its main pane (+ RSI if asked)
