@@ -15,6 +15,7 @@ import { InstrumentPicker, fieldColumn } from "../components/pickers.jsx";
 import { TvChart, PALETTE } from "../components/TvChart.jsx";
 import { ShareButton } from "../components/Share.jsx";
 import { AllocationCharts } from "../components/AllocationCharts.jsx";
+import { PortfolioFundamentals } from "../components/PortfolioFundamentals.jsx";
 import { usePersistent, uid, load as loadLocal, save as saveLocal } from "../lib/storage.js";
 import { exportCsv } from "../lib/exporters.js";
 import { encodeRef, decodeRef } from "../lib/instruments.js";
@@ -262,7 +263,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
         </div>
       )}
 
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }]} />
 
       {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} />}
       {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
@@ -275,6 +276,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
       {tab === "income" && txs.length > 0 && <Income txs={txs} ledger={ledger} base={base} ccyOf={ccyOf} fxAt={fxAt} cost={t.cost} labelOf={labelOf} />}
       {tab === "rebal" && txs.length > 0 && <Rebalance pf={pf} put={put} rows={rows} base={base} fxNow={(c) => fxAt(c, today())} quote={quote} labelOf={labelOf} />}
       {tab === "xray" && txs.length > 0 && <XRay openRows={openRows} />}
+      {tab === "quality" && txs.length > 0 && <PortfolioFundamentals openRows={openRows} />}
     </div>
   );
 }

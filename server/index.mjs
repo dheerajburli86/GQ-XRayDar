@@ -56,6 +56,7 @@ import { createTokens, API_SCOPES } from "./lib/tokens.mjs";
 import { createGrir } from "./lib/grir.mjs";
 import { ingestDocuments } from "./lib/grirIngest.mjs";
 import { createExchangeHistory } from "./lib/exchangeHistory.mjs";
+import { createFmpExtra } from "./lib/fmpExtra.mjs";
 import { createChannels, webhookAllowed } from "./lib/channels.mjs";
 import { registerPublicApi, attachStream, API_ENDPOINTS } from "./lib/publicApi.mjs";
 import { ROLES, need, can } from "./lib/rbac.mjs";
@@ -616,6 +617,12 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/grir/export", async (req) => { await grirAuth(req); return withTimeout(grir.exportGrir(await readJson(req, 8_000_000)), 280_000, "GRIR export"); });
   // NSE / BSE history choice for dual-listed Indian stocks (owner's list 44g): which exchange is stored, and the other exchange's history on request.
   const exch = createExchangeHistory({ pool, log });
+  // fundamentals charts: FMP insider trades / earnings dates / revenue segments / earnings calendar (US + global; read-only)
+  const fmpx = createFmpExtra({});
+  r.get("/api/fmp/insider", async (req, _p, url) => { await auth.any(req); return fmpx.insider(url.searchParams.get("sym")); });
+  r.get("/api/fmp/earnings", async (req, _p, url) => { await auth.any(req); return fmpx.earnings(url.searchParams.get("sym")); });
+  r.get("/api/fmp/segments", async (req, _p, url) => { await auth.any(req); return fmpx.segments(url.searchParams.get("sym"), url.searchParams.get("kind")); });
+  r.get("/api/fmp/earnings-calendar", async (req, _p, url) => { await auth.any(req); return fmpx.calendar(url.searchParams.get("from"), url.searchParams.get("to")); });
   r.get("/api/exchange/options", async (req, _p, url) => { await auth.any(req); return exch.options(url.searchParams.get("id") || ""); });
   r.get("/api/exchange/bars", async (req, _p, url) => { await auth.any(req); return withTimeout(exch.bars(url.searchParams.get("id") || "", url.searchParams.get("ex") || ""), 120_000, "exchange history"); });
   // Document receiver: upload the portfolio sheet / PDF, get the GRIR payload back with a read-out of what was found and what is missing.

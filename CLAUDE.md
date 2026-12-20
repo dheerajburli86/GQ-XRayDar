@@ -1033,3 +1033,12 @@ text, plus a per-company read-out (found / missing / in XRayDar). `apply: true` 
 - The weekly `GQGRP:<country>:<group>` series (`engine/groupSeries.js`, `cli/groupSeriesJob.mjs`, tas_extra_series) stay: they are the GLOCOM group levels since 2010 and are searchable now; the daily house indices replace them for chart use once an engine run has written them.
 - GLOCOM page: a group's weekly level + band strip since 2010 (`GET /api/glocom-group-history`, in-house only). `GET /v1/series` returns any chart-only series in full.
 - The local integration script's stub schema is behind the migrations: apply `supabase/migrations/2026111*..202612*` and add `finxray_*` columns to the stub `instruments` before `node cli/run.mjs`.
+
+## Fundamentals charts (added 2026-12-20, owner's chart list)
+
+- Maths: `engine/fundCharts.js` (tests `tests/fundCharts.test.mjs`): statement normalisers (`fromProwess` parses the formatted Rs-crore strings, `fromFmp` reads the heatmap's FMP statements), growth / CAGR / rebase, margins, cash-flow waterfall, P/E history with zones, reverse DCF, quality grade, weighted portfolio fundamentals, weekly commodity correlation, earnings-density grid, revenue-mix slices. Pages only draw; draw code is `src/components/FundSvg.jsx` (dependency-free SVG), panel `FundCharts.jsx` (stock page tab "Fundamentals charts", fundamental and techno-fundamental views), portfolio tab "Quality" (`PortfolioFundamentals.jsx`).
+- **India P/E history is an ESTIMATE** (CMIE has no per-share lines): today's P/E scaled by price and by trailing profit, constant share count; the page says so. Each date uses results only 45 days after the quarter end (no look-ahead). Zones read "low / high against its own history", never buy / sell.
+- Reverse DCF: bisection on a 10-year constant-growth model with stated discount / long-run rates; shows what the price assumes, not a forecast. No positive free cash flow = no answer.
+- **FMP-based charts are US / global only** (`server/lib/fmpExtra.mjs`, routes `/api/fmp/insider|earnings|segments|earnings-calendar`): insider trade arrows, results-date markers, revenue-mix pies, region bubble map, results-calendar density. Cached, read-only, a provider error returns `{error}` and the chart shows it. NOT verified against live FMP from the sandbox (plan-dependent endpoints): check one US stock after deploy.
+- The region map is a bubble map at region centres (no map outlines are held); regions with no centre point are listed under it.
+- Not built: FII / DII flows (needs a new NSE source).
