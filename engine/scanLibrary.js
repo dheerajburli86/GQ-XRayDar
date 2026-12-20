@@ -2,7 +2,7 @@
 // "combine scans" in one click, and "rewind" = how many stocks matched a scan on a past date (price / volume scans only;
 // the rest have no stored history and say so). Pure functions; the page passes the presets and rows in.
 import { FIELD, testCondition } from "./fields.js";
-import { splitConditions, screenStates } from "./forwardProof.js";
+import { splitConditions, screenStates, runForwardProof } from "./forwardProof.js";
 
 export const SCAN_LIBRARY_VERSION = 1;
 
@@ -74,4 +74,50 @@ export function rewindScan(barsById, scan, date) {
     if (st === true) matched.push(id);
   }
   return { date, matched, checked, short, skipped, replayed: ok };
+}
+
+// ---- Rank every scan by its record (owner's list, 20 Dec 2026) -------------------------------------------------------------
+// Runs the forward-return proof for each scan that can be replayed and sorts them by win rate at one horizon. This is a
+// record of the past. With many scans, the best one will look good partly by luck, so each row also shows the win rate of
+// the earlier half and the later half of its cases: a real edge tends to show in both, luck often does not.
+
+export const RANK_MIN_CASES = 30;
+
+/** Win rate of the earlier half and the later half of the trades (by signal date) at one horizon; null when too few. */
+export function halfWinRates(trades, horizon, minEach = 10) {
+  const t = trades.filter((x) => Number.isFinite(x.ret?.[horizon])).sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (t.length < minEach * 2) return { early: null, late: null };
+  const mid = Math.floor(t.length / 2);
+  const wr = (xs) => Math.round((1000 * xs.filter((x) => x.ret[horizon] > 0).length) / xs.length) / 10;
+  return { early: wr(t.slice(0, mid)), late: wr(t.slice(mid)) };
+}
+
+/** One ranking row from a scan and its forward proof (runForwardProof output). */
+export function rankRow(scan, proof, horizon = "1M") {
+  const sum = proof?.pooled?.[horizon] || null, h = halfWinRates(proof?.trades || [], horizon);
+  return {
+    name: scan.name, category: scan.category || categoryOf(scan), n: sum?.n || 0, stocks: (proof?.stocks || []).filter((x) => x.occurrences).length,
+    winRate: sum?.winRate ?? null, median: sum?.median ?? null, mean: sum?.mean ?? null, worstDrop: sum?.worstDrop ?? null, early: h.early, late: h.late,
+    error: proof?.error || null,
+  };
+}
+
+/** Best win rate first among scans with at least `minCases` cases; the rest follow (few cases / none), never ranked above. */
+export function rankScans(rows, { minCases = RANK_MIN_CASES } = {}) {
+  const ranked = rows.filter((r) => r.winRate != null && r.n >= minCases).sort((a, b) => b.winRate - a.winRate || (b.median ?? -1e9) - (a.median ?? -1e9) || b.n - a.n);
+  const rest = rows.filter((r) => !ranked.includes(r)).sort((a, b) => b.n - a.n);
+  return { ranked, rest, minCases };
+}
+
+/** Run the proof for each replayable scan over barsById. `onStep(i, n)` lets a page show progress. Scans that cannot be replayed are listed apart. */
+export async function proveScans(barsById, scans, { horizon = "1M", onStep = null, yieldFn = null } = {}) {
+  const rows = [], notReplayable = [];
+  for (let i = 0; i < scans.length; i++) {
+    const sc = scans[i];
+    if (!rewindable(sc)) { notReplayable.push({ name: sc.name, category: categoryOf(sc) }); continue; }
+    rows.push(rankRow(sc, runForwardProof(barsById, { conditions: sc.conditions, match: sc.match === "any" ? "any" : "all" }), horizon));
+    if (onStep) onStep(i + 1, scans.length);
+    if (yieldFn) await yieldFn();
+  }
+  return { ...rankScans(rows), notReplayable, horizon };
 }

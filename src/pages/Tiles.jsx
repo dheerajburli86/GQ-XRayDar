@@ -21,7 +21,8 @@ import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js"
 import { usePersistent } from "../lib/storage.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
 import { StudySets } from "../components/StudySets.jsx";
-import { studyOverlays } from "../lib/chartOverlays.js";
+import { studyOverlays, drawingOverlays } from "../lib/chartOverlays.js";
+import { tileDrawings } from "../../engine/drawingList.js";
 import { useChartKeys } from "../lib/chartKeys.js";
 import { decodeRef, encodeRef } from "../lib/instruments.js";
 import { PRICE_STYLES } from "../lib/chartStyle.js";
@@ -36,9 +37,10 @@ import { useIndSettings } from "../lib/indSettings.js";
 
 const TFS = ["D", "W", "M", "Q", "H", "Y"];
 const EXAMPLE = "Show us the Semiconductor sector in US, top 8 market cap companies relative to the semiconductor sector index, daily charts in MMA format";
-const DEFAULT = { refs: [], tf: "D", format: "MMA", relative: false, bench: null, cols: 4, price: "line", log: true, rsi: false, title: "", syncMode: "time", tileStudies: {} };
+const DEFAULT = { refs: [], tf: "D", format: "MMA", relative: false, bench: null, cols: 4, price: "line", log: true, rsi: false, title: "", syncMode: "time", syncZoom: true, syncCross: true, showDraw: true, tileStudies: {} };
 // three modes (owner's list 44b, 17 Dec 2026): Scrip (every tile shows the same instrument; each keeps its own period), Time (zoom / scroll
 // and date range together) or None. The older "both" mode is read as Time.
+const NO_DRAWINGS = [];
 const SYNC_MODES = [{ value: "stock", label: "Scrip Synchronisation" }, { value: "time", label: "Time Synchronisation" }, { value: "none", label: "None" }];
 
 export default function Tiles({ route }) {
@@ -85,6 +87,8 @@ export default function Tiles({ route }) {
   const [max, setMax] = useState([]); // indexes of maximised tiles (0, 1 or 2)
   const [picking, setPicking] = useState(null); // {index|null, initial}
   const [sync] = useState(() => new ChartSync());
+  const [allDrawings] = usePersistent("drawings", {});
+  useEffect(() => { sync.configure({ zoom: s.syncZoom !== false, crosshair: s.syncCross !== false }); }, [sync, s.syncZoom, s.syncCross]);
   const syncMode = s.syncMode === "both" ? "time" : s.syncMode;
   const timeSync = syncMode === "time";
   const stockSync = syncMode === "stock";
@@ -237,6 +241,9 @@ export default function Tiles({ route }) {
         <Check checked={s.log} onChange={(x) => set({ log: x })}>Log</Check>
         <Check checked={s.rsi} onChange={(x) => set({ rsi: x })}>RSI pane</Check>
         <Seg value={syncMode} options={SYNC_MODES} onChange={setSyncMode} />
+        {timeSync && <Check checked={s.syncZoom !== false} onChange={(x) => set({ syncZoom: x })}>Link zoom</Check>}
+        {timeSync && <Check checked={s.syncCross !== false} onChange={(x) => set({ syncCross: x })}>Link crosshair</Check>}
+        <Check checked={s.showDraw !== false} onChange={(x) => set({ showDraw: x })}>Show my drawings</Check>
         <button className="btn sm" onClick={() => setPicking({ index: null, initial: "" })} disabled={refs.length >= 48}>+ Tile</button>
         {max.length > 0 && <button className="btn sm primary" onClick={() => setMax([])}>Back to all tiles</button>}
         {max.length === 1 && refs.length > 1 && <select className="input sm" value="" title="Open a second tile beside this one" onChange={(e) => e.target.value !== "" && setMax([max[0], +e.target.value])}>
@@ -269,7 +276,7 @@ export default function Tiles({ route }) {
       {!refs.length ? <Empty>Choose a country and a sector above and press “Show tiles”, fill from a watchlist, type a command, or add tiles one by one.</Empty> : (
         <div ref={gridRef} className="anl tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {shown.map((i) => (
-            <Tile key={s.refs[i] + i} r={refs[i]} i={i} relative={s.relative} benchChoice={benchRef} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set({ tileTf: { ...(s.tileTf || {}), [i]: t } })} studies={s.tileStudies?.[i] || studies} ownStudies={!!s.tileStudies?.[i]} onStudies={() => setTileInd(tileInd === i ? null : i)} v={view} rsiPane={s.rsi} full={max.length > 0}
+            <Tile key={s.refs[i] + i} r={refs[i]} i={i} relative={s.relative} benchChoice={benchRef} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set({ tileTf: { ...(s.tileTf || {}), [i]: t } })} studies={s.tileStudies?.[i] || studies} ownStudies={!!s.tileStudies?.[i]} onStudies={() => setTileInd(tileInd === i ? null : i)} drawings={s.showDraw !== false && refs[i]?.kind === "sec" ? allDrawings[refs[i].id] || NO_DRAWINGS : NO_DRAWINGS} v={view} rsiPane={s.rsi} full={max.length > 0}
               height={tileH} sync={max.length || !timeSync ? null : sync} maximised={max.includes(i)} marked={marked === i}
               onMax={(e) => toggleMax(i, e)} onChange={() => setPicking({ index: i, initial: "" })} onRemove={() => remove(i)} />
           ))}
@@ -280,7 +287,7 @@ export default function Tiles({ route }) {
   );
 }
 
-function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownStudies, onStudies, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
+function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownStudies, onStudies, drawings = NO_DRAWINGS, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
   const [ind] = useIndSettings();
   const paneOrd = usePaneOrder("tiles");
   const d = useData();
@@ -307,10 +314,22 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
   const extra = useMemo(() => {
     const o = col?.rows?.[0]?.ohlc || col?.rows?.find((x) => x.kind === "price")?.ohlc;
     const pr = col?.rows?.find((x) => x.kind === "price");
-    if (!o || !pr?.time?.length || !Object.values(studies || {}).some((x) => x?.on)) return null;
+    const studiesOn = Object.values(studies || {}).some((x) => x?.on);
+    if (!o || !pr?.time?.length || (!studiesOn && !drawings.length)) return null;
     const b = { time: pr.time, open: o.open, high: o.high, low: o.low, close: o.close, volume: o.volume };
-    try { const so = studyOverlays(b, studies, tf); return { bars: b, price: so.price, levels: so.levels, markers: so.markers, panes: so.panes, notes: so.notes }; } catch { return null; }
-  }, [col, studies, tf]);
+    let so = { price: [], levels: [], markers: [], panes: [], notes: [] };
+    try { if (studiesOn) so = studyOverlays(b, studies, tf); } catch { /* keep the chart */ }
+    if (!drawings.length) return { bars: b, price: so.price, levels: so.levels, markers: so.markers, panes: so.panes, notes: so.notes };
+    const price = [...(so.price || [])], levels = [...(so.levels || [])], markers = [...(so.markers || [])];
+    try {
+      const dw = drawingOverlays(b, drawings), tl = tileDrawings(drawings, b.time);
+      price.push(...dw.price); levels.push(...dw.levels); markers.push(...dw.markers);
+      levels.push(...tl.levels);
+      for (const sg of tl.segments) price.push({ type: "line", data: sg.time.map((t, j) => ({ time: t, value: sg.value[j] })), options: { color: sg.color, lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, title: sg.title } });
+    } catch { /* a drawing that cannot be placed is left out */ }
+    markers.sort((x, y) => (x.time < y.time ? -1 : x.time > y.time ? 1 : 0));
+    return { bars: b, price, levels, markers, panes: so.panes || [], notes: so.notes || [] };
+  }, [col, studies, tf, drawings]);
   const relative = mode.startsWith("RSC");
   const mainIdx = relative ? 1 : 0;
   // a maximised tile shows its whole Analyst column; a small one its main pane (+ RSI if asked)

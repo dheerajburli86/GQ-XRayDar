@@ -36,6 +36,8 @@ export const MODEL_VERSIONS = {
   tpo: "1.0 market profile from candles (one letter per candle), 70% value area",
   weinsteinAlerts: "1.0 stage change / 2A / 2B / MRS cross above zero / became top-down aligned, keyed by calendar week, first sight silent",
   forwardProof: "1.0 replays price / volume conditions only on stored bars; occurrence = candle the combination turns true, entry next close, horizons 5/21/63/252 bars; fundamentals and scores listed as not replayable",
+  portfolioTimeMachine: "1.0 portfolio as it stood on a date: trades, closes and splits cut at the date first; reveal holds the positions and revalues them later",
+  scanRank: "1.0 every replayable scan run through the forward proof and ranked by win rate with earlier / later half; a record of the past",
   timeMachine: "1.0 every input cut at the date first; index, breadth, sector leaders, stock price; P/E is an estimate; no market-wide historical valuations",
   redFlags: "1.0 six rules (cash conversion, CFO sign, other income share, debt to equity, pledge, promoter holding change); missing input reads not available",
   verdict: "1.0 quality / valuation (P/E vs own past) / momentum cards, 0-100, descriptive labels",

@@ -24,6 +24,7 @@ import { useLiveQuotes, MARKET_TZ, sessionDate } from "../lib/live.js";
 import { MarketBadge } from "../components/Live.jsx";
 import { IMB_V7_NAME, IMB_V7_FILES } from "../lib/imbV7.js";
 import { HoldingButtons, HoldingPanel } from "../components/HoldingPanel.jsx";
+import { PortfolioTimeMachine } from "../components/PortfolioTimeMachine.jsx";
 import { TrailingStops, TslCell, useTrailingStops } from "../components/TrailingStops.jsx";
 import { marketOf } from "../../engine/intraday.js";
 import { majorCurrency } from "../../engine/fx.js";
@@ -263,7 +264,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
         </div>
       )}
 
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "tm", label: "Time machine" }]} />
 
       {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} />}
       {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
@@ -277,6 +278,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
       {tab === "rebal" && txs.length > 0 && <Rebalance pf={pf} put={put} rows={rows} base={base} fxNow={(c) => fxAt(c, today())} quote={quote} labelOf={labelOf} />}
       {tab === "xray" && txs.length > 0 && <XRay openRows={openRows} />}
       {tab === "quality" && txs.length > 0 && <PortfolioFundamentals openRows={openRows} />}
+      {tab === "tm" && txs.length > 0 && <PortfolioTimeMachine txs={txs} series={px?.series} fxAt={fxAt} ccyOf={ccyOf} base={base} labelOf={labelOf} sectorOf={(r) => holdingSector(secOf(r))} cashAccount={pf.cashAccount === true} />}
     </div>
   );
 }

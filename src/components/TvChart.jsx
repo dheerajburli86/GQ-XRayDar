@@ -53,15 +53,18 @@ export class ChartSync {
   /** logical: every member draws the SAME timeline (see `timeline` on TvChart), so panes follow each other by bar
    *  position. Time-range sync is wrong there: a pane whose line starts later (RSI warm-up) reports a clipped range
    *  and drags the others with it. */
-  constructor({ logical = false } = {}) { this.members = new Set(); this.busy = false; this.logical = logical; }
+  constructor({ logical = false } = {}) { this.members = new Set(); this.busy = false; this.logical = logical; this.zoom = true; this.crosshair = true; }
+  /** zoom / crosshair can be switched off on their own (the Tiles screen has a switch for each). */
+  configure({ zoom = true, crosshair = true } = {}) { this.zoom = zoom; this.crosshair = crosshair; }
   add(m) { this.members.add(m); return () => this.members.delete(m); }
   range(src, r) {
-    if (this.busy || !r) return;
+    if (this.busy || !r || !this.zoom) return;
     this.busy = true;
     for (const m of this.members) if (m !== src) { try { const ts = m.chart.timeScale(); if (this.logical) ts.setVisibleLogicalRange(r); else ts.setVisibleRange(r); } catch { /* chart without data */ } }
     this.busy = false;
   }
   cross(src, time) {
+    if (!this.crosshair) return;
     for (const m of this.members) {
       if (m === src) continue;
       if (time == null) { m.chart.clearCrosshairPosition(); continue; }

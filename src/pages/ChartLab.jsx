@@ -47,7 +47,7 @@ import { useLiveLine } from "../lib/livePrice.js";
 import { syncLiveLines } from "../lib/liveLines.js";
 import { useExchange } from "../lib/exchangePref.js";
 import { ExchangePicker } from "../components/ExchangePicker.jsx";
-import { DRAW_TOOLS, ANNOTATIONS, annotationShape, safeColor, shade } from "../../engine/drawings.js";
+import { DRAW_TOOLS, ANNOTATIONS, annotationShape, safeColor, shade, alertLevels } from "../../engine/drawings.js";
 import { evalFormula } from "../../engine/formula.js";
 import { alignFundamentals } from "../../engine/fundSeries.js";
 import { loadStatements } from "../lib/fundLoad.js";
@@ -58,6 +58,7 @@ import { useIndSettings, linesLabel, listLabel } from "../lib/indSettings.js";
 import { IndicatorSettingsButton } from "../components/IndicatorSettings.jsx";
 import { movingAverage } from "../../engine/studies.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
+import { buildDrawingAlert, alertsFor, dropAlertsFor, undoLast, clearUnlocked } from "../../engine/drawingList.js";
 
 const UP = "#16a34a", DOWN = "#dc2626";
 const STYLES = [["candles", "Candles"], ["hollow", "Hollow candles"], ["bar", "Bars (OHLC)"], ["line", "Line"], ["area", "Area"], ["baseline", "Baseline"], ["ha", "Heikin-Ashi"], ["renko", "Renko"], ["rangebar", "Range bars"], ["kagi", "Kagi"], ["pnf", "Point & Figure"], ["linebreak", "Line Break (3)"], ["tpo", "Market profile"]];
@@ -206,13 +207,21 @@ export default function ChartLab({ route }) {
   const [alertRules, setAlertRules] = usePersistent("alerts.rules", null);
   const [alertMsg, setAlertMsg] = useState(null);
   const alertFromDrawing = (dw, lv) => {
-    const last = bars.close.at(-1);
-    const conds = lv === "line"
-      ? [{ kind: "line", a: dw.a, b: dw.b, side: (() => { const ta = Date.parse(dw.a.time), tb = Date.parse(dw.b.time), tl = Date.parse(bars.time.at(-1)); const at = dw.a.price + ((dw.b.price - dw.a.price) * (tl - ta)) / (tb - ta || 1); return last > at ? "below" : "above"; })(), label: "trend line" }]
-      : lv.map((x) => ({ kind: "level", price: +x.price.toFixed(4), side: last > x.price ? "below" : "above", label: x.label }));
-    const rule = { id: uid(), name: `${sec.symbol}: ${dw.type === "projection" ? `projection "${dw.name}" target` : DRAW_TOOLS.find((x) => x.value === dw.type)?.label || dw.type} crossed`, template: "custom", match: "any", once: false, conditions: conds, universe: { ids: [id] }, enabled: true };
+    if (dw.id && alertsFor(alertRules, dw.id).length) { setAlertMsg("This drawing already has an alert. Pause or remove it in the list."); return; }
+    const rule = buildDrawingAlert(dw, lv, { id, symbol: sec.symbol, lastClose: bars.close.at(-1), lastTime: bars.time.at(-1), label: DRAW_TOOLS.find((x) => x.value === dw.type)?.label || dw.type, uid });
+    if (!rule) { setAlertMsg("Nothing to alert on for this drawing."); return; }
     setAlertRules([...(alertRules || []), rule]);
-    setAlertMsg(`Alert added: ${rule.name} (${conds.length} level${conds.length > 1 ? "s" : ""}; it fires when the close crosses ${conds.length > 1 ? "any of them" : "it"}). Manage it under Alerts → Combination alerts.`);
+    const n = rule.conditions.length;
+    setAlertMsg(`Alert added: ${rule.name} (${n} level${n > 1 ? "s" : ""}; it fires when the close crosses ${n > 1 ? "any of them" : "it"}, once each time it does). It is linked to the drawing: removing the drawing removes it. Manage it under Alerts → Combination alerts.`);
+  };
+  const [alertOnDraw, setAlertOnDraw] = usePersistent("chartlab.alertOnDraw", false);
+  const addDrawing = (dw) => {
+    const nd = { id: uid(), ...dw };
+    setDrawings([...drawings, nd]);
+    if (!alertOnDraw || !bars?.time?.length) return;
+    const last = bars.time.length - 1, pt = (p) => p && { i: indexAt(bars.time, p.time), price: p.price };
+    const lv = nd.type === "trend" || nd.type === "channel" ? "line" : alertLevels({ ...nd, a: pt(nd.a), b: pt(nd.b), c: pt(nd.c) }, last);
+    if (lv === "line" || lv.length) alertFromDrawing(nd, lv);
   };
   // practice order at the latest stored close (the practice portfolio)
   const [paper, setPaper] = usePersistent("paper", { cash: 100000, start: 100000, trades: [], createdAt: new Date().toISOString() });
@@ -326,8 +335,9 @@ export default function ChartLab({ route }) {
             <option value="none">Off</option>
             {DRAW_TOOLS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
           </select>
-          {drawings.length > 0 && <button className="btn sm ghost" onClick={() => setDrawings(drawings.slice(0, -1))} title="Undo last drawing">↶</button>}
-          {drawings.length > 0 && <button className="btn sm ghost" onClick={() => confirmTwice("Remove every drawing on this chart?") && setDrawings([])}>Clear</button>}
+          <Check checked={!!alertOnDraw} onChange={setAlertOnDraw}>Alert on what I draw</Check>
+          {drawings.length > 0 && <button className="btn sm ghost" onClick={() => { const nx = undoLast(drawings), gone = drawings.find((x) => !nx.includes(x)); setDrawings(nx); if (gone && alertsFor(alertRules, gone.id).length) setAlertRules(dropAlertsFor(alertRules || [], gone.id)); }} title="Undo last drawing (locked ones stay)">↶</button>}
+          {drawings.length > 0 && <button className="btn sm ghost" onClick={() => { if (!confirmTwice("Remove every drawing on this chart that is not locked?")) return; const nx = clearUnlocked(drawings); const gone = drawings.filter((x) => !nx.includes(x)); if (gone.some((g) => alertsFor(alertRules, g.id).length)) setAlertRules(gone.reduce((r, g) => dropAlertsFor(r, g.id), alertRules || [])); setDrawings(nx); }}>Clear</button>}
           <span className="sep" />
           <button className="btn sm primary" onClick={doExplain}>Explain this chart</button>
           <button className="btn sm" onClick={() => openAgent(`Read the ${v.tf === "W" ? "weekly" : v.tf === "M" ? "monthly" : "daily"} chart of ${sec.symbol} and explain what it shows`, { page: "chart", instrumentId: id, symbol: sec.symbol, tf: v.tf })}>Ask GQ Agent</button>
@@ -348,7 +358,7 @@ export default function ChartLab({ route }) {
       {loading || !bars ? <Loading what="prices" /> : v.style === "tpo" ? <div className="card"><TpoView bars={bars} /></div> : (
         <div className="card" style={{ padding: 6, position: "relative" }}>
           <ChartCanvas live={liveLine} key={`${id}|${v.style}`} name={exch.india && exch.chosen ? `${sec.symbol} · ${exch.chosen}` : sec.symbol} bars={bars} v={v} levels={levels} extraLines={extraLines} patterns={patterns} cmp={data.picked ? data.cmp : null} rscLabel={data.cmp?.label || null} drawings={timeStyle ? drawings.filter((x) => !x.hidden) : []} tool={timeStyle ? tool : "none"}
-            onDraw={(dw) => setDrawings([...drawings, { id: uid(), ...dw }])} onChart={(c) => { chartRef.current = c; }} extra={overlays} />
+            onDraw={addDrawing} onChart={(c) => { chartRef.current = c; }} extra={overlays} />
           {overlays?.errors?.length > 0 && <div className="note warn small">{overlays.errors.join(" · ")}</div>}
           {(overlays?.panes?.length || 0) >= 2 && <div className="row small" style={{ gap: 6, flexWrap: "wrap", marginTop: 4 }} title="Move an indicator pane up or down; the indicators and their settings stay as they are">
             <span className="muted">Pane order (top to bottom)</span>
@@ -386,7 +396,7 @@ export default function ChartLab({ route }) {
           <div style={{ marginTop: 8 }}>
             {toolTab === "studies" && <StudiesPanel studies={v.studies} onChange={(studies) => set({ studies })} />}
             {toolTab === "formula" && <FormulaPanel list={customs} setList={setCustoms} onScan={(f) => setScan({ f })} />}
-            {toolTab === "draw" && <DrawingsPanel drawings={drawings} setDrawings={setDrawings} bars={fullBars} sec={sec} notes={overlays?.notes || []} onAlert={alertFromDrawing} />}
+            {toolTab === "draw" && <DrawingsPanel drawings={drawings} setDrawings={setDrawings} bars={fullBars} sec={sec} notes={overlays?.notes || []} onAlert={alertFromDrawing} alertRules={alertRules || []} setAlertRules={setAlertRules} />}
             {toolTab === "proj" && <ProjectionPanel list={projs} setList={setProjs} results={overlays?.projections} bars={fullBars} tf={v.tf} onAlert={alertFromDrawing} shareId={id} shareTitle={`Projections on ${sec?.symbol || id}`} />}
             {toolTab === "replay" && <ReplayPanel replay={replay} setReplay={setReplay} fullBars={fullBars} sec={sec} />}
             {toolTab === "rating" && <TechnicalRatingPanel daily={data?.inst} />}

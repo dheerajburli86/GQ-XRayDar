@@ -1062,3 +1062,11 @@ text, plus a per-company read-out (found / missing / in XRayDar). `apply: true` 
 - Merged / split toggle on the Fundamentals charts "at a glance" grid is display only.
 - Plug-ins: `plugins/sheets` and `plugins/mcp` (see docs/API.md). They hold no maths.
 - Not built from the list: the chart-pattern scanner (exists already). Nothing here was exercised in a browser from the sandbox.
+
+## Chart alerts, drawing list, portfolio Time Machine, scan ranking (added 2026-12-20)
+
+- **Alerts from drawings**: `engine/drawingList.js` (`buildDrawingAlert`, `alertsFor`, `dropAlertsFor`; tests `tests/drawingList.test.mjs`). A rule carries `drawingId`; one alert per drawing; deleting a drawing drops its alerts; "Alert on what I draw" (`chartlab.alertOnDraw`) adds one as each level / line is drawn. The server tick is unchanged (it already reads `level` / `line` conditions).
+- **Drawings list**: show / hide / lock per drawing plus Hide all / Lock all / Delete unlocked. A locked drawing cannot be deleted, undone or cleared. Locks are list-level only: drawings cannot be dragged, so there is no edit lock.
+- **Tiles**: "Link zoom" / "Link crosshair" (`ChartSync.configure`) and "Show my drawings" (read-only: each tile shows that instrument's own saved levels and lines; there is no drawing tool on tiles).
+- **Portfolio Time Machine** (`engine/portfolioTimeMachine.js`, Portfolio tab "Time machine"; tests `tests/portfolioTimeMachine.test.mjs`): trades, closes and FX are cut at the date first, so a later trade / split / price cannot change the answer (a test pins it). The reveal (`holdThenReveal`) holds the positions of that day unchanged and revalues them later; it ignores trades made afterwards.
+- **Scan ranking** (`proveScans`, `rankScans` in `engine/scanLibrary.js`; Scan library "Rank all scans"): every replayable scan goes through `runForwardProof` on the 60 largest stocks and is ranked by win rate at the chosen horizon, with the earlier-half and later-half win rates beside it and a minimum of 30 cases. A record of the past: with many scans the top ones are partly luck, which the page says. GLOCOM scans stay hidden for outside members.

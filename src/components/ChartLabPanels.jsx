@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 import { Check, Badge, Seg } from "./ui.jsx";
 import { STUDIES, MA_KINDS, SOURCE_STUDIES, SOURCES, DERIVED_SOURCES, SOURCE_LABEL, CUSTOM_MA_KINDS } from "../../engine/studies.js";
 import { DRAW_TOOLS, alertLevels, measureStats } from "../../engine/drawings.js";
+import { confirmTwice } from "../lib/confirmTwice.js";
+import { setLocked, setHidden, setAll, removeOne, clearUnlocked, counts, alertsFor, dropAlertsFor, toggleAlertEnabled } from "../../engine/drawingList.js";
 import { FORMULA_HELP, parseFormula, isCondition, importFormulas, exportFormulas } from "../../engine/formula.js";
 import { confluenceAcross } from "../../engine/confluence.js";
 import { METHODS, parseProjectionText } from "../../engine/projection.js";
@@ -226,22 +228,36 @@ function MeasureCard({ dw, bars, onPoint }) {
   );
 }
 
-/** Drawings on this instrument: hide, delete, set an alert. */
-export function DrawingsPanel({ drawings, setDrawings, bars, sec, onAlert, notes = [] }) {
+/** Drawings on this instrument: show / hide, lock, delete, and an alert on the drawing (the alert is linked to it). */
+export function DrawingsPanel({ drawings, setDrawings, bars, sec, onAlert, alertRules = [], setAlertRules = null, notes = [] }) {
   const label = (t) => DRAW_TOOLS.find((x) => x.value === t)?.label || t;
+  const n = counts(drawings);
+  const del = (id) => { const next = removeOne(drawings, id); if (next === drawings) return; setDrawings(next); if (setAlertRules && alertsFor(alertRules, id).length) setAlertRules(dropAlertsFor(alertRules, id)); };
+  const clear = () => { const next = clearUnlocked(drawings), gone = drawings.filter((x) => !next.includes(x)); setDrawings(next); if (setAlertRules && gone.some((g) => alertsFor(alertRules, g.id).length)) setAlertRules(gone.reduce((r, g) => dropAlertsFor(r, g.id), alertRules)); };
   return (
     <div className="stack" style={{ gap: 4 }}>
-      {drawings.length > 0 && <div><ShareButton sourceKey="drawings" item={sec.id} title={`Drawings on ${sec.symbol}`} label="Share these drawings" /></div>}
+      {drawings.length > 0 && <div className="row small wrap" style={{ gap: 6 }}>
+        <ShareButton sourceKey="drawings" item={sec.id} title={`Drawings on ${sec.symbol}`} label="Share these drawings" />
+        <span className="muted">{n.total} drawn · {n.hidden} hidden · {n.locked} locked</span>
+        <button className="btn sm" onClick={() => setDrawings(setAll(drawings, "hidden", n.hidden < n.total))}>{n.hidden < n.total ? "Hide all" : "Show all"}</button>
+        <button className="btn sm" title="A locked drawing cannot be deleted, undone or cleared" onClick={() => setDrawings(setAll(drawings, "locked", n.locked < n.total))}>{n.locked < n.total ? "Lock all" : "Unlock all"}</button>
+        <button className="btn sm ghost" disabled={n.locked === n.total} onClick={() => confirmTwice(`Delete every drawing that is not locked on ${sec.symbol}?`) && clear()}>Delete unlocked</button>
+      </div>}
       {!drawings.length && <div className="small muted">Nothing drawn on {sec.symbol} yet. Pick a tool under Draw and click on the chart. Drawings are saved for this instrument and come back next time.</div>}
       {drawings.map((dw) => {
         const lv = dw.type === "trend" || dw.type === "channel" ? "line" : alertLevels({ ...dw, a: dw.a && { i: indexAt(bars.time, dw.a.time), price: dw.a.price }, b: dw.b && { i: indexAt(bars.time, dw.b.time), price: dw.b.price }, c: dw.c && { i: indexAt(bars.time, dw.c.time), price: dw.c.price } }, bars.time.length - 1);
+        const al = alertsFor(alertRules, dw.id);
         return (
           <div key={dw.id}>
           <div className="row small" style={{ gap: 6 }}>
-            <Check checked={!dw.hidden} onChange={(on) => setDrawings(drawings.map((x) => (x.id === dw.id ? { ...x, hidden: !on } : x)))}><b>{label(dw.type)}</b></Check>
+            <Check checked={!dw.hidden} onChange={(on) => setDrawings(setHidden(drawings, dw.id, !on))}><b>{label(dw.type)}</b></Check>
             <span className="muted mono">{[dw.a, dw.b, dw.c].filter(Boolean).map((p) => `${p.time} ${(+p.price).toFixed(2)}`).join(" → ")}{dw.text ? ` "${dw.text}"` : ""}</span>
-            {(lv === "line" || lv.length > 0) && <button className="btn sm" title="Alert when the close crosses this drawing" onClick={() => onAlert(dw, lv)}>Alert</button>}
-            <button className="btn sm ghost" onClick={() => setDrawings(drawings.filter((x) => x.id !== dw.id))}>✕</button>
+            <button className={`btn sm ${dw.locked ? "primary" : "ghost"}`} title={dw.locked ? "Locked: it cannot be deleted, undone or cleared. Click to unlock" : "Lock this drawing so it cannot be deleted by accident"} onClick={() => setDrawings(setLocked(drawings, dw.id, !dw.locked))}>{dw.locked ? "Locked" : "Lock"}</button>
+            {al.length > 0 ? <>
+              <button className={`btn sm ${al[0].enabled ? "primary" : ""}`} title={al[0].enabled ? "This drawing has an alert. Click to pause it" : "The alert is paused. Click to switch it on"} onClick={() => setAlertRules && setAlertRules(al.reduce((r, x) => toggleAlertEnabled(r, x.id), alertRules))}>{al[0].enabled ? "Alert on" : "Alert paused"}</button>
+              <button className="btn sm ghost" title="Remove the alert, keep the drawing" onClick={() => setAlertRules && setAlertRules(dropAlertsFor(alertRules, dw.id))}>Remove alert</button>
+            </> : (lv === "line" || lv.length > 0) && <button className="btn sm" title="Alert when the close crosses this drawing" onClick={() => onAlert(dw, lv)}>Alert</button>}
+            <button className="btn sm ghost" disabled={!!dw.locked} title={dw.locked ? "Unlock it first" : "Delete (its alert goes with it)"} onClick={() => del(dw.id)}>✕</button>
           </div>
           {dw.type === "measure" && <MeasureCard dw={dw} bars={bars} onPoint={(which, date) => {
             const t = bars.time; let k = -1; for (let i = 0; i < t.length; i++) { if (t[i] <= date) k = i; else break; }

@@ -40,3 +40,34 @@ test("rewind counts only what the stored prices say on that date, and ignores la
   assert.equal(early.short, 1);                                  // not enough history for a 52-week high
   assert.match(rewindScan(new Map(), { conditions: [{ field: "pe", op: "<", value: 5 }] }, "2020-01-01").error, /None/);
 });
+
+import { halfWinRates, rankRow, rankScans, proveScans } from "../engine/scanLibrary.js";
+
+test("half win rates: earlier vs later cases, none when too few", () => {
+  const trades = Array.from({ length: 40 }, (_, i) => ({ date: `2020-01-${String(i + 1).padStart(2, "0")}`.replace(/-(\d\d)$/, (m, d) => `-${d}`), ret: { "1M": i < 20 ? 5 : -5 } }));
+  trades.forEach((t, i) => { t.date = new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10); });
+  assert.deepEqual(halfWinRates(trades, "1M"), { early: 100, late: 0 });
+  assert.deepEqual(halfWinRates(trades.slice(0, 10), "1M"), { early: null, late: null });
+});
+
+test("ranking: win rate first, thin scans are never ranked above the rest", () => {
+  const r = (name, n, winRate, median = 1) => ({ name, n, winRate, median });
+  const out = rankScans([r("thin", 5, 100), r("b", 50, 60), r("a", 80, 70), r("none", 0, null)], { minCases: 30 });
+  assert.deepEqual(out.ranked.map((x) => x.name), ["a", "b"]);
+  assert.deepEqual(out.rest.map((x) => x.name), ["thin", "none"]);
+});
+
+test("proveScans replays each scan and lists the ones that cannot be replayed", async () => {
+  // a stock that rises every day: "close above its 20-day average" scan always wins
+  const closes = Array.from({ length: 400 }, (_, i) => 100 + i);
+  const bars = new Map([["s1", mk(closes)]]);
+  const up = { name: "Up", conditions: [{ field: "above50", op: "is true" }] };
+  const fund = { name: "Cheap", conditions: [{ field: "pe", op: "<", value: 10 }] };
+  const steps = [];
+  const out = await proveScans(bars, [up, fund], { onStep: (i, n) => steps.push([i, n]) });
+  assert.deepEqual(out.notReplayable.map((x) => x.name), ["Cheap"]);
+  const all = [...out.ranked, ...out.rest].find((x) => x.name === "Up");
+  assert.ok(all && all.n > 0 && all.winRate === 100);
+  assert.deepEqual(steps, [[1, 2]]);
+  assert.equal(rankRow(up, { pooled: {}, trades: [] }).n, 0);
+});
