@@ -919,6 +919,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const extBots = createExtBots({ pool, community, log });
   const botLimiter = new RateLimiter(240, 60_000);
   r.get("/api/bots", async (req) => extBots.mine(await auth.web(req)));
+  r.get("/api/bots/find", async (req, _, url) => { const u = await auth.web(req); peopleLimiter.check(`people:${u.id}`); return extBots.find(u, q(url, "q", "")); });
   r.post("/api/bots", async (req) => extBots.create(await auth.web(req), await readJson(req, 5_000)));
   r.patch("/api/bots/:id", async (req, { id }) => extBots.update(await auth.web(req), id, await readJson(req, 5_000)));
   r.post("/api/bots/:id/token", async (req, { id }) => extBots.rotate(await auth.web(req), id));

@@ -3,6 +3,7 @@
 // From then on the bot receives every message of that conversation, by polling GET /api/bot/v1/updates or by a signed
 // webhook, and may post with POST /api/bot/v1/rooms/:id/messages. Everyone in the chat is told when a bot joins.
 // A bot only ever sees the conversations it was added to; removing it (or revoking its token) stops that at once.
+import { cleanPhone, searchKind } from "./profile.mjs";
 import crypto from "node:crypto";
 import { HttpError } from "./http.mjs";
 import { webhookAllowed } from "./channels.mjs";
@@ -17,7 +18,7 @@ const clean = (s, n) => [...String(s ?? "")].filter((ch) => { const c = ch.charC
 export function createExtBots({ pool, community, fetchFn = fetch, log = console.log, now = () => Date.now() }) {
   const q = (sql, args) => pool.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0] || null;
-  const out = (b, rooms = []) => ({ id: b.id, name: b.name, description: b.description || "", tokenHint: b.token_hint, webhookUrl: b.webhook_url || null, createdAt: b.created_at, lastSeenAt: b.last_seen_at, lastWebhookError: b.last_webhook_error || null, revoked: !!b.revoked_at, rooms });
+  const out = (b, rooms = []) => ({ id: b.id, name: b.name, description: b.description || "", tokenHint: b.token_hint, webhookUrl: b.webhook_url || null, phone: b.phone || null, discoverable: !!b.discoverable, createdAt: b.created_at, lastSeenAt: b.last_seen_at, lastWebhookError: b.last_webhook_error || null, revoked: !!b.revoked_at, rooms });
   const newToken = () => `${BOT_TOKEN_PREFIX}${crypto.randomBytes(24).toString("base64url")}`;
   const checkHook = (url) => { const u = clean(url, 500); if (u && !webhookAllowed(u)) throw new HttpError(400, "The webhook must be a public https:// address."); return u || null; };
 
@@ -28,14 +29,17 @@ export function createExtBots({ pool, community, fetchFn = fetch, log = console.
     const { rows: rr } = await q(`select rb.bot_id, r.id, r.kind, r.name from tas_room_ext_bot rb join tas_room r on r.id = rb.room_id where rb.bot_id = any($1::uuid[])`, [rows.map((b) => b.id)]);
     return rows.map((b) => out(b, rr.filter((x) => x.bot_id === b.id).map((x) => ({ id: x.id, kind: x.kind, name: x.name }))));
   }
-  async function create(user, { name, description, webhookUrl }) {
+  const botPhone = (v) => { try { return cleanPhone(v); } catch (e) { throw new HttpError(400, e.message); } };
+  const dupPhone = (e) => { if (e.code === "23505") throw new HttpError(409, "Another bot already uses that phone number."); throw e; };
+  async function create(user, { name, description, webhookUrl, phone, discoverable }) {
     const n = clean(name, 40);
     if (n.length < 2) throw new HttpError(400, "Give the bot a name (at least 2 characters).");
     const { rows: c } = await q(`select count(*)::int n from tas_ext_bot where owner_id = $1 and revoked_at is null`, [user.id]);
     if (c[0].n >= 10) throw new HttpError(400, "You can connect up to 10 bots. Remove one first.");
     const token = newToken(), secret = crypto.randomBytes(24).toString("hex");
-    const b = await one(`insert into tas_ext_bot (owner_id, name, description, token_hash, token_hint, webhook_url, webhook_secret) values ($1, $2, $3, $4, $5, $6, $7) returning *`,
-      [user.id, n, clean(description, 300) || null, sha(token), `${token.slice(0, 8)}…${token.slice(-4)}`, checkHook(webhookUrl), secret]);
+    const ph = phone ? botPhone(phone) : null;
+    const b = await one(`insert into tas_ext_bot (owner_id, name, description, token_hash, token_hint, webhook_url, webhook_secret, phone, discoverable) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning *`,
+      [user.id, n, clean(description, 300) || null, sha(token), `${token.slice(0, 8)}…${token.slice(-4)}`, checkHook(webhookUrl), secret, ph, !!(ph && discoverable)]).catch(dupPhone);
     return { bot: out(b), token, webhookSecret: secret };
   }
   async function own(user, id) {
@@ -44,12 +48,14 @@ export function createExtBots({ pool, community, fetchFn = fetch, log = console.
     if (!b || (b.owner_id !== user.id && !user.isAdmin)) throw new HttpError(404, "no such bot");
     return b;
   }
-  async function update(user, id, { name, description, webhookUrl }) {
+  async function update(user, id, { name, description, webhookUrl, phone, discoverable }) {
     const b = await own(user, id);
     const n = name != null ? clean(name, 40) : b.name;
     if (n.length < 2) throw new HttpError(400, "Give the bot a name (at least 2 characters).");
-    const r = await one(`update tas_ext_bot set name = $2, description = $3, webhook_url = $4, last_webhook_error = null where id = $1 returning *`,
-      [b.id, n, description != null ? clean(description, 300) || null : b.description, webhookUrl !== undefined ? checkHook(webhookUrl) : b.webhook_url]);
+    const ph = phone !== undefined ? (phone ? botPhone(phone) : null) : b.phone;
+    const disc = ph ? (discoverable !== undefined ? !!discoverable : !!b.discoverable) : false;   // a bot with no number cannot be found by number
+    const r = await one(`update tas_ext_bot set name = $2, description = $3, webhook_url = $4, phone = $5, discoverable = $6, last_webhook_error = null where id = $1 returning *`,
+      [b.id, n, description != null ? clean(description, 300) || null : b.description, webhookUrl !== undefined ? checkHook(webhookUrl) : b.webhook_url, ph, disc]).catch(dupPhone);
     return out(r);
   }
   async function rotate(user, id) {
@@ -77,7 +83,10 @@ export function createExtBots({ pool, community, fetchFn = fetch, log = console.
     if (!r.my_role) throw new HttpError(403, "Join this conversation first.");
     if (r.kind === "board") throw new HttpError(400, "Bots work in direct messages, groups and rooms, not on boards.");
     if (r.kind === "room" && !community.manage(user, r)) throw new HttpError(403, "In a room, only its owner or an admin can add a bot.");
-    const b = await own(user, botId);
+    needUuid(botId, "bot");
+    // the owner (or an admin) can add their bot; anyone else only a bot its owner made discoverable by number
+    let b = await one(`select * from tas_ext_bot where id = $1 and revoked_at is null`, [botId]);
+    if (!b || (b.owner_id !== user.id && !user.isAdmin && !(b.discoverable && b.phone))) throw new HttpError(404, "no such bot");
     const ins = await one(`insert into tas_room_ext_bot (room_id, bot_id, added_by) values ($1, $2, $3) on conflict do nothing returning room_id`, [roomId, b.id, user.id]);
     if (ins) await community.extBotPost(b, roomId, `🔌 ${b.name} (a bot of ${user.displayName || user.name || "a member"}) joined. It receives every message in this chat from now on and can reply. Anyone who manages the chat, or its owner, can remove it.`);
     return { ok: true, added: !!ins };
@@ -91,6 +100,19 @@ export function createExtBots({ pool, community, fetchFn = fetch, log = console.
     const del = await one(`delete from tas_room_ext_bot where room_id = $1 and bot_id = $2 returning room_id`, [roomId, botId]);
     if (del) await community.extBotPost(b, roomId, `🔌 ${b.name} left the chat (removed by ${user.displayName || user.name || "a member"}).`);
     return { ok: true };
+  }
+
+  /**
+   * Find bots by their phone number, the same way people are found: an exact number matches a bot whose owner made it
+   * discoverable (the number is never listed or returned); digits typed so far match only your own bots.
+   */
+  async function find(user, text) {
+    const k = searchKind(clean(text, 80));
+    if (k.kind !== "phone" && k.kind !== "phonePrefix") return [];
+    const where = k.kind === "phone" ? `b.phone = $2 and (b.discoverable or b.owner_id = $1)` : `b.owner_id = $1 and (b.phone like '+91' || $2 || '%' or b.phone like '+' || $2 || '%')`;
+    const { rows } = await q(`select b.id, b.name, b.description, b.owner_id, coalesce(u.display_name, u.name) as owner_name from tas_ext_bot b left join tas_user u on u.id = b.owner_id
+      where b.revoked_at is null and ${where} order by b.name limit 10`, [user.id, k.value]);
+    return rows.map((b) => ({ id: b.id, name: b.name, description: b.description || "", bot: true, mine: b.owner_id === user.id, owner: b.owner_name || "Member" }));
   }
 
   // ---------------------------------------------------------------- bot side (token)
@@ -164,5 +186,5 @@ export function createExtBots({ pool, community, fetchFn = fetch, log = console.
   }
   community.onMessage(deliver);
 
-  return { mine, create, update, rotate, remove, inRoom, addToRoom, removeFromRoom, authBot, botRooms, updates, history, post, deliver };
+  return { mine, find, create, update, rotate, remove, inRoom, addToRoom, removeFromRoom, authBot, botRooms, updates, history, post, deliver };
 }

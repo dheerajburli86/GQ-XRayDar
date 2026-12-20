@@ -40,3 +40,24 @@ test("a webhook must be a public https address", async () => {
   const r = await x.create({ id: "u" }, { name: "Grok", webhookUrl: "https://example.com/hook" });
   assert.match(r.token, /^gqb_/);
 });
+
+test("find: an exact number finds only discoverable (or own) bots; digits so far find only own bots", async () => {
+  const seen = [];
+  const f = fakes((sql, args) => { if (sql.includes("from tas_ext_bot b left join")) { seen.push({ sql, args }); return [{ id: "b1", name: "Grok", description: "", owner_id: "u2", owner_name: "Ryan" }]; } return []; });
+  const x = createExtBots({ pool: f.pool, community: f.community });
+  const r = await x.find({ id: "u1" }, "+1 415 555 0100");
+  assert.equal(r.length, 1); assert.equal(r[0].mine, false); assert.ok(!("phone" in r[0]));
+  assert.match(seen[0].sql, /b\.discoverable or b\.owner_id = \$1/); assert.equal(seen[0].args[1], "+14155550100");
+  await x.find({ id: "u1" }, "4155");
+  assert.match(seen[1].sql, /b\.owner_id = \$1 and \(b\.phone like/);
+  assert.deepEqual(await x.find({ id: "u1" }, "Grok"), []);
+});
+
+test("someone else's bot can be added to a chat only if its owner made it discoverable by number", async () => {
+  const mk = (b) => fakes((sql) => (sql.includes("from tas_ext_bot where id") ? [b] : sql.includes("insert into tas_room_ext_bot") ? [{ room_id: "r" }] : []));
+  const room = { my_role: "member", kind: "group" };
+  const run = async (b) => { const f = mk(b); f.community.canRead = async () => room; f.community.extBotPost = async () => {}; return createExtBots({ pool: f.pool, community: f.community }).addToRoom({ id: "u1" }, "r", "11111111-1111-4111-8111-111111111111"); };
+  await assert.rejects(run({ id: "b", owner_id: "u2", name: "G", discoverable: false, phone: "+14155550100" }), /no such bot/);
+  await assert.rejects(run({ id: "b", owner_id: "u2", name: "G", discoverable: true, phone: null }), /no such bot/);
+  assert.equal((await run({ id: "b", owner_id: "u2", name: "G", discoverable: true, phone: "+14155550100" })).added, true);
+});
