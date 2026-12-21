@@ -20,7 +20,7 @@ export const INDIA_LABEL_MAP = new Map([
   ...L(F, "Investment Holding Companies", ["Investment Company", "Holding Company"]),
   ...L(F, "Capital Markets", ["Other Capital Market related Services", "Financial Products Distributor"]),
   ...L(F, "General Insurance", ["Insurance Distributors"]),
-  ...L("Real Estate", "REITs", ["Real Estate Investment Trusts (REITs)"]),
+  ...L("Real Estate", "Real Estate", ["Real Estate Investment Trusts (REITs)"]),
   ...L("Real Estate", "Real Estate", ["Real Estate related services"]),
   ...L(C, "Specialty Chemicals", ["Specialty Chemicals", "Printing Inks"]),
   ...L(C, "Chemicals", ["Commodity Chemicals", "Petrochemicals", "Trading - Chemicals"]),

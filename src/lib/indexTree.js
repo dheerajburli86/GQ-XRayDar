@@ -13,7 +13,7 @@ export function buildTree(items, countryRegion, countryClass) {
   const add = (parent, it) => { if (!kids.has(parent)) kids.set(parent, []); kids.get(parent).push(it); };
   for (const it of items) {
     const p = parseScope(it.scopeKey);
-    const extra = p.sector || p.cap || p.tech || p.industry;
+    const extra = p.sector || p.cap || p.tech || p.industry || p.wb;
     if (p.scopeType === "G") { if (extra) add("G", it); continue; }
     if (!extra) {
       if (p.scopeType === "R" || p.scopeType === "M") add("G", it);
@@ -26,14 +26,15 @@ export function buildTree(items, countryRegion, countryClass) {
       continue;
     }
     const base = p.scope;                       // "C:India", "R:Europe", ...
-    if (p.industry && p.sector) { const sk = `${base}|S:${p.sector}`; add(byScope.has(sk) ? sk : base, it); } // industry group sits under its country sector
+    if (p.wb && p.industry) { const sk = `${base}|W:${p.wb}`; add(byScope.has(sk) ? sk : base, it); } // GQ Class industry sits under its GQ Class sector
+    else if (p.industry && p.sector) { const sk = `${base}|S:${p.sector}`; add(byScope.has(sk) ? sk : base, it); } // industry group sits under its country sector
     else if (p.sector && p.cap) { const sk = `${base}|S:${p.sector}`; add(byScope.has(sk) ? sk : base, it); }
     else add(base, it);
   }
   const rank = (it) => {
     const p = parseScope(it.scopeKey);
-    const extra = p.sector || p.cap || p.tech;
-    return [p.scopeType === "R" && !extra ? 0 : p.scopeType === "M" && !extra ? 1 : p.scopeType === "C" && !extra ? 2 : p.cap && !p.sector ? 3 : p.tech ? 5 : 4,
+    const extra = p.sector || p.cap || p.tech || p.wb;
+    return [p.wb ? 6 : p.scopeType === "R" && !extra ? 0 : p.scopeType === "M" && !extra ? 1 : p.scopeType === "C" && !extra ? 2 : p.cap && !p.sector ? 3 : p.tech ? 5 : 4,
       p.cap ? CAP_ORDER[p.cap] ?? 9 : 0];
   };
   for (const list of kids.values()) list.sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || a.name.localeCompare(b.name); });

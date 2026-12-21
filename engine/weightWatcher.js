@@ -10,6 +10,7 @@
 // leadership and is never substituted here.
 
 import { METHODOLOGY } from "./methodology.js";
+import { wbName } from "./indexEngine.js";
 
 /** Parent definitions: how to group members into parents and children. */
 const PARENTS = [
@@ -41,7 +42,7 @@ const PARENTS = [
  * geo: country -> {region, classification}
  * Returns [{parentKey, parentType, childType, dates:[...], latestFlags:[...], children:[{key, weights:[...], caps:[...]}]}]
  */
-export function computeWeightWatcher(memberships, geo, { minCoverage = 0.25 } = {}) {
+export function computeWeightWatcher(memberships, geo, { minCoverage = 0.25, wbOf = null } = {}) {
   // Observation dates = quarter ends + one latest date. Countries' latest dates
   // can differ by a session; they are pooled onto the global latest date.
   const latestDate = memberships.filter((m) => m.latest).map((m) => m.date).sort().pop() || null;
@@ -69,21 +70,41 @@ export function computeWeightWatcher(memberships, geo, { minCoverage = 0.25 } = 
     const t = di.get(d);
     if (t == null) continue;
     const g = geo[ms.country] || { region: "Unassigned", classification: "Unclassified" };
+    // one place that adds a stock's cap to a parent / child; the parent's total takes the stock once (addTotal)
+    const bump = (parentKey, ptype, ctype, childKey, cap, addTotal, addChild = true) => {
+      const gk = `${parentKey}#${ctype}`;
+      let grp = groups.get(gk);
+      if (!grp) { grp = { parentKey, parentType: ptype, childType: ctype, total: new Float64Array(D), children: new Map(), countryCap: new Map() }; groups.set(gk, grp); }
+      let cc = grp.countryCap.get(ms.country);
+      if (!cc) { cc = new Float64Array(D); grp.countryCap.set(ms.country, cc); }
+      if (addTotal) { cc[t] += cap; grp.total[t] += cap; }
+      let ch = grp.children.get(childKey);
+      if (!ch) { ch = new Float64Array(D); grp.children.set(childKey, ch); }
+      if (addChild) ch[t] += cap;
+    };
     for (const [ptype, ctype, pk, ck] of PARENTS) {
       for (const m of ms.members) {
         if (!(m.capUsd > 0)) continue;
-        const parentKey = pk(m, ms.country, g);
-        const gk = `${parentKey}#${ctype}`;
-        let grp = groups.get(gk);
-        if (!grp) { grp = { parentKey, parentType: ptype, childType: ctype, total: new Float64Array(D), children: new Map(), countryCap: new Map() }; groups.set(gk, grp); }
-        let cc = grp.countryCap.get(ms.country);
-        if (!cc) { cc = new Float64Array(D); grp.countryCap.set(ms.country, cc); }
-        cc[t] += m.capUsd;
-        const childKey = ck(m, ms.country, g);
-        let ch = grp.children.get(childKey);
-        if (!ch) { ch = new Float64Array(D); grp.children.set(childKey, ch); }
-        ch[t] += m.capUsd;
-        grp.total[t] += m.capUsd;
+        bump(pk(m, ms.country, g), ptype, ctype, ck(m, ms.country, g), m.capUsd, true);
+      }
+    }
+    // owner's India classification file ("GQ Class"): a stock that sits in several places is in each of them, and counted once in each parent
+    if (wbOf?.size) {
+      const C = ms.country;
+      for (const m of ms.members) {
+        if (!(m.capUsd > 0)) continue;
+        const pl = wbOf.get(m.id);
+        if (!pl?.length) continue;
+        const seen = new Set();
+        const once = (key) => { if (seen.has(key)) return false; seen.add(key); return true; };
+        for (const [sc, ind] of pl) {
+          const sN = wbName(sc), iN = wbName(ind);
+          if (!sN) continue;
+          bump(`C:${C}|W`, "countryWb", "wbSector", sN, m.capUsd, once("Wtotal"), once(`Wc#${sN}`));
+          bump(`C:${C}|W:${sN}`, "wbSector", "wbIndustry", iN || "—", m.capUsd, once(`Stot#${sN}`), once(`SI#${sN}#${iN}`));
+          if (once(`Sst#${sN}`)) bump(`C:${C}|W:${sN}`, "wbSector", "stock", m.id, m.capUsd, true);
+          if (iN && once(`Ist#${sN}#${iN}`)) bump(`C:${C}|W:${sN}|I:${iN}`, "wbSectorIndustry", "stock", m.id, m.capUsd, true);
+        }
       }
     }
   }

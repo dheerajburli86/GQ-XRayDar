@@ -1,0 +1,19 @@
+// The owner's India classification file ("GQ Class") as the screens see it: a security row only carries wbSector / wbIndustry / wbAlso / wbSource,
+// so this rebuilds the list of [sector, industry] placements a stock has in the file. Only stocks the file itself lists (wbSource "workbook").
+import { wbName } from "./indexEngine.js";
+
+export function wbPlacementsOf(sec) {
+  if (!sec || sec.wbSource !== "workbook" || !sec.wbSector) return [];
+  const out = [[sec.wbSector, sec.wbIndustry || ""]];
+  for (const part of String(sec.wbAlso || "").split(" | ")) {
+    const i = part.indexOf(" > ");
+    if (i > 0) out.push([part.slice(0, i), part.slice(i + 3)]);
+  }
+  return out;
+}
+
+/** Does this stock belong to the GQ Class index of scope p (parseScope result with wb [+ industry])? */
+export function inWbScope(sec, p) {
+  if (!p?.wb) return true;
+  return wbPlacementsOf(sec).some(([s, i]) => wbName(s) === p.wb && (!p.industry || wbName(i) === p.industry));
+}

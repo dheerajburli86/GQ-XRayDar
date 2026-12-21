@@ -197,7 +197,8 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
 
   // ---- Weight Watcher ------------------------------------------------------------
   progress("weight_watcher", 0, 1);
-  const ww = computeWeightWatcher(builder.memberships, geo);
+  const wbOf = new Map(secs.filter((s) => s.wbPlacements?.length).map((s) => [s.id, s.wbPlacements]));
+  const ww = computeWeightWatcher(builder.memberships, geo, { wbOf });
   const segOf = new Map();
   await sink.ww?.(ww);
   const stockWW = new Map();

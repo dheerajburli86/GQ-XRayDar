@@ -1,0 +1,82 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { IndexBuilder, parseScope, parseIndexKey, levelOf, scopeName, wbName } from "../engine/indexEngine.js";
+import { buildFxTable } from "../engine/fx.js";
+import { METHODOLOGY } from "../engine/methodology.js";
+import { computeWeightWatcher } from "../engine/weightWatcher.js";
+import { indexFullName, indexCode, indexDescription } from "../engine/indexNomenclature.js";
+import { wbPlacementsOf, inWbScope } from "../engine/wbClass.js";
+
+test("GQ Class keys parse, level, name and code", () => {
+  const k = "CW|LCL|C:India|W:Industrials|I:Capital Goods";
+  const p = parseIndexKey(k);
+  assert.equal(p.wb, "Industrials"); assert.equal(p.industry, "Capital Goods"); assert.equal(p.sector, null);
+  assert.equal(levelOf("C:India|W:Industrials|I:Capital Goods"), "1wi");
+  assert.equal(levelOf("C:India|W:Industrials"), "1w");
+  assert.equal(parseScope("C:India|W:Communication/Entertainment").wb, "Communication/Entertainment");
+  assert.match(scopeName("C:India|W:Industrials"), /Class Industrials/);
+  assert.match(indexFullName(k, "INR"), /GQ India Class Industrials/);
+  assert.match(indexCode(k), /-WINDU-/);
+  assert.match(indexDescription(k), /classification file/);
+  assert.equal(wbName("A|B, C"), "A B C");
+});
+
+test("placements come from the workbook fields, and only for workbook stocks", () => {
+  const s = { wbSource: "workbook", wbSector: "Industrials", wbIndustry: "Capital Goods", wbAlso: "Materials > Steel | Energy > Gas" };
+  assert.deepEqual(wbPlacementsOf(s), [["Industrials", "Capital Goods"], ["Materials", "Steel"], ["Energy", "Gas"]]);
+  assert.deepEqual(wbPlacementsOf({ ...s, wbSource: "crosswalk" }), []);
+  assert.ok(inWbScope(s, parseScope("C:India|W:Materials")));
+  assert.ok(!inWbScope(s, parseScope("C:India|W:Materials|I:Gas")));
+  assert.ok(inWbScope(s, parseScope("C:India|W:Materials|I:Steel")));
+});
+
+function universe() {
+  const dates = ["2026-03-30", "2026-03-31", "2026-04-01", "2026-04-02", "2026-04-03", "2026-06-30", "2026-07-01", "2026-07-02"];
+  const T = dates.length;
+  const mk = (id, closes, cap, pl) => {
+    const close = Float64Array.from(closes), traded = new Uint8Array(T).fill(1);
+    return { sec: { id, sector: "Others", industryGroup: "Banks", currency: "EUR", capLocal: cap, capCurrency: "EUR", active: true, wbPlacements: pl }, first: 0, last: T - 1, close, traded };
+  };
+  return { dates, mk };
+}
+
+test("a GQ Class index holds each placed stock once, needs 3 stocks, and its EW return is the mean", () => {
+  const { dates, mk } = universe();
+  const IND = ["Industrials", "Capital Goods"];
+  const stocks = [
+    mk("a", [10, 10, 11, 12, 12, 13, 13, 14], 100, [IND, ["Industrials", "Capital Goods"]]), // listed twice in one place: counted once
+    mk("b", [20, 20, 20, 18, 18, 18, 19, 19], 300, [IND]),
+    mk("c", [5, 5, 5.5, 5.5, 6, 6, 6, 6], 50, [IND, ["Materials", "Steel"]]),
+    mk("d", [8, 8, 8, 8, 8, 8, 8, 8], 80, null),
+  ];
+  const fx = buildFxTable(dates, { EUR: { dates, usd: dates.map(() => 1.1) } });
+  const m = { ...METHODOLOGY, eligibility: { ...METHODOLOGY.eligibility, minListingDays: 0, minCapUsd: { developed: 0, emerging: 0 } }, capBreakpoints: { large: 0.7, mid: 0.85, small: 1.01 } };
+  const b = new IndexBuilder({ dates, rebalanceIdx: [1, 5], fx, methodology: m });
+  b.addCountry("India", "EUR", stocks, "Asia", "Emerging Markets");
+  const ew = b.series.get("EW|LCL|C:India|W:Industrials");
+  assert.ok(ew, "sector index exists");
+  assert.equal(ew.level, "1w");
+  const mean = (t0, t1) => ["a", "b", "c"].reduce((s, id, i) => s + stocks[i].close[t1] / stocks[i].close[t0], 0) / 3;
+  assert.ok(Math.abs(ew.values[5] / ew.values[1] - mean(1, 5)) < 1e-9, "EW = mean price relative");
+  assert.ok(b.series.get("EW|LCL|C:India|W:Industrials|I:Capital Goods"), "industry index exists");
+  assert.equal(b.series.get("EW|LCL|C:India|W:Materials"), undefined, "one stock is not an index");
+  assert.equal(b.series.get("EW|LCL|C:India|W:Materials|I:Steel"), undefined);
+  assert.ok(b.series.get("EW|LCL|C:India"), "the ordinary country index is untouched");
+});
+
+test("Weight Watcher: GQ Class sectors, industries and stocks; the parent total counts a stock once", () => {
+  const ms = [{ country: "India", date: "2026-03-31", latest: false, members: [
+    { id: "a", sector: "X", ig: "Y", seg: "Large", capUsd: 300 }, { id: "b", sector: "X", ig: "Y", seg: "Large", capUsd: 100 } ] }];
+  const wbOf = new Map([["a", [["Industrials", "Capital Goods"], ["Materials", "Steel"]]], ["b", [["Industrials", "Capital Goods"]]]]);
+  const ww = computeWeightWatcher(ms, { India: { country: "India", region: "Asia", classification: "Emerging Markets", assigned: true } }, { wbOf });
+  const sec = ww.find((g) => g.parentKey === "C:India|W" && g.childType === "wbSector");
+  assert.ok(sec);
+  assert.equal(sec.children.find((c) => c.key === "Industrials").weights[0], 400 / 400 * 100);
+  assert.ok(sec.children.find((c) => c.key === "Materials").weights[0] > 0);
+  const st = ww.find((g) => g.parentKey === "C:India|W:Industrials" && g.childType === "stock");
+  assert.equal(st.children.find((c) => c.key === "a").weights[0], 75);
+  const ind = ww.find((g) => g.parentKey === "C:India|W:Industrials|I:Capital Goods" && g.childType === "stock");
+  assert.equal(ind.children.find((c) => c.key === "b").weights[0], 25);
+  const sum = ww.find((g) => g.parentKey === "C:India|W:Industrials" && g.childType === "wbIndustry").children[0].weights[0];
+  assert.equal(sum, 100);
+});

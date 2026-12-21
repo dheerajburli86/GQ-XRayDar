@@ -4,8 +4,9 @@
 // with their hash, on every calculation run so a series can always be traced
 // back to the rules that produced it.
 
+// 1.5.0 (2026-12-21): GQ Class indices for India from the owner's classification file (C:India|W:<sector>[|I:<industry>]).
 export const METHODOLOGY = Object.freeze({
-  version: "1.4.0",
+  version: "1.5.0",
 
   // History window the index engine builds from. [C]
   startDate: "2010-01-01", // owner (Nov 2026): Weight Watcher and indices from 2010 (was 2015)

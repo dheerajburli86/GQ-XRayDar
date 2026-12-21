@@ -55,8 +55,10 @@ export function applyIndiaClass(secs, data = INDIA_CLASS) {
         if (m) { pl = [m]; src = "label_map"; }
       }
     }
-    if (!pl) { count.none++; s.wbSector = s.wbIndustry = s.wbAlso = s.wbSource = null; continue; }
+    if (!pl) { count.none++; s.wbSector = s.wbIndustry = s.wbAlso = s.wbSource = null; s.wbPlacements = null; continue; }
     s.wbSector = pl[0][0]; s.wbIndustry = pl[0][1]; s.wbSource = src;
+    // only the stocks the owner's files themselves classify feed the "GQ Class" indices and Weight Watcher; a crosswalk / label-map placement is a learned guess
+    s.wbPlacements = src === "workbook" ? pl.map((x) => [x[0], x[1]]) : null;
     s.wbAlso = pl.length > 1 ? pl.slice(1).map((p) => `${p[0]} > ${p[1]}`).join(" | ") : null;
     count[src]++;
   }

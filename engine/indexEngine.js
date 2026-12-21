@@ -32,20 +32,24 @@ export const CAPS = ["Large", "Mid", "Small"];
 
 /** Scope key grammar: G | R:<region> | M:<classification> | C:<country>, optionally
  *  followed by |S:<sector> and/or |K:<cap>. Full index key = FAMILY|CCY|scope. */
-export function scopeKey({ scope, sector, cap, tech }) {
+export function scopeKey({ scope, sector, cap, tech, wb }) {
   let k = scope;
   if (sector) k += `|S:${sector}`;
+  if (wb) k += `|W:${wb}`;
   if (tech) k += `|T:${tech}`;
   if (cap) k += `|K:${cap}`;
   return k;
 }
+/** A sector / industry name of the owner's India classification file as it sits inside an index key (no "|" or ","). */
+export const wbName = (s) => String(s ?? "").replace(/[|,]/g, " ").replace(/\s+/g, " ").trim();
 export const indexKey = (family, ccy, scope) => `${family}|${ccy}|${scope}`;
 
 export function parseScope(sk) {
   const parts = sk.split("|");
-  const out = { scope: parts[0], sector: null, cap: null, tech: null, industry: null };
+  const out = { scope: parts[0], sector: null, cap: null, tech: null, industry: null, wb: null };
   for (const p of parts.slice(1)) {
     if (p.startsWith("S:")) out.sector = p.slice(2);
+    if (p.startsWith("W:")) out.wb = p.slice(2); // owner's India classification file ("GQ Class") sector; a following I: is that file's industry
     if (p.startsWith("K:")) out.cap = p.slice(2);
     if (p.startsWith("T:")) out.tech = p.slice(2);
     if (p.startsWith("I:")) out.industry = p.slice(2);
@@ -64,12 +68,13 @@ const SCOPE_NAME = { G: "Global", R: "", M: "", C: "" };
 export function scopeName(sk) {
   const p = parseScope(sk);
   const base = p.scopeType === "G" ? SCOPE_NAME.G : p.scopeValue;
-  return [base, p.cap ? `${p.cap} Cap` : null, p.sector, p.industry, p.tech].filter(Boolean).join(" ");
+  return [base, p.wb ? `Class ${p.wb}` : null, p.cap ? `${p.cap} Cap` : null, p.sector, p.industry, p.tech].filter(Boolean).join(" ");
 }
 
 /** Hierarchy level per the spec (1..6), plus supplementary levels. */
 export function levelOf(sk) {
   const p = parseScope(sk);
+  if (p.scopeType === "C" && p.wb) return p.industry ? "1wi" : "1w"; // owner's India classification (GQ Class), added 2026-12-21
   if (p.scopeType === "C" && p.industry) return "1i"; // country sector > industry group, all caps (daily history, added 2026-12-18)
   if (p.scopeType === "C") return p.sector && p.cap ? "1" : p.cap ? "2" : p.sector || p.tech ? "1s" : "3";
   if (p.scopeType === "R") return p.sector || p.cap || p.tech ? "4s" : "4";
@@ -77,7 +82,7 @@ export function levelOf(sk) {
   return p.sector || p.cap || p.tech ? "6s" : "6";
 }
 export const LEVEL_LABEL = {
-  1: "L1 Country sector by cap", "1i": "Country industry group (all caps)", "1s": "Country sector (all caps)", 2: "L2 Country cap segment", 3: "L3 Country",
+  1: "L1 Country sector by cap", "1w": "Country GQ Class sector (owner's file)", "1wi": "Country GQ Class industry (owner's file)", "1i": "Country industry group (all caps)", "1s": "Country sector (all caps)", 2: "L2 Country cap segment", 3: "L3 Country",
   4: "L4 Region", "4s": "Region sector / cap", 5: "L5 Market classification", "5s": "Classification sector / cap",
   6: "L6 Global", "6s": "Global sector / cap",
 };
@@ -244,7 +249,29 @@ export class IndexBuilder {
         }
         c.mem.push({ s: e.s, VL: 1, VU: 1 });
       }
-      for (const c of cells.values()) {
+      // owner's India classification ("GQ Class", 2026-12-21): a stock sits in EVERY sector / industry its file lists (the Excel does the same),
+      // so these indices use their own cells; a stock in two places is counted once in each and never twice in one index.
+      const wbCells = new Map();
+      for (const e of members) {
+        const pl = e.s.sec.wbPlacements;
+        if (!pl?.length) continue;
+        const done = new Set();
+        const put = (sk) => {
+          if (done.has(sk)) return;
+          done.add(sk);
+          let c = wbCells.get(sk);
+          if (!c) { c = { sector: null, seg: null, mem: [], GL: 1, GU: 1, loc: [loc(sk)], hi: [] }; wbCells.set(sk, c); }
+          c.mem.push({ s: e.s, VL: 1, VU: 1 });
+        };
+        for (const [sc, ind] of pl) {
+          const sN = wbName(sc), iN = wbName(ind);
+          if (!sN) continue;
+          put(`${cS}|W:${sN}`);
+          if (iN) put(`${cS}|W:${sN}|I:${iN}`);
+        }
+      }
+      const allCells = [...cells.values(), ...wbCells.values()];
+      for (const c of allCells) {
         c.n0 = c.mem.length;
         for (const a of c.loc) { a.L.used = true; a.U.used = true; }
         for (const a of c.hi) a.used = true;
@@ -252,7 +279,7 @@ export class IndexBuilder {
 
       // counts at the rebalance date itself (used by the start date of the series)
       if (k === 0) {
-        for (const c of cells.values()) {
+        for (const c of allCells) {
           for (const a of c.loc) { a.L.n[start] += c.n0; a.U.n[start] += c.n0; }
           for (const a of c.hi) a.n[start] += c.n0;
           for (const x of c.mem) {
@@ -266,7 +293,7 @@ export class IndexBuilder {
       // ---- daily returns over (start, end] ----
       for (let t = start + 1; t <= end; t++) {
         const fc = fxCC[t] / fxCC[t - 1];
-        for (const c of cells.values()) {
+        for (const c of allCells) {
           let cwNL = 0, cwDL = 0, cwNU = 0, cwDU = 0, ewNL = 0, ewDL = 0, ewNU = 0, ewDU = 0, n = 0, ns = 0, capNowU = 0;
           for (const x of c.mem) {
             const s = x.s;
@@ -324,7 +351,7 @@ export class IndexBuilder {
     for (const [sk, a] of local) {
       if (!a.U.used) continue;
       // an industry group needs at least 3 stocks at some date to be an index (a one-stock "index" is just the stock)
-      if (sk.includes("|I:")) { let mx = 0; for (let t = 0; t < T; t++) if (a.U.n[t] > mx) mx = a.U.n[t]; if (mx < 3) continue; }
+      if (sk.includes("|I:") || sk.includes("|W:")) { let mx = 0; for (let t = 0; t < T; t++) if (a.U.n[t] > mx) mx = a.U.n[t]; if (mx < 3) continue; }
       const sL = accToSeries(a.L, start0, m.baseLevel), sU = accToSeries(a.U, start0, m.baseLevel);
       const meta = { scopeKey: sk, country, region, classification: cls, currencyCode: countryCurrency };
       if (!capless) this._emit("CW", "LCL", sk, sL.cw, sL, meta, countryCurrency);
