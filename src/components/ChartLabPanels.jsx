@@ -103,6 +103,7 @@ export function StudiesPanel({ studies = {}, onChange }) {
   const st = studies[selK] || {};
   const isOn = !!st.on;
   const set = (k, patch) => onChange({ ...studies, [k]: { ...(studies[k] || {}), ...patch } });
+  const labelOf = (k) => { const x = byKey.get(baseKey(k)); const c = copiesOf(baseKey(k)); const i = c.indexOf(k); const name = c.length > 1 ? (x?.label || k).replace(/ \(.*\)$/, "") : x?.label || k; return `${name}${c.length > 1 ? shortParams({ params: { ...(x?.params || {}), ...(studies[k]?.params || {}) } }) || ` #${i + 1}` : shortParams(studies[k])}`; };
   const drop = (k) => {
     // deleting an indicator that others are built on: say which, and let the person cancel or take them along (spec: dependency warning)
     const deps = dependentsOf(studies, k);
@@ -124,7 +125,6 @@ export function StudiesPanel({ studies = {}, onChange }) {
   };
   const pick = (b) => { const c = copiesOf(b); setSelK(c[0] || b); };
   const groups = [["On the price chart", offered.filter((x) => x.pane === "price")], [overlayAll ? "Own scale, drawn over the price chart" : "In a panel below (or choose where)", offered.filter((x) => x.pane !== "price")]];
-  const labelOf = (k) => { const x = byKey.get(baseKey(k)); const c = copiesOf(baseKey(k)); const i = c.indexOf(k); const name = c.length > 1 ? (x?.label || k).replace(/ \(.*\)$/, "") : x?.label || k; return `${name}${c.length > 1 ? shortParams({ params: { ...(x?.params || {}), ...(studies[k]?.params || {}) } }) || ` #${i + 1}` : shortParams(studies[k])}`; };
   return (
     <div className="stack" style={{ gap: 8 }} data-nohelp="">
       <label className="small row" style={{ gap: 6 }} title="Off (the default): each indicator sits in a panel below the price. Each indicator can still be shown on the price chart or added to another panel from its settings.">
