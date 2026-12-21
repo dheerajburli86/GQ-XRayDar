@@ -36,7 +36,9 @@ function IndicatorSources({ studies = {}, selfKey = "", current }) {
   const items = listInputs(studies, selfKey).filter((x) => x.group !== "Price Data");
   const legacy = indicatorSources(studies, selfKey, current).filter(([v]) => v === "rsc" || v === current);
   const have = new Set(items.map((x) => x.value));
-  const extra = legacy.filter(([v]) => !have.has(v));
+  // RSI and RSC are always offered as inputs, even when only the toolbar's own RSI / RSC switch is on (no RSI study exists then)
+  const always = [["rsi", "RSI (14)"], ["rsc", "RSC (vs benchmark)"]];
+  const extra = [...always, ...legacy].filter(([v], i, a) => !have.has(v) && a.findIndex(([w]) => w === v) === i);
   if (current && /^ind:/.test(current) && !have.has(current)) extra.push([current, `${describeInput(studies, current)} (not available)`]);
   return items.length || extra.length ? <optgroup label="Existing Indicators">{items.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}{extra.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup> : null;
 }
