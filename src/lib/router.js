@@ -2,6 +2,25 @@
 // static host (Vercel, Netlify, S3) without rewrite rules.
 import { startTransition, useEffect, useState } from "react";
 
+// Reopen where the person last worked: the last address is kept in this browser and restored when the app opens on
+// the bare / home address. Home itself is never saved, so it can still be chosen on purpose.
+const LAST = "gq.lastRoute";
+if (typeof window !== "undefined") {
+  try {
+    const h = window.location.hash;
+    if ((!h || h === "#" || h === "#/" || h === "#/home") && !window.__GQ_CHAT_ONLY) {
+      const last = window.localStorage.getItem(LAST);
+      if (last && /^#\/[a-z]/i.test(last) && !/^#\/(home|signin|login)/i.test(last)) window.location.hash = last;
+    }
+    window.addEventListener("hashchange", () => {
+      try {
+        const n = window.location.hash;
+        if (/^#\/[a-z]/i.test(n) && !/^#\/(home|signin|login)(\/|\?|$)/i.test(n)) window.localStorage.setItem(LAST, n);
+      } catch { /* storage blocked */ }
+    });
+  } catch { /* storage blocked */ }
+}
+
 export function parseHash(h = window.location.hash) {
   const s = h.replace(/^#\/?/, "");
   const [path, qs] = s.split("?");

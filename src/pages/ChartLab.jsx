@@ -296,7 +296,7 @@ export default function ChartLab({ route }) {
             <input className="input sm" type="date" value={v.range.slice(13) || ""} onChange={(e) => set({ range: `c:${v.range.slice(2, 12)}|${e.target.value}` })} title="To (blank = latest)" />
           </>}
           <span className="sep" />
-          <label className="lbl-ctl small">Template <select className="input sm" value="" onChange={(e) => { const tp = tplList.find((x) => x.id === e.target.value); if (tp) set({ ...tp.view }); }}>
+          <label className="lbl-ctl small">Template <select className="input sm" value="" onChange={(e) => { const tp = tplList.find((x) => x.id === e.target.value); if (tp) set(Object.fromEntries(TEMPLATE_KEYS.filter((k) => tp.view?.[k] != null || DEFAULT_VIEW[k] === undefined || DEFAULT_VIEW[k] === null).map((k) => [k, tp.view?.[k] != null ? JSON.parse(JSON.stringify(tp.view[k])) : DEFAULT_VIEW[k] ?? null]))); }}>
             <option value="">{tplList.length ? "Apply a saved template…" : "No templates yet"}</option>
             {tplList.map((tp) => <option key={tp.id} value={tp.id}>{tp.name}</option>)}
           </select></label>
