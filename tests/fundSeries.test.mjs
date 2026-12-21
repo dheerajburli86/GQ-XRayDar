@@ -28,3 +28,11 @@ test("formulas can mix price and fundamentals; without statements they say what 
   assert.ok(FORMULA_HELP.series.includes("netmargin") && FUND_SERIES.length === 17);
   assert.doesNotThrow(() => parseFormula("revenuettm / ref(revenuettm, 63) > 1.2"));
 });
+
+test("a column that is not a dated period (TTM) is left out instead of crashing the chart", () => {
+  const fs = { annual: { periods: ["2024-03-31", "2025-03-31", "TTM"], m: { revenue: [100, 120, 130], netProfit: [10, 12, 13], equity: [50, 60, 70] } } };
+  const t = ["2025-01-01", "2025-07-01", "2026-12-01"];
+  const a = alignFundamentals(fs, t);
+  assert.deepEqual(a.revenue, [100, 120, 120]);
+  assert.equal(a.roe[2], 20);
+});

@@ -51,6 +51,8 @@ import { ExchangePicker } from "../components/ExchangePicker.jsx";
 import { DRAW_TOOLS, ANNOTATIONS, annotationShape, safeColor, shade, alertLevels } from "../../engine/drawings.js";
 import { evalFormula } from "../../engine/formula.js";
 import { alignFundamentals } from "../../engine/fundSeries.js";
+// statement figures for formulas: a statement the chart cannot read must never take the chart down
+const safeFund = (st, t) => { try { return alignFundamentals(st, t); } catch (e) { console.warn(`[chart lab] statement figures skipped: ${e.message}`); return {}; } };
 import { loadStatements } from "../lib/fundLoad.js";
 import { seasonality, seasonalOverlay } from "../../engine/seasonality.js";
 import { rsc } from "../../engine/indicators.js";
@@ -176,7 +178,7 @@ export default function ChartLab({ route }) {
   const { data: stmts } = useAsync(() => loadStatements(d, sec).catch(() => null), [sec?.id]);
   const overlays = useMemo(() => {
     if (!bars || !TIME_STYLES.has(v.style)) return null;
-    const so = studyOverlays(bars, v.studies, v.tf), dw = drawingOverlays(bars, drawings), fo = formulaOverlays(stmts ? { ...bars, fund: alignFundamentals(stmts, bars.time) } : bars, customs), pj = projectionOverlays(bars, projs, v.tf);
+    const so = studyOverlays(bars, v.studies, v.tf), dw = drawingOverlays(bars, drawings), fo = formulaOverlays(stmts ? { ...bars, fund: safeFund(stmts, bars.time) } : bars, customs), pj = projectionOverlays(bars, projs, v.tf);
     const price = [...so.price, ...dw.price, ...fo.price, ...pj.price];
     if (seasonOn && data?.inst) {
       const s = seasonality(data.inst.time, data.inst.close);

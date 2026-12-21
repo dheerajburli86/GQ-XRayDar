@@ -11,7 +11,12 @@ export const FUND_SERIES_HELP = {
 };
 const LAG_ANNUAL = 90, LAG_QUARTER = 45;
 const num = (v) => typeof v === "number" && Number.isFinite(v);
-const addDays = (iso, d) => new Date(Date.parse(`${iso}T00:00:00Z`) + d * 864e5).toISOString().slice(0, 10);
+// a column that is not a dated period ("TTM", a label the statement table could not date) has no filing date: it is left out
+const addDays = (iso, d) => {
+  if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const t = Date.parse(`${iso}T00:00:00Z`);
+  return Number.isFinite(t) ? new Date(t + d * 864e5).toISOString().slice(0, 10) : null;
+};
 const ratio = (a, b, k = 1) => (num(a) && num(b) && b !== 0 ? (a / b) * k : null);
 
 /** step series aligned to `times`: value of the newest entry whose `asOf` <= the candle date. */
@@ -26,9 +31,9 @@ export function alignFundamentals(fs, times) {
   const out = {};
   if (!fs?.annual?.periods?.length || !times?.length) return out;
   const P = fs.annual.periods, m = fs.annual.m || {};
-  const col = (key) => P.map((p, i) => ({ asOf: addDays(p, LAG_ANNUAL), v: num(m[key]?.[i]) ? m[key][i] : null })).filter((e) => e.v != null);
+  const col = (key) => P.map((p, i) => ({ asOf: addDays(p, LAG_ANNUAL), v: num(m[key]?.[i]) ? m[key][i] : null })).filter((e) => e.v != null && e.asOf);
   for (const k of ["revenue", "opProfit", "netProfit", "cfo", "fcf", "capex", "equity", "debt", "assets", "eps", "dividends"]) out[k] = step(times, col(k));
-  const derived = (f) => step(times, P.map((p, i) => ({ asOf: addDays(p, LAG_ANNUAL), v: f(i) })).filter((e) => e.v != null));
+  const derived = (f) => step(times, P.map((p, i) => ({ asOf: addDays(p, LAG_ANNUAL), v: f(i) })).filter((e) => e.v != null && e.asOf));
   out.roe = derived((i) => ratio(m.netProfit?.[i], m.equity?.[i], 100));
   out.opMargin = derived((i) => ratio(m.opProfit?.[i], m.revenue?.[i], 100));
   out.netMargin = derived((i) => ratio(m.netProfit?.[i], m.revenue?.[i], 100));

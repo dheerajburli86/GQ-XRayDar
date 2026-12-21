@@ -2,7 +2,6 @@
 // can instead be drawn ON the price chart. Each one keeps its own invisible price scale, stretched over the whole height, so its
 // SHAPE and crossings are exact and several can overlap the candles at once; its readings show on hover, as for any other line.
 // Pure helpers + one hook; no maths here (the studies are computed as before).
-import { usePersistent } from "./storage.js";
 
 /** margins of an overlay scale: a line uses the whole height, a histogram stays in the bottom quarter so it does not hide candles */
 export function overlayScale(type) {
@@ -39,7 +38,9 @@ export function splitOverlay(panes, all = false) {
 
 /** const [overlay, setOverlay] = useOverlayAll();  the "everything on one chart" switch: OFF by default (Alok Sir, 21 Dec 2026: RSI and MACD
  *  belong in panels BELOW the price). Each indicator also has its own choice (New panel / Existing panel / On the price chart). */
+// The whole-chart switch is gone (Alok Sir, 21 Dec 2026: RSI, MACD and the rest always sit in panels below the price). It stays
+// as a hook that is always off, so a switch ticked earlier in a browser can never bring the overlapping chart back. An
+// indicator goes over the price only when its own "Show in" is set to "On the price chart".
 export function useOverlayAll() {
-  const [v, set] = usePersistent("chart.overlayAll.v2", false);
-  return [v === true, (x) => set(!!x)];
+  return [false, () => {}];
 }

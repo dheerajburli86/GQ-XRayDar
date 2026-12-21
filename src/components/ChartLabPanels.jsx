@@ -15,7 +15,6 @@ import { seasonality } from "../../engine/seasonality.js";
 import { tpoProfiles } from "../../engine/chartTools.js";
 import { exportCsv } from "../lib/exporters.js";
 import { usePersistent, uid } from "../lib/storage.js";
-import { useOverlayAll } from "../lib/overlayPanes.js";
 import { listInputs, dependentsOf, removeWithDependents, listInstances, describeInput } from "../../engine/indicatorGraph.js";
 
 // studies drawn only as green / red bars: their colours are the up / down pair, not a line colour
@@ -99,7 +98,6 @@ export function StudiesPanel({ studies = {}, onChange }) {
   const activeKeys = Object.keys(studies).filter((k) => k !== "mas" && studies[k]?.on && byKey.has(baseKey(k)));
   const copiesOf = (base) => activeKeys.filter((k) => baseKey(k) === base);
   const [selK, setSelK] = useState(() => activeKeys[0] || "ma");
-  const [overlayAll, setOverlayAll] = useOverlayAll();
   const base = byKey.has(baseKey(selK)) ? baseKey(selK) : "ma";
   const s = byKey.get(base);
   const st = studies[selK] || {};
@@ -126,11 +124,9 @@ export function StudiesPanel({ studies = {}, onChange }) {
     setSelK(k);
   };
   const pick = (b) => { const c = copiesOf(b); setSelK(c[0] || b); };
-  const groups = [["On the price chart", offered.filter((x) => x.pane === "price")], [overlayAll ? "Own scale, drawn over the price chart" : "In a panel below (or choose where)", offered.filter((x) => x.pane !== "price")]];
+  const groups = [["On the price chart", offered.filter((x) => x.pane === "price")], ["In a panel below (or choose where)", offered.filter((x) => x.pane !== "price")]];
   return (
     <div className="stack" style={{ gap: 8 }} data-nohelp="">
-      <label className="small row" style={{ gap: 6 }} title="Off (the default): each indicator sits in a panel below the price. Each indicator can still be shown on the price chart or added to another panel from its settings.">
-        <input type="checkbox" checked={overlayAll} onChange={(e) => setOverlayAll(e.target.checked)} /> Draw every indicator over the price chart (overlap) instead of in panels below</label>
       <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
         <label className="small muted stack" style={{ gap: 2 }}>Select indicator
           <select className="input" style={{ minWidth: 280 }} value={base} onChange={(e) => pick(e.target.value)}>
