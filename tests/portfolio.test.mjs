@@ -375,3 +375,34 @@ test("import: a symbol that is not in the database is reported and the other row
   assert.equal(r.txs.length, 2);
   assert.ok(r.missing.includes("ZZZNOTHERE"));
 });
+
+// ---- Falcon 45c: price effect vs currency effect, and the transaction-currency view
+import { currencySplit } from "../engine/currencyView.js";
+test("currency split: price + FX equals the unrealised profit in the base currency", () => {
+  // US stock bought at 100 x 10 when 1 USD = 80 INR, now 120 and 1 USD = 90 INR
+  const led = runLedger([{ type: "buy", ref: "s:US", date: "2026-01-02", qty: 10, price: 100, fees: 0 }], { ccyOf: () => "USD", fxAt: () => 80 });
+  const h = holdings(led, { quote: () => ({ price: 120, currency: "USD" }), fxNow: () => 90 });
+  const s = currencySplit(h.rows);
+  const r = s.holdings[0];
+  assert.equal(r.pnlLocal, 200);                    // +20% in dollars
+  assert.ok(Math.abs(r.localPct - 0.2) < 1e-12);
+  assert.equal(r.unrealBase, 10 * 120 * 90 - 10 * 100 * 80);   // 28,000 rupees
+  assert.equal(r.priceBase, 200 * 90);              // 18,000: the share's move at today's rate
+  assert.equal(r.fxBase, 1000 * 10);                // 10,000: the dollar rising from 80 to 90 on the money put in
+  assert.ok(Math.abs(s.total.priceBase + s.total.fxBase - r.unrealBase) < 1e-9);
+  assert.ok(Math.abs(r.fxPct - (90 / 80 - 1)) < 1e-12);       // the currency's own move
+  assert.ok(Math.abs((1 + r.localPct) * (1 + r.fxPct) - (1 + r.basePct)) < 1e-12);
+  assert.equal(s.byCurrency.length, 1);
+  assert.equal(s.byCurrency[0].currency, "USD");
+  assert.equal(s.byCurrency[0].pnlLocal, 200);       // transaction-currency view: no conversion
+});
+test("currency split: a base-currency holding has no FX effect, closed positions are left out", () => {
+  const led = runLedger([
+    { type: "buy", ref: "s:IN", date: "2026-01-02", qty: 5, price: 100, fees: 0 },
+    { type: "buy", ref: "s:X", date: "2026-01-02", qty: 1, price: 10, fees: 0 }, { type: "sell", ref: "s:X", date: "2026-02-02", qty: 1, price: 12, fees: 0 },
+  ], { ccyOf: () => "INR", fxAt: () => 1 });
+  const s = currencySplit(holdings(led, { quote: () => ({ price: 110, currency: "INR" }), fxNow: () => 1 }).rows);
+  assert.equal(s.holdings.length, 1);
+  assert.equal(s.total.fxBase, 0);
+  assert.equal(s.total.priceBase, 50);
+});

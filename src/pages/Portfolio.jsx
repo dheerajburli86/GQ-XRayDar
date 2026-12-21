@@ -26,6 +26,7 @@ import { MarketBadge } from "../components/Live.jsx";
 import { IMB_V7_NAME, IMB_V7_FILES } from "../lib/imbV7.js";
 import { HoldingButtons, HoldingPanel } from "../components/HoldingPanel.jsx";
 import { PortfolioTimeMachine } from "../components/PortfolioTimeMachine.jsx";
+import { currencySplit } from "../../engine/currencyView.js";
 import { TrailingStops, TslCell, useTrailingStops } from "../components/TrailingStops.jsx";
 import { marketOf } from "../../engine/intraday.js";
 import { majorCurrency } from "../../engine/fx.js";
@@ -271,6 +272,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
       {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
       {tab !== "tx" && txs.length > 0 && !px && loading && <Loading what="prices" />}
       {tab === "holdings" && txs.length > 0 && <Holdings rows={rows} base={base} stops={stops} />}
+      {tab === "holdings" && txs.length > 0 && <CurrencyView rows={rows} base={base} />}
       {tab === "tsl" && txs.length > 0 && <TrailingStops pf={pf} put={put} openRows={openRows} stops={stops} series={px?.series} />}
       {tab === "perf" && hist && <Performance hist={hist} bench={bench} base={base} rows={rows} />}
       {tab === "risk" && hist && <Risk hist={hist} bench={bench} base={base} value={t.value} openRows={openRows} series={px?.series} />}
@@ -421,6 +423,36 @@ function CashAccount({ put, cash, base, fxAt, pf }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Falcon 45c: profit split into the share's own move and the currency's move, plus every currency kept as it trades. */
+function CurrencyView({ rows, base }) {
+  const s = useMemo(() => currencySplit(rows), [rows]);
+  if (!s.byCurrency.length) return null;
+  const pct = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${(v * 100).toFixed(2)}%`);
+  const t = s.total;
+  return (
+    <div className="card stack" style={{ marginTop: 12 }}>
+      <h3 style={{ margin: 0 }}>Share move vs currency move</h3>
+      <div className="small muted">Open holdings only. Share move = the profit in the currency the share trades in, valued at today's exchange rate. Currency move = what the exchange rate did to the money you put in. The two add up to the unrealised profit above.</div>
+      <div className="kpis">
+        <Kpi label={`Share move (${base})`} value={<M v={t.priceBase} c={base} sign />} sub={pct(t.pricePct)} cls={signClass(t.priceBase)} />
+        <Kpi label={`Currency move (${base})`} value={<M v={t.fxBase} c={base} sign />} sub={pct(t.fxPct)} cls={signClass(t.fxBase)} />
+        <Kpi label={`Unrealised (${base})`} value={<M v={t.unrealBase} c={base} sign />} sub={pct(t.totalPct)} cls={signClass(t.unrealBase)} />
+      </div>
+      <div className="mincols"><DataTable exportName="portfolio_by_currency" title="By trading currency (not converted)" rows={s.byCurrency.map((g) => ({ ...g, id: g.currency }))} pageSize={20} columns={[
+        { key: "currency", label: "Currency", value: (r) => r.currency },
+        { key: "holdings", label: "Holdings", num: true, value: (r) => r.holdings },
+        { key: "costLocal", label: "Cost (own currency)", num: true, value: (r) => r.costLocal, render: (r) => money(r.costLocal, r.currency) },
+        { key: "mvLocal", label: "Value (own currency)", num: true, value: (r) => r.mvLocal, render: (r) => money(r.mvLocal, r.currency) },
+        { key: "pnlLocal", label: "Profit (own currency)", num: true, value: (r) => r.pnlLocal, render: (r) => <M v={r.pnlLocal} c={r.currency} sign /> },
+        { key: "localPct", label: "Return (own currency)", num: true, value: (r) => r.localPct, render: (r) => pct(r.localPct) },
+        { key: "priceBase", label: `Share move (${base})`, num: true, value: (r) => r.priceBase, render: (r) => <M v={r.priceBase} c={base} sign /> },
+        { key: "fxBase", label: `Currency move (${base})`, num: true, value: (r) => r.fxBase, render: (r) => <M v={r.fxBase} c={base} sign /> },
+        { key: "basePct", label: `Return (${base})`, num: true, value: (r) => r.basePct, render: (r) => pct(r.basePct) },
+      ]} /></div>
     </div>
   );
 }
