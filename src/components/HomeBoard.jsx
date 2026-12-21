@@ -302,8 +302,8 @@ function PerfTable({ pf, t, ccy }) {
       <thead><tr><th></th><th className="num">Today</th><th className="num" title="Time-weighted return since your first trade">Since Inception (TWR)</th><th className="num" title="Money-weighted, per year; shown after a year of history">XIRR</th></tr></thead>
       <tbody>
         <tr><td><b>Portfolio</b></td>
-          <td className={`num mono ${signClass(t.day)}`}>{ccy === "INR" ? "₹" : ""}{fmtNum(t.day, 0)} <small>({t.dayPct != null ? fmtPct(t.dayPct * 100, 2) : "—"})</small></td>
-          <td className={`num mono ${signClass(t.totalPnl)}`}>{ccy === "INR" ? "₹" : ""}{fmtNum(t.totalPnl, 0)} <small>({P(perf?.twr, 1)})</small></td>
+          <td className={`num mono ${signClass(t.day)}`}>{symOf(ccy)}{fmtNum(t.day, 0)} <small>({t.dayPct != null ? fmtPct(t.dayPct * 100, 2) : "—"})</small></td>
+          <td className={`num mono ${signClass(t.totalPnl)}`}>{symOf(ccy)}{fmtNum(t.totalPnl, 0)} <small>({P(perf?.twr, 1)})</small></td>
           <td className={`num mono ${signClass(perf?.xirr)}`}>{P(perf?.xirr, 1)}</td></tr>
         <tr><td>{bench?.label ? `Benchmark (${String(bench.label).slice(0, 18)})` : "Benchmark"}</td>
           <td className={`num mono ${signClass(perf?.bench?.today)}`}>{P(perf?.bench?.today)}</td>
@@ -347,8 +347,11 @@ function PortfolioWidget({ w, set, edit }) {
 // Portfolio Performance (owner, 2026-12-11, broker-app style): market value, daily and open P/L, the benchmark over the
 // same day and since the first trade, a rebased line of portfolio vs benchmark, and every holding with qty @ avg price
 // and its daily or open P/L. One currency per portfolio (no FX here); the full page converts properly.
-const money0 = (v, ccy) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${ccy === "INR" ? "₹" : ""}${fmtNum(Math.abs(v), Math.abs(v) >= 1000 ? 0 : 2)}`);
-const big = (v, ccy) => { if (v == null) return "—"; const a = Math.abs(v), sym = ccy === "INR" ? "₹" : ""; return a >= 1e7 && ccy === "INR" ? `${sym}${fmtNum(v / 1e7, 2)} Cr` : a >= 1e5 && ccy === "INR" ? `${sym}${fmtNum(v / 1e5, 2)} L` : a >= 1e6 ? `${sym}${fmtNum(v / 1e6, 2)}M` : `${sym}${fmtNum(v, 0)}`; };
+const SYM = { INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
+/** currency symbol, or the three-letter code with a space when there is no symbol */
+const symOf = (c) => SYM[c] || (c ? `${c} ` : "");
+const money0 = (v, ccy) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${symOf(ccy)}${fmtNum(Math.abs(v), Math.abs(v) >= 1000 ? 0 : 2)}`);
+const big = (v, ccy) => { if (v == null) return "—"; const a = Math.abs(v), sym = symOf(ccy); return a >= 1e7 && ccy === "INR" ? `${sym}${fmtNum(v / 1e7, 2)} Cr` : a >= 1e5 && ccy === "INR" ? `${sym}${fmtNum(v / 1e5, 2)} L` : a >= 1e6 ? `${sym}${fmtNum(v / 1e6, 2)}M` : `${sym}${fmtNum(v, 0)}`; };
 function PerfLine({ line }) {
   const pts = (line || []).filter((x) => x.p != null);
   if (pts.length < 2) return null;

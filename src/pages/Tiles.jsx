@@ -128,6 +128,9 @@ export default function Tiles({ route }) {
     const r = decodeRef(route.query.inst, d);
     const sec = r?.kind === "sec" ? d.secById.get(r.id) : null;
     if (!sec) { set({ refs: [route.query.inst] }); return; }
+    // coming back from the single chart with a layout button: the tiles the person already arranged stay as they were
+    // (before, 1 -> 3 per row replaced them with the stock's peers); only the layout and the period change
+    if (route.query.cols && (s.refs || []).includes(`s:${sec.id}`)) { set({ cols: Math.max(2, Math.min(4, +route.query.cols || 2)), ...(route.query.tf ? { tf: route.query.tf } : {}) }); return; }
     const peers = selectTiles(d.secs, { country: sec.country, group: { level: "industryGroup", name: sec.industryGroup }, n: 8 }).filter((x) => x.id !== sec.id).slice(0, 7);
     const n = Math.max(2, Math.min(4, +route.query.cols || 0)) || null;
     // the layout buttons on a chart (2 / 3 / 4 per row) ask for exactly that many charts: that stock and the next largest peers, never the whole peer list

@@ -489,7 +489,7 @@ function fmt(y, mo, d) {
   if (d > last) return null;
   return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
-function splitCsvLine(line, sep) {
+export function splitCsvLine(line, sep) {
   const out = []; let cur = "", q = false;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];

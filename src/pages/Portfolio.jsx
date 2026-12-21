@@ -5,8 +5,9 @@
 // All maths: engine/portfolio.js (tests/portfolio.test.mjs). Saved in the synced "portfolios" document.
 import { holdingGeo } from "../../engine/reference/countryEtfs.js";
 import { fileToCsvText } from "../lib/readTable.js";
+import { makeCashTx, parseCashFlows, rejectedCsv, cashTemplateCsv, CASH_CURRENCIES } from "../../engine/cashflows.js";
 import { api, SERVER_ON } from "../lib/server.js";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { PageHead, Select, Badge, Tabs, Check, Seg, Kpi, Empty, Loading, ErrorBox, StockLink } from "../components/ui.jsx";
@@ -246,7 +247,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
         </div>
       )}
 
-      {(pf.cashAccount === true || ledger.cashMode) && <CashAccount put={put} cash={t.cash} base={base} />}
+      {(pf.cashAccount === true || ledger.cashMode) && <CashAccount put={put} cash={t.cash} base={base} fxAt={fxAt} pf={pf} />}
       {pf.cashAccount !== true && !ledger.cashMode && txs.length > 0 && <div className="small muted"><button className="btn sm" onClick={() => put({ cashAccount: true })} title="Keep a Cash position: buys take cash out, sales put it back, deposits and withdrawals are the only money in / out">＋ Turn on the Cash account</button> Without it every buy counts as money you put in.</div>}
       {hist?.undefinedDays?.length > 0 && <div className="note small">⚠ Time-weighted return is not defined on {hist.undefinedDays.length} day(s) where the portfolio had no equity (cash and holdings netted to zero or less); those days are left flat in the TWRR.</div>}
       {txs.length > 0 && (
@@ -366,25 +367,60 @@ function ColumnPicker({ all, shown, onChange }) {
 }
 
 /** The Cash position: balance (may be negative = overdraft), Deposit and Withdraw. Buys and sales move it by themselves. */
-function CashAccount({ put, cash, base }) {
-  const [amt, setAmt] = useState(""), [date, setDate] = useState(today());
+function CashAccount({ put, cash, base, fxAt, pf }) {
+  const [amt, setAmt] = useState(""), [date, setDate] = useState(today()), [ccy, setCcy] = useState(base), [rate, setRate] = useState("");
+  const [imp, setImp] = useState(null);
+  useEffect(() => { setCcy(base); setRate(""); }, [base]);
+  const foreign = ccy !== base;
+  const auto = foreign ? fxAt?.(ccy, date) : null; // base units per 1 unit of ccy, from the stored rate for that date
+  const shown = rate !== "" ? rate : auto ? String(+auto.toFixed(6)) : "";
   const go = (type) => {
-    const a = +amt;
-    if (!(a > 0)) return alert("Enter an amount above 0.");
-    put((p) => ({ cashAccount: true, txs: [...(p.txs || []), { id: uid(), date, type, amount: a, note: type === "cash_in" ? "deposit" : "withdrawal" }] }));
+    const m = makeCashTx({ date, type, amount: amt, ccy, base, rate: shown });
+    if (m.error) return alert(`Not saved: ${m.error}.`);
+    put((p) => ({ cashAccount: true, txs: [...(p.txs || []), { id: uid(), ...m.tx }] }));
     setAmt("");
   };
+  const readFile = async (file) => {
+    const text = await fileToCsvText(file);
+    setImp({ name: file.name, ...parseCashFlows(text, { base, portfolioName: pf.name, existing: pf.txs || [], fxAt: (c, dt) => fxAt?.(c, dt) }) });
+  };
+  const doImport = () => { put((p) => ({ cashAccount: true, txs: [...(p.txs || []), ...imp.accepted.map((t) => { const x = { ...t }; delete x.row; delete x.rateFrom; return { id: uid(), ...x }; })] })); setImp(null); };
+  const download = (name, text) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); };
   const neg = (cash ?? 0) < -1e-9;
   return (
-    <div className="card row wrap" style={{ gap: 10, alignItems: "center" }}>
-      <b>Cash</b>
-      <span className={`mono ${neg ? "neg" : ""}`} style={{ fontSize: "1.1em" }}>{money(cash ?? 0, base)}</span>
-      {neg && <span className="badge r" title="Buys were paid for with money not yet deposited">Overdraft</span>}
-      <label className="lbl-ctl">Amount ({base})<input type="number" min="0" step="any" value={amt} onChange={(e) => setAmt(e.target.value)} style={{ width: 120 }} /></label>
-      <label className="lbl-ctl">Date<input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>
-      <button className="btn sm primary" onClick={() => go("cash_in")}>Deposit</button>
-      <button className="btn sm" onClick={() => go("cash_out")}>Withdraw</button>
-      <span className="small muted">A buy takes its amount (with charges) out of Cash, a sale puts the proceeds back; Cash may go below zero. Deposits and withdrawals are the only money in or out in the returns.</span>
+    <div className="card stack" style={{ gap: 8 }}>
+      <div className="row wrap" style={{ gap: 10, alignItems: "center" }}>
+        <b>Cash</b>
+        <span className={`mono ${neg ? "neg" : ""}`} style={{ fontSize: "1.1em" }}>{money(cash ?? 0, base)}</span>
+        {neg && <span className="badge r" title="Buys were paid for with money not yet deposited">Overdraft</span>}
+        <label className="lbl-ctl">Currency<select value={ccy} onChange={(e) => { setCcy(e.target.value); setRate(""); }}>{[...new Set([base, ...CASH_CURRENCIES])].map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label className="lbl-ctl">Amount ({ccy})<input type="number" min="0" step="any" value={amt} onChange={(e) => setAmt(e.target.value)} style={{ width: 120 }} /></label>
+        {foreign && <label className="lbl-ctl" title={`${base} for 1 ${ccy}; filled from the stored rate for the date, change it if your bank gave another`}>Rate ({base} per {ccy})<input type="number" min="0" step="any" value={shown} onChange={(e) => setRate(e.target.value)} style={{ width: 110 }} /></label>}
+        {foreign && +amt > 0 && +shown > 0 && <span className="small muted">= {money(+amt * +shown, base)}</span>}
+        {foreign && !(+shown > 0) && <span className="small neg">No stored rate for {ccy}: type one.</span>}
+        <label className="lbl-ctl">Date<input type="date" value={date} max={today()} onChange={(e) => { setDate(e.target.value); setRate(""); }} /></label>
+        <button className="btn sm primary" onClick={() => go("cash_in")}>Deposit</button>
+        <button className="btn sm" onClick={() => go("cash_out")}>Withdraw</button>
+        <label className="btn sm" title="CSV or Excel: Transaction Date, Portfolio Name, Transaction Type, Currency, Amount, Exchange Rate, Remarks">⬆ Import deposits / withdrawals<input type="file" accept=".csv,.tsv,.txt,.xlsx" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) readFile(f).catch((er) => alert(er.message)); }} /></label>
+        <button className="btn sm" onClick={() => download("cash_flows_template.csv", cashTemplateCsv(base))}>Template</button>
+      </div>
+      <span className="small muted">A buy takes its amount (with charges) out of Cash, a sale puts the proceeds back; Cash may go below zero. Deposits and withdrawals are the only money in or out in the returns. A deposit in another currency is booked in {base} at the rate shown, and the original amount and rate stay on the transaction.</span>
+      {imp && (
+        <div className="card stack" style={{ gap: 6 }}>
+          <b>Preview: {imp.name}</b>
+          {imp.error ? <div className="neg small">{imp.error}</div> : <>
+            <div className="small"><span className="pos">{imp.accepted.length} ready to import</span> · <span className={imp.rejected.length ? "neg" : ""}>{imp.rejected.length} rejected</span></div>
+            {imp.accepted.length > 0 && <div style={{ maxHeight: 200, overflow: "auto" }}><table className="tbl"><thead><tr><th>Row</th><th>Date</th><th>Type</th><th>Currency</th><th>Amount</th><th>Rate</th><th>In {base}</th><th>Remarks</th></tr></thead><tbody>
+              {imp.accepted.map((t) => <tr key={t.row}><td>{t.row}</td><td>{t.date}</td><td>{t.type === "cash_in" ? "Deposit" : "Withdrawal"}</td><td>{t.ccy || base}</td><td className="num">{fmtNum(t.orig ?? t.amount)}</td><td className="num">{t.rate ? <>{fmtNum(t.rate, 4)}{t.rateFrom && t.rateFrom !== "file" && <span className="small muted" title={t.rateFrom}> ⓘ</span>}</> : "—"}</td><td className="num">{fmtNum(t.amount)}</td><td>{t.note}</td></tr>)}</tbody></table></div>}
+            {imp.rejected.length > 0 && <div style={{ maxHeight: 160, overflow: "auto" }}><table className="tbl"><thead><tr><th>Row</th><th>Why it was rejected</th><th>Line</th></tr></thead><tbody>{imp.rejected.map((r) => <tr key={r.row}><td>{r.row}</td><td className="neg">{r.why}</td><td className="small mono">{r.line}</td></tr>)}</tbody></table></div>}
+          </>}
+          <div className="row" style={{ gap: 6 }}>
+            <button className="btn sm primary" disabled={!imp.accepted?.length} onClick={doImport}>Import {imp.accepted?.length || 0}</button>
+            {imp.rejected?.length > 0 && <button className="btn sm" onClick={() => download("cash_flows_errors.csv", rejectedCsv(imp.rejected))}>⤓ Error report</button>}
+            <button className="btn sm" onClick={() => setImp(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -767,7 +803,7 @@ function Transactions({ pf, put, ledger, labelOf }) {
               { key: "qty", label: "Qty", num: true, value: (t) => t.qty ?? null, render: (t) => (t.qty != null ? fmtNum(t.qty, Number.isInteger(t.qty) ? 0 : 4) : "") },
               { key: "price", label: "Price", num: true, value: (t) => t.price ?? null, render: (t) => (t.price != null ? fmtNum(t.price) : "") },
               { key: "fees", label: "Charges", num: true, value: (t) => t.fees ?? null, render: (t) => (t.fees ? fmtNum(t.fees) : "") },
-              { key: "amount", label: "Amount / ratio", num: true, value: (t) => t.amount ?? t.ratio ?? null, render: (t) => (t.amount != null ? fmtNum(t.amount) : t.ratio != null ? `× ${t.ratio}` : "") },
+              { key: "amount", label: "Amount / ratio", num: true, value: (t) => t.amount ?? t.ratio ?? null, render: (t) => (t.amount != null ? <>{fmtNum(t.amount)}{t.ccy && <div className="small muted" title="Entered in this currency at this exchange rate (base units per 1)">{t.ccy} {fmtNum(t.orig)} @ {fmtNum(t.rate, 4)}</div>}</> : t.ratio != null ? `× ${t.ratio}` : "") },
               { key: "value", label: "Value", num: true, value: (t) => (t.qty != null ? t.qty * t.price : null), render: (t) => (t.qty != null ? fmtNum(t.qty * t.price) : "") },
               { key: "note", label: "Note", value: (t) => t.note || "", render: (t) => <span className="small">{t.note || ""}</span> },
               { key: "act", label: "", value: () => null, export: false, render: (t) => <span className="row" style={{ gap: 0, flexWrap: "nowrap" }}><button className="btn sm ghost" onClick={() => edit(t)} title="Edit">✎</button><button className="btn sm ghost" onClick={() => remove(t.id)} title="Delete">✕</button></span> },

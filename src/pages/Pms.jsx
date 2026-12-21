@@ -201,7 +201,7 @@ function Performance({ m, s }) {
           <tbody>{roll.map(({ y, r }) => <tr key={y}><td>{y} year{y > 1 ? "s" : ""}</td>{r.summary ? <><td className="num"><P v={r.summary.mean} d={1} /></td><td className="num"><P v={r.summary.median} d={1} /></td><td className="num"><P v={r.summary.min} d={1} /></td><td className="num"><P v={r.summary.max} d={1} /></td><td className="num">{pu(r.summary.positive, 0)}</td><td className="num">{r.summary.beat != null ? pu(r.summary.beat, 0) : "—"}</td></> : <td colSpan={6} className="muted small">not enough history yet</td>}</tr>)}</tbody></table>
       </div>
       <div className="card">
-        <h3>Monthly Returns ({base === "INR" ? "₹" : base})</h3>
+        <h3>Monthly Returns ({({ INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" })[base] || base})</h3>
         <div className="scroll-x"><table className="tbl monthly"><thead><tr><th>Year</th>{["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].map((x) => <th key={x} className="num">{x}</th>)}<th className="num">Year</th></tr></thead>
           <tbody>{months.map((y) => <tr key={y.year}><td><b>{y.year}</b></td>{y.months.map((v, i) => <td key={i} className="num" style={{ background: v == null ? "" : v >= 0 ? `rgba(22,163,74,${Math.min(0.55, Math.abs(v) * 6)})` : `rgba(220,38,38,${Math.min(0.55, Math.abs(v) * 6)})` }}>{v == null ? "" : (v * 100).toFixed(1)}</td>)}<td className="num"><b>{(y.total * 100).toFixed(1)}</b></td></tr>)}</tbody></table></div>
       </div>
