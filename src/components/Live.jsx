@@ -6,7 +6,7 @@ import { marketOf, INTRADAY_TFS } from "../../engine/intraday.js";
 import { usePersistent } from "../lib/storage.js";
 import { TvChart, ChartSync, lineData } from "./TvChart.jsx";
 import { StudyPane } from "./AnalystPane.jsx";
-import { useOverlayAll, overlaySpecs } from "../lib/overlayPanes.js";
+import { useOverlayAll, overlaySpecs, splitOverlay } from "../lib/overlayPanes.js";
 import { StudiesPanel } from "./ChartLabPanels.jsx";
 import { StudySets } from "./StudySets.jsx";
 import { IndicatorSettingsButton } from "./IndicatorSettings.jsx";
@@ -93,7 +93,8 @@ export function IntradayChart({ sec, height = 280 }) {
         so.markers.push(...(r.markers || []).filter((m) => back.has(m.time)).map((m) => ({ ...m, time: back.get(m.time) }))); so.levels.push(...(r.levels || []));
       } catch { /* this study cannot be drawn on these bars; the others still are */ }
     }
-    return { time, price: [...ma, ...so.price, ...(ovl ? overlaySpecs(so.panes) : [])], panes: ovl ? [] : so.panes, markers: [...(so.markers || [])].sort((a, b) => a.time - b.time), levels: so.levels || [] };
+    const sp = splitOverlay(so.panes, ovl);
+    return { time, price: [...ma, ...so.price, ...overlaySpecs(sp.over)], panes: sp.rest, markers: [...(so.markers || [])].sort((a, b) => a.time - b.time), levels: so.levels || [] };
   }, [data, studies, maOn, ind.lines, ovl]);
   const series = useMemo(() => {
     const b = data?.bars || [];

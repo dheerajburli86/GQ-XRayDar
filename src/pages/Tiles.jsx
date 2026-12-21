@@ -18,7 +18,7 @@ import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
 import { QuickTicker } from "../components/QuickTicker.jsx";
 import { Pane, StudyPane, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
 import { usePaneOrder } from "../lib/paneOrder.js";
-import { useOverlayAll, overlaySpecs } from "../lib/overlayPanes.js";
+import { useOverlayAll, overlaySpecs, splitOverlay } from "../lib/overlayPanes.js";
 import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
 import { usePersistent, uid } from "../lib/storage.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
@@ -345,8 +345,9 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
     const b = { time: pr.time, open: o.open, high: o.high, low: o.low, close: o.close, volume: o.volume };
     let so = { price: [], levels: [], markers: [], panes: [], notes: [] };
     try { if (studiesOn) so = studyOverlays(b, studies, tf); } catch { /* keep the chart */ }
-    const own = ovl ? overlaySpecs(so.panes) : [];   // one chart for everything: panes become lines on the price chart
-    if (ovl) so = { ...so, panes: [] };
+    const sp = splitOverlay(so.panes, ovl);   // indicators set to "on the price chart" (or the all-on-one switch) become lines on the price chart
+    const own = overlaySpecs(sp.over);
+    so = { ...so, panes: sp.rest };
     if (!drawings.length) return { bars: b, price: [...so.price, ...own], levels: so.levels, markers: so.markers, panes: so.panes, notes: so.notes };
     const price = [...(so.price || []), ...own], levels = [...(so.levels || [])], markers = [...(so.markers || [])];
     try {

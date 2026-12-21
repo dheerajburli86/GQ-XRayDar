@@ -9,6 +9,7 @@ import { zlema, smma, mcginley, alma, vwma, t3, accelerator, qstick, connorsRsi,
 import { rsi as rsiCalc, macd as macdCalc } from "../../engine/indicators.js";
 import { movingAverage, SOURCE_LABEL } from "../../engine/studies.js";
 
+const GONE_NOTE = "An indicator is built on another one that is no longer on the chart (or would make a circle): it is drawn on the close instead.";
 const RSC_NOTE = "RSC input needs a comparison series: pick one with \"Compare with\" (Chart lab) or open the RSC screens.";
 import { geometry, measureStats, measureText } from "../../engine/drawings.js";
 import { evalFormula, isCondition } from "../../engine/formula.js";
@@ -16,6 +17,7 @@ import { computeProjection } from "../../engine/projection.js";
 import { volumeProfile, valueArea } from "../../engine/chartTools.js";
 import { addSessions } from "../../engine/projection.js";
 import { STUDIES } from "../../engine/studies.js";
+import { makeResolver, isRef, describeInput, listInstances } from "../../engine/indicatorGraph.js";
 
 // A study's settings as typed by the viewer -> usable numbers. Anything blank, not a number or out of
 // range falls back to the study's starting value or is held to a range, so a typo can never freeze the
@@ -63,7 +65,7 @@ export function studyOverlays(b, studies = {}, tf = "D") {
     if (!isCopyKey(k) || !inst?.on) continue;
     const base = baseKey(k);
     if (!STUDIES.some((x) => x.key === base)) continue;
-    const o = studyOverlaysOne(b, { [base]: inst }, tf);
+    const o = studyOverlaysOne(b, { [base]: inst }, tf, studies);
     out.price.push(...o.price);
     out.panes.push(...o.panes.map((p) => ({ ...p, key: `${p.key}~${k.split("~")[1]}` })));
     out.levels.push(...o.levels); out.markers.push(...(o.markers || []));
@@ -71,10 +73,30 @@ export function studyOverlays(b, studies = {}, tf = "D") {
     if (o.paneMas?.length) (out.paneMas ||= []).push(...o.paneMas);
   }
   if (out.markers.length > 1) out.markers.sort((x, y) => (x.time < y.time ? -1 : x.time > y.time ? 1 : 0));
+  arrangePanes(out, studies);
   return out;
 }
 
-function studyOverlaysOne(b, studies = {}, tf = "D") {
+// Where each indicator is shown (spec: new panel / add to an existing panel / overlay on the price chart). studies[k].join = the key of
+// the pane to share, studies[k].display = "price" draws it over the candles on its own hidden scale (the consumers read pane.overlay),
+// studies[k].hidden hides the pane but the series stays available to indicators built on it. A custom average defaults to its
+// parent's pane (a moving average of RSI sits on the RSI panel); join: "new" gives it its own.
+function arrangePanes(out, studies) {
+  const byKey = new Map(out.panes.map((p) => [p.key, p]));
+  const joinedAway = new Set();
+  const keep = [];
+  for (const p of out.panes) {
+    const jk = p.join || studies?.[p.key]?.join;
+    const tgt = jk && jk !== "new" && jk !== p.key ? byKey.get(jk) : null;
+    if (tgt && !(tgt.join || studies?.[tgt.key]?.join) && !joinedAway.has(tgt.key)) { tgt.specs.push(...p.specs.filter((x) => !x.isBase)); joinedAway.add(p.key); continue; }
+    if (studies?.[p.key]?.display === "price" || p.display === "price") p.overlay = true;
+    if (studies?.[p.key]?.hidden) continue;
+    keep.push(p);
+  }
+  out.panes = keep;
+}
+
+function studyOverlaysOne(b, studies = {}, tf = "D", all = studies) {
   const out = { price: [], panes: [], notes: [], levels: [], markers: [] };
   if (!b?.time?.length) return out;
   const t = b.time, { high: h, low: l, close: c, open: o } = b, v = b.volume || c.map(() => 0);
@@ -96,15 +118,27 @@ function studyOverlaysOne(b, studies = {}, tf = "D") {
   // derived inputs (own-panel studies only): RSI(14) of the close, RSI of that RSI, RSC vs the comparison series
   const rsiP = rsiCalc(c, 14);
   Object.assign(SRC, { rsi: rsiP, rsi2: rsiCalc(rsiP, 14), rsc: Array.isArray(b.rsc) ? b.rsc : c.map(() => null) });
+  // an input is a price series, one of the legacy derived ones above, or one output of another indicator ("ind:<key>:<output>"), at any depth
+  const graph = makeResolver(all, SRC);
+  const srcOf = (src) => SRC[src] || graph(src);
   const S = (k) => {
     const src = P(k).source;
     if (src === "rsc" && !Array.isArray(b.rsc)) { if (!out.notes.includes(RSC_NOTE)) out.notes.push(RSC_NOTE); }
-    return SRC[src] || c;
+    if (isRef(src) && !graph(src) && !out.notes.includes(GONE_NOTE)) out.notes.push(GONE_NOTE);
+    return srcOf(src) || c;
   };
-  const srcName = (k, dflt) => { const src = P(k).source; return src && src !== dflt && SOURCE_LABEL[src] ? ` of ${SOURCE_LABEL[src]}` : ""; };
+  const srcName = (k, dflt) => { const src = P(k).source; if (isRef(src)) return ` of ${describeInput(all, src)}`; return src && src !== dflt && SOURCE_LABEL[src] ? ` of ${SOURCE_LABEL[src]}` : ""; };
   // a moving average of RSI / RSI of RSI / RSC is not a price: it gets its own pane, with the series it averages drawn faintly beside it
   const DERIVED = ["rsi", "rsi2", "rsc"];
-  const derivedMa = (key, kind, n, src, color, width) => {
+  const derivedMa = (key, kind, n, src, color, width, joinPref) => {
+    if (isRef(src)) {
+      // an average of another indicator's output: on that indicator's panel unless told otherwise; an average of an average is a price-level line
+      const base = graph(src) || c, parent = src.split(":").slice(1, -1).join(":"), pk = listInstances(all).find((i) => i.key === parent);
+      const title = `${kind} ${n} of ${describeInput(all, src)}`;
+      if (pk && pk.group === "ma") { out.price.push(line(L(t, movingAverage(kind, base, n)), color, { title, lineWidth: width })); return; }
+      out.panes.push({ key, title, join: joinPref === "new" ? undefined : joinPref || parent, specs: [{ ...line(L(t, base), "#64748b", { title: describeInput(all, src) }), isBase: true }, line(L(t, movingAverage(kind, base, n)), color, { title: `${kind} ${n}`, lineWidth: width })] });
+      return;
+    }
     // RSI and RSC already have a pane on the chart: the average is drawn ON that pane, as a second line (Chart lab reads out.paneMas)
     if (src === "rsi" || src === "rsc") { (out.paneMas ||= []).push({ src, kind, n, color, width }); return; }
     const base = SRC[src];
@@ -115,8 +149,8 @@ function studyOverlaysOne(b, studies = {}, tf = "D") {
   for (const m of Array.isArray(studies.mas) ? studies.mas : []) {
     if (!m || m.on === false) continue;
     const n = Math.min(2000, Math.max(1, Math.round(+m.n) || 20)), kind = String(m.kind || "SMA").toUpperCase();
-    if (DERIVED.includes(m.source)) { derivedMa(`cma-${m.id}`, kind, n, m.source, m.color || "#38bdf8", +m.width || 2); continue; }
-    out.price.push(line(L(t, movingAverage(kind, SRC[m.source] || c, n)), m.color || "#38bdf8", { title: `${kind} ${n}`, lineWidth: +m.width || 2 }));
+    if (DERIVED.includes(m.source) || isRef(m.source)) { derivedMa(`cma-${m.id}`, kind, n, m.source, m.color || "#38bdf8", +m.width || 2, m.join); continue; }
+    out.price.push(line(L(t, movingAverage(kind, srcOf(m.source) || c, n)), m.color || "#38bdf8", { title: `${kind} ${n}`, lineWidth: +m.width || 2 }));
   }
   if (on("ichimoku")) { const p0 = out.price.length, q0 = out.panes.length; {
     const ic = ichimoku(h, l, c, { tenkan: +P("ichimoku").tenkan || 9, kijun: +P("ichimoku").kijun || 26, spanB: +P("ichimoku").spanB || 52, shift: Math.max(0, Math.round(+P("ichimoku").shift || 26)) });
@@ -146,7 +180,7 @@ function studyOverlaysOne(b, studies = {}, tf = "D") {
   if (on("keltner")) { const p0 = out.price.length, q0 = out.panes.length; { const x = keltner(h, l, c, N("keltner", "n", 20), N("keltner", "atr", 10), N("keltner", "mult", 2)); out.price.push(line(L(t, x.upper), col("keltner", "#f472b6"), { title: "KC upper" }), line(L(t, x.mid), col("keltner", "#f472b6"), { title: "KC mid", lineStyle: 2 }), line(L(t, x.lower), col("keltner", "#f472b6"), { title: "KC lower" })); } style("keltner", p0, q0); }
   if (on("donchian")) { const p0 = out.price.length, q0 = out.panes.length; { const x = donchian(h, l, N("donchian", "n", 20)); out.price.push(line(L(t, x.upper), col("donchian", "#2dd4bf"), { title: "DC upper" }), line(L(t, x.mid), col("donchian", "#2dd4bf"), { title: "DC mid", lineStyle: 2 }), line(L(t, x.lower), col("donchian", "#2dd4bf"), { title: "DC lower" })); } style("donchian", p0, q0); }
   // plain moving averages (any number: further copies are drawn by studyOverlays above), RSI and MACD: the basics, so a chart needs no other settings page
-  for (const [k, dc] of [["ma", "#38bdf8"], ["ma2", "#f59e0b"], ["ma3", "#a78bfa"]]) if (on(k)) { const p0 = out.price.length, q0 = out.panes.length; { const kind = P(k).kind || "EMA", n = N(k, "n", 20); if (DERIVED.includes(P(k).source)) derivedMa(k, kind, n, P(k).source, col(k, dc), 2); else out.price.push(line(L(t, movingAverage(kind, S(k), n)), col(k, dc), { title: `${kind} ${n}`, lineWidth: 2 })); } style(k, p0, q0); }
+  for (const [k, dc] of [["ma", "#38bdf8"], ["ma2", "#f59e0b"], ["ma3", "#a78bfa"]]) if (on(k)) { const p0 = out.price.length, q0 = out.panes.length; { const kind = P(k).kind || "EMA", n = N(k, "n", 20); if (DERIVED.includes(P(k).source) || isRef(P(k).source)) derivedMa(k, kind, n, P(k).source, col(k, dc), 2, studies[k]?.join); else out.price.push(line(L(t, movingAverage(kind, S(k), n)), col(k, dc), { title: `${kind} ${n}`, lineWidth: 2 })); } style(k, p0, q0); }
   // a colour picked for the study recolours its main line
   const pane = (key, title, specs, sk = key) => {
     const c0 = studies[sk]?.color, s0 = c0 && specs.find((x) => x.type === "line");

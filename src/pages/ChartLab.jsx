@@ -432,7 +432,7 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
   const timeStyle = TIME_STYLES.has(v.style);
   const wantMa = (src) => (extra?.paneMas || []).some((m) => m.src === src); // an average of RSI / RSC needs that pane, and is drawn on it
   const showRsi = v.rsi || wantMa("rsi"), showRsc = v.rscPane || wantMa("rsc");
-  const panes = (v.vol && timeStyle ? 1 : 0) + (showRsi && !overlayOn ? 1 : 0) + (showRsc && !overlayOn && timeStyle && Array.isArray(bars?.rsc) && bars.rsc.some((x) => Number.isFinite(x)) ? 1 : 0) + (v.macd && !overlayOn ? 1 : 0) + (timeStyle && !overlayOn ? extra?.panes?.length || 0 : 0);
+  const panes = (v.vol && timeStyle ? 1 : 0) + (showRsi && !overlayOn ? 1 : 0) + (showRsc && !overlayOn && timeStyle && Array.isArray(bars?.rsc) && bars.rsc.some((x) => Number.isFinite(x)) ? 1 : 0) + (v.macd && !overlayOn ? 1 : 0) + (timeStyle ? (extra?.panes || []).filter((p) => !(overlayOn || p.overlay)).length : 0);
   const height = 460 + panes * 190;
 
   useEffect(() => {
@@ -513,7 +513,7 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
     };
     const overlay = overlayOn && timeStyle;
     let ovN = 0;
-    const openPane = (name) => { if (overlay) return { pane: 0, sid: `ov${ovN++}` }; pane++; paneNames[pane] = name; return { pane, sid: null }; };
+    const openPane = (name, force) => { if (overlay || (force && timeStyle)) return { pane: 0, sid: `ov${ovN++}` }; pane++; paneNames[pane] = name; return { pane, sid: null }; };
     const level = (s, o, where = 0) => { const pane = typeof where === "object" ? where.pane : where; if (!s || !Number.isFinite(o.price)) return; s.createPriceLine({ ...o, axisLabelVisible: false, title: "" }); hoverLine(reg, s, o.price, o.title || `level ${fmtHover(o.price)}`, o.color, pane); };
     const t = bars.time;
     let main = null, pane = 0;
@@ -624,14 +624,14 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
     }
     if (extra?.panes?.length && timeStyle) {
       for (const pn of extra.panes) {
-        const P = openPane(pn.title);
+        const P = openPane(pn.title, pn.overlay);
         let first = null;
         for (const sp of pn.specs) {
           const s = add(sp.type === "histogram" ? HistogramSeries : LineSeries, sp.data, sp.options, P);
           if (s && !first) first = s;
           for (const pl of sp.priceLines || []) level(s, { lineStyle: LineStyle.Dashed, lineWidth: 1, ...pl }, P);
         }
-        if (!first && !overlay) pane--;
+        if (!first && !overlay && !P.sid) pane--;
       }
     }
     const panesNow = chart.panes();

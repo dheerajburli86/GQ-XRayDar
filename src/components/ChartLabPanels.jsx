@@ -16,6 +16,7 @@ import { tpoProfiles } from "../../engine/chartTools.js";
 import { exportCsv } from "../lib/exporters.js";
 import { usePersistent, uid } from "../lib/storage.js";
 import { useOverlayAll } from "../lib/overlayPanes.js";
+import { listInputs, dependentsOf, removeWithDependents, listInstances, describeInput } from "../../engine/indicatorGraph.js";
 
 // studies drawn only as green / red bars: their colours are the up / down pair, not a line colour
 const HIST_ONLY = new Set(["cmf", "elder", "force", "chaikinOsc", "coppock", "volosc", "ao", "bop"]);
@@ -28,14 +29,31 @@ import { ShareButton } from "./Share.jsx";
 
 const pct = (v, d = 2) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(d)}%`);
 
-/** Indicators a moving average / indicator can be built on: none until another indicator is on the chart, then only those on it (plus the
- *  one already chosen, so an old saved layout still reads). Price is always offered by the caller. */
+/** Inputs a moving average / indicator can be built on besides price: every output of every indicator already on the chart, named in full
+ *  ("RSI 2 — RSI 1 (14)", "MACD 1 — Histogram"), never one that would make a circle (Technical Specification, Input Series). The one
+ *  already chosen stays listed, so an old saved layout still reads. Price is always offered by the caller. */
 function IndicatorSources({ studies = {}, selfKey = "", current }) {
-  const items = indicatorSources(studies, selfKey, current);
-  return items.length ? <optgroup label="Indicator">{items.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup> : null;
+  const items = listInputs(studies, selfKey).filter((x) => x.group !== "Price Data");
+  const legacy = indicatorSources(studies, selfKey, current).filter(([v]) => v === "rsc" || v === current);
+  const have = new Set(items.map((x) => x.value));
+  const extra = legacy.filter(([v]) => !have.has(v));
+  if (current && /^ind:/.test(current) && !have.has(current)) extra.push([current, `${describeInput(studies, current)} (not available)`]);
+  return items.length || extra.length ? <optgroup label="Existing Indicators">{items.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}{extra.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup> : null;
+}
+/** Where an indicator is shown: its own panel (default), another indicator's panel, or over the price chart. */
+function DisplaySelect({ st, set, panes }) {
+  const v = st.display === "price" ? "price" : st.join ? `join:${st.join}` : "";
+  return (
+    <label className="small muted stack" style={{ gap: 2 }} title="New panel: its own panel below the price. Add to another panel: shares that panel and its scale. On the price chart: drawn over the candles on its own hidden scale.">show in
+      <select className="input sm" value={v} onChange={(e) => { const x = e.target.value; set(x === "price" ? { display: "price", join: undefined } : x.startsWith("join:") ? { display: undefined, join: x.slice(5) } : { display: undefined, join: undefined }); }}>
+        <option value="">New panel</option>
+        {panes.map((p) => <option key={p.value} value={`join:${p.value}`}>Add to {p.label} panel</option>)}
+        <option value="price">On the price chart</option>
+      </select></label>
+  );
 }
 /** One indicator's settings: its periods / levels, price source, line width and colours. */
-function StudySettings({ s, st, set, studies = {}, selfKey = "" }) {
+function StudySettings({ s, st, set, studies = {}, selfKey = "", panes = [] }) {
   const params = { ...s.params, ...(st.params || {}) };
   const keys = Object.keys(params);
   return (
@@ -49,6 +67,7 @@ function StudySettings({ s, st, set, studies = {}, selfKey = "" }) {
         if (k === "source") return null;
         return <label key={k} className="small muted stack" style={{ gap: 2 }}>{PARAM_LABEL[k] || k}<input className="input sm" style={{ width: 70 }} value={val ?? ""} onChange={(e) => set(s.key, { params: { ...params, [k]: e.target.value } })} /></label>;
       })}
+      {s.pane !== "price" && <DisplaySelect st={st} set={(patch) => set(s.key, patch)} panes={panes.filter((p) => p.value !== selfKey)} />}
       {SOURCE_STUDIES.has(s.key) && <label className="small muted stack" style={{ gap: 2 }} title={s.pane === "price" ? "Price used" : "What the indicator is computed on: price, the RSI, the RSI of RSI, or RSC against the comparison series"}>{s.pane === "price" ? "price used" : "input"}<select className="input sm" value={params.source || "close"} onChange={(e) => set(s.key, { params: { ...params, source: e.target.value } })}>
         <optgroup label="Price">{SOURCES.map((x) => <option key={x} value={x}>{SOURCE_LABEL[x] || x}</option>)}</optgroup>
         {(s.pane !== "price" || /^ma\d?$/.test(s.key)) && <IndicatorSources studies={studies} selfKey={selfKey} current={params.source} />}
@@ -58,7 +77,7 @@ function StudySettings({ s, st, set, studies = {}, selfKey = "" }) {
       {UPDOWN(s) && <>
         <label className="small muted stack" style={{ gap: 2 }} title={UP_TITLE(s)}>up colour<input type="color" value={st.upColor || "#16a34a"} onChange={(e) => set(s.key, { upColor: e.target.value })} /></label>
         <label className="small muted stack" style={{ gap: 2 }} title={UP_TITLE(s)}>down colour<input type="color" value={st.downColor || "#dc2626"} onChange={(e) => set(s.key, { downColor: e.target.value })} /></label></>}
-      {(st.color || st.width || st.params || st.upColor || st.downColor) && <button className="btn sm" title="Back to the starting values" onClick={() => set(s.key, { color: undefined, width: undefined, params: undefined, upColor: undefined, downColor: undefined })}>↺ Reset</button>}
+      {(st.color || st.width || st.params || st.upColor || st.downColor) && <button className="btn sm" title="Back to the starting values" onClick={() => set(s.key, { color: undefined, width: undefined, params: undefined, upColor: undefined, downColor: undefined, display: undefined, join: undefined })}>↺ Reset</button>}
     </div>
   );
 }
@@ -84,7 +103,18 @@ export function StudiesPanel({ studies = {}, onChange }) {
   const st = studies[selK] || {};
   const isOn = !!st.on;
   const set = (k, patch) => onChange({ ...studies, [k]: { ...(studies[k] || {}), ...patch } });
-  const drop = (k) => { if (isCopyKey(k)) { const { [k]: _gone, ...rest } = studies; onChange(rest); } else set(k, { on: false }); if (k === selK) setSelK(baseKey(k)); };
+  const drop = (k) => {
+    // deleting an indicator that others are built on: say which, and let the person cancel or take them along (spec: dependency warning)
+    const deps = dependentsOf(studies, k);
+    if (deps.length && !window.confirm(`${nameOf(k)} is the input of: ${deps.map((d) => d.name).join(", ")}.\n\nOK removes ${nameOf(k)} and everything built on it. Cancel keeps all of them.`)) return;
+    const r = removeWithDependents(studies, k);
+    const next = isCopyKey(k) ? r.studies : { ...r.studies, [k]: { ...(studies[k] || {}), on: false } };
+    onChange(next);
+    if (k === selK || r.removed.includes(selK)) setSelK(baseKey(k));
+  };
+  const nameOf = (k) => listInstances(studies).find((i) => i.key === k)?.name || labelOf(k);
+  const toggleHide = (k) => set(k, { hidden: !studies[k]?.hidden });
+  const panePicks = activeKeys.filter((k) => byKey.get(baseKey(k))?.pane !== "price").map((k) => ({ value: k, label: labelOf(k) }));
   const add = () => {
     if (!isOn && (selK === base || isCopyKey(selK))) { set(selK, { on: true }); return; }
     // already on the chart: a further copy with the starting values, selected so its settings can be changed at once
@@ -93,12 +123,12 @@ export function StudiesPanel({ studies = {}, onChange }) {
     setSelK(k);
   };
   const pick = (b) => { const c = copiesOf(b); setSelK(c[0] || b); };
-  const groups = [["On the price chart", offered.filter((x) => x.pane === "price")], [overlayAll ? "Own scale, drawn over the price chart" : "In its own panel below", offered.filter((x) => x.pane !== "price")]];
+  const groups = [["On the price chart", offered.filter((x) => x.pane === "price")], [overlayAll ? "Own scale, drawn over the price chart" : "In a panel below (or choose where)", offered.filter((x) => x.pane !== "price")]];
   const labelOf = (k) => { const x = byKey.get(baseKey(k)); const c = copiesOf(baseKey(k)); const i = c.indexOf(k); const name = c.length > 1 ? (x?.label || k).replace(/ \(.*\)$/, "") : x?.label || k; return `${name}${c.length > 1 ? shortParams({ params: { ...(x?.params || {}), ...(studies[k]?.params || {}) } }) || ` #${i + 1}` : shortParams(studies[k])}`; };
   return (
     <div className="stack" style={{ gap: 8 }} data-nohelp="">
-      <label className="small row" style={{ gap: 6 }} title="On: RSI, RSI of RSI, MACD and every other indicator are drawn over the price chart, each on its own hidden scale, so you see everything for the company in one chart. Off: each gets its own panel below.">
-        <input type="checkbox" checked={overlayAll} onChange={(e) => setOverlayAll(e.target.checked)} /> Show every indicator on this one chart (overlap), not in separate panels. Hover to read each one.</label>
+      <label className="small row" style={{ gap: 6 }} title="Off (the default): each indicator sits in a panel below the price. Each indicator can still be shown on the price chart or added to another panel from its settings.">
+        <input type="checkbox" checked={overlayAll} onChange={(e) => setOverlayAll(e.target.checked)} /> Draw every indicator over the price chart (overlap) instead of in panels below</label>
       <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
         <label className="small muted stack" style={{ gap: 2 }}>Select indicator
           <select className="input" style={{ minWidth: 280 }} value={base} onChange={(e) => pick(e.target.value)}>
@@ -109,14 +139,14 @@ export function StudiesPanel({ studies = {}, onChange }) {
       </div>
       <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
         <div className="small" style={{ marginBottom: 6 }}><b>Indicator settings · {isOn ? labelOf(selK) : s.label}</b> <span className="muted">{s.pane === "price" ? "(drawn on the price chart)" : "(drawn in its own panel)"}{isOn ? "" : " · not on the chart yet"}</span></div>
-        <StudySettings s={s} st={st} set={(_k, patch) => set(selK, patch)} studies={studies} selfKey={selK} />
+        <StudySettings s={s} st={st} set={(_k, patch) => set(selK, patch)} studies={studies} selfKey={selK} panes={panePicks} />
       </div>
       {activeKeys.length > 0 && <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
         <span className="small muted">On the chart:</span>
-        {activeKeys.map((k) => <span key={k} className={`badge${k === selK ? " g" : ""}`} style={{ cursor: "pointer", display: "inline-flex", gap: 6, alignItems: "center" }} onClick={() => setSelK(k)} title="Click to change its settings">{labelOf(k)}<a href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); drop(k); }} title="Remove">✕</a></span>)}
+        {activeKeys.map((k) => <span key={k} className={`badge${k === selK ? " g" : ""}`} style={{ cursor: "pointer", display: "inline-flex", gap: 6, alignItems: "center" }} onClick={() => setSelK(k)} title="Click to change its settings"><span style={{ opacity: studies[k]?.hidden ? 0.45 : 1 }}>{labelOf(k)}</span>{byKey.get(baseKey(k))?.pane !== "price" && <a href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleHide(k); }} title={studies[k]?.hidden ? "Show it again" : "Hide it (anything built on it keeps working)"}>{studies[k]?.hidden ? "🙈" : "👁"}</a>}<a href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); drop(k); }} title="Remove">✕</a></span>)}
         <button className="btn sm ghost" onClick={() => { onChange(Object.fromEntries(Object.entries(studies).filter(([k]) => !isCopyKey(k)).map(([k, v]) => [k, k === "mas" ? [] : { ...v, on: false }]))); setSelK(base); }}>Remove all</button>
       </div>}
-      <CustomMas mas={mas} setMas={setMas} studies={studies} />
+      <CustomMas mas={mas} setMas={setMas} studies={studies} onAll={onChange} />
       <div className="small muted">Calculated on the candles of the chart's timeframe (a weekly ADX uses weekly candles). Anchored VWAP and anchored volume profile are drawing tools in the Chart lab.</div>
     </div>
   );
@@ -124,7 +154,7 @@ export function StudiesPanel({ studies = {}, onChange }) {
 
 const MA_COLOURS = ["#38bdf8", "#f59e0b", "#a78bfa", "#22c55e", "#f43f5e", "#e5e7eb", "#14b8a6", "#eab308"];
 /** Custom moving averages on the price chart: add as many as wanted, each Simple / Exponential (or another type), any period and colour. */
-function CustomMas({ mas, setMas, studies = {} }) {
+function CustomMas({ mas, setMas, studies = {}, onAll }) {
   // nothing is pre-filled: the type, the period and the price used are the user's own choice (owner 2026-12-08)
   const [draft, setDraft] = useState({ kind: "", n: "", source: "" });
   const upd = (id, patch) => setMas(mas.map((m) => (m.id === id ? { ...m, ...patch } : m)));
@@ -152,7 +182,8 @@ function CustomMas({ mas, setMas, studies = {} }) {
             {srcSel(m.source || "close", (source) => upd(m.id, { source }))}
             <input type="color" value={m.color || "#38bdf8"} onChange={(e) => upd(m.id, { color: e.target.value })} title="Colour" />
             <select className="input sm" value={m.width || 2} onChange={(e) => upd(m.id, { width: +e.target.value })} title="Line width">{[1, 2, 3, 4].map((x) => <option key={x}>{x}</option>)}</select>
-            <button className="btn sm ghost" onClick={() => setMas(mas.filter((x) => x.id !== m.id))} title="Remove">✕</button>
+            {/^ind:/.test(m.source || "") && <select className="input sm" value={m.join === "new" ? "new" : "parent"} onChange={(e) => upd(m.id, { join: e.target.value === "new" ? "new" : undefined })} title="Where the average is drawn: on the panel of the indicator it averages, or on a panel of its own"><option value="parent">On its indicator's panel</option><option value="new">New panel</option></select>}
+            <button className="btn sm ghost" onClick={() => { const r = removeWithDependents({ ...studies, mas }, `ma:${m.id}`); if (r.removed.length > 1 && !window.confirm(`Other indicators are built on this average and are removed with it.`)) return; onAll({ ...r.studies, mas: r.studies.mas || [] }); }} title="Remove">✕</button>
           </div>))}
       </div>}
     </div>

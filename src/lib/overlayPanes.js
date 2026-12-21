@@ -29,8 +29,17 @@ export function overlaySpecs(panes) {
   return out;
 }
 
-/** const [overlay, setOverlay] = useOverlayAll();  default ON, remembered per account. */
+/** Panes split into those drawn over the candles and those in a panel of their own. A pane goes over the price when its indicator was
+ *  set to "On the price chart" (pane.overlay) or when the whole-chart switch is on. */
+export function splitOverlay(panes, all = false) {
+  const over = [], rest = [];
+  for (const p of panes || []) (all || p.overlay ? over : rest).push(p);
+  return { over, rest };
+}
+
+/** const [overlay, setOverlay] = useOverlayAll();  the "everything on one chart" switch: OFF by default (Alok Sir, 21 Dec 2026: RSI and MACD
+ *  belong in panels BELOW the price). Each indicator also has its own choice (New panel / Existing panel / On the price chart). */
 export function useOverlayAll() {
-  const [v, set] = usePersistent("chart.overlayAll", true);
-  return [v !== false, (x) => set(!!x)];
+  const [v, set] = usePersistent("chart.overlayAll.v2", false);
+  return [v === true, (x) => set(!!x)];
 }
