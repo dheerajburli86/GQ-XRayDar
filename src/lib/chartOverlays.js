@@ -90,6 +90,8 @@ function arrangePanes(out, studies) {
     const tgt = jk && jk !== "new" && jk !== p.key ? byKey.get(jk) : null;
     if (tgt && !(tgt.join || studies?.[tgt.key]?.join) && !joinedAway.has(tgt.key)) { tgt.specs.push(...p.specs.filter((x) => !x.isBase)); joinedAway.add(p.key); continue; }
     if (studies?.[p.key]?.display === "price" || p.display === "price") p.overlay = true;
+    // "its own panel": kept out of the shared indicator panel (an average given join "new" asked for the same)
+    if (studies?.[p.key]?.display === "own" || jk === "new") p.own = true;
     if (studies?.[p.key]?.hidden) continue;
     keep.push(p);
   }
@@ -136,7 +138,7 @@ function studyOverlaysOne(b, studies = {}, tf = "D", all = studies) {
       const base = graph(src) || c, parent = src.split(":").slice(1, -1).join(":"), pk = listInstances(all).find((i) => i.key === parent);
       const title = `${kind} ${n} of ${describeInput(all, src)}`;
       if (pk && pk.group === "ma") { out.price.push(line(L(t, movingAverage(kind, base, n)), color, { title, lineWidth: width })); return; }
-      out.panes.push({ key, title, join: joinPref === "new" ? undefined : joinPref || parent, specs: [{ ...line(L(t, base), "#64748b", { title: describeInput(all, src) }), isBase: true }, line(L(t, movingAverage(kind, base, n)), color, { title: `${kind} ${n}`, lineWidth: width })] });
+      out.panes.push({ key, title, own: joinPref === "new" || undefined, join: joinPref === "new" ? undefined : joinPref || parent, specs: [{ ...line(L(t, base), "#64748b", { title: describeInput(all, src) }), isBase: true }, line(L(t, movingAverage(kind, base, n)), color, { title: `${kind} ${n}`, lineWidth: width })] });
       return;
     }
     // RSI and RSC already have a pane on the chart: the average is drawn ON that pane, as a second line (Chart lab reads out.paneMas)

@@ -18,7 +18,7 @@ import { InstrumentPicker, TfPicker } from "../components/pickers.jsx";
 import { QuickTicker } from "../components/QuickTicker.jsx";
 import { Pane, StudyPane, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
 import { usePaneOrder } from "../lib/paneOrder.js";
-import { useOverlayAll, overlaySpecs, splitOverlay } from "../lib/overlayPanes.js";
+import { useOverlayAll, overlaySpecs, splitOverlay, mergePanes, usePanelMode } from "../lib/overlayPanes.js";
 import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
 import { usePersistent, uid } from "../lib/storage.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
@@ -294,6 +294,7 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
   const [ind] = useIndSettings();
   const paneOrd = usePaneOrder("tiles");
   const [ovl] = useOverlayAll();
+  const [panelMode] = usePanelMode();
   const d = useData();
   const sec = r.kind === "sec" ? d.secById.get(r.id) : null;
   const liveLine = useLiveLine(sec);
@@ -347,7 +348,7 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
     try { if (studiesOn) so = studyOverlays(b, studies, tf); } catch { /* keep the chart */ }
     const sp = splitOverlay(so.panes, ovl);   // indicators set to "on the price chart" (or the all-on-one switch) become lines on the price chart
     const own = overlaySpecs(sp.over);
-    so = { ...so, panes: sp.rest };
+    so = { ...so, panes: mergePanes(sp.rest, panelMode) };
     if (!drawings.length) return { bars: b, price: [...so.price, ...own], levels: so.levels, markers: so.markers, panes: so.panes, notes: so.notes };
     const price = [...(so.price || []), ...own], levels = [...(so.levels || [])], markers = [...(so.markers || [])];
     try {
@@ -358,7 +359,7 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
     } catch { /* a drawing that cannot be placed is left out */ }
     markers.sort((x, y) => (x.time < y.time ? -1 : x.time > y.time ? 1 : 0));
     return { bars: b, price, levels, markers, panes: so.panes || [], notes: so.notes || [] };
-  }, [col, studies, tf, drawings, ovl]);
+  }, [col, studies, tf, drawings, ovl, panelMode]);
   const relative = mode.startsWith("RSC");
   const mainIdx = relative ? 1 : 0;
   // a maximised tile shows its whole Analyst column; a small one its main pane (+ RSI if asked)

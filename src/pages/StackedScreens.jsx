@@ -15,6 +15,7 @@ import { ChartSync } from "../components/TvChart.jsx";
 import { useLiveLine } from "../lib/livePrice.js";
 import { Pane, StudyPane, PRESETS, DEFAULT_VIEW } from "../components/AnalystPane.jsx";
 import { usePaneOrder } from "../lib/paneOrder.js";
+import { overlaySpecs, splitOverlay, mergePanes, usePanelMode } from "../lib/overlayPanes.js";
 import { useExchange } from "../lib/exchangePref.js";
 import { ExchangePicker } from "../components/ExchangePicker.jsx";
 import { useIndSettings, listLabel } from "../lib/indSettings.js";
@@ -104,6 +105,7 @@ export default function StackedScreens({ route }) {
   // studies, own formulas and projections on the price row (the same stores the chart lab uses)
   const [studies, setStudies] = usePersistent("analyst.studies", {});
   const paneOrd = usePaneOrder("stacked");
+  const [panelMode] = usePanelMode();
   const [customs, setCustoms] = usePersistent("customIndicators", []);
   const [allProj, setAllProj] = usePersistent("projections", {});
   const projKey = secId || instKey || "";
@@ -175,8 +177,9 @@ export default function StackedScreens({ route }) {
     if (!o || !col.rows[0].time.length) return null;
     const b = { time: col.rows[0].time, open: o.open, high: o.high, low: o.low, close: o.close, volume: o.volume };
     const so = studyOverlays(b, studies, col.tf), fo = formulaOverlays(b, customs), pj = projectionOverlays(b, projs, col.tf);
-    return { bars: b, price: [...so.price, ...fo.price, ...pj.price], levels: [...so.levels, ...pj.levels], markers: fo.markers, panes: [...so.panes, ...fo.panes], notes: so.notes, errors: fo.errors, projections: pj.results };
-  }), [columns, studies, customs, projs]);
+    const sp = splitOverlay([...so.panes, ...fo.panes]);
+    return { bars: b, price: [...so.price, ...fo.price, ...pj.price, ...overlaySpecs(sp.over)], levels: [...so.levels, ...pj.levels], markers: fo.markers, panes: mergePanes(sp.rest, panelMode), notes: so.notes, errors: fo.errors, projections: pj.results };
+  }), [columns, studies, customs, projs, panelMode]);
   // one timeline per window: the union of every row's candle dates (RSC rows only hold dates both markets traded)
   const timelines = useMemo(() => (columns || []).map((col) => {
     const set = new Set();

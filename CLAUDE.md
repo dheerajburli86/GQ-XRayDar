@@ -1084,9 +1084,12 @@ text, plus a per-company read-out (found / missing / in XRayDar). `apply: true` 
 - **Total return with dividends** (`engine/totalReturn.js`, Stock page Checks tab): reinvests each dividend at the ex-date close; India only, from the CMIE dividend table (`/api/financials` `prowess.dividends`). Other markets have no stored dividend list, so they show price returns only. Before tax.
 - Not built (needs data we do not hold): CMIE consolidated financials and related-party data, MSCI levels, real SMS numbers for bots, live feeds for other markets, tick-level order flow, FII/DII flows and an India G-sec yield (no verified source reachable from the sandbox). Fund accounting (NAV approval/locking, fees, subscriptions/redemptions) exists in `engine/pmsbe/` and was not changed.
 
-## Indicators sit in panels below the price (21 Dec 2026, Alok Sir; replaces the 20 Dec "one chart" switch)
+## Indicators: ONE panel under the price, overlapping (21 Dec 2026, owner; Technical Specification §8)
 
-RSI, MACD and every other indicator with a pane of its own are drawn in panels BELOW the price on every chart page. The whole-chart overlap
-switch was removed: `useOverlayAll()` (src/lib/overlayPanes.js) now always returns off, so a switch ticked earlier in a browser cannot bring the
-overlapping chart back. An indicator goes over the candles only when its own "Show in" is set to "On the price chart". Do not reintroduce a
-global overlap default.
+The price panel stays clean (Alok Sir), and every indicator without a panel of its own goes into ONE indicator panel under the price where
+they overlap (owner): `mergePanes(panes, mode)` in src/lib/overlayPanes.js, used by Stock, Chart lab (its toolbar RSI / RSC / MACD too, via
+`openPane`), Tiles, stacked screens and intraday. The first indicator keeps the visible right scale; each further one gets its own hidden scale
+(`ov:<key>`) over the full height, so shapes and crossings are exact; read values on hover. Switch in the Indicators panel: "One panel,
+overlapping" (default) / "Separate panels" (`usePanelMode`, synced key `chart.panelMode`). Per indicator, "Show in" still offers: indicator
+panel (default) / its own panel (`display: "own"`, pane `own`) / add to another indicator (same scale) / on the price chart. The old global
+"everything on the price chart" switch stays removed (`useOverlayAll` is always off). Tests: `tests/mergePanes.test.mjs`.

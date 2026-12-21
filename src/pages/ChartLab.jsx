@@ -43,7 +43,7 @@ import { Tabs } from "../components/ui.jsx";
 import { StudiesPanel, FormulaPanel, DrawingsPanel, ProjectionPanel, ReplayPanel, SeasonalityPanel, TpoView, ConfluencePanel, EventsPanel, eventColor } from "../components/ChartLabPanels.jsx";
 import { studyOverlays, drawingOverlays, formulaOverlays, projectionOverlays, indexAt } from "../lib/chartOverlays.js";
 import { usePaneOrder } from "../lib/paneOrder.js";
-import { useOverlayAll, overlayScale } from "../lib/overlayPanes.js";
+import { useOverlayAll, overlayScale, usePanelMode } from "../lib/overlayPanes.js";
 import { useLiveLine } from "../lib/livePrice.js";
 import { syncLiveLines } from "../lib/liveLines.js";
 import { useExchange } from "../lib/exchangePref.js";
@@ -434,7 +434,11 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
   const timeStyle = TIME_STYLES.has(v.style);
   const wantMa = (src) => (extra?.paneMas || []).some((m) => m.src === src); // an average of RSI / RSC needs that pane, and is drawn on it
   const showRsi = v.rsi || wantMa("rsi"), showRsc = v.rscPane || wantMa("rsc");
-  const panes = (v.vol && timeStyle ? 1 : 0) + (showRsi && !overlayOn ? 1 : 0) + (showRsc && !overlayOn && timeStyle && Array.isArray(bars?.rsc) && bars.rsc.some((x) => Number.isFinite(x)) ? 1 : 0) + (v.macd && !overlayOn ? 1 : 0) + (timeStyle ? (extra?.panes || []).filter((p) => !(overlayOn || p.overlay)).length : 0);
+  const [panelMode] = usePanelMode();
+  const rscHas = timeStyle && Array.isArray(bars?.rsc) && bars.rsc.some((x) => Number.isFinite(x));
+  const indPanes = [showRsi, showRsc && rscHas, v.macd && timeStyle, ...(timeStyle ? (extra?.panes || []).filter((p) => !p.overlay).map((p) => (p.own ? "own" : true)) : [])].filter(Boolean);
+  const ownN = indPanes.filter((x) => x === "own").length, poolN = indPanes.length - ownN;
+  const panes = (v.vol && timeStyle ? 1 : 0) + ownN + (panelMode === "separate" ? poolN : poolN ? 1 : 0);
   const height = 460 + panes * 190;
 
   useEffect(() => {
@@ -515,7 +519,18 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
     };
     const overlay = overlayOn && timeStyle;
     let ovN = 0;
-    const openPane = (name, force) => { if (overlay || (force && timeStyle)) return { pane: 0, sid: `ov${ovN++}` }; pane++; paneNames[pane] = name; return { pane, sid: null }; };
+    // "shared" (default): every indicator without a panel of its own lands in ONE panel under the price, the first on the visible
+    // scale, each further one on its own hidden scale, so they overlap with exact shapes (owner, 21 Dec 2026)
+    let sharedPane = null;
+    const openPane = (name, force, own) => {
+      if (overlay || (force && timeStyle)) return { pane: 0, sid: `ov${ovN++}` };
+      if (panelMode === "shared" && !own) {
+        if (sharedPane == null) { pane++; sharedPane = pane; paneNames[pane] = name; return { pane, sid: null, shared: true }; }
+        paneNames[sharedPane] = `${paneNames[sharedPane]} · ${name}`;
+        return { pane: sharedPane, sid: `ov${ovN++}`, shared: true };
+      }
+      pane++; paneNames[pane] = name; return { pane, sid: null };
+    };
     const level = (s, o, where = 0) => { const pane = typeof where === "object" ? where.pane : where; if (!s || !Number.isFinite(o.price)) return; s.createPriceLine({ ...o, axisLabelVisible: false, title: "" }); hoverLine(reg, s, o.price, o.title || `level ${fmtHover(o.price)}`, o.color, pane); };
     const t = bars.time;
     let main = null, pane = 0;
@@ -609,7 +624,7 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
         level(s, { price: ind.rsiHigh, color: C.rsiHighLine, lineStyle: LineStyle.Dashed, lineWidth: 1, title: `RSI ${ind.rsiHigh}` }, P); level(s, { price: ind.rsiLow, color: C.rsiLowLine, lineStyle: LineStyle.Dashed, lineWidth: 1, title: `RSI ${ind.rsiLow}` }, P);
         if (v.mma) { ind.mmaShort.forEach((n) => add(LineSeries, L(t, emaStrict(r, n)), { color: C.mmaShort, lineWidth: 1, lastValueVisible: false }, P)); ind.mmaLong.forEach((n) => add(LineSeries, L(t, emaStrict(r, n)), { color: C.mmaLong, lineWidth: 1, lastValueVisible: false }, P)); }
         paneMas("rsi", r, P);
-      } else if (!overlay) pane--;
+      } else if (!overlay && !P.shared) pane--;
     }
     if (showRsc && timeStyle && Array.isArray(bars.rsc) && bars.rsc.some((x) => Number.isFinite(x))) {
       const P = openPane(rscLabel ? `RSC vs ${rscLabel}` : "RSC");
@@ -626,14 +641,14 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
     }
     if (extra?.panes?.length && timeStyle) {
       for (const pn of extra.panes) {
-        const P = openPane(pn.title, pn.overlay);
+        const P = openPane(pn.title, pn.overlay, pn.own);
         let first = null;
         for (const sp of pn.specs) {
           const s = add(sp.type === "histogram" ? HistogramSeries : LineSeries, sp.data, sp.options, P);
           if (s && !first) first = s;
           for (const pl of sp.priceLines || []) level(s, { lineStyle: LineStyle.Dashed, lineWidth: 1, ...pl }, P);
         }
-        if (!first && !overlay && !P.sid) pane--;
+        if (!first && !overlay && !P.sid && !P.shared) pane--;
       }
     }
     const panesNow = chart.panes();
@@ -663,7 +678,7 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
     };
     fit(); setTimeout(fit, 60);
     } catch (e) { console.warn(`[chart lab] drawing failed: ${e.message}`); }
-  }, [bars, rscLabel, v.ema, v.sma, v.mma, v.vol, v.rsi, v.rscPane, showRsi, showRsc, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind, v.range, overlayOn]);
+  }, [bars, rscLabel, v.ema, v.sma, v.mma, v.vol, v.rsi, v.rscPane, showRsi, showRsc, v.macd, v.style, levels, extraLines, patterns, cmp, drawings, timeStyle, v.tf, extra, ind, v.range, overlayOn, panelMode]);
 
   // price scale: linear / log / percentage / indexed to 100 / inverted (main pane)
   useEffect(() => {

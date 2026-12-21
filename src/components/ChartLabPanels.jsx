@@ -15,6 +15,7 @@ import { seasonality } from "../../engine/seasonality.js";
 import { tpoProfiles } from "../../engine/chartTools.js";
 import { exportCsv } from "../lib/exporters.js";
 import { usePersistent, uid } from "../lib/storage.js";
+import { usePanelMode } from "../lib/overlayPanes.js";
 import { listInputs, dependentsOf, removeWithDependents, listInstances, describeInput } from "../../engine/indicatorGraph.js";
 
 // studies drawn only as green / red bars: their colours are the up / down pair, not a line colour
@@ -41,14 +42,16 @@ function IndicatorSources({ studies = {}, selfKey = "", current }) {
   if (current && /^ind:/.test(current) && !have.has(current)) extra.push([current, `${describeInput(studies, current)} (not available)`]);
   return items.length || extra.length ? <optgroup label="Existing Indicators">{items.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}{extra.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup> : null;
 }
-/** Where an indicator is shown: its own panel (default), another indicator's panel, or over the price chart. */
+/** Where an indicator is shown: the shared indicator panel under the price (default, all overlapping), its own panel,
+ *  another indicator's panel (same scale), or over the price chart. */
 function DisplaySelect({ st, set, panes }) {
-  const v = st.display === "price" ? "price" : st.join ? `join:${st.join}` : "";
+  const v = st.display === "price" ? "price" : st.display === "own" ? "own" : st.join ? `join:${st.join}` : "";
   return (
-    <label className="small muted stack" style={{ gap: 2 }} title="New panel: its own panel below the price. Add to another panel: shares that panel and its scale. On the price chart: drawn over the candles on its own hidden scale.">show in
-      <select className="input sm" value={v} onChange={(e) => { const x = e.target.value; set(x === "price" ? { display: "price", join: undefined } : x.startsWith("join:") ? { display: undefined, join: x.slice(5) } : { display: undefined, join: undefined }); }}>
-        <option value="">New panel</option>
-        {panes.map((p) => <option key={p.value} value={`join:${p.value}`}>Add to {p.label} panel</option>)}
+    <label className="small muted stack" style={{ gap: 2 }} title="Indicator panel: the one panel under the price where all indicators overlap, each on its own scale. Its own panel: a separate panel. Add to another indicator: shares that indicator's scale. On the price chart: drawn over the candles.">show in
+      <select className="input sm" value={v} onChange={(e) => { const x = e.target.value; set(x === "price" ? { display: "price", join: undefined } : x === "own" ? { display: "own", join: undefined } : x.startsWith("join:") ? { display: undefined, join: x.slice(5) } : { display: undefined, join: undefined }); }}>
+        <option value="">Indicator panel (overlapping)</option>
+        <option value="own">Its own panel</option>
+        {panes.map((p) => <option key={p.value} value={`join:${p.value}`}>Add to {p.label} (same scale)</option>)}
         <option value="price">On the price chart</option>
       </select></label>
   );
@@ -98,6 +101,7 @@ export function StudiesPanel({ studies = {}, onChange }) {
   const activeKeys = Object.keys(studies).filter((k) => k !== "mas" && studies[k]?.on && byKey.has(baseKey(k)));
   const copiesOf = (base) => activeKeys.filter((k) => baseKey(k) === base);
   const [selK, setSelK] = useState(() => activeKeys[0] || "ma");
+  const [panelMode, setPanelMode] = usePanelMode();
   const base = byKey.has(baseKey(selK)) ? baseKey(selK) : "ma";
   const s = byKey.get(base);
   const st = studies[selK] || {};
@@ -124,9 +128,16 @@ export function StudiesPanel({ studies = {}, onChange }) {
     setSelK(k);
   };
   const pick = (b) => { const c = copiesOf(b); setSelK(c[0] || b); };
-  const groups = [["On the price chart", offered.filter((x) => x.pane === "price")], ["In a panel below (or choose where)", offered.filter((x) => x.pane !== "price")]];
+  const groups = [["On the price chart", offered.filter((x) => x.pane === "price")], ["In the indicator panel below the price (or choose where)", offered.filter((x) => x.pane !== "price")]];
   return (
     <div className="stack" style={{ gap: 8 }} data-nohelp="">
+      <div className="row small" style={{ gap: 6, alignItems: "center", flexWrap: "wrap" }} title="One indicator panel: RSI, RSI of RSI, MACD, RSC and the rest overlap in one panel under the price, each on its own scale (hover to read each). Separate panels: one panel per indicator. The price chart stays clean either way.">
+        <span className="muted">Indicators below the price:</span>
+        <span className="seg">
+          <button type="button" className={panelMode === "shared" ? "on" : ""} onClick={() => setPanelMode("shared")}>One panel, overlapping</button>
+          <button type="button" className={panelMode === "separate" ? "on" : ""} onClick={() => setPanelMode("separate")}>Separate panels</button>
+        </span>
+      </div>
       <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
         <label className="small muted stack" style={{ gap: 2 }}>Select indicator
           <select className="input" style={{ minWidth: 280 }} value={base} onChange={(e) => pick(e.target.value)}>

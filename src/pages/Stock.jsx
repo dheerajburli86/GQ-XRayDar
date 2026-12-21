@@ -25,7 +25,7 @@ import { studyOverlays } from "../lib/chartOverlays.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
 import { StudyPane } from "../components/AnalystPane.jsx";
 import { usePaneOrder } from "../lib/paneOrder.js";
-import { useOverlayAll, overlaySpecs, splitOverlay } from "../lib/overlayPanes.js";
+import { useOverlayAll, overlaySpecs, splitOverlay, mergePanes, usePanelMode } from "../lib/overlayPanes.js";
 import { useLiveLine } from "../lib/livePrice.js";
 import { useExchange } from "../lib/exchangePref.js";
 import { ExchangePicker } from "../components/ExchangePicker.jsx";
@@ -67,6 +67,7 @@ export default function Stock({ route }) {
   const [tf, setTf] = useState("D");
   const [ind] = useIndSettings();
   const [ovl] = useOverlayAll();
+  const [panelMode] = usePanelMode();
   const [wls, setWls] = usePersistent("watchlists", {});
   const [sync] = useState(() => new ChartSync());
   // the price chart starts bare; indicators are added from the dropdown and saved for this person (synced to the account)
@@ -116,10 +117,10 @@ export default function Stock({ route }) {
         ...so.price,
         ...overlaySpecs(splitOverlay([...so.panes, ...avgPanes], ovl).over),
       ],
-      panes: splitOverlay([...so.panes, ...avgPanes], ovl).rest, notes: so.notes,
+      panes: mergePanes(splitOverlay([...so.panes, ...avgPanes], ovl).rest, panelMode), notes: so.notes,
       vol: [{ type: "histogram", data: b.time.map((t, i) => ({ time: t, value: b.volume[i], color: (i && b.close[i] >= b.close[i - 1] ? ind.colors.up : ind.colors.down) + "99" })), options: { priceFormat: { type: "volume" } } }],
     };
-  }, [data, tf, ind, studies, ovl]);
+  }, [data, tf, ind, studies, ovl, panelMode]);
   const paneOrd = usePaneOrder("stock");
   const liveLine = useLiveLine(sec);
   const paneList = charts ? paneOrd.apply(charts.panes) : [];
@@ -199,7 +200,7 @@ export default function Stock({ route }) {
             {showInd && <div className="stack" style={{ gap: 6, padding: "0 4px 8px" }}><div className="row"><StudySets kind="studies" value={studies} onLoad={setStudies} /></div><StudiesPanel studies={studies} onChange={setStudies} /></div>}
             <TvChart height={380} live={liveLine} title={exch.india && exch.chosen ? `${sec.symbol} · ${exch.chosen}` : sec.symbol} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}`} />
             <TvChart height={90} series={charts.vol} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}:v`} />
-            {paneList.map((pn, pi) => <StudyPane key={pn.key} onMove={paneOrd.mover(paneList, pi)} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
+            {paneList.map((pn, pi) => <StudyPane key={pn.key} onMove={paneOrd.mover(paneList, pi)} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={pn.shared ? 220 : 120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>)}
                 <ReturnsStrip sn={sn} sec={sec} ww={data.snap.ww} />
@@ -217,7 +218,7 @@ export default function Stock({ route }) {
             {showInd && <div className="stack" style={{ gap: 6, padding: "0 4px 8px" }}><div className="row"><StudySets kind="studies" value={studies} onLoad={setStudies} /></div><StudiesPanel studies={studies} onChange={setStudies} /></div>}
             <TvChart height={380} live={liveLine} title={exch.india && exch.chosen ? `${sec.symbol} · ${exch.chosen}` : sec.symbol} series={charts.price} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} legend visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}`} />
             <TvChart height={90} series={charts.vol} sync={sync} ohlcv={{ name: sec?.symbol || "", tf, bars: charts.bars }} visibleRange={openRange(charts.bars, tf)} rangeKey={`${id}:${tf}:v`} />
-            {paneList.map((pn, pi) => <StudyPane key={pn.key} onMove={paneOrd.mover(paneList, pi)} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
+            {paneList.map((pn, pi) => <StudyPane key={pn.key} onMove={paneOrd.mover(paneList, pi)} pane={pn} time={charts.bars.time} last={false} tf={tf} from="" height={pn.shared ? 220 : 120} sync={sync} rangeKey={`${id}:${tf}:${pn.key}`} />)}
             <div className="small muted" style={{ padding: "4px 4px 0" }}>Purple dots = results filed (revenue YoY){data.inst.adjustments?.length ? " · split-adjusted" : ""}{charts.notes.length ? ` · ${charts.notes.join(" ")}` : ""}. Indicators you add here are saved to your account and come back on every stock page.</div>
           </div>))}
           {curView === "ta" && <ReturnsStrip sn={sn} sec={sec} ww={data.snap.ww} />}

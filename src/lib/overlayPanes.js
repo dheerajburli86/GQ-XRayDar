@@ -2,6 +2,7 @@
 // can instead be drawn ON the price chart. Each one keeps its own invisible price scale, stretched over the whole height, so its
 // SHAPE and crossings are exact and several can overlap the candles at once; its readings show on hover, as for any other line.
 // Pure helpers + one hook; no maths here (the studies are computed as before).
+import { usePersistent } from "./storage.js";
 
 /** margins of an overlay scale: a line uses the whole height, a histogram stays in the bottom quarter so it does not hide candles */
 export function overlayScale(type) {
@@ -43,4 +44,38 @@ export function splitOverlay(panes, all = false) {
 // indicator goes over the price only when its own "Show in" is set to "On the price chart".
 export function useOverlayAll() {
   return [false, () => {}];
+}
+
+/** How indicator panels are laid out below the price (owner, 21 Dec 2026, Technical Specification §8):
+ *  "shared" (default) = ONE indicator panel under the price where RSI, RSI of RSI, MACD, RSC ... overlap, each on its own scale;
+ *  "separate" = a panel per indicator. Either way the price panel stays clean, and an indicator's own "Show in" choice
+ *  (its own panel / another indicator's panel / on the price chart) always wins. */
+export function usePanelMode() {
+  const [v, set] = usePersistent("chart.panelMode", "shared");
+  return [v === "separate" ? "separate" : "shared", (x) => set(x === "separate" ? "separate" : "shared")];
+}
+
+const lineMargins = { top: 0.08, bottom: 0.08 };
+/** panes (already arranged: joined panes merged, price overlays split off) -> the panes to draw.
+ *  In "shared" mode every pane that was not given a panel of its own goes into ONE pane: the first indicator keeps the visible
+ *  right-hand scale, each further indicator gets its own hidden scale over the full height, so shapes and crossings are exact. */
+export function mergePanes(panes, mode = "shared") {
+  const list = panes || [];
+  if (mode === "separate") return list;
+  const own = [], pool = [];
+  for (const p of list) (p.own ? own : pool).push(p);
+  if (pool.length < 2) return list;
+  const specs = [];
+  pool.forEach((pn, k) => {
+    for (const sp of pn.specs || []) {
+      if (k === 0) { specs.push(sp); continue; }
+      specs.push({ ...sp, options: { ...(sp.options || {}), priceScaleId: `ov:${pn.key}`, lastValueVisible: false, priceLineVisible: false }, scale: { visible: false, scaleMargins: lineMargins } });
+    }
+  });
+  const shared = { key: "ind-shared", title: pool.map((p) => p.title).join(" · "), specs, shared: true, members: pool.map((p) => p.key) };
+  // the shared panel sits where its first member stood among the panes
+  const at = list.indexOf(pool[0]);
+  const out = [];
+  list.forEach((p, i) => { if (i === at) out.push(shared); if (!pool.includes(p)) out.push(p); });
+  return out;
 }
