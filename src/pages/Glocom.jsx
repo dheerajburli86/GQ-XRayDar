@@ -13,6 +13,7 @@ import { glocomBand, groupMoves, allGroupRows, groupTimeline, smallGroups, GLOCO
 import { METHODOLOGY } from "../../engine/methodology.js";
 
 const BACK = [{ value: "1", label: "vs 1 session" }, { value: "5", label: "vs 1 week" }, { value: "21", label: "vs 1 month" }, { value: "63", label: "vs 3 months" }];
+import { CategoryLines } from "../components/CategoryLines.jsx";
 import { GBadge, Jump, UP, DOWN, comName, BandChange } from "../components/glocomUi.jsx";
 
 const pct01 = (v) => (v == null ? "—" : Math.round(v * 100));
@@ -96,6 +97,7 @@ export default function Glocom({ route }) {
               Not ranked, fewer than {hist.minN || METHODOLOGY.glocom.minGroupStocks} stocks: {small.map((x) => `${x.name} (${x.n})`).join(" · ")}
             </div>
           )}
+          {level !== "country" && <CategoryLines market={market} level={level} names={Object.keys(hist.groups).sort()} />}
           <div className="grid" style={{ gridTemplateColumns: "minmax(0, 2.4fr) minmax(320px, 1fr)" }}>
             <DataTable exportName={`glocom_${market}_${level}`} rows={tableRows} rowKey={(x) => x.name} pageSize={50} initialSort={{ key: "rank", dir: "asc" }}
               onRowClick={(x) => set({ g: x.name })} selectedId={sel}
