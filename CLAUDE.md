@@ -1084,6 +1084,9 @@ text, plus a per-company read-out (found / missing / in XRayDar). `apply: true` 
 - **Total return with dividends** (`engine/totalReturn.js`, Stock page Checks tab): reinvests each dividend at the ex-date close; India only, from the CMIE dividend table (`/api/financials` `prowess.dividends`). Other markets have no stored dividend list, so they show price returns only. Before tax.
 - Not built (needs data we do not hold): CMIE consolidated financials and related-party data, MSCI levels, real SMS numbers for bots, live feeds for other markets, tick-level order flow, FII/DII flows and an India G-sec yield (no verified source reachable from the sandbox). Fund accounting (NAV approval/locking, fees, subscriptions/redemptions) exists in `engine/pmsbe/` and was not changed.
 
-## One chart for every indicator (added 2026-12-20, owner)
+## Indicators sit in panels below the price (21 Dec 2026, Alok Sir; replaces the 20 Dec "one chart" switch)
 
-Indicators that used to get a panel of their own (RSI, RSI of RSI, MACD, stochastic ...) are drawn ON the price chart by default: `src/lib/overlayPanes.js` turns each study pane into series specs with their own hidden price scale (`priceScaleId: "ov:<key>"`, lines over the full height, histograms in the bottom quarter), so shapes and crossings are exact and several overlap the candles; readings show on hover. Switch: the box at the top of the Indicators panel (`chart.overlayAll`, synced, default on); off restores the separate panels. Applied on the Stock page, Chart lab (also its built-in RSI / RSC / MACD toggles), Tiles and the intraday chart. The Analyst stacked screens (RSIMMA / RSCMMA ...) keep their rows: those panes are the screen's design. `TvChart` applies `spec.scale` after adding a series. Volume keeps its own strip. Not exercised in a browser from the sandbox.
+RSI, MACD and every other indicator with a pane of its own are drawn in panels BELOW the price on every chart page. The whole-chart overlap
+switch was removed: `useOverlayAll()` (src/lib/overlayPanes.js) now always returns off, so a switch ticked earlier in a browser cannot bring the
+overlapping chart back. An indicator goes over the candles only when its own "Show in" is set to "On the price chart". Do not reintroduce a
+global overlap default.
