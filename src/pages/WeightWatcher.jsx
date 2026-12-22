@@ -13,9 +13,9 @@ import { exportXlsx } from "../lib/exporters.js";
 import { quarterLabel } from "../../engine/calendar.js";
 import { fmtMoney } from "../lib/format.js";
 import { wbPlacementsOf } from "../../engine/wbClass.js";
-import { wbName } from "../../engine/indexEngine.js";
+import { wbName, flatName } from "../../engine/indexEngine.js";
 
-const CHILD_LABEL = { member: "Member", industryGroup: "Industry group", country: "Country", region: "Region", sector: "Sector", cap: "Cap segment", classification: "Classification", stock: "Stock", wbSector: "GQ Class sector", wbIndustry: "GQ Class industry" };
+const CHILD_LABEL = { member: "Member", industryGroup: "Industry group", country: "Country", region: "Region", sector: "Sector", cap: "Cap segment", classification: "Classification", stock: "Stock", wbSector: "GQ Class sector", wbFlatIndustry: "GQ Class industry", wbIndustry: "GQ Class industry" };
 const VIEWS = [
   { value: "G#region", label: "Regions in global" }, { value: "G#classification", label: "DM / EM classifications in global" },
   { value: "G#country", label: "Countries in global" }, { value: "G#sector", label: "Sectors in global" }, { value: "G#cap", label: "Cap segments in global" },
@@ -26,6 +26,7 @@ const VIEWS = [
   { value: "GI#country", label: "Countries in a global industry group" }, { value: "CI#stock", label: "Country industry: Stocks" },
   { value: "WB#wbSector", label: "India GQ Class: Sectors  (then Industries, then Stocks)" }, { value: "WBS#wbIndustry", label: "India GQ Class sector: Industries" },
   { value: "WBS#stock", label: "India GQ Class sector: all Stocks" }, { value: "WBSI#stock", label: "India GQ Class industry: Stocks" },
+  { value: "WA#wbFlatIndustry", label: "India GQ Class: all Industries, sectors ignored  (then Stocks)" }, { value: "WAI#stock", label: "India GQ Class industry (all sectors): Stocks" },
   { value: "IS#member", label: "Members of a GQ Index / US ETF Index" },
 ];
 // drill: from a child of view X, which view opens next
@@ -33,6 +34,7 @@ const DRILL = { "G#region": (k) => ({ v: "R#country", p: `R:${k}` }), "G#classif
   "R#country": (k) => ({ v: "C#sector", p: `C:${k}` }), "M#country": (k) => ({ v: "C#sector", p: `C:${k}` }), "C#sector": (k, p) => ({ v: "CS#industryGroup", p: `${p}|S:${k}` }), "CS#industryGroup": (k, p) => ({ v: "CSI#stock", p: `${p}|I:${k}` }),
   "C#industryGroup": (k, p) => ({ v: "CI#stock", p: `${p}|I:${k}` }), "G#industryGroup": (k) => ({ v: "GI#country", p: `G|I:${k}` }), "R#industryGroup": (k) => ({ v: "GI#country", p: `G|I:${k}` }),
   "WB#wbSector": (k, p) => ({ v: "WBS#wbIndustry", p: `${p.split("|W")[0]}|W:${k}` }), "WBS#wbIndustry": (k, p) => ({ v: "WBSI#stock", p: `${p}|I:${k}` }),
+  "WA#wbFlatIndustry": (k, p) => ({ v: "WAI#stock", p: `${p.split("|A")[0]}|A:${k}` }),
   "GI#country": (k, p) => ({ v: "CI#stock", p: `C:${k}|I:${p.split("|I:")[1]}` }) };
 
 function setGroup(isSet) {
@@ -61,11 +63,12 @@ export default function WeightWatcher({ route }) {
   }, [d.secs]);
   const wbSectors = useMemo(() => [...wbMap.keys()].sort(), [wbMap]);
   const wbInds = (s) => [...(wbMap.get(s) || [])].sort();
+  const wbAllInds = useMemo(() => [...new Set([...wbMap.values()].flatMap((s) => [...s].map(flatName)))].sort(), [wbMap]);
   const { data: setsAll } = useAsync(() => (ptype === "IS" ? d.api.indexSets() : []), [ptype]);
   const sets = setsAll || [];
   const parent = q.parent || (ptype === "G" ? "G" : ptype === "R" ? `R:${d.regions[0]}` : ptype === "M" ? `M:${d.classifications[0]}` : ptype === "C" ? `C:${defCountry}`
     : ptype === "GI" ? `G|I:${igs[0]}` : ptype === "CI" ? `C:${defCountry}|I:${igs[0]}` : ptype === "IS" ? `IS:${sets[0]?.symbol || ""}`
-    : ptype === "WB" ? `C:India|W` : ptype === "WBS" ? `C:India|W:${wbSectors[0]}` : ptype === "WBSI" ? `C:India|W:${wbSectors[0]}|I:${wbInds(wbSectors[0])[0]}`
+    : ptype === "WB" ? `C:India|W` : ptype === "WA" ? `C:India|A` : ptype === "WAI" ? `C:India|A:${wbAllInds[0]}` : ptype === "WBS" ? `C:India|W:${wbSectors[0]}` : ptype === "WBSI" ? `C:India|W:${wbSectors[0]}|I:${wbInds(wbSectors[0])[0]}`
     : ptype === "CSI" ? `C:${defCountry}|S:${bySectors(defCountry)[0]}|I:${byInds(defCountry, bySectors(defCountry)[0])[0]}` : `C:${defCountry}|S:${bySectors(defCountry)[0]}`);
   const set = (p) => navigate("ww", { view, parent, ...p });
   const { data: grp0, loading: l0 } = useAsync(() => (ptype === "IS" ? null : d.api.ww(parent, ctype)), [parent, ctype, ptype]);
@@ -124,6 +127,7 @@ export default function WeightWatcher({ route }) {
           <Select label="Country" value={parent.split("|")[0].slice(2)} options={d.countries} onChange={(v) => set({ parent: `C:${v}|I:${parent.split("|I:")[1]}` })} />
           <Select label="Industry group" value={parent.split("|I:")[1]} options={igs} onChange={(v) => set({ parent: `${parent.split("|")[0]}|I:${v}` })} />
         </>}
+        {ptype === "WAI" && <Select label="Industry" value={part(/\|A:([^|]*)/)} options={wbAllInds} onChange={(v) => set({ parent: `C:India|A:${v}` })} />}
         {(ptype === "WBS" || ptype === "WBSI") && <>
           <Select label="Sector" value={part(/\|W:([^|]*)/)} options={wbSectors} onChange={(v) => set({ parent: ptype === "WBSI" ? `C:India|W:${v}|I:${wbInds(v)[0]}` : `C:India|W:${v}` })} />
           {ptype === "WBSI" && <Select label="Industry" value={part(/\|I:([^|]*)/)} options={wbInds(part(/\|W:([^|]*)/))} onChange={(v) => set({ parent: `${parent.split("|I:")[0]}|I:${v}` })} />}
@@ -139,7 +143,7 @@ export default function WeightWatcher({ route }) {
         <>
           <div className="card tight">
             <div className="row between" style={{ padding: "2px 6px 6px" }}>
-              <b>{parent === "G" ? "Global" : parent.replace(/^G\|I:/, "Global · ").replace(/^[A-Z]:/, "").replace("|W:", " · ").replace(/\|W$/, " · GQ Class").replace("|S:", " · ").replace("|I:", " · ")} — {ctype === "industryGroup" ? "industry group" : ctype} weights (%)</b>
+              <b>{parent === "G" ? "Global" : parent.replace(/^G\|I:/, "Global · ").replace(/^[A-Z]:/, "").replace("|W:", " · ").replace("|A:", " · ").replace(/\|A$/, " · GQ Class industries").replace(/\|W$/, " · GQ Class").replace("|S:", " · ").replace("|I:", " · ")} — {ctype === "industryGroup" ? "industry group" : ctype} weights (%)</b>
               <div className="row">
                 <button className="btn sm" onClick={() => showPage(0)}>Top 10</button>
                 <button className="btn sm" disabled={page <= 0} onClick={() => showPage(page - 1)} title="Previous 10 by weight">◀ Prev 10</button>

@@ -10,7 +10,7 @@
 // leadership and is never substituted here.
 
 import { METHODOLOGY } from "./methodology.js";
-import { wbName } from "./indexEngine.js";
+import { wbName, flatName } from "./indexEngine.js";
 
 /** Parent definitions: how to group members into parents and children. */
 const PARENTS = [
@@ -100,6 +100,11 @@ export function computeWeightWatcher(memberships, geo, { minCoverage = 0.25, wbO
         for (const [sc, ind] of pl) {
           const sN = wbName(sc), iN = wbName(ind);
           if (!sN) continue;
+          if (iN) { // the file's industries with sectors ignored: C:India|A -> industries -> stocks
+            const fN = flatName(ind);
+            bump(`C:${C}|A`, "countryWbFlat", "wbFlatIndustry", fN, m.capUsd, once("Atotal"), once(`Ac#${fN}`));
+            if (once(`Ast#${fN}`)) bump(`C:${C}|A:${fN}`, "wbFlatIndustry", "stock", m.id, m.capUsd, true);
+          }
           bump(`C:${C}|W`, "countryWb", "wbSector", sN, m.capUsd, once("Wtotal"), once(`Wc#${sN}`));
           bump(`C:${C}|W:${sN}`, "wbSector", "wbIndustry", iN || "—", m.capUsd, once(`Stot#${sN}`), once(`SI#${sN}#${iN}`));
           if (once(`Sst#${sN}`)) bump(`C:${C}|W:${sN}`, "wbSector", "stock", m.id, m.capUsd, true);

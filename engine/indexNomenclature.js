@@ -20,7 +20,7 @@ export function indexFullName(key, currencyCode = null) {
 export function indexCode(key) {
   const p = parseIndexKey(key);
   const scope = p.scopeType === "G" ? "GLOBAL" : p.scopeType === "C" ? `C-${ISO3[p.scopeValue] || slug(p.scopeValue)}` : `${p.scopeType}-${slug(p.scopeValue)}`;
-  return ["GQ", p.family, p.ccy, scope, p.sector && slug(p.sector), p.wb && `W${slug(p.wb)}`, p.industry && `I${slug(p.industry)}`, p.cap && p.cap.toUpperCase(), p.tech && slug(p.tech)].filter(Boolean).join("-");
+  return ["GQ", p.family, p.ccy, scope, p.sector && slug(p.sector), p.wb && `W${slug(p.wb)}`, p.flat && `A${p.flat.replace(/[^A-Za-z0-9]/g, "").toUpperCase()}`, p.industry && `I${slug(p.industry)}`, p.cap && p.cap.toUpperCase(), p.tech && slug(p.tech)].filter(Boolean).join("-");
 }
 
 /** One-sentence description of what the index holds and how it is weighted. */
@@ -30,6 +30,7 @@ export function indexDescription(key) {
   const parts = [`${FAMILY[p.family]} index of ${where}`];
   if (p.sector) parts.push(`in the ${p.sector} sector`);
   if (p.wb) parts.push(`${p.industry ? `in the ${p.industry} industry of` : "in"} the ${p.wb} sector of the owner's India classification file (a stock the file lists in several places is in each; only stocks the file itself lists)`);
+  if (p.flat) parts.push(`limited to the ${p.flat} industry of the owner's India classification file, whatever sector the file puts it under (each stock once)`);
   if (p.industry && !p.wb) parts.push(`limited to the ${p.industry} industry group`);
   if (p.cap) parts.push(`limited to the ${p.cap.toLowerCase()}-cap size segment`);
   if (p.tech) parts.push(`${p.tech === "Technology" ? "technology" : "non-technology"} names only`);

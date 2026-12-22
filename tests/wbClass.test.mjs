@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { IndexBuilder, parseScope, parseIndexKey, levelOf, scopeName, wbName } from "../engine/indexEngine.js";
+import { IndexBuilder, parseScope, parseIndexKey, levelOf, scopeName, wbName, flatName } from "../engine/indexEngine.js";
 import { buildFxTable } from "../engine/fx.js";
 import { METHODOLOGY } from "../engine/methodology.js";
 import { computeWeightWatcher } from "../engine/weightWatcher.js";
@@ -79,4 +79,34 @@ test("Weight Watcher: GQ Class sectors, industries and stocks; the parent total 
   assert.equal(ind.children.find((c) => c.key === "b").weights[0], 25);
   const sum = ww.find((g) => g.parentKey === "C:India|W:Industrials" && g.childType === "wbIndustry").children[0].weights[0];
   assert.equal(sum, 100);
+});
+
+test("GQ Class industry with sectors ignored: one index per industry, a stock once, and Weight Watcher", () => {
+  assert.equal(flatName("IT services"), "IT Services");
+  assert.equal(levelOf("C:India|A:Steel"), "1wa");
+  assert.equal(parseScope("C:India|A:Steel").flat, "Steel");
+  assert.match(indexFullName("CW|LCL|C:India|A:Steel", "INR"), /Class Steel/);
+  assert.match(indexCode("CW|LCL|C:India|A:Steel"), /-ASTEEL$/);
+  assert.match(indexDescription("CW|LCL|C:India|A:Steel"), /whatever sector/);
+  const { dates, mk } = universe();
+  const stocks = [
+    mk("a", [10, 10, 11, 12, 12, 13, 13, 14], 100, [["Industrials", "Gas"], ["Energy", "Gas"]]), // same industry under two sectors
+    mk("b", [20, 20, 20, 18, 18, 18, 19, 19], 300, [["Energy", "Gas"]]),
+    mk("c", [5, 5, 5.5, 5.5, 6, 6, 6, 6], 50, [["Materials", "Steel"]]),
+  ];
+  const fx = buildFxTable(dates, { EUR: { dates, usd: dates.map(() => 1.1) } });
+  const m = { ...METHODOLOGY, eligibility: { ...METHODOLOGY.eligibility, minListingDays: 0, minCapUsd: { developed: 0, emerging: 0 } }, capBreakpoints: { large: 0.7, mid: 0.85, small: 1.01 } };
+  const b = new IndexBuilder({ dates, rebalanceIdx: [1, 5], fx, methodology: m });
+  b.addCountry("India", "EUR", stocks, "Asia", "Emerging Markets");
+  const gas = b.series.get("EW|LCL|C:India|A:Gas");
+  assert.ok(gas);
+  assert.ok(Math.abs(gas.values[5] / gas.values[1] - (13 / 10 + 18 / 20) / 2) < 1e-9, "a is counted once, not twice");
+  assert.ok(b.series.get("EW|LCL|C:India|A:Steel"), "a one-stock industry of the file is kept");
+  assert.ok(inWbScope({ wbSource: "workbook", wbSector: "Energy", wbIndustry: "Gas" }, parseScope("C:India|A:Gas")));
+  const ms = [{ country: "India", date: "2026-03-31", latest: false, members: [{ id: "a", capUsd: 300 }, { id: "b", capUsd: 100 }] }];
+  const wbOf = new Map([["a", [["Industrials", "Gas"], ["Energy", "Gas"]]], ["b", [["Energy", "Steel"]]]]);
+  const ww = computeWeightWatcher(ms, { India: { country: "India", region: "Asia", classification: "Emerging Markets", assigned: true } }, { wbOf });
+  const top = ww.find((g) => g.parentKey === "C:India|A" && g.childType === "wbFlatIndustry");
+  assert.equal(top.children.find((c) => c.key === "Gas").weights[0], 75);
+  assert.equal(ww.find((g) => g.parentKey === "C:India|A:Gas").children[0].weights[0], 100);
 });
