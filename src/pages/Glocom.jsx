@@ -13,6 +13,8 @@ import { glocomBand, groupMoves, allGroupRows, groupTimeline, smallGroups, GLOCO
 import { METHODOLOGY } from "../../engine/methodology.js";
 
 const BACK = [{ value: "1", label: "vs 1 session" }, { value: "5", label: "vs 1 week" }, { value: "21", label: "vs 1 month" }, { value: "63", label: "vs 3 months" }];
+import { wbName, flatName } from "../../engine/indexEngine.js";
+import { wbPlacementsOf } from "../../engine/wbClass.js";
 import { CategoryLines } from "../components/CategoryLines.jsx";
 import { GBadge, Jump, UP, DOWN, comName, BandChange } from "../components/glocomUi.jsx";
 
@@ -25,20 +27,22 @@ export default function Glocom({ route }) {
   const [dl, setDl] = useState(null);
   const download = async (all, weekly = false) => {
     setDl("Preparing the file...");
-    const mk = market === "G" ? "Global" : market.slice(2), slug = market === "G" ? "global" : market.slice(2).replace(/\W+/g, "_");
+    const mk = market === "G" ? "Global" : dataMarket.slice(2), slug = market === "G" ? "global" : dataMarket.slice(2).replace(/\W+/g, "_");
     try {
       await downloadFromServer(`/api/glocom-history${all ? "" : `?market=${encodeURIComponent(mk)}${weekly ? "&weekly=1" : ""}`}`,
         weekly ? `glocom_locom_weekly_since_2010_${slug}.csv` : all ? "glocom_locom_band_history_all.csv" : `glocom_locom_band_history_${slug}.csv`);
       setDl(null);
     } catch (e) { setDl(`Download failed: ${e.message}`); }
   };
-  const markets = useMemo(() => [...new Set((scopes || []).map((k) => k.split("|")[0]))].sort((a, b) => (a === "G" ? -1 : b === "G" ? 1 : a.localeCompare(b))), [scopes]);
+  const markets = useMemo(() => [...new Set((scopes || []).map((k) => k.split("|")[0]).filter((k) => k !== "C:India GQ"))].sort((a, b) => (a === "G" ? -1 : b === "G" ? 1 : a.localeCompare(b))), [scopes]);
   const market = q.m || (markets.includes("G") ? "G" : markets[0] || "G");
   const level = q.lv === "country" && market !== "G" ? "industry" : q.lv || (market === "G" ? "country" : "industry");
   const back = +(q.back || 1);
   const sel = q.g || null;
   const set = (p) => navigate("glocom", { ...q, ...p });
-  const { data: hist, loading } = useAsync(() => d.api.glocomGroups(`${market}|${level}`), [market, level]);
+  // owner (Alok Sir, 23 Dec 2026): India is rated on HIS classification file, stored as "C:India GQ"; the old India groups stay stored
+  const dataMarket = market === "C:India" && (scopes || []).includes(`C:India GQ|${level}`) ? "C:India GQ" : market;
+  const { data: hist, loading } = useAsync(() => d.api.glocomGroups(`${dataMarket}|${level}`), [dataMarket, level]);
 
   const moves = useMemo(() => (hist ? groupMoves(hist, back) : []), [hist, back]);
   const small = useMemo(() => smallGroups(hist), [hist]);
@@ -97,7 +101,7 @@ export default function Glocom({ route }) {
               Not ranked, fewer than {hist.minN || METHODOLOGY.glocom.minGroupStocks} stocks: {small.map((x) => `${x.name} (${x.n})`).join(" · ")}
             </div>
           )}
-          {level !== "country" && <CategoryLines market={market} level={level} names={Object.keys(hist.groups).sort()} />}
+          {level !== "country" && <CategoryLines market={dataMarket} level={level} names={Object.keys(hist.groups).sort()} />}
           <div className="grid" style={{ gridTemplateColumns: "minmax(0, 2.4fr) minmax(320px, 1fr)" }}>
             <DataTable exportName={`glocom_${market}_${level}`} rows={tableRows} rowKey={(x) => x.name} pageSize={50} initialSort={{ key: "rank", dir: "asc" }}
               onRowClick={(x) => set({ g: x.name })} selectedId={sel}
@@ -114,7 +118,7 @@ export default function Glocom({ route }) {
                 { key: "n", label: "Stocks", num: true, value: (x) => x.n },
               ]} />
             <div className="stack">
-              {sel ? <GroupDetail hist={hist} name={sel} market={market} level={level} rows={d.rows} onClose={() => set({ g: undefined })} /> : <Sheet />}
+              {sel ? <GroupDetail hist={hist} name={sel} market={dataMarket} level={level} rows={d.rows} onClose={() => set({ g: undefined })} /> : <Sheet />}
             </div>
           </div>
 
@@ -147,7 +151,8 @@ function GroupDetail({ hist, name, market, level, rows, onClose }) {
     return () => { live = false; };
   }, [market, level, name]);
   const wkSeries = useMemo(() => (wk ? [{ id: "lvl", name: `${name} (market-cap weighted, 100 = first week)`, type: "line", data: wk.dates.map((t, i) => (wk.level[i] == null ? null : { time: t, value: wk.level[i] })).filter(Boolean), options: { color: "#16a34a", lineWidth: 2 } }] : []), [wk, name]);
-  const stocks = useMemo(() => rows.filter((r) => (r.sec.assetClass || "Stock") === "Stock" && (market === "G" || r.sec.country === market.slice(2)) && (level === "industry" ? r.sec.industryGroup : level === "country" ? r.sec.country : r.sec.sector) === name), [rows, market, level, name]);
+  const stocks = useMemo(() => rows.filter((r) => (r.sec.assetClass || "Stock") === "Stock" && (market === "C:India GQ" ? r.sec.country === "India" && wbPlacementsOf(r.sec).some(([s, i]) => (level === "industry" ? flatName(i) : wbName(s)) === name)
+    : (market === "G" || r.sec.country === market.slice(2)) && (level === "industry" ? r.sec.industryGroup : level === "country" ? r.sec.country : r.sec.sector) === name)), [rows, market, level, name]);
   return (
     <>
       {level !== "country" && (

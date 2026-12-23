@@ -71,7 +71,12 @@ export default function WeightWatcher({ route }) {
     : ptype === "WB" ? `C:India|W` : ptype === "WA" ? `C:India|A` : ptype === "WAI" ? `C:India|A:${wbAllInds[0]}` : ptype === "WBS" ? `C:India|W:${wbSectors[0]}` : ptype === "WBSI" ? `C:India|W:${wbSectors[0]}|I:${wbInds(wbSectors[0])[0]}`
     : ptype === "CSI" ? `C:${defCountry}|S:${bySectors(defCountry)[0]}|I:${byInds(defCountry, bySectors(defCountry)[0])[0]}` : `C:${defCountry}|S:${bySectors(defCountry)[0]}`);
   const set = (p) => navigate("ww", { view, parent, ...p });
-  const { data: grp0, loading: l0 } = useAsync(() => (ptype === "IS" ? null : d.api.ww(parent, ctype)), [parent, ctype, ptype]);
+  // owner (Alok Sir, 23 Dec 2026): India's own Sectors and Industries are HIS classification file (GQ Class); other stocks are left out
+  const gq = parent === "C:India" && (ctype === "sector" || ctype === "industryGroup");
+  const dataParent = gq ? (ctype === "sector" ? "C:India|W" : "C:India|A") : parent;
+  const dataType = gq ? (ctype === "sector" ? "wbSector" : "wbFlatIndustry") : ctype;
+  const dataView = gq ? (ctype === "sector" ? "WB#wbSector" : "WA#wbFlatIndustry") : view;
+  const { data: grp0, loading: l0 } = useAsync(() => (ptype === "IS" ? null : d.api.ww(dataParent, dataType)), [dataParent, dataType, ptype]);
   // a GQ Index / US ETF Index: each member's share of the set at every quarter end, from the nightly index-set build
   const isSet = ptype === "IS" ? sets.find((x) => `IS:${x.symbol}` === parent) || sets[0] : null;
   const grp = ptype === "IS" ? setGroup(isSet) : grp0;
@@ -170,7 +175,7 @@ export default function WeightWatcher({ route }) {
           </div>
           <DataTable exportName="ww_table" rows={children} initialSort={{ key: "w", dir: "desc" }} pageSize={50}
             columns={[
-              { key: "name", label: CHILD_LABEL[ctype] || ctype, value: (c) => c.name, render: (c) => { const dr = DRILL[view]; if (c.sec) return <a href={`#/stock/${c.sec.id}`}>{c.name}</a>; return dr ? <a onClick={() => { const n = dr(c.key, parent); navigate("ww", { view: n.v, parent: n.p }); }} style={{ cursor: "pointer" }}>{c.name} ›</a> : c.name; } },
+              { key: "name", label: CHILD_LABEL[ctype] || ctype, value: (c) => c.name, render: (c) => { const dr = DRILL[dataView]; if (c.sec) return <a href={`#/stock/${c.sec.id}`}>{c.name}</a>; return dr ? <a onClick={() => { const n = dr(c.key, dataParent); navigate("ww", { view: n.v, parent: n.p }); }} style={{ cursor: "pointer" }}>{c.name} ›</a> : c.name; } },
               { key: "w", label: "Latest weight %", num: true, value: (c) => c.tr.last, render: (c) => c.tr.last?.toFixed(3) ?? "—" },
               { key: "p", label: "Prior quarter %", num: true, value: (c) => c.tr.prev, render: (c) => c.tr.prev?.toFixed(3) ?? "—" },
               { key: "c4", label: "Change vs 4 quarters ago", num: true, value: (c) => (c.tr.change4 != null ? c.tr.change4 * 100 : null), render: (c) => (c.tr.change4 != null ? `${(c.tr.change4 * 100).toFixed(1)}%` : "—") },
