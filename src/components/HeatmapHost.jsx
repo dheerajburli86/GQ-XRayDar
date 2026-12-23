@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { resolveTheme, watchSystemTheme } from "../lib/theme.js";
 import { heatmapTarget } from "../lib/heatmapTarget.js";
+import { audiencePending, isInhouse } from "../lib/audience.js";
 import { ScanMark } from "./Ray.jsx";
 import { getFontSize, DEFAULT_FONT_SIZE } from "../lib/fontSize.js";
 
@@ -17,10 +18,12 @@ export function HeatmapHost({ on, query }) {
   useEffect(() => { if (on) setOpened(true); }, [on]);
   // pointing at the menu entry starts the connection, so the first open is quicker
   useEffect(() => { const l = document.createElement("link"); l.rel = "preconnect"; l.href = ORIGIN; document.head.appendChild(l); return () => l.remove(); }, []);
-  return opened || on ? <Host on={on} query={query} /> : null;
+  const inhouse = isInhouse();
+  if (audiencePending() && !inhouse) return null; // who is signed in is not known yet: the frame is told whether to show GLOCOM
+  return opened || on ? <Host key={inhouse ? "in" : "out"} on={on} query={query} inhouse={inhouse} /> : null;
 }
 
-function Host({ on, query }) {
+function Host({ on, query, inhouse }) {
   const d = useData();
   const ref = useRef(null);
   const [ready, setReady] = useState(false);
@@ -34,7 +37,7 @@ function Host({ on, query }) {
   useEffect(() => (d.settings.theme === "system" ? watchSystemTheme(() => setSys((x) => x + 1)) : undefined), [d.settings.theme]);
   const theme = useMemo(() => resolveTheme(d.settings.theme), [d.settings.theme, sys]); // eslint-disable-line react-hooks/exhaustive-deps
   // the address is fixed at the first open: changing it would reload the dashboard
-  const [first] = useState(() => { const target = heatmapTarget(query); return { key: JSON.stringify(target), src: `${HEATMAP_URL}/?${new URLSearchParams({ embed: "1", theme, ...(target ? { open: JSON.stringify(target) } : {}) })}` }; });
+  const [first] = useState(() => { const target = heatmapTarget(query); return { key: JSON.stringify(target), src: `${HEATMAP_URL}/?${new URLSearchParams({ embed: "1", theme, ...(inhouse ? {} : { bands: "0" }), ...(target ? { open: JSON.stringify(target) } : {}) })}` }; });
   const say = (msg) => { try { ref.current?.contentWindow?.postMessage(msg, ORIGIN); } catch { /* not loaded yet */ } };
 
   useEffect(() => {
