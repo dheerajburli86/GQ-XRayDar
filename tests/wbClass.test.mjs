@@ -1,3 +1,5 @@
+import { addClassGroups } from "../engine/wbClass.js";
+import { GroupAccumulator } from "../engine/glocom.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { IndexBuilder, parseScope, parseIndexKey, levelOf, scopeName, wbName, flatName } from "../engine/indexEngine.js";
@@ -109,4 +111,14 @@ test("GQ Class industry with sectors ignored: one index per industry, a stock on
   const top = ww.find((g) => g.parentKey === "C:India|A" && g.childType === "wbFlatIndustry");
   assert.equal(top.children.find((c) => c.key === "Gas").weights[0], 75);
   assert.equal(ww.find((g) => g.parentKey === "C:India|A:Gas").children[0].weights[0], 100);
+});
+
+test("LOCOM groups from the owner's file: once per industry and sector, others left out", () => {
+  const acc = { industry: new GroupAccumulator(["2026-12-22"]), sector: new GroupAccumulator(["2026-12-22"]) };
+  addClassGroups(acc, { wbSource: "workbook", wbSector: "Healthcare", wbIndustry: "API", wbAlso: "Chemicals > API" }, [{ w: 0.1, m6: 0.2, y: 0.3 }], 100);
+  addClassGroups(acc, { wbSource: "crosswalk", wbSector: "Healthcare", wbIndustry: "API" }, [{ w: 0.5, m6: 0.5, y: 0.5 }], 100);
+  const ind = acc.industry.history(1), sec = acc.sector.history(1);
+  assert.equal(ind.groups.API.n[0], 1);
+  assert.equal(ind.groups.API.w[0], 0.1);
+  assert.deepEqual(Object.keys(sec.groups).sort(), ["Chemicals", "Healthcare"]);
 });

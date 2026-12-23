@@ -28,6 +28,7 @@ import { scoreSetup } from "./scoring.js";
 import { buildFlat } from "./screenRow.js";
 import { securityIssues, applyCorporateActions, removeBadPrints, shareBreaks, cutAtTickerReuse } from "./quality.js";
 import { BacktestAccumulator } from "./backtest.js";
+import { addClassGroups, wbPlacementsOf } from "./wbClass.js";
 import { GroupAccumulator, checkpointReturns, rateGlocom, groupMoves, weekEnds } from "./glocom.js";
 import { UNCLASSIFIED } from "./classification.js";
 import { houseSymbol } from "./houseSymbol.js";
@@ -266,6 +267,9 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
     const accC = { industry: new GroupAccumulator(ckC), sector: new GroupAccumulator(ckC) };
     const accCW = { industry: new GroupAccumulator(ckW), sector: new GroupAccumulator(ckW) };
     const latestRet = new Map();
+    // India also gets LOCOM groups from the owner's classification file alone (2026-12-23), kept as "C:India GQ"
+    const gqC = country === "India" ? { industry: new GroupAccumulator(ckC), sector: new GroupAccumulator(ckC) } : null;
+    const gqW = country === "India" ? { industry: new GroupAccumulator(ckW), sector: new GroupAccumulator(ckW) } : null;
     const secOfId = new Map(stocks.map((x) => [x.sec.id, x.sec]));
     for (const s of stocks) {
       const { sec } = s;
@@ -303,6 +307,11 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
         accGW.industry.add(sec.gicsIndustryGroup && sec.gicsIndustryGroup !== UNCLASSIFIED ? sec.gicsIndustryGroup : sec.industryGroup, rgW, gw);
         accGW.sector.add(sec.gicsSector || sec.sector, rgW, gw); accGW.country.add(country, rgW, gw);
         if (rc[rc.length - 1]) latestRet.set(sec.id, rc[rc.length - 1]);
+      }
+      if (gqC && isStock(sec) && wbPlacementsOf(sec).length) {
+        const gw = capNow || capOf(sec) || null;
+        addClassGroups(gqC, sec, checkpointReturns(b.time, cc, ckC), gw);
+        addClassGroups(gqW, sec, checkpointReturns(b.time, cc, ckW), gw);
       }
       const f = funds.get(sec.id);
       const fm = f ? fundamentalMetrics(f, b.close[b.time.length - 1] / sec.currencyDivisor, fxToReported(fx, sec, f, T)) : null;
@@ -371,6 +380,10 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
     applyGlocom(country, snaps, secOfId, latestRet, accC, glocomGroups);
     glocomWeekly[`C:${country}|industry`] = accCW.industry.history(METHODOLOGY.glocom.minGroupStocks);
     glocomWeekly[`C:${country}|sector`] = accCW.sector.history(METHODOLOGY.glocom.minGroupStocks);
+    if (gqC) for (const lv of ["industry", "sector"]) {
+      glocomGroups[`C:India GQ|${lv}`] = gqC[lv].history(METHODOLOGY.glocom.minGroupStocks);
+      glocomWeekly[`C:India GQ|${lv}`] = gqW[lv].history(METHODOLOGY.glocom.minGroupStocks);
+    }
     const fpct = fundamentalPercentiles(snaps.map((x) => ({ id: x.id, f: x.f })));
     for (const x of snaps) {
       const sec = secOf.get(x.id);

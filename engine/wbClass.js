@@ -18,3 +18,10 @@ export function inWbScope(sec, p) {
   if (!p?.wb) return true;
   return wbPlacementsOf(sec).some(([s, i]) => wbName(s) === p.wb && (!p.industry || wbName(i) === p.industry));
 }
+
+/** Adds one stock to the owner's-file LOCOM groups: every industry and sector the file puts it in, once each. */
+export function addClassGroups(acc, sec, rets, cap) {
+  const places = wbPlacementsOf(sec);
+  for (const i of new Set(places.map(([, x]) => flatName(x)).filter(Boolean))) acc.industry.add(i, rets, cap);
+  for (const x of new Set(places.map(([x]) => wbName(x)).filter(Boolean))) acc.sector.add(x, rets, cap);
+}
