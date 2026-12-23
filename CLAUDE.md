@@ -1107,3 +1107,8 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - `engine/rsGloLoc.js` is a port of the specification's Python and must stay one: no changed thresholds, order of tests, buffers or NaN handling. Tests `tests/rsGloLoc.test.mjs` (his checklist + a replay of both golden files in `tests/fixtures/rsgl_golden_*.csv`). Page `rsgloloc` and `GET /api/rsgloloc?s=`, in-house only.
 - Layer 1 (India / US / Global sectors, countries) runs on `tas_glocom_weekly`, last COMPLETE week only. His inputs were our own weekly export of about 19-21 Dec; the nightly engine rewrites that history, so CAGRs differ from his targets (23 Dec: India 25.97 vs 26.33, US 16.94 vs 17.51, Global 17.41 vs 18.02, countries 10.84 vs 12.97). Exact reconciliation needs his three CSVs (6.1 / 6.2 / 6.3). Never state that the targets are reproduced until they are.
 - Layer 2 (three Sectors & Stocks strategies) is coded and unit tested but NOT run: the sector stock lists and the code of `compute_stock_rs_pipeline` are not in the specification (written from its words in 3.1; a stock's rows end at its last price, an assumption to confirm). Do not invent the lists.
+
+## Point 45 and 44h follow-up (added 2026-12-23)
+
+- **45c local vs FX**: `realisedSplit` and `fxReturnSplit` in `engine/currencyView.js` (tests `tests/currencyView.test.mjs`). The local-currency return is the holdings-only TWR with every exchange rate held at its first-day level; `(1+base) = (1+local) x (1+fx)`. Cash is left out of both sides.
+- **Analyst column panes**: `.anl-col .anl-head + .anl-pane { border-top: 0 }` — `:first-of-type` never matched (the head is the first div), so every tile cut 3px off its last pane.

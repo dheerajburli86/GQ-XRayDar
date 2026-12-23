@@ -26,7 +26,7 @@ import { MarketBadge } from "../components/Live.jsx";
 import { IMB_V7_NAME, IMB_V7_FILES } from "../lib/imbV7.js";
 import { HoldingButtons, HoldingPanel } from "../components/HoldingPanel.jsx";
 import { PortfolioTimeMachine } from "../components/PortfolioTimeMachine.jsx";
-import { currencySplit } from "../../engine/currencyView.js";
+import { currencySplit, realisedSplit, fxReturnSplit } from "../../engine/currencyView.js";
 import { TrailingStops, TslCell, useTrailingStops } from "../components/TrailingStops.jsx";
 import { marketOf } from "../../engine/intraday.js";
 import { majorCurrency } from "../../engine/fx.js";
@@ -187,6 +187,8 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
   const hold = useMemo(() => holdings(ledger, { quote, fxNow: (c) => fxAt(c, today()) }), [ledger, quotes, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt, cashAccount: pf.cashAccount === true }) : null), [txs, px, fxAt, pf.cashAccount]);
 
+  const foreignHeld = [...(px?.series.values() || [])].some((x) => majorCurrency(x.currency).major !== base);
+  const fxSplit = useMemo(() => (px && foreignHeld ? fxReturnSplit(txs, px.series, fxAt) : null), [txs, px, fxAt, foreignHeld]); // eslint-disable-line react-hooks/exhaustive-deps
   // benchmark in the base currency on the history's dates
   const bench = useMemo(() => {
     if (!hist?.dates.length || !pf.benchmark || !px?.series.get(pf.benchmark)) return null;
@@ -268,9 +270,9 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
       {tab !== "tx" && txs.length > 0 && !px && loading && <Loading what="prices" />}
       {tab === "holdings" && txs.length > 0 && <Holdings rows={rows} base={base} stops={stops} />}
-      {tab === "holdings" && txs.length > 0 && <CurrencyView rows={rows} base={base} />}
+      {tab === "holdings" && txs.length > 0 && <CurrencyView rows={rows} base={base} realised={ledger.realised} />}
       {tab === "tsl" && txs.length > 0 && <TrailingStops pf={pf} put={put} openRows={openRows} stops={stops} series={px?.series} />}
-      {tab === "perf" && hist && <Performance hist={hist} bench={bench} base={base} rows={rows} />}
+      {tab === "perf" && hist && <Performance hist={hist} bench={bench} base={base} rows={rows} split={fxSplit} />}
       {tab === "risk" && hist && <Risk hist={hist} bench={bench} base={base} value={t.value} openRows={openRows} series={px?.series} />}
       {tab === "alloc" && txs.length > 0 && <Allocation openRows={openRows} base={base} />}
       {tab === "income" && txs.length > 0 && <Income txs={txs} ledger={ledger} base={base} ccyOf={ccyOf} fxAt={fxAt} cost={t.cost} labelOf={labelOf} />}
@@ -433,9 +435,10 @@ function CashAccount({ put, cash, base, fxAt, pf, px, pfs, setPfs }) {
 }
 
 /** Falcon 45c: profit split into the share's own move and the currency's move, plus every currency kept as it trades. */
-function CurrencyView({ rows, base }) {
+function CurrencyView({ rows, base, realised }) {
   const s = useMemo(() => currencySplit(rows), [rows]);
-  if (!s.byCurrency.length) return null;
+  const sold = useMemo(() => realisedSplit(realised), [realised]);
+  if (!s.byCurrency.length && !sold.costBase) return null;
   const pct = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${(v * 100).toFixed(2)}%`);
   const t = s.total;
   return (
@@ -447,6 +450,7 @@ function CurrencyView({ rows, base }) {
         <Kpi label={`Currency move (${base})`} value={<M v={t.fxBase} c={base} sign />} sub={pct(t.fxPct)} cls={signClass(t.fxBase)} />
         <Kpi label={`Unrealised (${base})`} value={<M v={t.unrealBase} c={base} sign />} sub={pct(t.totalPct)} cls={signClass(t.unrealBase)} />
       </div>
+      {Math.abs(sold.fxBase) > 0.005 && <div className="small">Sold shares: share move <b><M v={sold.priceBase} c={base} sign /></b> + currency move <b><M v={sold.fxBase} c={base} sign /></b> = realised profit <b><M v={sold.total} c={base} sign /></b>.</div>}
       <div className="mincols"><DataTable exportName="portfolio_by_currency" title="By trading currency (not converted)" rows={s.byCurrency.map((g) => ({ ...g, id: g.currency }))} pageSize={20} columns={[
         { key: "currency", label: "Currency", value: (r) => r.currency },
         { key: "holdings", label: "Holdings", num: true, value: (r) => r.holdings },
@@ -484,7 +488,7 @@ function Holdings({ rows, base, stops }) {
   );
 }
 
-function Performance({ hist, bench, base, rows }) {
+function Performance({ hist, bench, base, rows, split }) {
   const [view, setView] = useState("growth");
   const dates = hist.dates;
   const end = dates[dates.length - 1];
@@ -517,6 +521,16 @@ function Performance({ hist, bench, base, rows }) {
         </div>
         <TvChart height={360} series={view === "growth" ? seriesGrowth : seriesValue} legend hoverNames rangeKey={`${view}|${dates[0]}|${end}`} downloadName="portfolio_performance" />
       </div>
+      {split && split.fx != null && Math.abs(split.fx) > 0.00005 && (
+        <div className="card stack" style={{ gap: 6 }}>
+          <h3 style={{ margin: 0 }}>Share Return vs Currency Return</h3>
+          <div className="small muted">Holdings only (cash left out), {split.from} to {split.to}, time-weighted. The local-currency return holds every exchange rate where it was on the first day; the currency return is what the exchange rates added or took away. The two compound to the return in {base}.</div>
+          <div className="kpis">
+            <Kpi label="Return in local currencies" value={<P v={split.local} d={2} />} />
+            <Kpi label="Currency effect" value={<P v={split.fx} d={2} />} />
+            <Kpi label={`Return in ${base}`} value={<P v={split.base} d={2} />} />
+          </div>
+        </div>)}
       <div className="card">
         <h3>Returns by Period</h3>
         <table className="tbl"><thead><tr><th></th>{periods.map(([l]) => <th key={l} className="num">{l}</th>)}<th className="num">Since start</th><th className="num">Per year</th></tr></thead>

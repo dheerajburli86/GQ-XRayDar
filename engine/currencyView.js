@@ -4,7 +4,9 @@
 //   FX effect (base)    = cost in local x today's rate - cost in base          (what the currency did to the money put in)
 // price + FX = unrealised profit in base, exactly (the `fxEffect` column of `holdings()` is the same number).
 // The transaction-currency view keeps every holding in the currency it trades in and adds nothing across currencies.
-export const CURRENCY_VIEW_VERSION = 1;
+import { valueHistory } from "./portfolio.js";
+
+export const CURRENCY_VIEW_VERSION = 2;
 
 const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 
@@ -39,4 +41,30 @@ export function currencySplit(rows) {
     total: { costBase, mvBase, priceBase, fxBase, unrealBase: priceBase + fxBase,
       pricePct: costBase > 0 ? priceBase / costBase : null, fxPct: costBase > 0 ? fxBase / costBase : null, totalPct: costBase > 0 ? (priceBase + fxBase) / costBase : null },
   };
+}
+
+/** Sold lots split the same way: the exchange rate on the sale date against the rate the money went in at. The two add up to the realised profit. */
+export function realisedSplit(realised) {
+  let priceBase = 0, fxBase = 0, costBase = 0;
+  for (const l of realised || []) {
+    const fxSell = l.proceedsLocal ? l.proceedsBase / l.proceedsLocal : l.costLocal ? l.costBase / l.costLocal : null;
+    if (!(fxSell > 0)) continue;
+    priceBase += l.gainLocal * fxSell; fxBase += l.costLocal * fxSell - l.costBase; costBase += l.costBase;
+  }
+  return { priceBase, fxBase, total: priceBase + fxBase, costBase };
+}
+
+/**
+ * Time-weighted return of the HOLDINGS (cash, deposits and withdrawals left out), twice: at each day's exchange rates, and with every
+ * rate held at its level on the first day. The second is the local-currency return; (1 + base) = (1 + local) x (1 + currency).
+ * series: Map(ref -> {time, close, currency}); fxAt(ccy, date) -> base per unit.
+ */
+export function fxReturnSplit(txs, series, fxAt) {
+  const trades = (txs || []).filter((t) => t.type !== "cash_in" && t.type !== "cash_out");
+  const base = valueHistory(trades, series, { fxAt, cashAccount: false });
+  if (!base.dates.length) return null;
+  const first = base.dates[0];
+  const local = valueHistory(trades, series, { fxAt: (c, d) => fxAt(c, first) ?? fxAt(c, d), cashAccount: false });
+  const b = base.twr.at(-1) - 1, l = local.twr.at(-1) - 1;
+  return { from: first, to: base.dates.at(-1), base: b, local: l, fx: 1 + l !== 0 ? (1 + b) / (1 + l) - 1 : null };
 }

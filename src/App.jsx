@@ -468,10 +468,10 @@ function Shell() {
               const anyOn = ks.some((k) => k.on);
               const showOff = openNav[`${p}:off`];
               const agentRow = p === "market" && feat.agentTab && !collapsed ? (
-                <button key="agent-nav" type="button" className="navitem nav-agent" onClick={() => openAgent()} title="Ask the GQ Agent">
+                <div key="agent-nav" role="button" tabIndex={0} className="navitem nav-agent" onClick={() => openAgent()} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openAgent(); } }} title="Ask the GQ Agent">
                   <span className="nav-no">{++navNo}.</span><span className="ic">✦</span><span className="lbl">{titleCase("GQ Agent")}</span>
                   <span className="navtools"><button className="nav-i" type="button" aria-label="What is the GQ Agent?" onMouseEnter={(e) => navHelp(e, "assistant", "GQ Agent", true)} onClick={(e) => { e.stopPropagation(); navHelp(e, "assistant", "GQ Agent", false); }}>ⓘ</button></span>
-                </button>) : null;
+                </div>) : null;
               return (
                 <Fragment key={p}>
                 <div {...dnd} className={`navparent ${isOpen ? "open" : ""} ${dnd.className || ""}`}>
