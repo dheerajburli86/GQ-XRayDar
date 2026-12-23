@@ -293,7 +293,7 @@ function Player({ d, route, tour, prefs, setPrefs, onClose }) {
       if (!s.end) for (let k = 0; k < (s.target?.startsWith("title") ? 40 : 22) && on && !el; k++) { el = findTarget(fill(s.target)); if (!el) { const p = steps[i - 1]; if (k === 3 && s.target?.includes(".dropdown") && p?.act?.startsWith("type ")) { const f = findTarget(fill(p.target)); if (f) { f.blur(); typeInto(f, fill(p.act.slice(5))); } } await wait(180); } }
       if (!on) return;
       elRef.current = el;
-      if (!el) { setBox(null); setHand(null); setMiss(!s.end && !!s.target && s.target !== "-"); return; }
+      if (!el) { setBox(null); setHand(null); setMiss(!s.end && !!s.target && s.target !== "-" && !acted.current.has(i)); return; } // pressed and gone: it did its job
       const r0 = el.getBoundingClientRect(), H = innerHeight;
       if (r0.top < 90 || r0.bottom > H - 40) el.scrollIntoView({ block: r0.height > H * 0.6 ? "start" : "center", behavior: calm() ? "auto" : "smooth" });
       await wait(calm() ? 30 : 380);
@@ -357,7 +357,9 @@ function Player({ d, route, tour, prefs, setPrefs, onClose }) {
   const cardRef = useRef(null);
   const [size, setSize] = useState({ w: 380, h: 230 });
   useEffect(() => { const e = cardRef.current; if (e) { const r = { w: e.offsetWidth, h: e.offsetHeight }; if (Math.abs(r.w - size.w) > 2 || Math.abs(r.h - size.h) > 2) setSize(r); } }); // eslint-disable-line react-hooks/exhaustive-deps
-  const pos = useMemo(() => placeCard(box, size), [box, size]);
+  // typing opens a list under the box: keep the card off it
+  const listH = s.act?.startsWith("type ") ? 300 : 0;
+  const pos = useMemo(() => placeCard(box && listH ? { ...box, h: box.h + listH } : box, size), [box, size, listH]);
   const look = box ? (Math.atan2(box.y + box.h / 2 - (pos.top + 30), box.x + box.w / 2 - (pos.left + 30)) * 180) / Math.PI : 0;
 
   return (
