@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Rebuilds engine/reference/indiaClassData.js from scripts/data/india_class_combined.csv
-(the owner's three classification files combined, 18 Dec 2026: the original India file, its extended copy and the 2 Dec file of 770 stocks).
+(the owner's three classification files combined, 18 Dec 2026: the original India file, its extended copy and the 2 Dec file of 770 stocks;
+197 ISINs skipped at first were added on 23 Dec, after the wrong ISINs in the database were corrected).
 A repeated ISIN = the stock sits in several places; the first row is its primary placement."""
 import csv, json, collections
 rows = list(csv.DictReader(open("scripts/data/india_class_combined.csv", encoding="utf-8")))
