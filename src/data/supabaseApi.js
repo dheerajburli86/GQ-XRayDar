@@ -265,8 +265,8 @@ export function createSupabaseApi(url, key) {
   };
   // Wrap the read methods in the caches above. Answers are shared between callers, so pages
   // must treat them as read-only (they already do: every page copies before changing anything).
-  const PERSIST = ["indexSeries", "breadth", "rotation", "glocomGroups", "ww", "ewcw", "backtestSummary", "wwGroups", "breadthKeys", "rotationScopes", "glocomScopes", "fxSeries"];
-  const MEMORY = ["fundamentals", "extraList", "indexSets", "extraSeries", "snapshot", "bars", "events", "etiRows", "membership", "membershipDates", "fxSummary", "corporateActions", "issues"];
+  const PERSIST = ["indexSeries", "breadth", "rotation", "glocomGroups", "ww", "ewcw", "backtestSummary", "breadthKeys", "rotationScopes", "fxSeries"];
+  const MEMORY = ["glocomScopes", "wwGroups", "fundamentals", "extraList", "indexSets", "extraSeries", "snapshot", "bars", "events", "etiRows", "membership", "membershipDates", "fxSummary", "corporateActions", "issues"];
   for (const name of [...PERSIST, ...MEMORY]) {
     const fn = api[name], persist = PERSIST.includes(name);
     api[name] = (...args) => cached(`${name}:${JSON.stringify(args)}`, () => withRetry(() => fn(...args)), { persist });
