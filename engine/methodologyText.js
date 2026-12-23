@@ -5,7 +5,7 @@ export const SOURCES = [
   { what: "Other countries' prices", from: "Financial Modeling Prep (FMP)", when: "Once a day, after the close", note: "No live prices." },
   { what: "Indian company accounts", from: "CMIE Prowess (yearly and quarterly, the company alone)", when: "When a new file is loaded: now up to June 2026", note: "Standalone: a group's subsidiaries are not included, so figures can be lower than on sites that show consolidated accounts." },
   { what: "Indian quarterly results", from: "NSE filings by the companies themselves", when: "Every 15 minutes in the day", note: "Consolidated when the company files it. From January 2025. Companies listed only on BSE are not covered." },
-  { what: "US and other company accounts", from: "FMP", when: "Not being refreshed since 27 October 2026", note: "Share counts used for market caps come from the same source." },
+  { what: "US and other company accounts", from: "FMP", when: "Last refreshed on 22 December 2026; not yet every night", note: "Share counts used for market caps come from the same source." },
   { what: "Market capitalisation", from: "Number of shares × latest close", when: "Every day", note: "India: share count as of 30 September 2026 (CMIE), moved for later splits and bonus issues. New share issues since then are not in it." },
   { what: "Delivery (India)", from: "NSE and BSE end-of-day files", when: "Every evening", note: "Both exchanges added together." },
   { what: "Futures and options (India)", from: "NSE end-of-day files; live figures through Kite", when: "Live in market hours, stored every evening", note: "Open interest is published by the exchange. Implied volatility and Greeks are our own calculation." },
