@@ -40,11 +40,11 @@ export function SignalCard({ c, n = 6 }) {
   const [all, setAll] = useState(false);
   const list = all ? c.items.slice(0, 200) : c.items.slice(0, n);
   return (
-    <div className="card" style={{ margin: 0, borderTop: `3px solid ${EDGE[c.tone]}` }}>
+    <div className="card" style={{ margin: 0, minWidth: 0, borderTop: `3px solid ${EDGE[c.tone]}` }}>
       <div className="row between"><b>{c.title}</b><span className="badge">{c.items.length}</span></div>
       <div className="small muted" style={{ margin: "2px 0 4px" }}>{c.rule}{c.date ? ` · ${c.date}` : ""}</div>
-      <div style={{ maxHeight: all ? 360 : undefined, overflowY: all ? "auto" : undefined }}><table className="tbl"><tbody>{list.map((i) => (
-        <tr key={i.id}><td style={{ width: 24 }}><AddToWatchlist sec={i.sec} /></td><td><StockLink sec={i.sec} /></td><td className="small muted">{(i.sec.name || "").slice(0, 24)}</td><td className="num small">{i.value ?? (i.ret != null ? <Pct v={i.ret} /> : "")}</td></tr>))}</tbody></table></div>
+      <div style={{ maxHeight: all ? 360 : undefined, overflowY: all ? "auto" : undefined }}><table className="tbl" style={{ width: "100%" }}><tbody>{list.map((i) => (
+        <tr key={i.id}><td style={{ width: 24 }}><AddToWatchlist sec={i.sec} /></td><td><StockLink sec={i.sec} /></td><td className="small muted" style={{ width: "100%", maxWidth: 0 }} title={i.sec.name}>{i.sec.name || ""}</td><td className="num small">{i.value ?? (i.ret != null ? <Pct v={i.ret} /> : "")}</td></tr>))}</tbody></table></div>
       {c.items.length > n && <button className="btn sm" style={{ marginTop: 6 }} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${c.items.length}`}</button>}
     </div>
   );

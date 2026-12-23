@@ -23,7 +23,7 @@ export default function Signals({ route }) {
         <Select label="Only my stocks" value={wl} onChange={(v) => setWl(v || "")} allowEmpty="Every company" options={[{ value: "*", label: "All my watchlists" }, ...Object.entries(wls || {}).map(([k, l]) => ({ value: k, label: l.name }))]} />
       </PageHead>
       {!cards.length ? <Empty>{wl ? "Nothing new for the stocks on your watchlists today." : "Nothing matched in the latest data."}</Empty>
-        : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,330px),1fr))", gap: 10, marginTop: 10 }}>{cards.map((c) => <SignalCard key={c.key} c={c} />)}</div>}
+        : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,calc(330px * var(--fs, 1))),1fr))", gap: 10, marginTop: 10 }}>{cards.map((c) => <SignalCard key={c.key} c={c} />)}</div>}
       <p className="legend-note">Each card is one fixed rule on the stored data, printed under its title. A signal says what happened, not what will happen, and is not advice. The largest companies come first.</p>
     </div>
   );

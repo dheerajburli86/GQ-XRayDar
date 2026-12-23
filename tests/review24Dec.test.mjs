@@ -42,3 +42,22 @@ test("outside members get dates, not empty objects", async () => {
   const { stripGlocom } = await import("../engine/audienceFilter.js");
   assert.deepEqual(stripGlocom({ at: new Date("2026-12-24T03:00:00Z"), rows: [{ glocom: 1, d: new Date("2026-01-01T00:00:00Z") }] }), { at: "2026-12-24T03:00:00.000Z", rows: [{ d: "2026-01-01T00:00:00.000Z" }] });
 });
+
+test("a quarter with no balance sheet or cash flow is not read as zero debt or half a year of cash", async () => {
+  const { fundamentalMetrics } = await import("../engine/fundamentals.js");
+  const { valuationRatios, statementTable } = await import("../engine/valuation.js");
+  const d = ["2026-06-30", "2026-03-31", "2025-12-31", "2025-09-30"];
+  const f = { reported_currency: "INR",
+    income_statement_q: d.map((date) => ({ date, revenue: 100, netIncome: 10, operatingIncome: 15, ebitda: 20, epsDiluted: 1, weightedAverageShsOutDil: 10 })),
+    income_statement: [{ date: "2026-03-31", revenue: 380, netIncome: 36 }],
+    balance_sheet_q: d.map((date, i) => (i % 2 ? { date, totalAssets: 900, totalDebt: 200, totalStockholdersEquity: 400, cashAndCashEquivalents: 50 } : { date, totalAssets: 0, totalDebt: 0, totalStockholdersEquity: 430, cashAndCashEquivalents: 0 })),
+    balance_sheet: [{ date: "2026-03-31", totalAssets: 900, totalDebt: 200, totalStockholdersEquity: 400 }],
+    cash_flow_q: d.map((date, i) => (i === 3 ? { date, operatingCashFlow: 30, capitalExpenditure: -10, freeCashFlow: 20 } : { date, operatingCashFlow: 0, capitalExpenditure: 0, freeCashFlow: 0 })),
+    cash_flow: [{ date: "2026-03-31", operatingCashFlow: 70, capitalExpenditure: -32, freeCashFlow: 38 }] };
+  const m = fundamentalMetrics(f);
+  assert.equal(m.debtToEquity, 0.5); assert.equal(m.roe, 10); assert.equal(m.fcfTTM, 38); assert.equal(m.fcfMargin, 10);
+  const v = valuationRatios(f, { price: 40, priceCurrency: "INR" });
+  assert.equal(v.netDebtEbitda != null || v.pb === 1, true); assert.equal(v.pFcf, r2(400 / 38));
+  assert.deepEqual(statementTable(f, "balance", "quarter").periods, ["2026-03-31", "2025-09-30"]);
+});
+const r2 = (x) => Math.round(x * 100) / 100;

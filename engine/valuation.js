@@ -3,7 +3,9 @@
 // else the latest annual year). No vendor ratio is taken as given. A ratio whose inputs are missing, or whose
 // denominator is not positive, is null: never zero, never a guess.
 
-export const VALUATION_VERSION = 2;
+import { latestBalance, fourCashQuarters, realBalances, realCashFlows } from "./statements.js";
+
+export const VALUATION_VERSION = 3;
 const num = (v) => (v == null || v === "" ? null : Number.isFinite(+v) ? +v : null);
 const desc = (a) => [...(a || [])].filter((p) => p && p.date).sort((x, y) => (x.date < y.date ? 1 : -1));
 const r2 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
@@ -19,8 +21,7 @@ const ratio = (a, b) => (a != null && b != null && b > 0 ? r2(a / b) : null);
 export function valuationRatios(f, q = {}) {
   if (!f) return null;
   const iq = desc(f.income_statement_q), ia = desc(f.income_statement);
-  const bq = desc(f.balance_sheet_q), ba = desc(f.balance_sheet);
-  const cq = desc(f.cash_flow_q), ca = desc(f.cash_flow);
+  const cq = fourCashQuarters(f), ca = realCashFlows(f.cash_flow);
   const useQ = iq.length >= 4;
   const cur = f.reported_currency || iq[0]?.reportedCurrency || ia[0]?.reportedCurrency || null;
   const out = { basis: useQ ? "TTM (last 4 quarters)" : "Latest annual", asOf: (useQ ? iq[0] : ia[0])?.date || null, currency: cur, notes: [] };
@@ -28,10 +29,10 @@ export function valuationRatios(f, q = {}) {
   const rev = flow(iq, ia, "revenue"), ni = flow(iq, ia, "netIncome"), ebitda = flow(iq, ia, "ebitda");
   const opInc = flow(iq, ia, "operatingIncome"), intExp = flow(iq, ia, "interestExpense");
   const eps = useQ ? sum4(iq, "epsDiluted") ?? sum4(iq, "eps") : num(ia[0]?.epsDiluted ?? ia[0]?.eps);
-  const useQc = cq.length >= 4 && useQ;
+  const useQc = !!cq && useQ;
   const fcf = useQc ? sum4(cq, "freeCashFlow") : num(ca[0]?.freeCashFlow);
   const divPaid = useQc ? sum4(cq, "commonDividendsPaid") ?? sum4(cq, "dividendsPaid") : num(ca[0]?.commonDividendsPaid ?? ca[0]?.dividendsPaid);
-  const bs = bq[0] || ba[0];
+  const bs = latestBalance(f);
   const equity = num(bs?.totalStockholdersEquity ?? bs?.totalEquity), debt = num(bs?.totalDebt);
   const cash = num(bs?.cashAndShortTermInvestments ?? bs?.cashAndCashEquivalents);
   const minority = num(bs?.minorityInterest) || 0;
@@ -69,7 +70,8 @@ const LINES = {
 /** A statement as a table: periods newest first (up to n), one row per line that has at least one value. */
 export function statementTable(f, kind, period = "annual", n = 5) {
   const key = { income: "income_statement", balance: "balance_sheet", cash: "cash_flow" }[kind];
-  const rows = desc(f?.[period === "quarter" ? `${key}_q` : key]).slice(0, n);
+  const src = f?.[period === "quarter" ? `${key}_q` : key];
+  const rows = (kind === "balance" ? realBalances(src) : kind === "cash" ? realCashFlows(src) : desc(src)).slice(0, n); // periods without a statement are left out, not shown as 0
   const lines = LINES[kind].map(([k, label]) => ({ key: k, label, values: rows.map((p) => num(p[k])) })).filter((l) => l.values.some((v) => v != null));
   return { periods: rows.map((p) => p.date), currency: f?.reported_currency || rows[0]?.reportedCurrency || null, lines };
 }

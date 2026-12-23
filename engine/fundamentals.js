@@ -5,6 +5,8 @@
 // Every ratio is computed from reported figures here, never taken from a
 // vendor's pre-computed field, and each carries the period it came from.
 
+import { latestBalance, fourCashQuarters, realCashFlows } from "./statements.js";
+
 const num = (v) => (v == null || v === "" ? null : Number.isFinite(+v) ? +v : null);
 const byDateDesc = (a) => [...(a || [])].filter((p) => p && p.date).sort((x, y) => (x.date < y.date ? 1 : -1));
 const pct = (a, b) => (a != null && b != null && b !== 0 ? ((a - b) / Math.abs(b)) * 100 : null);
@@ -22,8 +24,7 @@ const ttm = (rows, k, off = 0) => {
 export function fundamentalMetrics(f, price = null, fxToReported = 1) {
   if (!f) return null;
   const iq = byDateDesc(f.income_statement_q), ia = byDateDesc(f.income_statement);
-  const bq = byDateDesc(f.balance_sheet_q), ba = byDateDesc(f.balance_sheet);
-  const cq = byDateDesc(f.cash_flow_q), ca = byDateDesc(f.cash_flow);
+  const cq = fourCashQuarters(f), ca = realCashFlows(f.cash_flow);
   const out = { asOf: iq[0]?.date || ia[0]?.date || null, basis: iq.length >= 4 ? "TTM (quarterly)" : "Annual", currency: f.reported_currency || iq[0]?.reportedCurrency || ia[0]?.reportedCurrency || null };
 
   // growth: latest quarter vs the same quarter a year earlier; acceleration vs the prior quarter's YoY
@@ -53,12 +54,14 @@ export function fundamentalMetrics(f, price = null, fxToReported = 1) {
     const rev4 = ttm(iq, "revenue", 4), op4 = ttm(iq, "operatingIncome", 4);
     out.operatingMarginChange = rev && rev4 && op4 != null ? r2((op / rev - op4 / rev4) * 100) : null;
   }
-  const bs = bq[0] || ba[0];
+  const bs = latestBalance(f);
   const eq = num(bs?.totalStockholdersEquity), debt = num(bs?.totalDebt);
   out.roe = eq && eq > 0 && ni != null ? r2((ni / eq) * 100) : null;
   out.debtToEquity = eq && eq > 0 && debt != null ? r2(debt / eq) : null;
-  const fcf = cq.length >= 4 ? ttm(cq, "freeCashFlow") : num(ca[0]?.freeCashFlow);
-  out.fcfMargin = rev && fcf != null ? r2((fcf / rev) * 100) : null;
+  const fcf = cq ? ttm(cq, "freeCashFlow") : num(ca[0]?.freeCashFlow);
+  // a full year's cash flow is compared with that same year's sales
+  const fcfRev = cq ? rev : num(ia.find((p) => p.date === ca[0]?.date)?.revenue) ?? rev;
+  out.fcfMargin = fcfRev && fcf != null ? r2((fcf / fcfRev) * 100) : null;
   out.epsTTM = eps != null ? r2(eps) : null; out.operatingIncomeTTM = op; out.fcfTTM = fcf ?? null;
   out.totalDebt = debt; out.equity = eq ?? null; out.cash = num(bs?.cashAndCashEquivalents ?? bs?.cashAndShortTermInvestments);
   out.currentRatio = num(bs?.totalCurrentLiabilities) ? r2(num(bs?.totalCurrentAssets) / num(bs.totalCurrentLiabilities)) : null;

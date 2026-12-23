@@ -74,7 +74,7 @@ function Filed() {
       {loading && !data ? <Loading what="results" /> : <div className="small">{rows.length} results · <span className="pos">{up} better than a year ago</span> · <span className="neg">{down} worse</span></div>}
       {!loading && !rows.length && <Empty>No results filed in this period. Most companies report from mid-January, mid-April, mid-July and mid-October; pick a longer period above.</Empty>}
       {view === "cards" ? <>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,330px),1fr))", gap: 10 }}>{byCap.slice(0, shown).map((r) => <ResultCard key={`${r.symbol}${r.qe}`} r={r} sec={d.secById.get(r.id)} />)}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,calc(330px * var(--fs, 1))),1fr))", gap: 10 }}>{byCap.slice(0, shown).map((r) => <ResultCard key={`${r.symbol}${r.qe}`} r={r} sec={d.secById.get(r.id)} />)}</div>
         {rows.length > shown && <button className="btn" onClick={() => setShown(shown + 48)}>Show more ({rows.length - shown} left)</button>}
       </> : rows.length > 0 && <DataTable title="Results Filed" exportName="india_results" tableId="results" rows={rows} rowKey={(r) => `${r.symbol}${r.qe}`} pageSize={50} initialSort={{ key: "at", dir: "desc" }} columns={[
         { key: "at", label: "Filed", w: 100, value: (r) => r.at, render: (r) => <span>{r.at.slice(0, 10)} <span className="muted">{r.at.slice(11, 16)}</span></span> },

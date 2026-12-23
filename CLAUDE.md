@@ -1142,3 +1142,5 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - `stripGlocom` keeps values with `toJSON` (dates): before this every date an outside member received was `{}`. API tokens of outside members are stripped too.
 - `tas_extra_series` freshness checks must ignore `GQ%` symbols (the index-set jobs touch the same table).
 - "Today" in the browser is `localToday()` (src/lib/today.js), on the server `istDate()`; `toISOString().slice(0,10)` is yesterday in India until 05:30.
+- **Provider zero rows** (`engine/statements.js`): FMP fills a quarter it has no statement for with zeros (India's June / December balance sheets and cash flows). Always take the balance sheet from `latestBalance(f)` and four-quarter cash flow from `fourCashQuarters(f)`; reading row 0 gave 79% of Indian stocks a debt / equity of 0.
+- Large text (the owner uses 22 px): size boxes with `var(--fs)`, and put a plain `table.tbl` in a card (it scrolls there).
