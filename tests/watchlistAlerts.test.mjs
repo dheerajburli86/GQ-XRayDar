@@ -32,3 +32,10 @@ test("1% steps: +1, +2, +3 and -1, -2 each have their own key", () => {
   assert.deepEqual(k(2.0), ["move:2026-12-14:up:2"]);
   assert.deepEqual(k(-3.7), ["move:2026-12-14:down:3"]);
 });
+
+test("one event per filing, with its kind and document", async () => {
+  const { filingEvents, describeWatchRule: words } = await import("../server/lib/watchlistAlerts.mjs");
+  const [e] = filingEvents([{ id: "12", at: "2026-12-22 18:01:00", cat: "Order won", text: "X  has\ninformed", url: "https://nse/a.pdf" }]);
+  assert.deepEqual([e.key, e.asOf, e.text], ["filing:12", "2026-12-22", "Order won: X has informed https://nse/a.pdf"]);
+  assert.match(words({ events: { filing: true } }, "L"), /important filing/);
+});

@@ -14,6 +14,7 @@ export const WL_EVENT_LABEL = {
   stop: "Hits the stop set on the list",
   high52: "Makes a new 52-week high",
   low52: "Makes a new 52-week low",
+  filing: "Makes an important company filing (India, NSE)",
 };
 const DEFAULT_EVENTS = { move: 1, target: true, stop: true, high52: false, low52: false };
 
@@ -41,7 +42,7 @@ export function WatchlistAlertPanel({ wlId, wlName, compact = false }) {
           <input type="checkbox" checked={ev.move > 0} onChange={(e) => setEv("move", e.target.checked ? 1 : 0)} /> {WL_EVENT_LABEL.move}
           <input type="number" min="0.5" max="50" step="0.5" value={ev.move > 0 ? ev.move : 1} disabled={!(ev.move > 0)} onChange={(e) => setEv("move", Math.max(0.5, +e.target.value || 1))} style={{ width: 56 }} />% step of the day's move (1 = +1%, +2%, +3% … and −1%, −2% …)
         </label>
-        {["target", "stop", "high52", "low52"].map((k) => <Check key={k} checked={!!ev[k]} onChange={(v) => setEv(k, v)}>{WL_EVENT_LABEL[k]}</Check>)}
+        {["target", "stop", "high52", "low52", "filing"].map((k) => <Check key={k} checked={!!ev[k]} onChange={(v) => setEv(k, v)}>{WL_EVENT_LABEL[k]}</Check>)}
       </div>
       {on && compact && <AlertBotsPanel only="watch" />}
       <div className="small muted">

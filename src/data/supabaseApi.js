@@ -26,6 +26,7 @@ export function createSupabaseApi(url, key) {
   // Pages are fetched in parallel (PostgREST caps a response at PAGE rows, so a 29k-row table is 29 requests).
   // The first page also returns the row count; the rest go out PAR at a time and are joined in order.
   const PAR = 8;
+  let mfCache = null;
   let perfCache = null; // ETF performance, ~4,800 rows: one read per 30 minutes
   async function all(table, select, build = (q) => q, order = null) {
     const page = async (from, count) => {
@@ -200,7 +201,41 @@ export function createSupabaseApi(url, key) {
     async breadth(key) { const r = await one(sb.from("tas_breadth").select("data").eq("scope_key", key).maybeSingle()); return r?.data || null; },
     async rotationScopes() { return (await all("tas_rotation", "scope_key")).map((r) => r.scope_key); },
     async etiRows() { return all("tas_eti_characteristic", "company_id,characteristic,framework,isin,nse_symbol,bse_code,company_name,instrument_id,as_of,meets,value,note,method_version,synced_at", undefined, "company_id"); },
-    async etfAum() { try { return await all("tas_etf_info", "symbol,aum:info->aum"); } catch { return []; } },
+    async etfAum() {
+      const [us, ind] = await Promise.all([all("tas_etf_info", "symbol,universe,aum:info->aum").catch(() => []), all("tas_etf_aum", "symbol,aum_cr,aum_usd,period").catch(() => [])]);
+      return { other: us.filter((r) => r.universe !== "india_etfs"), india: ind };
+    },
+    // India mutual funds (AMFI): growth plans and ETFs in full, payout plans only for the asset totals; one fund's NAV history with its unit splits
+    async mfSchemes() {
+      if (mfCache && Date.now() - mfCache.at < 30 * 60_000) return mfCache.p;
+      const since = new Date(Date.now() - 21 * 86400_000).toISOString().slice(0, 10), base = "code,amc,typ,cat,name,fund,plan,opt,nav_date,aum_cr,aum_period";
+      const p = Promise.all([
+        all("tas_mf_scheme", `${base},is_etf,isin,nav,launch,min_amt,fund_aum_cr,ter,ter_date,r1d,r1w,r1m,r3m,r6m,r1y,r2y,r3y,r5y,r7y,r10y,r_all,vol1y,dd1y,first_date`, (q) => q.in("opt", ["Growth", "ETF"]).gte("nav_date", since), "code"),
+        all("tas_mf_scheme", base, (q) => q.in("opt", ["Payout", "Other"]).gte("nav_date", since), "code"),
+      ]).then(([a, b]) => [...a, ...b]).catch((e) => { mfCache = null; throw e; });
+      mfCache = { at: Date.now(), p };
+      return p;
+    },
+    // closes from about ten days before `from` for many stocks at once (forward tracking of a screen): Map id -> {time, close}
+    async closesSince(ids, from) {
+      const since = new Date(Date.parse(from) - 10 * 86400_000).toISOString().slice(0, 10), parts = [], out = new Map();
+      const real = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+      for (let i = 0; i < real.length; i += 40) parts.push(all("price_history", "instrument_id,date,close", (q) => q.in("instrument_id", real.slice(i, i + 40)).gte("date", since).not("close", "is", null).order("instrument_id"), "date"));
+      for (const rows of await Promise.all(parts)) for (const r of rows) { if (!(+r.close > 0)) continue; if (!out.has(r.instrument_id)) out.set(r.instrument_id, { time: [], close: [] }); const b = out.get(r.instrument_id); b.time.push(r.date); b.close.push(+r.close); }
+      return out;
+    },
+    // Indian company filings and bulk / block deals (NSE public files)
+    async filings({ since, cats = null, ids = null, limit = 6000 }) {
+      const get = (build) => all("tas_filing", "id,at,symbol,name,instrument_id,board,topic,cat,text,url", (q) => { let x = q.gte("at", since); if (cats) x = x.in("cat", cats); return build(x); }, "id");
+      if (!ids) return (await get((q) => q)).slice(-limit);
+      const parts = []; for (let i = 0; i < ids.length; i += 100) parts.push(get((q) => q.in("instrument_id", ids.slice(i, i + 100))));
+      return (await Promise.all(parts)).flat();
+    },
+    async deals(since) { return all("tas_deal", "id,d,kind,symbol,name,client,side,qty,price,value_cr,instrument_id", (q) => q.gte("d", since), "id"); },
+    async mfNav(code) {
+      const [nav, splits] = await Promise.all([all("tas_mf_nav", "d,nav", (q) => q.eq("code", code), "d"), all("tas_mf_split", "d,factor", (q) => q.eq("code", code), "d")]);
+      return { nav, splits };
+    },
     // Market Macro Analytics: month-end breadth and index closes (tas_macro_breadth / tas_macro_index, built by pg_cron)
     async macroBreadth(market) {
       const [breadth, index] = await Promise.all([

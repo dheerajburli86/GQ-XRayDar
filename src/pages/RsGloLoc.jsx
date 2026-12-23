@@ -26,13 +26,45 @@ export default function RsGloLoc() {
   );
 }
 
+const TIER = { 1: "Dual-Strong", 2: "Strong + Watch", 3: "Single-Strong", 4: "Watch", 5: "Fallback" };
+const short = (t) => t.replace(/\.NS$/, "");
+const stateBadge = (v) => <span className="badge" style={{ background: COLOR[v], color: "#fff" }}>{v}</span>;
+
 function LayerTwo({ st }) {
+  const { loading, data: d, error } = useAsync(() => api("GET", `/api/rsgloloc?s=${st.key}`), [st.key]);
+  const [wk, setWk] = useState(null);
+  if (error) return <ErrorBox error={error} />;
+  if (loading || !d) return <Loading what="RSGloLoc" />;
+  const week = d.weeks.find((w) => w.date === wk) || d.weeks[0], p = d.perf, prev = d.weeks[d.weeks.indexOf(week) + 1];
+  const held = (w) => [...new Map((w?.rows || []).map((r) => [r.ticker, r])).values()], now = held(week), before = new Set(held(prev).map((r) => r.ticker)), after = new Set(now.map((r) => r.ticker));
+  const kpi = (label, value, note) => <div className="kpi"><div className="l">{label}</div><div className="v">{value}</div>{note && <div className="small">{note}</div>}</div>;
   return (
-    <div className="card">
-      <div className="h3">{st.name}</div>
-      <p>The stock rules are coded and pass the specification's unit tests, and they rebuild every tier, overlap and final weight in the golden file. The strategy cannot run yet: the specification does not include the list of stocks inside each sector.</p>
-      <p className="small">Target after cost: {pc(st.target)} a year. No result is shown here until it has been calculated.</p>
-    </div>
+    <>
+      <div className="kpis" style={{ marginBottom: 12 }}>
+        {kpi("Net return a year", pc(p.cagr), `${d.curve.dates[0]} to ${d.asOf}, after 0.30% cost`)}
+        {kpi("Target in the specification", pc(d.target), `difference ${((p.cagr - d.target) * 100).toFixed(2)} points`)}
+        {kpi("Worst fall", pc(p.maxDrawdown, 1), `volatility ${pc(p.vol, 1)} a year`)}
+        {kpi("Stocks held this week", String(now.length), prev ? `${now.filter((r) => !before.has(r.ticker)).length} in, ${[...before].filter((t) => !after.has(t)).length} out since ${prev.date}` : "")}
+      </div>
+      <div className="note">Top 3 stocks of every active sector, rebuilt each week. Prices are adjusted for dividends ({d.prices}). This is a back-test on today's stock lists, so companies that failed or left are not in it; it is not a forecast.{d.missing.length > 0 && ` No usable prices, left out: ${d.missing.map(short).join(", ")}.`}{d.ownPrices?.length > 0 && ` From our own prices, without dividends: ${d.ownPrices.map(short).join(", ")}.`}</div>
+      <DataTable title={`Stocks for the week of ${week.date}`} exportName={`rsgloloc_${st.key}_${week.date}`} tableId="rsgloloc-stocks" rows={week.rows} rowKey={(r) => r.sector + r.ticker} pageSize={100} initialSort={{ key: "weight", dir: "desc" }}
+        toolbar={<Select value={week.date} onChange={setWk} options={d.weeks.map((w) => w.date)} label="Week" />}
+        columns={[
+          { key: "ticker", label: "Stock", value: (r) => short(r.ticker), render: (r) => <b>{short(r.ticker)}{prev && !before.has(r.ticker) ? <span className="badge" style={{ marginLeft: 6 }}>new</span> : null}</b> },
+          { key: "sector", label: "Sector", value: (r) => r.sector },
+          N("weight", "Portfolio weight", pc),
+          { key: "tier", label: "Tier", num: true, value: (r) => r.tier, render: (r) => `${r.tier} ${TIER[r.tier]}` },
+          { key: "mkt", label: "Against the market", value: (r) => r.mkt, render: (r) => stateBadge(r.mkt) },
+          { key: "sec", label: "Against its sector", value: (r) => r.sec, render: (r) => stateBadge(r.sec) },
+          N("comp", "Combined score", nf), N("g2m", "Score vs market", nf), N("g2s", "Score vs sector", nf), N("slice", "Weight in this sector", pc),
+          N("overlap", "Sectors holding it", (v) => v),
+          { key: "relaxed", label: "Traded-value limit", value: (r) => (r.relaxed ? "relaxed" : "met") },
+        ]} />
+      <div className="card"><div className="h3">Growth of 100 after cost (log scale), against {d.bench}</div>
+        <TvChart height={320} logScale series={[
+          { id: "net", type: "line", options: { color: "#16a34a", lineWidth: 2, title: "Strategy" }, data: d.curve.dates.map((t, i) => ({ time: t, value: d.curve.net[i] })) },
+          { id: "bench", type: "line", options: { color: "#6b7280", lineWidth: 1, title: d.bench }, data: d.curve.dates.map((t, i) => ({ time: t, value: d.curve.bench[i] })).filter((x) => x.value != null) }]} /></div>
+    </>
   );
 }
 

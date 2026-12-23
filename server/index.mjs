@@ -46,6 +46,7 @@ import { runGroupSeries } from "../cli/groupSeriesJob.mjs";
 import { runIndexSets } from "../cli/indexSetsJob.mjs";
 import { runGp } from "../cli/gpJob.mjs";
 import { runEtfInfo } from "../cli/etfInfoJob.mjs";
+import { runRsgl } from "../cli/rsglJob.mjs";
 import { runPriceRepair } from "../cli/priceRepairJob.mjs";
 import { RULES, DEFAULT_PARAMS, normalizeParams, describeRule, evaluateRule } from "../engine/rules.js";
 import { ALERT_TEMPLATES } from "../engine/alerts.js";
@@ -976,7 +977,11 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     if (who?.user?.audience === "outside" || outside(req)) throw new HttpError(403, "RSGloLoc is available to in-house members only");
     const st = RSGL_STRATEGIES.find((x) => x.key === q(url, "s", "india"));
     if (!st) throw new HttpError(400, "unknown strategy");
-    if (st.layer !== 1) throw new HttpError(409, "this strategy needs the stock list of each sector, which has not been loaded");
+    if (st.layer === 2) {
+      const { rows: [x] } = await pool.query(`select report, updated_at::text at from tas_rsgl_result where key = $1`, [st.key]).catch(() => ({ rows: [] }));
+      if (!x) throw new HttpError(404, "this strategy has not been calculated yet: its prices are still loading");
+      return { ...x.report, calculatedAt: x.at };
+    }
     const { rows } = await pool.query(`select run_id from tas_glocom_weekly where scope_key = $1`, [st.scope]);
     if (!rows.length) throw new HttpError(404, "no weekly history stored for this strategy yet");
     if (rsgl.get(st.key)?.run !== rows[0].run_id) rsgl.set(st.key, { run: rows[0].run_id, out: layer1Report(await data.api.glocomWeekly(st.scope), st) });
@@ -1094,6 +1099,9 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     setTimeout(guard("group-series", groupSeries), 100_000);
     // ETF details (asset class, AUM, holdings, sector / country weights): a slice of stale ETFs every hour
     const etfInfo = async () => { await runEtfInfo(pool, { log, fetchImpl }); };
+    const rsglStocks = async () => { await runRsgl(pool, (k) => data.api.glocomWeekly(k), { log }); };
+    timers.push(setInterval(guard("rsgl", rsglStocks), 20 * 60_000));
+    setTimeout(guard("rsgl", rsglStocks), 150_000);
     timers.push(setInterval(guard("etf-info", etfInfo), 3600_000));
     setTimeout(guard("etf-info", etfInfo), 210_000);
     // impossible stored prices (SRSN at 0.0003 for months): re-checked against FMP, decisions in tas_price_repair

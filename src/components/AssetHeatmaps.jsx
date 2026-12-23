@@ -8,9 +8,9 @@ import { navigate, href } from "../lib/router.js";
 import { usePersistent } from "../lib/storage.js";
 import { PageHead, Seg, Select, Empty, Loading } from "./ui.jsx";
 import { Treemap, divergingColor } from "./Treemap.jsx";
-import { fmtPct, fmtNum, fmtMoney, fmtCapOf } from "../lib/format.js";
+import { fmtPct, fmtNum, fmtCapOf } from "../lib/format.js";
 import { capOf } from "../../engine/turnover.js";
-import { etfAumOf } from "../lib/etfAum.js";
+import { etfAumOf, aumText } from "../lib/etfAum.js";
 import { loadSeries } from "../lib/xasset.js";
 import { xReturns } from "../../engine/crossAsset.js";
 import { usePmsData } from "../lib/pmsData.js";
@@ -68,7 +68,7 @@ function RowsHeat({ d, cat, q, h, set, hSeg, label }) {
   const items = useMemo(() => rows.map((r) => {
     const aum = etfAumOf(r.sec), cap = capOf(r.sec);
     const size = sizeBy === "equal" ? 1 : aum || cap || 1;
-    return tile(r, h, size, [[aum ? "AUM" : "Market cap", aum ? fmtMoney(aum) : cap ? fmtCapOf(r.sec) : "—"]]);
+    return tile(r, h, size, [[aum ? "AUM" : "Market cap", aum ? aumText(r.sec) : cap ? fmtCapOf(r.sec) : "—"]]);
   }), [rows, h, sizeBy]);
   const shown = useDeferredValue(items);
   const hasSize = rows.some((r) => etfAumOf(r.sec) || capOf(r.sec));

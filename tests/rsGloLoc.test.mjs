@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { RSGL_UNIVERSES } from "../engine/reference/rsglUniverses.js";
 import * as R from "../engine/rsGloLoc.js";
 
 const csv = (f) => { const [h, ...l] = fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), "utf8").trim().split(/\r?\n/).map((x) => { const o = []; let c = "", q = false; for (const ch of x) { if (ch === '"') q = !q; else if (ch === "," && !q) { o.push(c); c = ""; } else c += ch; } o.push(c); return o; }); return l.map((r) => Object.fromEntries(h.map((k, i) => [k, r[i]]))); };
@@ -134,4 +135,19 @@ test("whole Layer 2 run: 100% invested whenever a sector with a stock list is ac
 });
 test("an unfinished week is not a signal week", () => {
   assert.equal(R.lastCompleteWeek(["2026-12-11", "2026-12-18", "2026-12-22"]), "2026-12-18"); assert.equal(R.lastCompleteWeek(["2026-12-11", "2026-12-18"]), "2026-12-18");
+});
+
+test("stockPipeline equals Shankar Sir's compute_stock_rs_pipeline.py on gaps, late starts, a dead stock and a doubled price", () => {
+  const f = JSON.parse(fs.readFileSync(new URL("./fixtures/rsgl_pipeline.json", import.meta.url), "utf8")), T = f.bench.length, nan = (a) => a.map((v) => (v == null ? NaN : v));
+  const got = R.stockPipeline(Object.fromEntries(Object.entries(f.close).map(([t, a]) => [t, nan(a)])), Object.keys(f.close), () => nan(f.bench), T);
+  let n = 0;
+  for (const [t, w] of Object.entries(f.out)) {
+    assert.equal(got[t].ix[0], w.start, t); assert.equal(got[t].ix.length, w.state.length, t);
+    w.state.forEach((st, k) => { const i = w.start + k; assert.equal(got[t].state[i], st, `${t} ${i}`); if (w.g2e[k] == null) assert.ok(Number.isNaN(got[t].g2e[i])); else near(got[t].g2e[i], w.g2e[k], 1e-6); n++; });
+  }
+  assert.ok(n > 900);
+});
+test("the sector lists are the ones sent: 25 / 21 / 10 sectors and 337 / 321 / 205 rows", () => {
+  const c = Object.fromEntries(Object.entries(RSGL_UNIVERSES).map(([k, v]) => [k, [Object.keys(v).length, Object.values(v).flat().length, new Set(Object.values(v).flat()).size]]));
+  assert.deepEqual(c, { india: [25, 337, 303], global: [10, 205, 204], us: [21, 321, 303] });
 });

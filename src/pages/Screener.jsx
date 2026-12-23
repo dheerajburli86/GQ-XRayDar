@@ -13,6 +13,7 @@ import { usePersistent, uid } from "../lib/storage.js";
 import { navigate } from "../lib/router.js";
 import { ShareButton } from "../components/Share.jsx";
 import { LIST_PRESETS } from "../../engine/indicatorCatalog.js";
+import { ScreenTracker } from "../components/ScreenTracker.jsx";
 import { ForwardProof } from "../components/ForwardProof.jsx";
 import { ScanLibrary } from "../components/ScanLibrary.jsx";
 import { SCREEN_CATEGORIES, categoryOf, fieldsIn } from "../lib/screenerCategories.js";
@@ -133,6 +134,7 @@ export default function Screener({ route }) {
         </div>
       </div>
       {conds.length > 0 && <ForwardProof conds={conds} match={match} matched={rows} scoped={applyScope(d.rows, scope)} />}
+      <ScreenTracker name={name || saved.find((s) => JSON.stringify(s.conditions) === JSON.stringify(conds))?.name || ""} rows={rows} asOf={d.info?.asOf} ready={conds.length > 0} />
       <DataTable exportName="screen" tableId="screener" addable={addable} makeColumn={fieldColumn} rows={rows} columns={columns} initialSort={sort ? null : { key: "score", dir: "desc" }} />
     </div>
   );

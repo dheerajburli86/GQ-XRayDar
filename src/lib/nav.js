@@ -20,7 +20,7 @@ const NAV_RAW = [
   ["Indices", [["idx", "≋", "Indices", [["idx?t=ex", "🏛", "Exchange Indices"], ["idx?t=gq", "≋", "GQ Indices"], ["indices", "⌗", "CW / EW Hierarchy & Weights"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["etfperf", "◴", "ETF Fund Performance"], ["myindex", "✚", "My Indices"]]]]],
   // Data (owner, 2026-12-11): a section of its own, everything coming soon, each for India / US / Global
   ["Data", [
-    ["dmf", "⛃", "Mutual Funds (Coming Soon)", [["dmf?m=India", "🇮🇳", "India"], ["dmf?m=US", "🇺🇸", "US"], ["dmf?m=Global", "🌐", "Global"]]],
+    ["dmf", "⛃", "Mutual Funds", [["dmf?m=India", "🇮🇳", "India"], ["dmf?m=US", "🇺🇸", "US"], ["dmf?m=Global", "🌐", "Global"]]],
     ["histimport", "⇪", "Import Price History"],
     ["dmacro", "📊", "Macro Data (Coming Soon)", [["dmacro?m=India", "🇮🇳", "India"], ["dmacro?m=US", "🇺🇸", "US"], ["dmacro?m=Global", "🌐", "Global"]]],
   ]],
@@ -28,7 +28,7 @@ const NAV_RAW = [
   ["More", [
     ["briefs", "◫", "Markets", [["briefs", "✎", "Market Briefs"], ["explorer", "⇣", "Top Down Explorer"], ["rotation", "↻", "Sector Rotation"], ["timemachine", "⏪", "Market Time Machine"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM Category Portfolios"], ["rsgloloc", "⇅", "RSGloLoc V1"], ["breadth", "▥", "Market Breadth"], ["breadthan", "▤", "Breadth Analyser (CCR)"], ["newstv", "📺", "News TV"]]],
     ["chart", "📈", "Charts", [["chart", "📈", "Chart Lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket Relative (BRP)"], ["tiles", "▦", "Multi-Tile Screen"], ["orb", "◐", "Opening Range and Sessions"], ["workspace", "⊞", "Multi-Chart Workspace"], ["indicators", "ƒ", "Indicator Library"]]],
-    ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"]]],
+    ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["filings", "🗎", "Company Filings & Big Deals"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"]]],
     ["alerts", "◉", "My Work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research Notes"]]],
     ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"], ["finxray", "◈", "GQ FinXray"]]],
   ]],
@@ -88,7 +88,7 @@ const PAGE_WORDS = {
   dhome: "derivatives dashboard fno f&o", dchain: "option chain options", dfut: "futures rollover", dvol: "volatility lab iv", dstrat: "strategy builder", drisk: "portfolio risk", dexpiry: "expiry events", dunusual: "unusual activity", dscreen: "derivatives screener", dresearch: "derivatives research",
   alerts: "alerts alert notifications", tasks: "tasks todo", portfolio: "portfolio manager holdings your portfolio manager", pms: "pms portfolio management system performance attribution risk factsheet nav", watchlists: "watchlists watchlist", paper: "practice portfolio paper trading", notes: "research notes notes",
   research: "ai research report equity report write report company analysis",
-  dmf: "mutual funds mf fund nav sip data", histimport: "import csv history older prices backfill upload index etf stock",dmacro: "macro data economy gdp inflation rates data series",
+  filings: "filings announcements special situations buyback open offer merger demerger delisting rights bonus split bulk block deals superstar investors nse", dmf: "mutual funds mf fund nav sip data", histimport: "import csv history older prices backfill upload index etf stock",dmacro: "macro data economy gdp inflation rates data series",
   community: "community chat messages rooms gq chat whatsapp groups direct", data: "data centre data center health", admin: "people access admin users",
 };
 const norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9& ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -122,9 +122,10 @@ export const WHAT = {
   sectors: "Every sector of India, the US or the world, with returns weighted by market cap, so larger companies count for more; also breadth and the leading stocks.",
   research: "AI Research Report: a written report on one company (snapshot, business, results, valuation, technicals, risks), drafted by the GQ Agent.",
   histimport: "Add older daily prices for a stock, index or ETF from a CSV or Excel file, beyond the ~20 years our data sources give.",
-  dmf: "Coming soon: mutual funds of India, the US and the world: returns, holdings, costs and comparisons.",
+  filings: "Company Filings & Big Deals: buybacks, mergers, open offers and other special situations, filings of your watchlist stocks, and who bought or sold large blocks.",
+  dmf: "India's mutual funds: returns for every period, rank in category, assets, expense ratio, fund houses, comparison and a monthly-investment check. US and Global are coming soon.",
   dmacro: "Coming soon: macro data series for India, the US and the world: growth, inflation, rates, money, trade.",
-  "dmf?m=India": "Indian mutual funds: coming soon.", "dmf?m=US": "US mutual funds: coming soon.", "dmf?m=Global": "Global mutual funds: coming soon.",
+  "dmf?m=India": "Every open Indian mutual fund: returns, rank in its category, assets, cost, comparison.", "dmf?m=US": "US mutual funds: coming soon.", "dmf?m=Global": "Global mutual funds: coming soon.",
   "dmacro?m=India": "India macro data: coming soon.", "dmacro?m=US": "US macro data: coming soon.", "dmacro?m=Global": "Global macro data: coming soon.",
   macro: "Coming soon: rates, currencies, commodities and the main indices, for India and the world.",
   "macro?m=India": "India macro: coming soon.",

@@ -17,6 +17,7 @@ export const WL_EVENTS = {
   stop: "Stop hit",
   high52: "New 52-week high",
   low52: "New 52-week low",
+  filing: "New company filing",
 };
 const r2 = (x) => Math.round(x * 100) / 100;
 const fmtP = (x) => (x == null ? "" : x >= 1000 ? x.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : String(r2(x)));
@@ -31,8 +32,14 @@ export function describeWatchRule(rule, listName = "watchlist") {
   if (e.stop) parts.push("hits its stop");
   if (e.high52) parts.push("makes a 52-week high");
   if (e.low52) parts.push("makes a 52-week low");
+  if (e.filing) parts.push("makes an important filing");
   return `${listName}: any stock that ${parts.length ? parts.join(", ").replace(/, ([^,]*)$/, " or $1") : "(no events chosen)"}`;
 }
+
+/** Filing kinds worth a message: routine ones (meetings, newspaper copies, analyst calls, "Other") are left to the page. */
+export const FILING_ALERT_CATS = ["Buyback", "Open offer", "Large holding change", "Delisting", "Merger / demerger", "Insolvency", "New shares / fund raising", "Bonus / split", "Acquisition", "Sale / closure", "Order won", "Results / board meeting", "Credit rating", "Risk / legal", "Business update"];
+/** rows = tas_filing rows of one stock -> events, one per filing. */
+export const filingEvents = (rows) => rows.map((f) => ({ event: "filing", key: `filing:${f.id}`, asOf: String(f.at).slice(0, 10), text: `${f.cat}: ${String(f.text || f.topic || "").replace(/\s+/g, " ").slice(0, 300)}${f.url ? ` ${f.url}` : ""}` }));
 
 /**
  * Events for one stock. row = server screen row ({sec, flat}); quote = live quote or null; meta = the list's notes for it.

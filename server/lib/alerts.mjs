@@ -25,7 +25,7 @@ import { ETI_BY_KEY, etiAnswer } from "../../engine/eti.js";
 import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
 import { runLedger } from "../../engine/portfolio.js";
 import { trailingStop, effectiveTsl, holdingStart, describeTsl } from "../../engine/trailingStop.js";
-import { watchEvents, WL_EVENTS } from "./watchlistAlerts.mjs";
+import { watchEvents, filingEvents, FILING_ALERT_CATS, WL_EVENTS } from "./watchlistAlerts.mjs";
 import { evaluateLimits, limitTransitions } from "../../engine/pmsAlerts.js";
 import { botForKind } from "./alertBots.mjs";
 
@@ -289,9 +289,22 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
         const ids = (wl.ids || []).map(String).slice(0, cfg.alertMaxInstruments);
         let quotes = {};
         try { quotes = liveQuotes ? liveQuotes(ids) || {} : {}; } catch { quotes = {}; }
+        const filed = new Map(); // filings of the last two days, India (tas_filing)
+        if (r.events?.filing) {
+          const real = ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+          const { rows } = await pool.query(`select id::text, instrument_id::text iid, at::text, topic, cat, text, url from tas_filing where instrument_id = any($1::uuid[]) and cat = any($2) and at > (now() at time zone 'Asia/Kolkata') - interval '2 days' order by at`, [real, FILING_ALERT_CATS]).catch(() => ({ rows: [] }));
+          for (const f of rows) { if (!filed.has(f.iid)) filed.set(f.iid, []); filed.get(f.iid).push(f); }
+          // switched on later than the rule itself: what is already filed is recorded, not sent
+          if (!silent && (await record(u.id, r.id, "__filing__", "seed", { seededAt: new Date().toISOString() }, true))) for (const [iid, l] of filed) for (const ev of filingEvents(l)) await record(u.id, r.id, iid, ev.key, { kind: "watchlist", event: "filing", text: ev.text }, true);
+        }
         for (const id of ids) {
           const row = st.rowById.get(id);
           if (!row) continue;
+          for (const ev of filingEvents(filed.get(id) || [])) {
+            const text = `${WL_EVENTS.filing} (${wl.name}): ${ev.text}`;
+            const eventId = await record(u.id, r.id, id, ev.key, { kind: "watchlist", event: "filing", watchlistId: r.watchlistId, text, asOf: ev.asOf }, silent);
+            if (eventId && !silent) fired.push({ eventId, symbol: row.sec.symbol, text, asOf: ev.asOf, priority: r.priority || "normal", kind: "watchlist" });
+          }
           for (const ev of watchEvents(r, { row, quote: quotes[id] || null, meta: wl.meta?.[id] || {}, asOf: st.info.asOf })) {
             const text = `${WL_EVENTS[ev.event]} (${wl.name}): ${ev.text}`;
             const eventId = await record(u.id, r.id, id, ev.key, { kind: "watchlist", event: ev.event, watchlistId: r.watchlistId, text, asOf: ev.asOf }, silent);

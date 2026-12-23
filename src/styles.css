@@ -1225,3 +1225,7 @@ body.fs-picking, body.fs-picking * { cursor: crosshair !important; }
 /* narrow tiles (4 per row): the tools appear when the pointer is on the tile, so the name and price stay readable */
 .anl-col.tile { container-type: inline-size; }
 @media (hover: hover) { @container (max-width: 340px) { .tile:not(:hover) .tile-tools a { display: none; } } }
+
+/* Mutual funds: a table cell that opens something reads as a link */
+.linklike { background: none; border: 0; padding: 0; color: var(--accent, #15803d); cursor: pointer; font: inherit; }
+.linklike:hover { text-decoration: underline; }

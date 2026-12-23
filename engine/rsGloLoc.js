@@ -7,7 +7,7 @@
 // Layer 2  top-3 stocks inside each active sector           -> weeklySnapshot(), stockPipeline(), runStockLayer(), backtestStocks()
 // Section 1.5 data cleaning, in the specification's order   -> cleanGlitchWeeks (rule 4), sparseRows (3), cleanSpecialSessions (1), carryForward (2)
 
-export const RSGL_VERSION = "1.1";
+export const RSGL_VERSION = "1.2";
 export const FAST_SPANS = [3, 5, 8, 10, 12, 15];      // Yellow averages
 export const SLOW_SPANS = [30, 35, 40, 45, 50, 60];   // Red averages
 export const COST_RT = 0.003;                         // 30 bps on one-way turnover
@@ -267,17 +267,18 @@ export function warmupWeeks(sectorDates, from = "2008-01-04") {
 // ------------------------------------------------------------------ Layer 2: dual RS, ladder, portfolio
 /**
  * One pass. close = {ticker: weekly closes}, ref(ticker) -> weekly reference returns. A stock starts at its first week with a price and a
- * weekly return; rated from its 27th weekly bar. The specification describes this function in words (3.1) and does not print its code.
+ * weekly return and runs to the last week of the table (a stock that stopped trading keeps 0% weeks and its place in the ranking, but has no
+ * close, so it cannot be picked); rated from its 27th weekly bar. Checked against Shankar Sir's compute_stock_rs_pipeline.py of 23 Dec 2026
+ * (tests/fixtures/rsgl_pipeline.json). The reference return is not clipped here, as in his code.
  */
 export function stockPipeline(close, tickers, ref, T) {
   const G = [];
   for (const t of tickers) {
     const px = close[t], r = px.map((v, i) => (i ? v / px[i - 1] - 1 : NaN));
     const s = r.findIndex((v) => !isN(v)); if (s < 0) continue;
-    let e = px.length - 1; while (e > s && isN(px[e])) e--;
-    const ix = []; for (let i = s; i <= e; i++) ix.push(i);
+    const ix = []; for (let i = s; i < px.length; i++) ix.push(i);
     const ret = ix.map((i) => clipRet(r[i])), m = ref(t);
-    const g = { name: t, ix, ret, rated: ix.map((_, k) => k >= 26), ...ribbon(ret, ret.map((v, k) => (1 + v) / (1 + clipRet(m[ix[k]])) - 1)) };
+    const g = { name: t, ix, ret, rated: ix.map((_, k) => k >= 26), ...ribbon(ret, ret.map((v, k) => (1 + v) / (1 + (isN(num(m[ix[k]])) ? 0 : m[ix[k]])) - 1)) };
     g.r13 = pctChange(g.priceIdx, 13); g.r26 = pctChange(g.priceIdx, 26); g.r52 = pctChange(g.priceIdx, 52);
     g.p6m = new Array(ix.length).fill(NaN); g.p1y = new Array(ix.length).fill(NaN);
     G.push(g);
@@ -382,6 +383,33 @@ export function lastCompleteWeek(dates) {
   const l = dates.at(-1); if (!l) return null;
   const w = new Date(`${l}T00:00:00Z`).getUTCDay();
   return w === 5 || w === 6 || w === 0 ? l : dates.at(-2) ?? null;
+}
+
+/** The weekly calendar of the stock strategies: the warm-up Fridays of 2008-09, then the signal dates up to the last complete week. */
+export const layer2Weeks = (dates) => { const last = lastCompleteWeek(dates); return warmupWeeks(dates.filter((d) => d <= last)); };
+
+/**
+ * One stock strategy, start to finish. history = tas_glocom_weekly of the sector scope; daily = {dates, close (dividend-adjusted), unadj, volume};
+ * lists = {sector: [tickers]}. Returns what the page shows plus the full weekly book (every pick, for checking against the golden file).
+ */
+export function layer2Report(history, daily, lists, strategy, { keep = 60, closeField = "Yahoo Finance adjusted close" } = {}) {
+  const u = strategy.universe, to = lastCompleteWeek(history.dates), l1 = layer1Universe(history, { to }), weeks = warmupWeeks(l1.dates), bench = MARKET_REF[u];
+  const snap = weeklySnapshot(daily, weeks, { india: u === "india", benchmarks: [bench] });
+  const all = runStockLayer(snap, l1, lists, u), first = weeks.indexOf(l1.dates[0]), book = all.slice(first);
+  const close = Object.fromEntries(Object.entries(snap.close).map(([t, a]) => [t, a.slice(first)]));
+  const bt = backtestStocks(book, close), r = (v, d = 4) => (isN(num(v)) ? null : +(+v).toFixed(d));
+  const tickers = [...new Set(Object.values(lists).flat())], priced = tickers.filter((t) => daily.close[t]);
+  const rows = (b) => b.picks.map((p) => ({ sector: p.sector, ticker: p.ticker, tier: p.tier, mkt: p.mktState, sec: p.secState, g2m: r(p.mktG2), g2s: r(p.secG2), comp: r(p.comp), adtv: r(p.adtv, 0), relaxed: p.floorRelaxed, slice: r(p.slice, 6), overlap: p.overlap, weight: r(p.weight, 6) }));
+  let v = 100;
+  const bc = close[bench], bench0 = bc.findIndex((x) => !isN(x));
+  return {
+    report: { key: strategy.key, name: strategy.name, layer: 2, target: strategy.target, bench, version: RSGL_VERSION, asOf: l1.dates.at(-1), prices: closeField,
+      weeks: book.slice(-keep).reverse().map((b) => ({ date: b.date, rows: rows(b), holdings: Object.keys(b.weights).length })),
+      perf: perf(bt, l1.dates[0]), perfGross: perf(bt, l1.dates[0], "gross"),
+      curve: { dates: [l1.dates[0], ...bt.map((x) => x.date)], net: [100, ...bt.map((x) => +(v *= 1 + x.net).toFixed(3))], bench: bc.map((x) => (bench0 >= 0 && !isN(x) ? +(100 * x / bc[bench0]).toFixed(3) : null)) },
+      missing: tickers.filter((t) => !daily.close[t]), priced: priced.length, listed: tickers.length, droppedDays: snap.dropped.length, repaired: snap.log },
+    book: book.map((b) => ({ date: b.date, rows: rows(b) })),
+  };
 }
 
 /** What the page shows for one Layer 1 strategy: the six production columns for the last `keep` weeks, and the back-test. */
