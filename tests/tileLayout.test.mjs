@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { moveTile, removeTile, setSync, replaceTiles, tileKeys, perPage, tileHeight, neededHeight } from "../src/lib/tileLayout.js";
+import { oneStockTiles, fitTiles, moveTile, removeTile, setSync, replaceTiles, tileKeys, perPage, tileHeight, neededHeight } from "../src/lib/tileLayout.js";
 const S = { refs: ["a", "b", "c", "d"], tileTf: { 1: "W", 3: "M" }, tileStudies: { 1: { rsi: 1 } }, syncMode: "time", cols: 2 };
 test("moving a tile carries its period and indicators and leaves the rest alone", () => {
   const m = moveTile(S, 1, 1);
@@ -35,4 +35,20 @@ test("rows, page size and heights", () => {
   assert.ok(tileHeight({ avail: 660, rowsN: 1, w: 700, rows: 1 }) > 600);
   assert.equal(tileHeight({ avail: 660, rowsN: 3, w: 480, rows: 3 }), 326);
   assert.ok(neededHeight(1, 5) > neededHeight(1, 1));
+});
+test("one stock on every tile: plain charts, nothing synchronised, and the screen before comes back", () => {
+  const before = { ...S, format: "MMA", relative: true, bench: "i:x", price: "line", log: true, rsi: true, tf: "W" };
+  const one = { ...before, ...oneStockTiles(before, "s:9", { n: 3, cols: 3, tf: "D", title: "X" }) };
+  assert.deepEqual(one.refs, ["s:9", "s:9", "s:9"]);
+  assert.equal(one.format, "PLAIN"); assert.equal(one.relative, false); assert.equal(one.syncMode, "none"); assert.equal(one.rsi, false); assert.equal(one.price, "candles");
+  assert.deepEqual(one.tileStudies, {}); assert.equal(one.from, "s:9");
+  const other = { ...one, ...replaceTiles(one, { refs: ["p", "q"] }) };
+  assert.equal(other.from, null); assert.equal(other.format, "MMA"); assert.equal(other.relative, true); assert.equal(other.syncMode, "time");
+  const back = { ...one, ...replaceTiles(one, one.prev) };
+  assert.deepEqual(back.refs, S.refs); assert.deepEqual(back.tileTf, S.tileTf); assert.equal(back.tf, "W");
+});
+test("the one-stock view keeps exactly the tiles asked for, and never drops one that was changed", () => {
+  const s = { refs: ["a", "b", "a", "a"], from: "a", tileTf: { 2: "W" } };
+  assert.deepEqual(fitTiles(s, 6).refs, ["a", "b", "a", "a", "a", "a"]);
+  assert.deepEqual(fitTiles(s, 2).refs, ["a", "b", "a"]);
 });

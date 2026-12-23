@@ -1112,3 +1112,9 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 
 - **45c local vs FX**: `realisedSplit` and `fxReturnSplit` in `engine/currencyView.js` (tests `tests/currencyView.test.mjs`). The local-currency return is the holdings-only TWR with every exchange rate held at its first-day level; `(1+base) = (1+local) x (1+fx)`. Cash is left out of both sides.
 - **Analyst column panes**: `.anl-col .anl-head + .anl-pane { border-top: 0 }` — `:first-of-type` never matched (the head is the first div), so every tile cut 3px off its last pane.
+
+## Alok Sir's chart points, 23 Dec 2026
+
+- **Multi-chart = one stock on every tile.** 2 / 3 / 4 per row on the Stock page and Chart Lab, "Multi-Chart" and "Tiles" links all open `oneStockTiles` (`src/lib/tileLayout.js`): same stock, plain candles, no peers, no MMA / ACC, nothing synchronised, own indicator set (`plainStudies`). `s.from` marks this view; `replaceTiles` puts the earlier look back when it is left. Peers only through "Load peers". `?keep=1` (from "1 chart" and back) keeps an arranged screen.
+- **Chart Lab starts plain** (candles + volume). Saved views without `plain` had MMA / RSI / RSC on by default and are read with them off once. MMA is hidden for outside members there, and "Analyst screens" on the Stock page too.
+- **Stock page drawings**: `components/StockDraw.jsx`; click logic `lib/drawClick.js` and shapes `components/DrawShapes.jsx` are shared with Chart Lab, and so is the saved list (`drawings`).

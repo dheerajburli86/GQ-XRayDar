@@ -29,12 +29,30 @@ export function setSync(s, mode) {
   return { syncMode: mode };
 }
 
+// how a screen looks, apart from which instruments it holds
+const LOOK = ["format", "relative", "bench", "price", "log", "rsi", "syncMode"];
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+
+/** One stock on every tile as a plain candle chart (Alok Sir, 23 Dec 2026): no peers, no MMA / ACC, no comparison. Each tile's stock and
+ *  period can then be changed on its own, so nothing is synchronised. `from` marks the view. */
+export const oneStockTiles = (s, ref, { n, cols, tf, title }) => replaceTiles({ ...s, refs: s.refs || [] }, { refs: Array.from({ length: n }, () => ref), from: ref, title,
+  cols, rows: 0, tf: tf || s.tf, tileTf: {}, tileStudies: {}, plainStudies: {}, format: "PLAIN", relative: false, bench: null, price: "candles", log: false, rsi: false, syncMode: "none" });
+
+/** The one-stock view with exactly n tiles: more copies of the stock are added; only untouched copies at the end are taken away. */
+export function fitTiles(s, n) {
+  const refs = [...s.refs];
+  while (refs.length < n) refs.push(s.from);
+  while (refs.length > n) { const i = refs.length - 1; if (refs[i] !== s.from || s.tileTf?.[i] || s.tileStudies?.[i]) break; refs.pop(); }
+  return { refs };
+}
+
 /** A whole new list of tiles. Settings given to single tiles belonged to the old list, which is kept as `prev` so it can be brought back. */
 export function replaceTiles(s, patch) {
+  const look = s.from && !patch.from && s.prev ? pick(s.prev, LOOK) : {}; // leaving the one-stock view: the look used before it comes back
   const same = JSON.stringify(s.refs) === JSON.stringify(patch.refs);
-  if (same) return patch;
+  if (same) return { from: null, ...look, ...patch };
   const { refs, tileTf, tileStudies, title, cols, rows, tf, ownRefs } = s;
-  return { tileTf: {}, tileStudies: {}, ownRefs: null, ...patch, ...(refs.length ? { prev: { refs: ownRefs || refs, tileTf: tileTf || {}, tileStudies: tileStudies || {}, title: title || "", cols, rows: rows || 0, tf } } : {}) };
+  return { tileTf: {}, tileStudies: {}, ownRefs: null, from: null, ...look, ...patch, ...(refs.length ? { prev: { refs: ownRefs || refs, tileTf: tileTf || {}, tileStudies: tileStudies || {}, title: title || "", cols, rows: rows || 0, tf, ...pick(s, LOOK), ...(s.syncMode === "stock" ? { syncMode: "time" } : {}), ...(s.from ? { from: s.from, plainStudies: s.plainStudies || {} } : {}) } } : {}) };
 }
 
 /** Stable React keys: the instrument plus how many times it has come before, so moving or removing one tile never rebuilds the others. */

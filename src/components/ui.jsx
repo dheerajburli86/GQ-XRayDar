@@ -86,7 +86,7 @@ export function PageHead({ title, sub, children }) {
 
 // A stock's name opens its page as before; the small arrow (or a right-click) offers every other screen for it
 // (owner, improvement 20: "if I click any stock there should be an option to load its screen").
-const STOCK_SCREENS = [["Stock Page", (id) => `stock/${id}`], ["Chart Lab", (id) => `chart/${id}`], ["RSIMMA", (id) => `screens/RSIMMA/${encodeURIComponent(`s:${id}`)}`], ["RSIACC", (id) => `screens/RSIACC/${encodeURIComponent(`s:${id}`)}`], ["RSCMMA", (id) => `screens/RSCMMA/${encodeURIComponent(`s:${id}`)}`], ["RSCACC", (id) => `screens/RSCACC/${encodeURIComponent(`s:${id}`)}`], ["Multi-Tile: Peers", (id) => `tiles?inst=${encodeURIComponent(`s:${id}`)}`]];
+const STOCK_SCREENS = [["Stock Page", (id) => `stock/${id}`], ["Chart Lab", (id) => `chart/${id}`], ["RSIMMA", (id) => `screens/RSIMMA/${encodeURIComponent(`s:${id}`)}`], ["RSIACC", (id) => `screens/RSIACC/${encodeURIComponent(`s:${id}`)}`], ["RSCMMA", (id) => `screens/RSCMMA/${encodeURIComponent(`s:${id}`)}`], ["RSCACC", (id) => `screens/RSCACC/${encodeURIComponent(`s:${id}`)}`], ["Multi-Chart", (id) => `tiles?inst=${encodeURIComponent(`s:${id}`)}`]];
 export function StockLink({ sec, children }) {
   const [m, setM] = useState(null);
   useEffect(() => {

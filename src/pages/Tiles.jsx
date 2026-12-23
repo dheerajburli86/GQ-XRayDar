@@ -21,11 +21,11 @@ import { usePaneOrder } from "../lib/paneOrder.js";
 import { useOverlayAll, overlaySpecs, splitOverlay, mergePanes, usePanelMode } from "../lib/overlayPanes.js";
 import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
 import { usePersistent, uid } from "../lib/storage.js";
-import { moveTile, removeTile, swapIndex, setSync, replaceTiles, tileKeys, perPage, tileHeight, neededHeight } from "../lib/tileLayout.js";
+import { oneStockTiles, fitTiles, moveTile, removeTile, swapIndex, setSync, replaceTiles, tileKeys, perPage, tileHeight, neededHeight } from "../lib/tileLayout.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
 import { StudySets } from "../components/StudySets.jsx";
 import { studyOverlays, drawingOverlays } from "../lib/chartOverlays.js";
-import { tileDrawings } from "../../engine/drawingList.js";
+import { tileDrawings, lineValueAtTime } from "../../engine/drawingList.js";
 import { useChartKeys } from "../lib/chartKeys.js";
 import { decodeRef, encodeRef } from "../lib/instruments.js";
 import { PRICE_STYLES } from "../lib/chartStyle.js";
@@ -44,6 +44,8 @@ const DEFAULT = { refs: [], tf: "D", format: "MMA", relative: false, bench: null
 // three modes (owner's list 44b, 17 Dec 2026): Scrip (every tile shows the same instrument; each keeps its own period), Time (zoom / scroll
 // and date range together) or None. The older "both" mode is read as Time.
 const NO_DRAWINGS = [];
+// a value on every candle: with only the two ends, the shared candle slots drew a trend line as a step
+const straight = (time, sg) => { const a = { time: sg.time[0], price: sg.value[0] }, z = { time: sg.time[1], price: sg.value[1] }; return time.filter((t) => t >= a.time && t <= z.time).map((t) => ({ time: t, value: lineValueAtTime(a, z, t) })); };
 const SYNC_MODES = [{ value: "stock", label: "Scrip Synchronisation" }, { value: "time", label: "Time Synchronisation" }, { value: "none", label: "None" }];
 
 export default function Tiles({ route }) {
@@ -58,7 +60,10 @@ export default function Tiles({ route }) {
   const replaceAll = (patch) => { sync.reset(); setTileInd(null); setMarked(null); set((cur) => replaceTiles(cur, patch)); };
   const setAllTf = (tf) => { sync.reset(); set({ tf, tileTf: {} }); };
   const [shortcuts, setShortcuts] = usePersistent("tiles.shortcuts", {});
-  const [studies, setStudies] = usePersistent("tiles.studies", {});
+  // the one-stock view starts plain and has its own indicators; the ones saved for the other screens stay out of it
+  const [savedStudies, setSavedStudies] = usePersistent("tiles.studies", {});
+  const studies = s.from ? s.plainStudies || {} : savedStudies;
+  const setStudies = (x) => (s.from ? set({ plainStudies: x }) : setSavedStudies(x));
   const [trayOpen, setTrayOpen] = useState(false);
   const [wls] = usePersistent("watchlists", {});
   // point-and-click builder (owner 2026-12-03: the typed command alone was hard to use)
@@ -129,22 +134,26 @@ export default function Tiles({ route }) {
     replaceAll({ refs, ...(n ? { cols: n } : {}), title: route.query.title || "Your instruments" });
     settled();
   }, [route.query.refs]); // eslint-disable-line react-hooks/exhaustive-deps
-  // opened from a chart screen with ?inst=: that instrument and its largest industry peers
+  // opened from a stock's page or chart with ?inst=: that stock on every tile, plain price charts (Alok Sir, 23 Dec 2026); each tile's
+  // stock and period are then changed on the tile. The peers are one click away ("Load peers").
   useEffect(() => {
     if (!route.query.inst) return;
-    const r = decodeRef(route.query.inst, d);
-    const sec = r?.kind === "sec" ? d.secById.get(r.id) : null;
+    const ref = route.query.inst, r = decodeRef(ref, d), sec = r?.kind === "sec" ? d.secById.get(r.id) : null;
     settled();
-    if (!sec) { replaceAll({ refs: [route.query.inst] }); return; }
-    // coming back from the single chart with a layout button: the tiles the person already arranged stay as they were
-    // (before, 1 -> 3 per row replaced them with the stock's peers); only the layout and the period change
-    if (route.query.cols && (s.refs || []).includes(`s:${sec.id}`)) { set({ cols: Math.max(2, Math.min(4, +route.query.cols || 2)), ...(route.query.tf ? { tf: route.query.tf } : {}) }); return; }
-    const peers = selectTiles(d.secs, { country: sec.country, group: { level: "industryGroup", name: sec.industryGroup }, n: 8 }).filter((x) => x.id !== sec.id).slice(0, 7);
-    const n = Math.max(2, Math.min(4, +route.query.cols || 0)) || null;
-    // the layout buttons on a chart (2 / 3 / 4 per row) ask for exactly that many charts: that stock and the next largest peers, never the whole peer list
-    const wanted = route.query.cols ? peers.slice(0, n - 1) : peers;
-    replaceAll({ ...(route.query.cols ? { cols: n, rows: 0 } : {}), ...(route.query.tf ? { tf: route.query.tf } : {}), refs: [`s:${sec.id}`, ...wanted.map((x) => `s:${x.id}`)], title: `${sec.symbol} and its ${sec.industryGroup} peers · ${sec.country}`, format: route.query.mode?.includes("ACC") ? "ACC" : "MMA", relative: route.query.mode?.startsWith("RSC") || s.relative });
+    const n = Math.max(2, Math.min(4, +route.query.cols || 0));
+    setMax([]); setPage(0); setNote(null);
+    // back from "1 chart" on this screen: the tiles the person arranged stay; only the layout and the period change
+    if (route.query.keep && route.query.cols && s.refs.includes(ref)) { set((cur) => ({ cols: n, ...(route.query.tf ? { tf: route.query.tf } : {}), ...(cur.from ? fitTiles(cur, n) : {}) })); return; }
+    sync.reset(); setTileInd(null); setMarked(null);
+    set((cur) => oneStockTiles(cur, ref, { n: route.query.cols ? n : 4, cols: n, tf: route.query.tf, title: sec ? `${sec.symbol} · ${sec.name}` : r?.label || "" }));
   }, [route.query.inst]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadPeers = () => {
+    const sec = d.secById.get(String(s.from || "").slice(2));
+    if (!sec) return;
+    const peers = selectTiles(d.secs, { country: sec.country, group: { level: "industryGroup", name: sec.industryGroup }, n: 8 }).filter((x) => x.id !== sec.id).slice(0, 7);
+    replaceAll({ refs: [`s:${sec.id}`, ...peers.map((x) => `s:${x.id}`)], title: `${sec.symbol} and its ${sec.industryGroup} peers · ${sec.country}` });
+  };
 
   const refs = useMemo(() => s.refs.map((k) => decodeRef(k, d) || null), [s.refs, d]); // null = no longer in the data: skipped, but the others keep their place
   const keys = useMemo(() => tileKeys(s.refs), [s.refs]);
@@ -214,6 +223,7 @@ export default function Tiles({ route }) {
     const need = rows * s.cols, have = s.refs.length;
     const first = refs.find((r) => r?.kind === "sec"), sec = first ? d.secById.get(first.id) : null;
     let add = [];
+    if (s.from) { setPage(0); setMax([]); set((cur) => ({ rows, ...(rows > 0 ? fitTiles(cur, need) : {}) })); return; }
     if (rows > 0 && need > have && sec && syncMode !== "stock") {
       const taken = new Set(s.refs), pick = (group, n) => selectTiles(d.secs, { country: sec.country, group, n }).map((x) => `s:${x.id}`).filter((k) => !taken.has(k));
       add = pick({ level: "industryGroup", name: sec.industryGroup }, need + 48);
@@ -297,14 +307,15 @@ export default function Tiles({ route }) {
       <div className="row wrap" style={{ gap: 16, alignItems: "center" }}>
       {refs.length > 0 && <button className="btn sm" style={{ marginTop: 6 }} onClick={() => set({ compact: !s.compact })} title={folded ? "Show the builder, periods, indicators and the other controls" : "Fold the controls away so the charts get the whole window"}>{folded ? "▾ Show controls" : "▴ Hide controls"}</button>}
       {!max.length && <ChartLayoutToggle value={Math.min(4, s.cols)} onChange={(n) => {
-        if (n > 1) return set({ cols: n });
+        if (n > 1) return set((cur) => ({ cols: n, ...(cur.from ? fitTiles(cur, n * Math.max(1, cur.rows || 1)) : {}) }));
         const first = refs[alive[0]]; // one chart = the Chart lab on the first tile, same period
-        if (first?.kind === "sec") navigate(`chart/${first.id}`, { tf: s.tf }); else set({ cols: 1 });
+        if (first?.kind === "sec") navigate(`chart/${first.id}`, { tf: s.tf, back: 1 }); else set({ cols: 1 });
       }} />}
       {!max.length && refs.length > 0 && <div className="row" style={{ gap: 6, marginTop: 6, alignItems: "center" }}>
         <span className="small muted">Rows</span>
         <div className="seg rows-toggle" title="How many rows of charts fit the window">{[[0, "Auto"], [1, "1 row"], [2, "2 rows"], [3, "3 rows"]].map(([n, l]) => <button key={n} className={(s.rows || 0) === n ? "on" : ""} onClick={() => setRows(n)}>{l}</button>)}</div>
-        <span className="small muted">◂ ▸ on a chart moves it; the others stay as they are.</span>
+        <span className="small muted">{s.from ? "✎ on a chart changes its stock, the box beside it changes its period; the others stay as they are." : "◂ ▸ on a chart moves it; the others stay as they are."}</span>
+        {s.from && <button className="btn sm" onClick={loadPeers} title="Show the largest companies of the same industry instead">Load peers</button>}
       </div>}
       </div>
       {trayOpen && <div className="card tight stack" style={{ gap: 6 }}>
@@ -403,7 +414,7 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
       const dw = drawingOverlays(b, drawings), tl = tileDrawings(drawings, b.time);
       price.push(...dw.price); levels.push(...dw.levels); markers.push(...dw.markers);
       levels.push(...tl.levels);
-      for (const sg of tl.segments) price.push({ type: "line", data: sg.time.map((t, j) => ({ time: t, value: sg.value[j] })), options: { color: sg.color, lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, title: sg.title } });
+      for (const sg of tl.segments) price.push({ type: "line", data: straight(b.time, sg), options: { color: sg.color, lineWidth: 1, lineStyle: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, title: sg.title } });
     } catch { /* a drawing that cannot be placed is left out */ }
     markers.sort((x, y) => (x.time < y.time ? -1 : x.time > y.time ? 1 : 0));
     return { bars: b, price, levels, markers, panes: so.panes || [], notes: so.notes || [] };
@@ -428,7 +439,8 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
       <div className={`anl-head ${marked ? "on" : ""}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", height: 20, minHeight: 20, flex: "0 0 20px" }} title={sec ? `${sec.symbol} · ${sec.name} · ${sec.country}${sec.capUsdNow ? ` · cap ${fmtCapOf(sec)}` : ""}` : r.label}>
         <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{i + 1}. {name}{head ? `  ${head.close.toFixed(2)}  [${head.chg == null ? "—" : `${head.chg >= 0 ? "+" : ""}${(head.chg * 100).toFixed(2)}%`}]  ${analystDate(head.date)}` : ""}{sec?.capUsdNow ? `  · ${fmtCapOf(sec)}` : ""}</span>
         <span className="tile-tools" data-html2canvas-ignore>
-          {sec && <a title="Open in the Analyst screens" onClick={() => navigate(`screens/${mode}/${encodeURIComponent(`s:${sec.id}`)}`, bench ? { bench: bench.kind === "index" ? `idx:${bench.key}` : bench.kind === "x" ? `x:${bench.key}` : bench.id } : undefined)}>↗</a>}
+          {sec && !isInhouse() && <a title="Open in the Chart Lab" onClick={() => navigate(`chart/${sec.id}`, { tf })}>↗</a>}
+          {sec && isInhouse() && <a title="Open in the Analyst screens" onClick={() => navigate(`screens/${mode}/${encodeURIComponent(`s:${sec.id}`)}`, bench ? { bench: bench.kind === "index" ? `idx:${bench.key}` : bench.kind === "x" ? `x:${bench.key}` : bench.id } : undefined)}>↗</a>}
           {canDraw && !relative && <><a title={tool === "hline" ? "Click a price on the chart to place the level (click here to cancel)" : "Draw a horizontal level: click here, then click a price"} onClick={() => setTool(tool === "hline" ? "none" : "hline")} style={tool === "hline" ? { color: "#22c55e", fontWeight: 700 } : undefined}>━</a>
           <a title={tool === "trend" ? "Click two points on the chart (click here to cancel)" : "Draw a trend line: click here, then click two points"} onClick={() => setTool(tool === "trend" ? "none" : "trend")} style={tool === "trend" ? { color: "#22c55e", fontWeight: 700 } : undefined}>╱</a></>}
           <a className={canLeft ? "" : "off"} title="Move this chart one place back" onClick={() => canLeft && onMove(-1)}>◂</a>

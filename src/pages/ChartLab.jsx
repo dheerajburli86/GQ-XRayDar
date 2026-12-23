@@ -48,7 +48,10 @@ import { useLiveLine } from "../lib/livePrice.js";
 import { syncLiveLines } from "../lib/liveLines.js";
 import { useExchange } from "../lib/exchangePref.js";
 import { ExchangePicker } from "../components/ExchangePicker.jsx";
-import { DRAW_TOOLS, ANNOTATIONS, annotationShape, safeColor, shade, alertLevels } from "../../engine/drawings.js";
+import { DRAW_TOOLS, alertLevels } from "../../engine/drawings.js";
+import { drawClickHandler, DRAW_HINTS } from "../lib/drawClick.js";
+import { DrawShapes } from "../components/DrawShapes.jsx";
+import { isInhouse } from "../lib/audience.js";
 import { evalFormula } from "../../engine/formula.js";
 import { alignFundamentals } from "../../engine/fundSeries.js";
 // statement figures for formulas: a statement the chart cannot read must never take the chart down
@@ -74,7 +77,7 @@ const RANGES = { D: ["1M", "3M", "6M", "1Y", "2Y", "5Y"], W: ["6M", "1Y", "3Y", 
 const rangeFrom = (last, code) => { const m = code.match(/^(\d+)([MY])$/); if (!m) return null; const k = +m[1] * (m[2] === "Y" ? 12 : 1); const y = +last.slice(0, 4), mo = +last.slice(5, 7) - 1 - k; const yy = y + Math.floor(mo / 12), mm = ((mo % 12) + 12) % 12; return `${yy}-${String(mm + 1).padStart(2, "0")}-${last.slice(8, 10)}`; };
 const TEMPLATE_KEYS = ["style", "ema", "sma", "mma", "sr", "vp", "vol", "rsi", "rscPane", "macd", "fib", "pat", "studies", "scale", "range", "prevHL"];
 // a new account starts with plain candles and volume; every overlay is the user's own choice and is saved to the account (owner 2026-12-08)
-const DEFAULT_VIEW = { tf: "D", style: "candles", ema: false, mma: true, sr: false, vp: false, vol: true, rsi: true, rscPane: true, macd: false, cmp: null, fib: false, pat: false, fo: false, studies: {} };
+const DEFAULT_VIEW = { tf: "D", style: "candles", ema: false, mma: false, sr: false, vp: false, vol: true, rsi: false, rscPane: false, macd: false, cmp: null, fib: false, pat: false, fo: false, studies: {} };
 
 /** F&O underlying for a security (NSE stock symbol, or the index an NSE index contract tracks). */
 function foUnderlying(sec) {
@@ -103,7 +106,9 @@ export default function ChartLab({ route }) {
   const [picking, setPicking] = useState(null);
   const [view, setView] = usePersistent("chartlab", DEFAULT_VIEW);
   const [ind] = useIndSettings();
-  const v = { ...DEFAULT_VIEW, ...view };
+  // Chart Lab used to open with MMA, RSI and RSC switched on for everyone (Alok Sir, 23 Dec 2026). They are off once for views saved
+  // before that (no `plain` mark); whatever is ticked afterwards is kept. MMA is an in-house set-up: outside members never get it.
+  const v = { ...DEFAULT_VIEW, ...view, ...(view?.plain ? {} : { mma: false, rsi: false, rscPane: false, plain: true }), ...(isInhouse() ? {} : { mma: false }) };
   const set = (patch) => setView({ ...v, ...patch });
   // The comparison belongs to ONE chart. It used to be saved once and carried to every stock (a Sensex picked once stayed on
   // every chart). Now it is kept per instrument; with none picked no compare line is drawn and RSC-based studies use the
@@ -305,13 +310,13 @@ export default function ChartLab({ route }) {
           <button className="btn sm ghost" title="Save the chart type, indicators, panes, scale and range as a template (the instrument is not part of it)" onClick={() => { const nm = prompt("Template name", `${STYLES.find((x) => x[0] === v.style)?.[1] || "Chart"} · ${v.tf}`); if (!nm) return; const view = Object.fromEntries(TEMPLATE_KEYS.map((k) => [k, v[k] ?? null])); setTemplates([...tplList.filter((x) => x.name !== nm), { id: uid(), name: nm.slice(0, 60), view, at: new Date().toISOString() }]); }}>Save As Template</button>
           {tplList.length > 0 && <button className="btn sm ghost" title="Delete a saved template" onClick={() => { const nm = prompt(`Delete which template? (${tplList.map((x) => x.name).join(", ")})`); if (nm) setTemplates(tplList.filter((x) => x.name !== nm)); }}>Delete Template</button>}
         </div>
-        <ChartLayoutToggle value={1} onChange={(n) => n > 1 && navigate("tiles", { inst: `s:${id}`, cols: n, tf: v.tf })} />
+        <ChartLayoutToggle value={1} onChange={(n) => n > 1 && navigate("tiles", { inst: `s:${id}`, cols: n, tf: v.tf, ...(route.query?.back ? { keep: 1 } : {}) })} />
         <div className="row cl-ind" style={{ flexWrap: "wrap", gap: 8, marginTop: 6 }}>
           <span className="small muted">Indicators</span>
           <Check checked={v.ema} onChange={(x) => set({ ema: x })}>{linesLabel(ind.lines.filter((l) => !l.off))}</Check>
           <Check checked={!!v.sma} onChange={(x) => set({ sma: x })}>SMA {ind.lines.filter((l) => !l.off).map((l) => l.n).join(" / ")} (dashed)</Check>
           <Check checked={v.rsi} onChange={(x) => set({ rsi: x })}>RSI</Check>
-          <Check checked={v.mma} onChange={(x) => set({ mma: x })}>MMA {listLabel(ind.mmaShort)} | {listLabel(ind.mmaLong)}</Check>
+          {isInhouse() && <Check checked={v.mma} onChange={(x) => set({ mma: x })}>MMA {listLabel(ind.mmaShort)} | {listLabel(ind.mmaLong)}</Check>}
           <Check checked={v.vol} onChange={(x) => set({ vol: x })}>Volume</Check>
           <button className={`btn sm ${moreInd || extrasOn ? "" : "ghost"}`} onClick={() => setMoreInd(!moreInd)} title="Key levels, volume profile, Fibonacci, patterns, RSC, MACD and the indicator settings">{moreInd ? "Fewer ▴" : `More${extrasOn ? " (on)" : ""} ▾`}</button>
           {(moreInd || extrasOn) && <>
@@ -352,11 +357,7 @@ export default function ChartLab({ route }) {
           <button className="btn sm" onClick={pdf}>PDF</button>
         </div>
         {tool !== "none" && !timeStyle && <div className="note small" style={{ marginTop: 6 }}>Drawings work on Candles, Heikin-Ashi and Line.</div>}
-        {tool !== "none" && timeStyle && <div className="small muted" style={{ marginTop: 6 }}>{({ trend: "Click two points.", hline: "Click a price.", channel: "Click two points for the line, then a third for the parallel.", note: "Click where the note goes.", rect: "Click two opposite corners; you then pick the colour, shading and an optional label.", ellipse: "Click two opposite corners of the oval.", arrow: "Click the tail, then the point the arrow aims at.", timeband: "Click the start and the end candle of the period to shade (e.g. a milestone or event).", callout: "Click where the callout goes; you then pick its text, background and text colour.",
-          fib: "Click the start and the end of the move.", fibext: "Click the start and end of the move, then the point to project from.", fibfan: "Click the start and end of the move.", fibarc: "Click the start and end of the move.", fibtime: "Click two candles: their distance is the time unit.",
-          pitchfork: "Click the handle, then the two reaction points.", schiff: "Click the handle, then the two reaction points.", modschiff: "Click the handle, then the two reaction points.",
-          gannfan: "Click the origin, then a point that sets the 1x1.", ganngrid: "Click two points: span and slope of the grid.", rr: "Click entry, then stop, then target.", measure: "Click the start and the end: return, CAGR, dates and prices appear on the chart and under Drawings (change either date there).",
-          avwap: "Click the candle to anchor the VWAP on.", avp: "Click the candle the volume profile starts from." })[tool]}</div>}
+        {tool !== "none" && timeStyle && <div className="small muted" style={{ marginTop: 6 }}>{DRAW_HINTS[tool]}</div>}
       </div>
       <ExchangePicker sec={sec} ex={exch} inst={data?.inst} />
       {loading || !bars ? <Loading what="prices" /> : v.style === "tpo" ? <div className="card"><TpoView bars={bars} /></div> : (
@@ -427,10 +428,9 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
   useEffect(() => { toolRef.current = tool; onDrawRef.current = onDraw; srcRef.current = src; });
   const [vpBars, setVpBars] = useState([]);
   const [vpInfo, setVpInfo] = useState(null);
-  const [boxes, setBoxes] = useState([]);
-  const [shapes, setShapes] = useState([]);
   const [overlayOn] = useOverlayAll();
   const [paneLabels, setPaneLabels] = useState([]);
+  const [made, setMade] = useState(0); // the shapes layer starts once the chart exists
   const timeStyle = TIME_STYLES.has(v.style);
   const wantMa = (src) => (extra?.paneMas || []).some((m) => m.src === src); // an average of RSI / RSC needs that pane, and is drawn on it
   const showRsi = v.rsi || wantMa("rsi"), showRsc = v.rscPane || wantMa("rsc");
@@ -444,42 +444,12 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
   useEffect(() => {
     const chart = createChart(el.current, { ...themeOpts(), autoSize: true, height });
     if (typeof window !== "undefined" && window.__GQ_TEST_CHARTS) window.__GQ_TEST_CHARTS.push(chart); // headless tests only
-    chartRef.current = chart;
+    chartRef.current = chart; setMade((n) => n + 1);
     onChart?.(chart);
     if (!timeStyle) chart.applyOptions({ timeScale: { visible: false }, localization: { timeFormatter: () => "" } });
     const mo = new MutationObserver(() => { try { chart.applyOptions(themeOpts()); } catch { /* removed */ } });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    const onClick = (p) => {
-      const t = toolRef.current;
-      if (t === "none" || !p.point || p.time == null || !mainRef.current) return;
-      const price = mainRef.current.coordinateToPrice(p.point.y);
-      if (price == null) return;
-      const pt = { time: p.time, price: +price.toFixed(4) };
-      if (t === "hline") return onDrawRef.current({ type: "hline", a: pt });
-      if (t === "note") { const text = prompt("Note text"); if (text) onDrawRef.current({ type: "note", a: pt, text: text.slice(0, 60) }); return; }
-      if (t === "callout") {
-        const text = prompt("Callout text"); if (!text) return;
-        const bg = prompt("Background colour (name or #hex)", "#facc15") || "#facc15", fg = prompt("Text colour (name or #hex)", "#111827") || "#111827";
-        onDrawRef.current({ type: "callout", a: pt, text: text.slice(0, 120), bg, fg }); return;
-      }
-      const need = DRAW_TOOLS.find((x) => x.value === t)?.clicks || 2;
-      if (need === 1) return onDrawRef.current({ type: t, a: pt });
-      pending.current.push(pt);
-      if (pending.current.length >= need) { const [a, b, c] = pending.current; pending.current = [];
-        if (ANNOTATIONS.includes(t)) {
-          if (t !== "arrow" && a.time === b.time) return;
-          const def = { rect: "#16a34a", ellipse: "#2563eb", arrow: "#dc2626", timeband: "#f59e0b" }[t];
-          const color = safeColor(prompt("Colour (name or #hex)", def), def);
-          const o = { type: t, a, b, color };
-          if (t === "arrow") { o.width = Math.min(8, Math.max(1, parseInt(prompt("Thickness 1-8", "2"), 10) || 2)); const tx = prompt("Label (optional)", ""); if (tx) o.text = tx.slice(0, 60); }
-          else {
-            o.fill = safeColor(prompt("Shading colour (name or #hex)", color), color); o.opacity = shade(prompt("Shading strength 0-100 %", "25"), 0.25);
-            const tx = prompt(t === "timeband" ? "Label, e.g. the event (optional)" : "Label (optional)", ""); if (tx) o.text = tx.slice(0, 60);
-          }
-          return onDrawRef.current(o);
-        }
-        if (a.time !== b.time || need === 3) onDrawRef.current({ type: t, a, b, c }); }
-    };
+    const onClick = drawClickHandler({ toolRef, onDrawRef, pending, getSeries: () => mainRef.current });
     // a quick second click arrives as a double-click, not a click
     chart.subscribeCrosshairMove((p) => { if (srcRef.current) reportHover(srcRef.current, p?.time ?? null); });
     chart.subscribeCrosshairMove((p) => setHover(hoverPick(chart, p, regRef.current, el.current, 9)));
@@ -744,40 +714,6 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
     return () => { clearTimeout(t0); if (raf) cancelAnimationFrame(raf); try { chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange); } catch { /* removed */ } };
   }, [cmp, bars, v.tf, v.style, v.ema, v.mma, v.vol, v.rsi, v.macd, levels, extraLines, patterns, drawings, extra, ind]);
 
-  // callouts: text boxes pinned to a candle and a price, kept in place while the chart moves
-  useEffect(() => {
-    const chart = chartRef.current, list = drawings.filter((d) => d.type === "callout" && !d.hidden);
-    if (!chart || !timeStyle || !list.length) { setBoxes([]); return; }
-    const place = () => {
-      try {
-        setBoxes(list.map((d) => {
-          const x = chart.timeScale().timeToCoordinate(d.a.time), y = mainRef.current?.priceToCoordinate(d.a.price);
-          return x == null || y == null ? null : { id: d.id, x, y, text: d.text, bg: d.bg, fg: d.fg };
-        }).filter(Boolean));
-      } catch { setBoxes([]); }
-    };
-    place();
-    chart.timeScale().subscribeVisibleLogicalRangeChange(place);
-    chart.subscribeCrosshairMove(place);
-    return () => { try { chart.timeScale().unsubscribeVisibleLogicalRangeChange(place); chart.unsubscribeCrosshairMove(place); } catch { /* removed */ } };
-  }, [drawings, bars, timeStyle, v.style, v.tf, v.vol, v.rsi, v.macd]);
-
-  // boxes, ellipses, arrows and period bands: SVG pinned to candle times and prices
-  useEffect(() => {
-    const chart = chartRef.current, list = drawings.filter((d) => ANNOTATIONS.includes(d.type) && !d.hidden);
-    if (!chart || !timeStyle || !list.length) { setShapes([]); return; }
-    const place = () => {
-      try {
-        const x = (t) => chart.timeScale().timeToCoordinate(t), y = (p) => mainRef.current?.priceToCoordinate(p);
-        setShapes(list.map((d) => { const sh = annotationShape(d, x, y); return sh && { id: d.id, ...sh }; }).filter(Boolean));
-      } catch { setShapes([]); }
-    };
-    place();
-    chart.timeScale().subscribeVisibleLogicalRangeChange(place);
-    chart.subscribeCrosshairMove(place);
-    return () => { try { chart.timeScale().unsubscribeVisibleLogicalRangeChange(place); chart.unsubscribeCrosshairMove(place); } catch { /* removed */ } };
-  }, [drawings, bars, timeStyle, v.style, v.tf, v.vol, v.rsi, v.macd]);
-
   // busiest price levels, drawn as bars against the price axis of the visible window
   useEffect(() => {
     const chart = chartRef.current;
@@ -811,20 +747,7 @@ function ChartCanvas({ live = null, name = "", bars, v, levels, extraLines = [],
       {timeStyle && <OhlcvLegend src={src} />}
       {paneLabels.map((l) => <div key={l.name + l.top} className="chart-title" style={{ top: l.top, left: 8, zIndex: 3, pointerEvents: "none" }}>{l.name}</div>)}
       {hover && <div className="chart-hover" style={{ left: hover.x + 12, top: Math.max(0, hover.y - 22), borderColor: hover.color }}><span style={{ color: hover.color }}>●</span> {hover.name} <b>{fmtHover(hover.v)}</b></div>}
-      {shapes.length > 0 && (
-        <svg style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 4, overflow: "hidden" }}>
-          {shapes.map((s) => (
-            <g key={s.id}>
-              {s.kind === "rect" && <rect x={s.x} y={s.y} width={s.w} height={s.h} fill={s.fill} fillOpacity={s.op} stroke={s.color} strokeWidth="1.5" />}
-              {s.kind === "ellipse" && <ellipse cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} fill={s.fill} fillOpacity={s.op} stroke={s.color} strokeWidth="1.5" />}
-              {s.kind === "band" && <rect x={s.x} y="0" width={s.w} height="100%" fill={s.fill} fillOpacity={s.op} stroke={s.color} strokeWidth="1" strokeDasharray="4 3" />}
-              {s.kind === "arrow" && <><line x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke={s.color} strokeWidth={s.width} strokeLinecap="round" /><polygon points={s.head.map((p) => p.join(",")).join(" ")} fill={s.color} /></>}
-              {s.text && <text x={s.kind === "rect" || s.kind === "band" ? s.x + 4 : s.kind === "ellipse" ? s.cx : s.x1} y={s.kind === "rect" ? s.y + 14 : s.kind === "band" ? 14 : s.kind === "ellipse" ? s.cy : s.y1 - 6} textAnchor={s.kind === "ellipse" ? "middle" : "start"} fontSize="11" fontWeight="600" fill={s.color} stroke="var(--bg, #fff)" strokeWidth="3" paintOrder="stroke">{s.text}</text>}
-            </g>
-          ))}
-        </svg>
-      )}
-      {boxes.map((b) => <div key={b.id} style={{ position: "absolute", left: b.x, top: b.y, transform: "translate(-50%, -100%)", background: b.bg, color: b.fg, padding: "2px 6px", borderRadius: 4, fontSize: 11, fontWeight: 600, pointerEvents: "none", zIndex: 5, whiteSpace: "nowrap", boxShadow: "0 1px 3px rgba(0,0,0,.4)" }}>{b.text}</div>)}
+      {timeStyle && <DrawShapes getChart={() => chartRef.current} getSeries={() => mainRef.current} drawings={drawings} time={bars.time} dep={[v.style, v.tf, v.vol, v.rsi, v.macd, v.scale, height, made].join("|")} />}
       {vpInfo && v.vp && <div className="small muted" style={{ position: "absolute", left: 8, bottom: 2, zIndex: 4 }}>{vpInfo}</div>}
       {vpBars.length > 0 && (
         <div className="vp-overlay" title="Busiest price levels in view: volume traded at each price band">

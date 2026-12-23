@@ -276,7 +276,7 @@ export default function StackedScreens({ route }) {
         {wiOn && <Badge kind="a" title="Saved prices stay for this instrument when you open another chart and come back. They end when you edit or delete them, or when the actual price for that day arrives.">Saved prices kept</Badge>}
         {sec && exch.india && exch.chosen && <span className="small"><span className="muted">Data:</span> {exch.dual ? <Seg value={exch.chosen} options={["NSE", "BSE"].map((v) => ({ value: v, label: v }))} onChange={exch.choose} /> : <Badge kind="g">{exch.chosen}</Badge>}</span>}
         {sec && <a className="btn sm" href={`#/stock/${sec.id}`}>Stock page</a>}
-        <a className="btn sm" href={`#/tiles?inst=${encodeURIComponent(instKey)}&mode=${mode}`} title="Open this instrument's peers in the multi-tile screen">Tiles</a>
+        <a className="btn sm" href={`#/tiles?inst=${encodeURIComponent(instKey)}&mode=${mode}`} title="This instrument on several tiles; change each tile on its own">Tiles</a>
         {columns && <SendChartButton title={shotMeta().title} getBlob={sendBlob} link={sendLink} />}
         {columns && <><button className="btn sm" onClick={() => savePicture("png")} title="Download this whole screen as a picture">Download PNG</button>
         <button className="btn sm" onClick={() => savePicture("pdf")} title="Download this whole screen as a PDF page">Download PDF</button></>}

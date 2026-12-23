@@ -473,3 +473,24 @@ export function projectionOverlays(b, list = [], tf = "D") {
   }
   return out;
 }
+
+/** Trend lines, channels, levels and notes for a chart that draws from series specs (the Stock page). Dates are put on the candle that
+ *  holds them, so a line drawn on daily candles also shows on weekly or monthly ones. */
+export function lineDrawings(b, drawings = [], color = "#f59e0b") {
+  const out = { price: [], markers: [], levels: [] }, t = b?.time || [];
+  if (!t.length) return out;
+  for (const d of drawings) {
+    if (d.hidden || !d.a) continue;
+    if (d.type === "hline") out.levels.push({ price: d.a.price, color, lineStyle: 0, title: `Line ${d.a.price}` });
+    else if (d.type === "note") out.markers.push({ time: t[indexAt(t, d.a.time)], position: "aboveBar", shape: "square", color, text: d.text });
+    else if ((d.type === "trend" || d.type === "channel") && d.b) {
+      const [a, c] = [d.a, d.b].sort((x, y) => (x.time < y.time ? -1 : 1)), i = indexAt(t, a.time), j = indexAt(t, c.time);
+      if (j <= i) continue;
+      const at = (k) => a.price + ((c.price - a.price) * (k - i)) / (j - i);
+      const seg = (off) => out.price.push(line([{ time: t[i], value: a.price + off }, { time: t[j], value: c.price + off }], color, { lineWidth: 2 }));
+      seg(0);
+      if (d.type === "channel" && d.c) seg(d.c.price - at(indexAt(t, d.c.time)));
+    }
+  }
+  return out;
+}
