@@ -218,6 +218,10 @@ textarea.notes { width: 100%; min-height: 70px; }
 .tile-tools { display: inline-flex; gap: 8px; padding-left: 6px; }
 .tile-tools a { cursor: pointer; color: #cfcfcf; text-decoration: none; }
 .tile-tools a:hover { color: #fff; }
+.tile-tools a.off { opacity: .3; cursor: default; }
+.anl.tiles { align-items: start; }
+.tile-tools { align-items: center; flex: 0 0 auto; }
+.tile .anl-head select, .tile .anl-head .input { height: 18px; min-height: 0; padding: 0 2px; font-size: 11px; line-height: 16px; width: 74px; border-radius: 3px; }
 @media (max-width: 900px) { .anl.tiles { grid-template-columns: 1fr !important; } }
 .chart-dl { position: absolute; top: 2px; right: 64px; z-index: 6; opacity: 0; transition: opacity .15s; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 4px; font-size: calc(11px * var(--fs, 1)); padding: 0 5px; cursor: pointer; }
 .tvwrap:hover .chart-dl { opacity: .85; }
@@ -1218,3 +1222,6 @@ body.fs-picking, body.fs-picking * { cursor: crosshair !important; }
 .pane-move button { background: #1f1f1f; color: #ddd; border: 1px solid #555; border-radius: 3px; font-size: calc(10px * var(--fs, 1)); line-height: 1; padding: 2px 5px; cursor: pointer; }
 .pane-move button:hover:not(:disabled) { background: var(--act, #7c3aed); color: #fff; }
 .pane-move button:disabled { opacity: .3; cursor: default; }
+/* narrow tiles (4 per row): the tools appear when the pointer is on the tile, so the name and price stay readable */
+.anl-col.tile { container-type: inline-size; }
+@media (hover: hover) { @container (max-width: 340px) { .tile:not(:hover) .tile-tools a { display: none; } } }

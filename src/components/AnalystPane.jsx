@@ -45,7 +45,7 @@ export function darkTheme(c, axis = true) {
 }
 
 
-export function Pane({ row, ri, last, mode, overlay, v, tf, from, height, sync, rangeKey, extra = null, dw = null, timeline = null, live = null, onChart = null }) {
+export function Pane({ row, ri, last, mode, overlay, v, tf, from, height, sync, rangeKey, extra = null, dw = null, timeline = null, live = null, onChart = null, outer = null }) {
   const [ind] = useIndSettings();
   const c = ind.colors;
   const built = useMemo(() => {
@@ -96,7 +96,7 @@ export function Pane({ row, ri, last, mode, overlay, v, tf, from, height, sync, 
   return (
     <div className="anl-pane">
       <div className="anl-label">{row.label}</div>
-      {built ? <TvChart height={height} series={built} sync={sync} logScale={v.log} visibleRange={visibleRange} rangeKey={rangeKey} fit theme={darkTheme(c, last)} ohlcv={dw} legend={row.kind === "price"} timeline={timeline} title={dw?.name} live={row.kind === "price" ? live : null} onReady={row.kind === "price" ? onChart : undefined} />
+      {built ? <TvChart height={height} series={built} sync={sync} outer={outer} logScale={v.log} visibleRange={visibleRange} rangeKey={rangeKey} fit theme={darkTheme(c, last)} ohlcv={dw} legend={row.kind === "price"} timeline={timeline} title={dw?.name} live={row.kind === "price" ? live : null} onReady={row.kind === "price" ? onChart : undefined} />
         : <div className="anl-empty" style={{ height }}>{row.missing || "no data"}</div>}
     </div>
   );
@@ -109,8 +109,9 @@ export function StudyPane({ pane, time, last, height, sync, rangeKey, tf, from, 
     const n = time.length;
     if (!n) return null;
     if (from) { const i = time.findIndex((x) => x >= from); return i < 0 ? null : { from: time[i], to: time[n - 1] }; }
-    if (tfMonths(tf) >= 1) return null;
-    return { from: time[Math.max(0, n - 500)], to: time[n - 1] };
+    const months = tfMonths(tf);
+    if (months >= 1) return null;
+    return { from: time[Math.max(0, n - (months < 0.1 ? 500 : 520))], to: time[n - 1] }; // the same window as the price pane
   }, [time, tf, from]);
   const series = useMemo(() => pane.specs.map((sp, i) => ({ id: `${pane.key}${i}`, ...sp })), [pane]);
   return (

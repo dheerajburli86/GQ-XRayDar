@@ -21,6 +21,7 @@ import { usePaneOrder } from "../lib/paneOrder.js";
 import { useOverlayAll, overlaySpecs, splitOverlay, mergePanes, usePanelMode } from "../lib/overlayPanes.js";
 import { loadInstrument, alignCurrency, stockBenchmark } from "../lib/series.js";
 import { usePersistent, uid } from "../lib/storage.js";
+import { moveTile, removeTile, swapIndex, setSync, replaceTiles, tileKeys, perPage, tileHeight, neededHeight } from "../lib/tileLayout.js";
 import { StudiesPanel } from "../components/ChartLabPanels.jsx";
 import { StudySets } from "../components/StudySets.jsx";
 import { studyOverlays, drawingOverlays } from "../lib/chartOverlays.js";
@@ -39,7 +40,7 @@ import { useIndSettings } from "../lib/indSettings.js";
 
 const TFS = ["D", "W", "M", "Q", "H", "Y"];
 const EXAMPLE = "Show us the Semiconductor sector in US, top 8 market cap companies relative to the semiconductor sector index, daily charts in MMA format";
-const DEFAULT = { refs: [], tf: "D", format: "MMA", relative: false, bench: null, cols: 4, price: "line", log: true, rsi: false, title: "", syncMode: "time", syncZoom: true, syncCross: true, showDraw: true, tileStudies: {} };
+const DEFAULT = { refs: [], tf: "D", format: "MMA", relative: false, bench: null, cols: 4, rows: 0, price: "line", log: true, rsi: false, title: "", syncMode: "time", syncZoom: true, syncCross: true, showDraw: true, tileStudies: {} };
 // three modes (owner's list 44b, 17 Dec 2026): Scrip (every tile shows the same instrument; each keeps its own period), Time (zoom / scroll
 // and date range together) or None. The older "both" mode is read as Time.
 const NO_DRAWINGS = [];
@@ -49,7 +50,13 @@ export default function Tiles({ route }) {
   const d = useData();
   const [st, setSt] = usePersistent("tiles.current", DEFAULT);
   const s = { ...DEFAULT, ...(st || {}) };
-  const set = (patch) => setSt({ ...s, ...patch });
+  const [sync] = useState(() => new ChartSync({ hover: true }));
+  const [marked, setMarked] = useState(null);
+  const [tileInd, setTileInd] = useState(null); // index of the tile whose own indicators are being edited
+  // always on top of the newest saved state, so two quick changes never undo each other
+  const set = (patch) => setSt((x) => { const cur = { ...DEFAULT, ...(x || {}) }; return { ...cur, ...(typeof patch === "function" ? patch(cur) : patch) }; });
+  const replaceAll = (patch) => { sync.reset(); setTileInd(null); setMarked(null); set((cur) => replaceTiles(cur, patch)); };
+  const setAllTf = (tf) => { sync.reset(); set({ tf, tileTf: {} }); };
   const [shortcuts, setShortcuts] = usePersistent("tiles.shortcuts", {});
   const [studies, setStudies] = usePersistent("tiles.studies", {});
   const [trayOpen, setTrayOpen] = useState(false);
@@ -68,7 +75,7 @@ export default function Tiles({ route }) {
     // a sector / industry gets its own index; with no group each tile is read against its own benchmark (BSE 500 / S&P 500)
     const bm = s.relative && group ? pickBenchmark(d.secs, d.indices, { country: b.country, group }) : null;
     setMax([]); setPage(0);
-    setSt({ ...s, refs: picked.map((x) => `s:${x.id}`), bench: bm ? encodeRef(bm.ref) : null,
+    replaceAll({ refs: picked.map((x) => `s:${x.id}`), bench: bm ? encodeRef(bm.ref) : null,
       title: `${b.group || "All stocks"}${b.country ? ` · ${b.country}` : ""} · top ${picked.length} by ${{ cap: rankedByTurnover(picked) ? "turnover" : "market cap", r1m: "1-month return", r3m: "3-month return", rs: "relative-strength rank" }[b.sort]}` });
     setNote({ kind: "", text: `${picked.length} stocks${bm ? ` · comparison: ${bm.ref.label}` : ""}.` });
   };
@@ -81,28 +88,27 @@ export default function Tiles({ route }) {
     const ids = (w.ids || []).filter((id) => d.secById.has(id));
     setMax([]);
     setPage(0);
-    set({ refs: ids.slice(0, 48).map((id) => `s:${id}`), title: `Watchlist: ${w.name || key}` });
+    replaceAll({ refs: ids.slice(0, 48).map((id) => `s:${id}`), title: `Watchlist: ${w.name || key}` });
     setNote({ kind: "", text: `${Math.min(48, ids.length)} stocks from the watchlist "${w.name || key}"${ids.length > 12 ? ", 12 per page" : ""}.` });
   };
   const [cmd, setCmd] = useState(route.query.q || "");
   const [note, setNote] = useState(null);
   const [max, setMax] = useState([]); // indexes of maximised tiles (0, 1 or 2)
   const [picking, setPicking] = useState(null); // {index|null, initial}
-  const [sync] = useState(() => new ChartSync());
   const [allDrawings, setAllDrawings] = usePersistent("drawings", {});
   const addTileDrawing = (secId, dw) => setAllDrawings({ ...allDrawings, [secId]: [...(allDrawings[secId] || []), { id: uid(), ...dw }] });
   useEffect(() => { sync.configure({ zoom: s.syncZoom !== false, crosshair: s.syncCross !== false }); }, [sync, s.syncZoom, s.syncCross]);
   const syncMode = s.syncMode === "both" ? "time" : s.syncMode;
   const timeSync = syncMode === "time";
   const stockSync = syncMode === "stock";
-  const [tileInd, setTileInd] = useState(null); // index of the tile whose own indicators are being edited
   const setSyncMode = (m) => {
-    const next = { syncMode: m };
-    // stock sync: every tile takes the first tile's instrument (periods stay as they are)
-    if (m === "stock" && s.refs.length > 1) next.refs = s.refs.map(() => s.refs[0]);
-    set(next);
+    // scrip sync: every tile takes the first tile's instrument (periods stay); the arranged instruments come back when it is switched off
+    sync.reset();
+    set((cur) => setSync(cur, m));
   };
 
+  // the request in the address is carried out once: left there, a reload would undo every change made since
+  const settled = () => { try { window.history.replaceState(null, "", "#/tiles"); } catch { /* keep the address */ } };
   // run a command (typed here, or arriving from the main search box as ?q=)
   const run = (text) => {
     const c = parseTilesCommand(text, { secs: d.secs });
@@ -110,7 +116,7 @@ export default function Tiles({ route }) {
     if (!picked.length) { setNote({ kind: "warn", text: `Nothing matched (${c.understood.join(" · ")}). Try naming a country and an industry, e.g. "${EXAMPLE}".` }); return; }
     const bm = c.relative && (c.group || c.benchName) ? pickBenchmark(d.secs, d.indices, c) : null;
     setMax([]); setPage(0);
-    setSt({ ...s, refs: picked.map((x) => `s:${x.id}`), tf: c.tf || s.tf, format: c.format, relative: c.relative, bench: bm ? encodeRef(bm.ref) : null,
+    replaceAll({ refs: picked.map((x) => `s:${x.id}`), tf: c.tf || s.tf, format: c.format, relative: c.relative, bench: bm ? encodeRef(bm.ref) : null,
       title: `${c.group?.name || "Largest stocks"}${c.country ? ` · ${c.country}` : ""} · top ${picked.length} by ${rankedByTurnover(picked) ? "turnover (traded value, not market cap)" : "market cap"}` });
     setNote({ kind: "", text: `Read as: ${c.understood.join(" · ")}${bm ? ` · comparison: ${bm.ref.label} (${bm.why})` : ""}. ${picked.length < c.n ? `Only ${picked.length} found.` : ""}` });
   };
@@ -120,14 +126,16 @@ export default function Tiles({ route }) {
     const refs = String(route.query.refs || "").split(",").filter(Boolean).slice(0, 24);
     if (!refs.length) return;
     const n = Math.max(1, Math.min(4, +route.query.cols || 0)) || null;
-    set({ refs, ...(n ? { cols: n } : {}), title: route.query.title || "Your instruments" });
+    replaceAll({ refs, ...(n ? { cols: n } : {}), title: route.query.title || "Your instruments" });
+    settled();
   }, [route.query.refs]); // eslint-disable-line react-hooks/exhaustive-deps
   // opened from a chart screen with ?inst=: that instrument and its largest industry peers
   useEffect(() => {
     if (!route.query.inst) return;
     const r = decodeRef(route.query.inst, d);
     const sec = r?.kind === "sec" ? d.secById.get(r.id) : null;
-    if (!sec) { set({ refs: [route.query.inst] }); return; }
+    settled();
+    if (!sec) { replaceAll({ refs: [route.query.inst] }); return; }
     // coming back from the single chart with a layout button: the tiles the person already arranged stay as they were
     // (before, 1 -> 3 per row replaced them with the stock's peers); only the layout and the period change
     if (route.query.cols && (s.refs || []).includes(`s:${sec.id}`)) { set({ cols: Math.max(2, Math.min(4, +route.query.cols || 2)), ...(route.query.tf ? { tf: route.query.tf } : {}) }); return; }
@@ -135,26 +143,29 @@ export default function Tiles({ route }) {
     const n = Math.max(2, Math.min(4, +route.query.cols || 0)) || null;
     // the layout buttons on a chart (2 / 3 / 4 per row) ask for exactly that many charts: that stock and the next largest peers, never the whole peer list
     const wanted = route.query.cols ? peers.slice(0, n - 1) : peers;
-    set({ ...(route.query.cols ? { cols: n } : {}), ...(route.query.tf ? { tf: route.query.tf, tileTf: {} } : {}), refs: [`s:${sec.id}`, ...wanted.map((x) => `s:${x.id}`)], title: `${sec.symbol} and its ${sec.industryGroup} peers · ${sec.country}`, format: route.query.mode?.includes("ACC") ? "ACC" : "MMA", relative: route.query.mode?.startsWith("RSC") || s.relative });
+    replaceAll({ ...(route.query.cols ? { cols: n, rows: 0 } : {}), ...(route.query.tf ? { tf: route.query.tf } : {}), refs: [`s:${sec.id}`, ...wanted.map((x) => `s:${x.id}`)], title: `${sec.symbol} and its ${sec.industryGroup} peers · ${sec.country}`, format: route.query.mode?.includes("ACC") ? "ACC" : "MMA", relative: route.query.mode?.startsWith("RSC") || s.relative });
   }, [route.query.inst]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const refs = useMemo(() => s.refs.map((k) => decodeRef(k, d)).filter(Boolean), [s.refs, d]);
+  const refs = useMemo(() => s.refs.map((k) => decodeRef(k, d) || null), [s.refs, d]); // null = no longer in the data: skipped, but the others keep their place
+  const keys = useMemo(() => tileKeys(s.refs), [s.refs]);
+  const folded = !!s.compact && refs.length > 0;
+  const alive = refs.map((_, i) => i).filter((i) => refs[i]);
   const benchRef = useMemo(() => (s.bench ? decodeRef(s.bench, d) : null), [s.bench, d]);
   // RSI MMA / ACC are internal set-ups: outside members get plain price tiles only
   const fmt = isInhouse() ? s.format : "PLAIN";
   const mode = s.relative ? (fmt === "ACC" ? "RSCACC" : "RSCMMA") : (fmt === "ACC" ? "RSIACC" : "RSIMMA");
   const view = useMemo(() => ({ ...DEFAULT_VIEW, log: s.log, price: s.price, short: fmt !== "PLAIN", long: fmt !== "PLAIN" }), [s.log, s.price, fmt]);
 
-  useChartKeys({ onTf: (tf) => set({ tf, tileTf: {} }), onSearch: (ch) => setPicking({ index: null, initial: ch }) });
+  useChartKeys({ onTf: setAllTf, onSearch: (ch) => setPicking({ index: null, initial: ch }) });
 
   // layout: every tile fits the window
   const gridRef = useRef(null);
   const [top, setTop] = useState(220);
   const [vh, setVh] = useState(window.innerHeight);
   useEffect(() => { const h = () => setVh(window.innerHeight); window.addEventListener("resize", h); return () => window.removeEventListener("resize", h); }, []);
-  useLayoutEffect(() => { if (gridRef.current) setTop(gridRef.current.getBoundingClientRect().top + window.scrollY); }, [note, refs.length, max.length, s.relative]);
-  const PER = 12, pages = Math.max(1, Math.ceil(refs.length / PER)), pg = Math.min(page, pages - 1);
-  const shown = max.length ? max.filter((i) => i < refs.length) : refs.map((_, i) => i).slice(pg * PER, pg * PER + PER);
+  useLayoutEffect(() => { if (gridRef.current) setTop(gridRef.current.getBoundingClientRect().top + window.scrollY); }, [note, refs.length, max.length, s.relative, folded]);
+  const PER = perPage(s.cols, s.rows), pages = Math.max(1, Math.ceil(alive.length / PER)), pg = Math.min(page, pages - 1);
+  const shown = max.length ? max.filter((i) => refs[i]) : alive.slice(pg * PER, pg * PER + PER);
   const cols = max.length ? max.length : Math.min(s.cols, Math.max(1, shown.length));
   const rowsN = Math.max(1, Math.ceil(shown.length / cols));
   // tile size (owner's list 44a): the width of the grid is measured, so a change of tiles per row re-sizes every tile at once. Tiles fill the window
@@ -170,13 +181,10 @@ export default function Tiles({ route }) {
     return () => ro?.disconnect();
   }, [refs.length > 0, cols, max.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const tileW = gw > 0 ? (gw - 6 - 4 * (cols - 1)) / cols : 400;
-  const propH = Math.min(560, Math.max(240, Math.round(tileW * 0.68)));
-  const fitH = Math.floor((vh - top - 16) / rowsN) - 6;
-  const tileH = max.length ? Math.max(300, fitH) : fitH >= 300 ? fitH : propH;
+    const tileH = tileHeight({ avail: vh - top - 16, rowsN, w: tileW, rows: s.rows, max: max.length > 0 });
 
   // ⤢ maximises a tile; Shift + ⤢ marks it, so the next ⤢ opens the marked tile and that one
   // side by side. A maximised tile can also take a second one beside it from the list.
-  const [marked, setMarked] = useState(null);
   const toggleMax = (i, e) => {
     if (max.includes(i)) { setMax(max.filter((x) => x !== i)); return; }
     if (e?.shiftKey) { setMarked(marked === i ? null : i); return; }
@@ -185,11 +193,37 @@ export default function Tiles({ route }) {
   };
   const replace = (i, r) => {
     const k = encodeRef(r);
-    if (stockSync && s.refs.length) { set({ refs: i == null ? [...s.refs.map(() => k), k].slice(0, 48) : s.refs.map(() => k) }); return; }
-    set({ refs: i == null ? [...s.refs, k].slice(0, 48) : s.refs.map((x, j) => (j === i ? k : x)) });
+    set((cur) => {
+      if (cur.syncMode === "stock" && cur.refs.length) return { refs: i == null ? [...cur.refs.map(() => k), k].slice(0, 48) : cur.refs.map(() => k) };
+      return { refs: i == null ? [...cur.refs, k].slice(0, 48) : cur.refs.map((x, j) => (j === i ? k : x)) };
+    });
   };
-  const shiftMap = (o, i) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => +k !== i).map(([k, v]) => [+k > i ? +k - 1 : +k, v]));
-  const remove = (i) => { set({ refs: s.refs.filter((_, j) => j !== i), tileTf: shiftMap(s.tileTf, i), tileStudies: shiftMap(s.tileStudies, i) }); setMax(max.filter((x) => x !== i).map((x) => (x > i ? x - 1 : x))); };
+  const remove = (i) => {
+    set((cur) => removeTile(cur, i));
+    const after = (x) => (x == null || x === i ? null : x > i ? x - 1 : x);
+    setMax(max.map(after).filter((x) => x != null)); setTileInd(after(tileInd)); setMarked(after(marked));
+  };
+  const move = (i, dir) => {
+    if (i + dir < 0 || i + dir >= s.refs.length) return;
+    set((cur) => moveTile(cur, i, dir) || {});
+    const at = (x) => (x == null ? null : swapIndex(x, i, i + dir));
+    setMax(max.map(at)); setTileInd(at(tileInd)); setMarked(at(marked));
+  };
+  // rows on the screen: 1 / 2 / 3 rows of the chosen columns fit the window; when there are too few charts the first one's industry peers are added
+  const setRows = (rows) => {
+    const need = rows * s.cols, have = s.refs.length;
+    const first = refs.find((r) => r?.kind === "sec"), sec = first ? d.secById.get(first.id) : null;
+    let add = [];
+    if (rows > 0 && need > have && sec && syncMode !== "stock") {
+      const taken = new Set(s.refs), pick = (group, n) => selectTiles(d.secs, { country: sec.country, group, n }).map((x) => `s:${x.id}`).filter((k) => !taken.has(k));
+      add = pick({ level: "industryGroup", name: sec.industryGroup }, need + 48);
+      if (add.length < need - have) { add.forEach((k) => taken.add(k)); add = [...add, ...pick(null, need + 48)]; }
+      add = add.slice(0, need - have);
+    }
+    setPage(0); setMax([]);
+    set((cur) => ({ rows, refs: [...cur.refs, ...add] }));
+    if (add.length) setNote({ kind: "", text: `${add.length} more chart${add.length > 1 ? "s" : ""} added to fill ${rows} rows. Your own charts are unchanged; remove any with ✕.` });
+  };
 
   const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: s.title || "Multi-tile screen", subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` }).toBlob(res, "image/png"); });
   const savePicture = async (kind) => {
@@ -203,7 +237,7 @@ export default function Tiles({ route }) {
   return (
     <div className="stack" style={{ gap: 6 }}>
       {picking && <QuickTicker initial={picking.initial} title={picking.index == null ? "Add a tile" : "Change this tile"} onClose={() => setPicking(null)} onPick={(r) => replace(picking.index, r)} />}
-      <div className="card tiles-builder">
+      {!folded && <div className="card tiles-builder">
         <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
           <b>Build a screen</b>
           <label className="lbl-ctl">Country<select value={b.country} onChange={(e) => setB({ ...b, country: e.target.value, group: "" })}><option value="">All countries</option>{d.countries.map((c) => <option key={c}>{c}</option>)}</select></label>
@@ -217,28 +251,29 @@ export default function Tiles({ route }) {
             {Object.entries(wls || {}).map(([k, w]) => <option key={k} value={k}>{w.name || k} ({(w.ids || []).length})</option>)}
           </select>
           <button className="btn sm ghost" onClick={() => setCmdOpen(!cmdOpen)}>{cmdOpen ? "Hide typed command" : "Or type a command…"}</button>
-          {refs.length > 0 && <button className="btn sm ghost" onClick={() => { set({ refs: [], title: "" }); setNote(null); setMax([]); }}>Clear</button>}
+          {refs.length > 0 && <button className="btn sm ghost" onClick={() => { replaceAll({ refs: [], title: "" }); setNote(null); setMax([]); }}>Clear</button>}
+          {s.prev?.refs?.length > 0 && <button className="btn sm ghost" title={`Bring back the ${s.prev.refs.length} charts that were here before${s.prev.title ? ` (${s.prev.title})` : ""}`} onClick={() => { setMax([]); setPage(0); replaceAll(s.prev); }}>↺ Previous charts</button>}
         </div>
         {cmdOpen && <div style={{ marginTop: 6 }}>
       <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
         <input className="input" style={{ flex: 1, minWidth: 200 }} value={cmd} placeholder={`Type a command, e.g. "${EXAMPLE}"`} onChange={(e) => setCmd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && cmd.trim()) run(cmd.trim()); }} />
         <button className="btn sm primary" disabled={!cmd.trim()} onClick={() => run(cmd.trim())}>Show</button>
-        <select className="input sm" value="" title="Saved shortcuts" onChange={(e) => { const k = e.target.value; if (k && shortcuts[k]) { setSt({ ...DEFAULT, ...shortcuts[k], syncMode: shortcuts[k].syncMode && shortcuts[k].syncMode !== "none" ? shortcuts[k].syncMode : "time" }); setMax([]); setNote(null); } }}>
+        <select className="input sm" value="" title="Saved shortcuts" onChange={(e) => { const k = e.target.value; if (k && shortcuts[k]) { sync.reset(); setSt({ ...DEFAULT, ...shortcuts[k], syncMode: shortcuts[k].syncMode && shortcuts[k].syncMode !== "none" ? shortcuts[k].syncMode : "time" }); setMax([]); setNote(null); } }}>
           <option value="">Shortcuts…</option>
           {Object.keys(shortcuts).map((k) => <option key={k} value={k}>{k}</option>)}
         </select>
-        <button className="btn sm" disabled={!refs.length} title="Save this screen as a shortcut" onClick={() => { const n = prompt("Shortcut name", s.title || "My tiles"); if (n) setShortcuts({ ...shortcuts, [n.slice(0, 40)]: s }); }}>Save shortcut</button>
+        <button className="btn sm" disabled={!refs.length} title="Save this screen as a shortcut" onClick={() => { const n = prompt("Shortcut name", s.title || "My tiles"); if (n) setShortcuts({ ...shortcuts, [n.slice(0, 40)]: { ...s, prev: null } }); }}>Save shortcut</button>
         {Object.keys(shortcuts).length > 0 && <button className="btn sm ghost" title="Delete a shortcut" onClick={() => { const n = prompt(`Delete which shortcut? (${Object.keys(shortcuts).join(", ")})`); if (n && shortcuts[n]) { const c = { ...shortcuts }; delete c[n]; setShortcuts(c); } }}>✕</button>}
       </div>
         </div>}
-        {s.title && <div className="small" style={{ marginTop: 6 }}><b>{s.title}</b>{refs.length > 12 && <span className="row" style={{ display: "inline-flex", gap: 4, marginLeft: 10 }}>
-          <button className="btn sm" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>◀ Prev 12</button>
-          <span className="mono small">{pg * 12 + 1}–{Math.min(refs.length, pg * 12 + 12)} of {refs.length}</span>
-          <button className="btn sm" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next 12 ▶</button></span>}</div>}
-      </div>
-      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <div className="seg" title="Period of every tile (keys D W M Q H Y)">{TFS.map((t) => <button key={t} className={s.tf === t ? "on" : ""} onClick={() => set({ tf: t, tileTf: {} })}>{tfLabel(t)}</button>)}</div>
-        <TfPicker value={s.tf} onChange={(tf) => set({ tf, tileTf: {} })} />
+        {(s.title || alive.length > PER) && <div className="small" style={{ marginTop: 6 }}><b>{s.title}</b>{alive.length > PER && <span className="row" style={{ display: "inline-flex", gap: 4, marginLeft: 10 }}>
+          <button className="btn sm" disabled={pg <= 0} onClick={() => setPage(pg - 1)}>◀ Prev {PER}</button>
+          <span className="mono small">{pg * PER + 1}–{Math.min(alive.length, pg * PER + PER)} of {alive.length}</span>
+          <button className="btn sm" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>Next {PER} ▶</button></span>}</div>}
+      </div>}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", display: folded ? "none" : undefined }}>
+        <div className="seg" title="Period of every tile (keys D W M Q H Y)">{TFS.map((t) => <button key={t} className={s.tf === t ? "on" : ""} onClick={() => setAllTf(t)}>{tfLabel(t)}</button>)}</div>
+        <TfPicker value={s.tf} onChange={setAllTf} />
         <button className={`btn sm ${Object.values(studies).some((x) => x?.on) ? "primary" : ""}`} onClick={() => setTrayOpen(!trayOpen)} title="Add any indicator from the library to every tile (ƒ on a tile gives that tile its own)">Indicators (all tiles){Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""} ▾</button>
         <Seg value={s.relative ? "rel" : "abs"} options={[{ value: "abs", label: "Absolute price" }, { value: "rel", label: "Relative" }]} onChange={(x) => set({ relative: x === "rel" })} />
         {s.relative && <><span className="small muted">vs</span><InstrumentPicker value={benchRef ? { label: benchRef.label } : null} onChange={(r) => set({ bench: r ? encodeRef(r) : null })} placeholder="Each stock's benchmark (BSE 500 / S&P 500)" width={240} category={false} />{benchRef && <button className="btn sm ghost" title="Back to each stock's own benchmark" onClick={() => set({ bench: null })}>✕</button>}</>}
@@ -254,16 +289,24 @@ export default function Tiles({ route }) {
         {max.length > 0 && <button className="btn sm primary" onClick={() => setMax([])}>Back to all tiles</button>}
         {max.length === 1 && refs.length > 1 && <select className="input sm" value="" title="Open a second tile beside this one" onChange={(e) => e.target.value !== "" && setMax([max[0], +e.target.value])}>
           <option value="">Add beside…</option>
-          {refs.map((r, j) => (j === max[0] ? null : <option key={j} value={j}>{j + 1}. {(r.kind === "sec" ? d.secById.get(r.id)?.symbol : r.label) || r.label}</option>))}
+          {refs.map((r, j) => (j === max[0] || !r ? null : <option key={j} value={j}>{j + 1}. {(r.kind === "sec" ? d.secById.get(r.id)?.symbol : r.label) || r.label}</option>))}
         </select>}
         {refs.length > 0 && <SendChartButton title={s.title || "Multi-tile screen"} getBlob={sendBlob} link={() => window.location.hash || "#/tiles"} />}
         {refs.length > 0 && <><button className="btn sm" onClick={() => savePicture("png")}>Download PNG</button><button className="btn sm" onClick={() => savePicture("pdf")}>Download PDF</button></>}
       </div>
+      <div className="row wrap" style={{ gap: 16, alignItems: "center" }}>
+      {refs.length > 0 && <button className="btn sm" style={{ marginTop: 6 }} onClick={() => set({ compact: !s.compact })} title={folded ? "Show the builder, periods, indicators and the other controls" : "Fold the controls away so the charts get the whole window"}>{folded ? "▾ Show controls" : "▴ Hide controls"}</button>}
       {!max.length && <ChartLayoutToggle value={Math.min(4, s.cols)} onChange={(n) => {
         if (n > 1) return set({ cols: n });
-        const first = refs[0]; // one chart = the Chart lab on the first tile, same period
+        const first = refs[alive[0]]; // one chart = the Chart lab on the first tile, same period
         if (first?.kind === "sec") navigate(`chart/${first.id}`, { tf: s.tf }); else set({ cols: 1 });
       }} />}
+      {!max.length && refs.length > 0 && <div className="row" style={{ gap: 6, marginTop: 6, alignItems: "center" }}>
+        <span className="small muted">Rows</span>
+        <div className="seg rows-toggle" title="How many rows of charts fit the window">{[[0, "Auto"], [1, "1 row"], [2, "2 rows"], [3, "3 rows"]].map(([n, l]) => <button key={n} className={(s.rows || 0) === n ? "on" : ""} onClick={() => setRows(n)}>{l}</button>)}</div>
+        <span className="small muted">◂ ▸ on a chart moves it; the others stay as they are.</span>
+      </div>}
+      </div>
       {trayOpen && <div className="card tight stack" style={{ gap: 6 }}>
         <div className="row between"><b>Indicators on every tile</b><button className="btn sm ghost" onClick={() => setTrayOpen(false)}>Close</button></div>
         <StudySets kind="studies" value={studies} onLoad={setStudies} />
@@ -282,8 +325,8 @@ export default function Tiles({ route }) {
       {!refs.length ? <Empty>Choose a country and a sector above and press “Show tiles”, fill from a watchlist, type a command, or add tiles one by one.</Empty> : (
         <div ref={gridRef} className="anl tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {shown.map((i) => (
-            <Tile key={s.refs[i] + i} r={refs[i]} i={i} relative={s.relative} benchChoice={benchRef} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set({ tileTf: { ...(s.tileTf || {}), [i]: t } })} studies={s.tileStudies?.[i] || studies} ownStudies={!!s.tileStudies?.[i]} onStudies={() => setTileInd(tileInd === i ? null : i)} canDraw={s.showDraw !== false && refs[i]?.kind === "sec"} onDraw={addTileDrawing} drawings={s.showDraw !== false && refs[i]?.kind === "sec" ? allDrawings[refs[i].id] || NO_DRAWINGS : NO_DRAWINGS} v={view} rsiPane={s.rsi} full={max.length > 0}
-              height={tileH} sync={max.length || !timeSync ? null : sync} maximised={max.includes(i)} marked={marked === i}
+            <Tile key={keys[i]} r={refs[i]} i={i} relative={s.relative} benchChoice={benchRef} mode={mode} tf={s.tileTf?.[i] || s.tf} onTf={(t) => set((cur) => ({ tileTf: { ...(cur.tileTf || {}), [i]: t } }))} studies={s.tileStudies?.[i] || studies} ownStudies={!!s.tileStudies?.[i]} onStudies={() => setTileInd(tileInd === i ? null : i)} canDraw={s.showDraw !== false && refs[i]?.kind === "sec"} onDraw={addTileDrawing} drawings={s.showDraw !== false && refs[i]?.kind === "sec" ? allDrawings[refs[i].id] || NO_DRAWINGS : NO_DRAWINGS} v={view} rsiPane={s.rsi} full={max.length > 0}
+              height={tileH} sync={max.length || !timeSync ? null : sync} onMove={(dir) => move(i, dir)} canLeft={i > 0} canRight={i < refs.length - 1} maximised={max.includes(i)} marked={marked === i}
               onMax={(e) => toggleMax(i, e)} onChange={() => setPicking({ index: i, initial: "" })} onRemove={() => remove(i)} />
           ))}
         </div>
@@ -293,8 +336,10 @@ export default function Tiles({ route }) {
   );
 }
 
-function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownStudies, onStudies, drawings = NO_DRAWINGS, canDraw = false, onDraw = null, v, rsiPane, full, height, sync, maximised, marked, onMax, onChange, onRemove }) {
+function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownStudies, onStudies, drawings = NO_DRAWINGS, canDraw = false, onDraw = null, v, rsiPane, full, height: given, sync, onMove, canLeft, canRight, maximised, marked, onMax, onChange, onRemove }) {
   const [ind] = useIndSettings();
+  // the panes of ONE tile share the same candle slots and move together; `sync` (the other tiles) hangs on the main pane only
+  const [inner] = useState(() => new ChartSync({ logical: true }));
   const paneOrd = usePaneOrder("tiles");
   const [ovl] = useOverlayAll();
   const [panelMode] = usePanelMode();
@@ -370,8 +415,12 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
   const head = col?.header;
   const hH = 20;
   const nExtra = extra?.panes?.length || 0;
+  // enough height for every pane: with several indicator panels the tile grows instead of squeezing or cutting them off
+  const height = Math.max(given, neededHeight(rowIdx.length || 1, nExtra));
+  const rowSig = rowIdx.join(","), hasExtra = nExtra > 0;
+  const timeline = useMemo(() => { if (!col) return null; const set = new Set(); for (const k of rowIdx) for (const t of col.rows[k].time || []) set.add(t); if (nExtra) for (const t of col.rows.find((x) => x.kind === "price")?.time || []) set.add(t); return [...set].sort(); }, [col, rowSig, hasExtra]); // eslint-disable-line react-hooks/exhaustive-deps
   const avail = height - hH - 3 * (rowIdx.length + nExtra) - 3 * Math.max(0, rowIdx.length + nExtra - 1); // column gaps and pane borders
-  const availMain = nExtra ? Math.floor(avail * 0.62) : avail, exEach = nExtra ? Math.max(50, Math.floor((avail - availMain) / nExtra)) : 0;
+  const exEach = nExtra ? Math.max(60, Math.floor((avail * 0.38) / nExtra)) : 0, availMain = avail - exEach * nExtra;
   const hs = rowIdx.length <= 1 ? [availMain] : rowIdx.map((_, k) => Math.floor(k === 0 ? availMain * (full ? 0.34 : 0.62) : (availMain * (full ? 0.66 : 0.38)) / (rowIdx.length - 1)));
   const name = sec ? sec.symbol : (r.label || "").split(" · ")[0];
   return (
@@ -382,6 +431,8 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
           {sec && <a title="Open in the Analyst screens" onClick={() => navigate(`screens/${mode}/${encodeURIComponent(`s:${sec.id}`)}`, bench ? { bench: bench.kind === "index" ? `idx:${bench.key}` : bench.kind === "x" ? `x:${bench.key}` : bench.id } : undefined)}>↗</a>}
           {canDraw && !relative && <><a title={tool === "hline" ? "Click a price on the chart to place the level (click here to cancel)" : "Draw a horizontal level: click here, then click a price"} onClick={() => setTool(tool === "hline" ? "none" : "hline")} style={tool === "hline" ? { color: "#22c55e", fontWeight: 700 } : undefined}>━</a>
           <a title={tool === "trend" ? "Click two points on the chart (click here to cancel)" : "Draw a trend line: click here, then click two points"} onClick={() => setTool(tool === "trend" ? "none" : "trend")} style={tool === "trend" ? { color: "#22c55e", fontWeight: 700 } : undefined}>╱</a></>}
+          <a className={canLeft ? "" : "off"} title="Move this chart one place back" onClick={() => canLeft && onMove(-1)}>◂</a>
+          <a className={canRight ? "" : "off"} title="Move this chart one place on" onClick={() => canRight && onMove(1)}>▸</a>
           <TfPicker dark value={tf} onChange={onTf} />
           <a title={ownStudies ? "This tile has its own indicators: edit them" : "Add indicators to this tile only"} onClick={onStudies} style={ownStudies ? { color: "#22c55e", fontWeight: 700 } : undefined}>ƒ</a>
           <a title="Change instrument" onClick={onChange}>✎</a>
@@ -393,11 +444,11 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
         : !col ? <div className="anl-empty" style={{ height: avail }}>no price history</div>
         : rowIdx.map((k, j) => (
           <Pane key={k} row={col.rows[k]} ri={k} last={j === rowIdx.length - 1} mode={mode} overlay={mode.endsWith("ACC") ? "acc" : "mma"} v={v} tf={tf} from=""
-            height={Math.max(60, hs[j])} sync={sync} rangeKey={`${tf}|${mode}|${r.id || r.key}`} extra={col.rows[k].kind === "price" ? extra : null} live={liveLine} onChart={canDraw && !relative ? onChart : null}
+            height={Math.max(60, hs[j])} sync={inner} outer={j === 0 ? sync : null} timeline={timeline} rangeKey={`${tf}|${mode}|${r.id || r.key}`} extra={col.rows[k].kind === "price" ? extra : null} live={liveLine} onChart={canDraw && !relative ? onChart : null}
             dw={rowBars(col.rows.find((x) => x.kind === "price")) ? { name: sec?.symbol || r.label || r.key || "", tf, bars: rowBars(col.rows.find((x) => x.kind === "price")), overlay: mode.endsWith("ACC") ? "acc" : "mma" } : null} />
         ))}
       {paneOrd.apply(extra?.panes || []).map((pn, pi, all) => (
-        <StudyPane key={pn.key} onMove={paneOrd.mover(all, pi)} pane={pn} time={col.rows.find((x) => x.kind === "price").time} last={pi === all.length - 1} tf={tf} from="" height={exEach} sync={sync} rangeKey={`${tf}|${mode}|${r.id || r.key}|${pn.key}`}
+        <StudyPane key={pn.key} onMove={paneOrd.mover(all, pi)} pane={pn} time={col.rows.find((x) => x.kind === "price").time} last={pi === all.length - 1} tf={tf} from="" height={exEach} sync={inner} timeline={timeline} rangeKey={`${tf}|${mode}|${r.id || r.key}|${pn.key}`}
           dw={{ name: sec?.symbol || r.label || r.key || "", tf, bars: rowBars(col.rows.find((x) => x.kind === "price")) }} />
       ))}
       {relative && col && !col.rows[1]?.time?.length && <Badge kind="r">no comparison series</Badge>}

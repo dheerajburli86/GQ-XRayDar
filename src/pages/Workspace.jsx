@@ -37,8 +37,10 @@ export default function Workspace() {
   const syncMode = cur?.syncMode || (cur?.linked === false ? "none" : "time");
   const linked = syncMode === "time";
   const update = (patch) => setCur({ panels, cols, linked, syncMode, ...patch });
-  const setSyncMode = (m) => update({ syncMode: m, linked: m === "time", ...(m === "stock" && panels.length > 1 ? { panels: panels.map((x) => ({ ...x, inst: panels[0].inst })) } : {}) });
-  const [sync] = useState(() => new ChartSync());
+  const setSyncMode = (m) => update({ syncMode: m, linked: m === "time", panels: m === "stock" && syncMode !== "stock" ? panels.map((x) => ({ ...x, own: x.inst, inst: panels[0].inst })) // each panel remembers its own instrument ...
+    : m !== "stock" ? panels.map((x) => { const { own, ...p } = x; return own ? { ...p, inst: own } : p; }) : panels }); // ... and gets it back when scrip sync is switched off
+  const move = (i, dir) => { const a = [...panels], j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; update({ panels: a }); };
+  const [sync] = useState(() => new ChartSync({ hover: true }));
   const [name, setName] = useState("");
   const [wls] = usePersistent("watchlists", {});
   // a watchlist fills the workspace (owner 2026-12-03): one panel per stock, up to 12, with the first panel's period and indicators
@@ -75,7 +77,7 @@ export default function Workspace() {
       </PageHead>
       <div className="grid" ref={gridRef} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {panels.map((p, i) => (
-          <ChartPanel key={p.id} p={p} sync={linked ? sync : null}
+          <ChartPanel key={p.id} p={p} sync={linked ? sync : null} canLeft={i > 0} canRight={i < panels.length - 1} onMove={(dir) => move(i, dir)}
             onChange={(patch) => update({ panels: panels.map((x, k) => (k === i || (syncMode === "stock" && patch.inst) ? { ...x, ...(k === i ? patch : { inst: patch.inst }) } : x)) })}
             onRemove={() => update({ panels: panels.filter((_, k) => k !== i) })} />
         ))}
@@ -127,7 +129,7 @@ function IndicatorMulti({ value, onChange, ind }) {
   );
 }
 
-function ChartPanel({ p, onChange, onRemove, sync }) {
+function ChartPanel({ p, onChange, onRemove, sync, onMove, canLeft, canRight }) {
   const d = useData();
   const { base, adds } = panelShape(p);
   const addsKey = adds.join(",");
@@ -146,7 +148,7 @@ function ChartPanel({ p, onChange, onRemove, sync }) {
   const labStudies = useMemo(() => lab?.studies || {}, [lab]);
   const projList = useMemo(() => allProj[p.inst?.id ?? p.inst?.key] || [], [allProj, p.inst?.id, p.inst?.key]);
   const bars = useMemo(() => (data?.inst ? aggregate({ ...data.inst, volume: data.inst.volume || data.inst.close.map(() => 0) }, p.tf) : null), [data, p.tf]);
-  const [paneSync] = useState(() => new ChartSync());
+  const [paneSync] = useState(() => new ChartSync({ logical: true }));
   const { main, panes } = useMemo(() => {
     if (!bars) return { main: [], panes: [] };
     const b = bars, C = ind.colors;
@@ -174,6 +176,7 @@ function ChartPanel({ p, onChange, onRemove, sync }) {
     return { main: [...m, ...o.price, ...proj], panes: [...out, ...o.panes] };
   }, [bars, data, base, addsKey, projList, ind, labStudies, p.tf, p.bench?.label]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [fullSync] = useState(() => new ChartSync({ logical: true }));
   const [big, setBig] = useState(false);
   useEffect(() => {
     if (!big) return undefined;
@@ -192,17 +195,17 @@ function ChartPanel({ p, onChange, onRemove, sync }) {
   </>);
   const stack = (mainH, paneH, syncMain) => (loading ? <Loading /> : (
     <div>
-      <TvChart height={mainH} series={main} sync={syncMain ?? (sync || paneSync)} ohlcv={bars ? { name: data?.inst?.label || p.inst?.label || "", tf: p.tf, bars } : null} legend />
+      <TvChart height={mainH} series={main} sync={syncMain ?? paneSync} outer={syncMain ? null : sync} timeline={bars?.time || null} rangeKey={`${p.tf}|${p.inst?.id || p.inst?.key}`} ohlcv={bars ? { name: data?.inst?.label || p.inst?.label || "", tf: p.tf, bars } : null} legend />
       {panes.map((pn) => (
         <div key={pn.key} className="ws-pane">
           <div className="ws-pane-t">{pn.title}{adds.length > 0 && <button className="btn sm ghost" title="Remove this indicator" onClick={() => onChange({ base, adds: adds.filter((a) => a !== pn.key && a !== `st:${pn.key}` && !(pn.key === "vol" && a === "volume")), ind: undefined })}>✕</button>}</div>
-          {pn.specs.length ? <TvChart height={paneH} series={pn.specs} sync={syncMain ?? (sync || paneSync)} /> : <div className="small muted" style={{ padding: 6 }}>Pick a benchmark above.</div>}
+          {pn.specs.length ? <TvChart height={paneH} series={pn.specs} sync={syncMain ?? paneSync} timeline={bars?.time || null} rangeKey={`${p.tf}|${p.inst?.id || p.inst?.key}|${pn.key}`} /> : <div className="small muted" style={{ padding: 6 }}>Pick a benchmark above.</div>}
         </div>))}
     </div>
   ));
   const fullH = Math.max(320, window.innerHeight - 110);
   return (
-    <div className="card tight" style={{ padding: 0 }}>
+    <div className="card tight ws-panel" style={{ padding: 0 }}>
       {big && (
         <div className="anl-full">
           <div className="anl-fbar">
@@ -210,12 +213,14 @@ function ChartPanel({ p, onChange, onRemove, sync }) {
             <div className="seg">{["D", "W", "M", "Q", "H", "N", "Y"].map((t) => <button key={t} className={p.tf === t ? "on" : ""} onClick={() => onChange({ tf: t })}>{tfLabel(t)}</button>)}</div>
           </div>
           <button className="anl-x" title="Back to all charts (Esc)" onClick={() => setBig(false)}>✕</button>
-          {stack(Math.round(fullH * (panes.length ? 0.62 : 1)), Math.max(90, Math.round((fullH * 0.38) / Math.max(1, panes.length))), paneSync)}
+          {stack(Math.round(fullH * (panes.length ? 0.62 : 1)), Math.max(90, Math.round((fullH * 0.38) / Math.max(1, panes.length))), fullSync)}
         </div>
       )}
       <div className="panel-head">
         <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>{controls(false)}</div>
         <div className="row">
+          <button className="btn sm ghost" disabled={!canLeft} onClick={() => onMove(-1)} title="Move this chart one place back">◂</button>
+          <button className="btn sm ghost" disabled={!canRight} onClick={() => onMove(1)} title="Move this chart one place on">▸</button>
           <button className="btn sm ghost" onClick={() => setBig(true)} title="Open this chart full screen">⤢</button>
           <button className="btn sm ghost" onClick={onRemove} title="Remove panel">✕</button>
         </div>

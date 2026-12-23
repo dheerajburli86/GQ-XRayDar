@@ -20,7 +20,7 @@ function themeOptions() {
     rightPriceScale: { borderColor: v("--line") },
     // rightBarStaysOnScroll: zooming with the wheel keeps the latest bar where it is; only a
     // click-and-drag moves the end point (owner, improvements 1)
-    timeScale: { borderColor: v("--line"), rightOffset: 4, minBarSpacing: 0.05, rightBarStaysOnScroll: true },
+    timeScale: { borderColor: v("--line"), rightOffset: 4, minBarSpacing: 0.05, rightBarStaysOnScroll: true, lockVisibleTimeRangeOnResize: true },
     crosshair: { mode: 0 },
   };
 }
@@ -53,12 +53,20 @@ export class ChartSync {
   /** logical: every member draws the SAME timeline (see `timeline` on TvChart), so panes follow each other by bar
    *  position. Time-range sync is wrong there: a pane whose line starts later (RSI warm-up) reports a clipped range
    *  and drags the others with it. */
-  constructor({ logical = false } = {}) { this.members = new Set(); this.busy = false; this.logical = logical; this.zoom = true; this.crosshair = true; }
+  /** hover: only the chart group (tile / card) under the pointer leads. A chart that loads, is resized or has a shorter history then never
+   *  pushes its own clipped dates onto the others (one recently listed stock used to cut every tile to its own few years). */
+  constructor({ logical = false, hover = false } = {}) { this.members = new Set(); this.busy = false; this.logical = logical; this.hover = hover; this.last = null; this.zoom = true; this.crosshair = true; }
+  /** forget the shared window (a new period, a new list): charts go back to their default view. */
+  reset() { this.last = null; }
   /** zoom / crosshair can be switched off on their own (the Tiles screen has a switch for each). */
   configure({ zoom = true, crosshair = true } = {}) { this.zoom = zoom; this.crosshair = crosshair; }
   add(m) { this.members.add(m); return () => this.members.delete(m); }
   range(src, r) {
     if (this.busy || !r || !this.zoom) return;
+    if (this.hover) {
+      if (!src.leads?.()) return;
+      this.last = r;
+    }
     this.busy = true;
     for (const m of this.members) if (m !== src) { try { const ts = m.chart.timeScale(); if (this.logical) ts.setVisibleLogicalRange(r); else ts.setVisibleRange(r); } catch { /* chart without data */ } }
     this.busy = false;
@@ -133,7 +141,7 @@ export function cleanSeriesData(data) {
  * each pane keeps its last-value label, every other line and every price level shows its name and value next to the
  * pointer when the cursor is on it. axisLabels = true restores the old axis labels for a chart that needs them.
  */
-export function TvChart({ series, height = 300, sync, onReady, logScale = false, scaleMargins, visibleRange, fit = true, rangeKey, theme, hoverNames = true, axisLabels = false, downloadName, ohlcv = null, legend = false, timeline = null, title = null, live = null }) {
+export function TvChart({ series, height = 300, sync, onReady, logScale = false, scaleMargins, visibleRange, fit = true, rangeKey, theme, hoverNames = true, axisLabels = false, downloadName, ohlcv = null, legend = false, timeline = null, title = null, live = null, outer = null }) {
   const el = useRef(null), chartRef = useRef(null), seriesRef = useRef([]), memberRef = useRef(null), regRef = useRef(newHoverRegistry());
   const [hover, setHover] = useState(null);
   // bumped whenever the chart instance is (re)created, e.g. when `sync` changes, so the series
@@ -153,7 +161,9 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
     seriesRef.current = [];
     viewKey.current = undefined;
     setGen((g) => g + 1);
-    const member = { chart, valueAt: null };
+    const member = { chart, valueAt: null, quietUntil: 0 };
+    const host = el.current.closest(".tile, .ws-panel, .card") || el.current;
+    member.leads = () => performance.now() > member.quietUntil && host.matches(":hover");
     memberRef.current = member;
     let unsub = null;
     if (sync) {
@@ -161,6 +171,13 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
       if (sync.logical) chart.timeScale().subscribeVisibleLogicalRangeChange((r) => sync.range(member, r));
       else chart.timeScale().subscribeVisibleTimeRangeChange((r) => sync.range(member, r));
       chart.subscribeCrosshairMove((p) => sync.cross(member, p?.time ?? null));
+    }
+    // `outer`: a second, time-based group (the other tiles); `sync` keeps the panes of this one chart together
+    let unsubOuter = null;
+    if (outer) {
+      unsubOuter = outer.add(member);
+      chart.timeScale().subscribeVisibleTimeRangeChange((r) => outer.range(member, r));
+      chart.subscribeCrosshairMove((p) => { if (member.leads()) outer.cross(member, p?.time ?? null); });
     }
     onReady?.(chart, () => seriesRef.current[0] || null);
     // report the candle under the cursor to the legend and the Data window (Ctrl+D)
@@ -171,9 +188,9 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
     const node = el.current;
     const mo = new MutationObserver(() => { try { chart.applyOptions(withTheme(themeOptions(), theme)); } catch { /* removed */ } });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] });
-    return () => { mo.disconnect(); unsub?.(); try { CHART_BY_EL.delete(node); } catch { /* gone */ } try { chart.remove(); } catch { /* already removed */ } chartRef.current = null; };
+    return () => { mo.disconnect(); unsub?.(); unsubOuter?.(); try { CHART_BY_EL.delete(node); } catch { /* gone */ } try { chart.remove(); } catch { /* already removed */ } chartRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sync]);
+  }, [sync, outer]);
 
   useEffect(() => { chartRef.current?.applyOptions({ height }); }, [height]);
   // a theme changed after the chart was made (e.g. Settings -> Colours on the black screens)
@@ -239,6 +256,9 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
       viewKey.current = vk;
       const apply = () => {
         if (chartRef.current !== chart) return;
+        if (memberRef.current) memberRef.current.quietUntil = performance.now() + 400;
+        // the other tiles are zoomed to a window: a tile that has just loaded joins it
+        if (outer?.last && outer.zoom) { try { chart.timeScale().setVisibleRange(outer.last); return; } catch { /* no data there */ } }
         if (visibleRange) { try { chart.timeScale().setVisibleRange(visibleRange); } catch { /* no data */ } }
         else if (fit) { try { chart.timeScale().fitContent(); } catch { /* removed */ } }
       };
