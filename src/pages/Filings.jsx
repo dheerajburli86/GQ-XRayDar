@@ -50,7 +50,7 @@ function FilingList({ mode }) {
         {mode === "mine" && <Select label="Watchlist" value={wl} onChange={(v) => setWl(v || "")} allowEmpty="All my lists" options={lists.map(([k, l]) => ({ value: k, label: l.name }))} />}
         <input placeholder="Search company or words" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 200 }} />{loading && <span className="small muted">Loading…</span>}</>}
       columns={[
-        { key: "at", label: "Date and time", w: 160, value: (r) => r.at, render: (r) => r.at.slice(0, 16).replace("T", " ") },
+        { key: "at", label: "Date and time", w: 110, value: (r) => r.at, render: (r) => <span style={{ whiteSpace: "normal" }}>{r.at.slice(0, 10)}<br /><span className="muted">{r.at.slice(11, 16)}</span></span> },
         { key: "stock", label: "Stock", value: (r) => r.symbol, render: (r) => <Stock r={r} /> },
         { key: "name", label: "Company", value: (r) => r.name }, { key: "cat", label: "Kind", value: (r) => r.cat, render: (r) => <span className="badge">{r.cat}</span> },
         { key: "text", label: "What was filed", w: 460, value: (r) => r.text, render: (r) => <span style={{ whiteSpace: "normal" }}>{r.text}</span> },

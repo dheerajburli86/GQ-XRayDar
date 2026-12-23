@@ -1127,3 +1127,4 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - **Company Filings & Big Deals** (page `filings`): `tas_filing` (NSE announcements, main board + SME) and `tas_deal` (bulk / block), pg_cron `tas-filings`. The kind comes from `tas_filing_cat()` only. Watchlist alert event `filing`. BSE-only companies are not covered. No list of named investors ships with the app: the user follows names.
 - **Screen tracking** (`engine/screenTrack.js`, doc `screens.tracked`): today's list frozen, returns from the last close on or before the start day.
 - pg_net responses are deleted by each loader; keep that, the bodies are large.
+- **GLOCOM / LOCOM is frozen nightly** in `tas_glocom_frozen` (first value kept, never rewritten; pg_cron `tas-glocom-freeze`), because `tas_glocom_weekly` is re-derived by every run and past weeks move.

@@ -87,4 +87,4 @@ insert into tas_filing_job (kind, d, url) select b, dd::date, 'https://www.nsein
   from unnest(array['equities', 'sme']) b, generate_series(current_date - 120, current_date, interval '1 day') dd on conflict do nothing;
 insert into tas_filing_job (kind, d, url) select b, dd::date, 'https://www.nseindia.com/api/historicalOR/bulk-block-short-deals?optionType=' || b || '_deals&from=' || to_char(dd, 'DD-MM-YYYY') || '&to=' || to_char(dd, 'DD-MM-YYYY') || '&csv=true'
   from unnest(array['bulk', 'block']) b, generate_series(current_date - 365, current_date, interval '1 day') dd where extract(isodow from dd) < 6 on conflict do nothing;
-select cron.schedule('tas-filings', '* * * * *', $$select public.tas_filing_tick(6)$$);
+select cron.schedule('tas-filings', '* * * * *', $$select public.tas_filing_tick(12)$$);
