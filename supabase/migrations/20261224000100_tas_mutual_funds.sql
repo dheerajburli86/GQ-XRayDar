@@ -66,7 +66,7 @@ begin
   return n;
 end $$;
 
--- unit splits: a step of x1.7 or more (or /1.7) between two stored NAVs at most 45 days apart that is close to a whole-number ratio. The history before it is divided by that ratio.
+-- unit splits: a step of x1.7 or more (or /1.7) between two stored NAVs at most 100 days apart (outside ETFs only x5 and more: a credit fund can really halve) that is close to a whole-number ratio. The history before it is divided by that ratio.
 CREATE OR REPLACE FUNCTION public.tas_mf_plan()
  RETURNS text
  LANGUAGE plpgsql
@@ -91,6 +91,7 @@ begin
   if extract(day from t) between 2 and 4 then
     insert into tas_mf_job (kind, key, url, prio) select 'ter', m || '|' || lpad(g::text, 3, '0'), 'https://www.amfiindia.com/api/populate-te-rdata-revised?MF_ID=&Month=' || m || '&strCat=&strType=&page=' || g || '&pageSize=100', 6 from generate_series(1, 90) g on conflict do nothing;
   end if;
+  update tas_mf_job set status = 'due', tries = 0 where status = 'error' and done_at is null; -- refused earlier (rate limit): once more tonight
   select count(*) into n from tas_mf_job where status = 'due';
   return format('%s files due', n);
 end $function$
@@ -106,9 +107,9 @@ declare n int;
 begin
   delete from tas_mf_split;
   insert into tas_mf_split (code, d, factor)
-  select x.code, x.d, k.f from (select code, d, nav / lag(nav) over (partition by code order by d) q, d - lag(d) over (partition by code order by d) gap from tas_mf_nav) x,
+  select x.code, x.d, k.f from (select n.code, n.d, c.is_etf, n.nav / lag(n.nav) over (partition by n.code order by n.d) q, n.d - lag(n.d) over (partition by n.code order by n.d) gap from tas_mf_nav n join tas_mf_scheme c using (code)) x,
     lateral (select f from unnest(array[2, 3, 4, 5, 10, 20, 50, 100, 1000, 1/2.0, 1/3.0, 1/4.0, 1/5.0, 0.1, 0.05, 0.02, 0.01, 0.001]::float8[]) f order by abs(ln(x.q / f)) limit 1) k
-  where x.gap <= 45 and (x.q > 1.7 or x.q < 1 / 1.7) and abs(ln(x.q / k.f)) < 0.25;
+  where x.gap <= 100 and (x.q > 1.7 or x.q < 1 / 1.7) and (x.is_etf or k.f >= 5 or k.f <= 0.2) and abs(ln(x.q / k.f)) < 0.25;
   with s as (select code, nav, nav_date d from tas_mf_scheme where opt in ('Growth', 'ETF') and nav > 0),
   f as (select s.code, s.nav, s.d, b.k, b.yrs, p.nav * coalesce((select exp(sum(ln(z.factor))) from tas_mf_split z where z.code = s.code and z.d > p.d), 1) base from s
     cross join (values ('1w', interval '7 days', 0), ('1m', interval '1 month', 0), ('3m', interval '3 months', 0), ('6m', interval '6 months', 0), ('1y', interval '1 year', 1), ('2y', interval '2 years', 2),
@@ -172,4 +173,4 @@ end $function$
 
 revoke all on function public.tas_mf_load(text, text, text), public.tas_mf_returns(), public.tas_mf_plan(), public.tas_mf_tick(int) from public, anon, authenticated;
 select cron.schedule('tas-mf-plan', '45 17 * * *', $$select public.tas_mf_plan()$$);
-select cron.schedule('tas-mf-tick', '* * * * *', $$select public.tas_mf_tick(24)$$);
+select cron.schedule('tas-mf-tick', '* * * * *', $$select public.tas_mf_tick(6)$$);
