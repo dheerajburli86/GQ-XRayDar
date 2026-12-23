@@ -10,7 +10,7 @@ import { TvChart, PALETTE } from "../components/TvChart.jsx";
 import { usePersistent } from "../lib/storage.js";
 import { encodeRef, decodeRef } from "../lib/instruments.js";
 import { exportCsv } from "../lib/exporters.js";
-import { usePmsData } from "../lib/pmsData.js";
+import { usePmsData, stampCash } from "../lib/pmsData.js";
 import { money } from "./Portfolio.jsx";
 import { signClass } from "../lib/format.js";
 import { capOf } from "../../engine/turnover.js";
@@ -39,9 +39,9 @@ export default function Pms() {
   const sel = u.pf === ALL || pfs.some((p) => p.id === u.pf) ? u.pf : pfs.length > 1 ? ALL : pfs[0]?.id;
   const one = pfs.find((p) => p.id === sel) || null;
   const merged = useMemo(() => {
-    if (sel === ALL) return { name: "All portfolios (consolidated)", txs: pfs.flatMap((p) => (p.txs || []).map((t, i) => ({ ...t, id: `${p.id}:${t.id ?? i}` }))), base: u.base || pfs[0]?.base || "INR", benchmark: u.bench || pfs.find((p) => p.benchmark)?.benchmark || null };
+    if (sel === ALL) return { name: "All portfolios (consolidated)", txs: pfs.flatMap((p) => stampCash(p).map((t, i) => ({ ...t, id: `${p.id}:${t.id ?? i}` }))), base: u.base || pfs[0]?.base || "INR", benchmark: u.bench || pfs.find((p) => p.benchmark)?.benchmark || null };
     if (!one) return null;
-    return { id: one.id, name: one.name, txs: one.txs || [], base: u.base || one.base || "INR", benchmark: u.bench || one.benchmark || null };
+    return { id: one.id, name: one.name, txs: stampCash(one), base: u.base || one.base || "INR", benchmark: u.bench || one.benchmark || null };
   }, [sel, one, pfs, u.base, u.bench]);
   const [asOf, setAsOf] = useState("");
   const tab = u.tab || "dash";
@@ -447,6 +447,7 @@ function Compare({ pfs, base, benchmark, asOf, d }) {
   const [picked, setPicked] = usePersistent("pms.compare", []);
   const ids = (picked || []).filter((id) => pfs.some((p) => p.id === id));
   const use = ids.length ? ids : pfs.slice(0, 4).map((p) => p.id);
+  const stamped = useMemo(() => new Map(pfs.map((p) => [p.id, stampCash(p)])), [pfs]);
   const toggle = (id) => setPicked(use.includes(id) ? use.filter((x) => x !== id) : [...use, id]);
   if (!pfs.length) return <Empty>No portfolios yet.</Empty>;
   return (
@@ -454,7 +455,7 @@ function Compare({ pfs, base, benchmark, asOf, d }) {
       <h3>Compare Portfolios</h3>
       <div className="row wrap" style={{ gap: 10 }}>{pfs.map((p) => <label key={p.id} className="chk"><input type="checkbox" checked={use.includes(p.id)} onChange={() => toggle(p.id)} />{p.name}</label>)}</div>
       <div className="scroll-x"><table className="tbl"><thead><tr><th>Portfolio</th><th className="num">NAV</th><th className="num">YTD</th><th className="num">1 year</th><th className="num">Since inception</th><th className="num">Volatility</th><th className="num">Sharpe</th><th className="num">Max drawdown</th><th className="num">Beta</th><th className="num">Tracking error</th><th className="num">Holdings</th></tr></thead>
-        <tbody>{use.map((id) => <CompareRow key={id} pf={{ ...pfs.find((p) => p.id === id), base, benchmark: benchmark || pfs.find((p) => p.id === id).benchmark }} d={d} asOf={asOf} />)}</tbody></table></div>
+        <tbody>{use.map((id) => <CompareRow key={id} pf={{ ...pfs.find((p) => p.id === id), txs: stamped.get(id), base, benchmark: benchmark || pfs.find((p) => p.id === id).benchmark }} d={d} asOf={asOf} />)}</tbody></table></div>
       <div className="small muted">All shown in {base} against the benchmark chosen above (or each portfolio's own when none is chosen).</div>
     </div>
   );

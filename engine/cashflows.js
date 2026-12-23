@@ -22,6 +22,46 @@ export function makeCashTx({ date, type, amount, ccy, base, rate, note, id }) {
   return { tx };
 }
 
+const isCash = (t) => t?.type === "cash_in" || t?.type === "cash_out" || t?.type === "fee";
+/** Every currency the cash rows were entered in (`base` for rows without one). */
+export const cashCurrencies = (txs, base) => [...new Set((txs || []).filter(isCash).map((t) => t.ccy || base))];
+
+/**
+ * The portfolio's currency changes from `from` to `to`: every deposit, withdrawal and fee is re-stated in the new currency at the rate of
+ * ITS OWN date, always from the amount originally entered, so changing back gives the old figures exactly. (Before, the number kept its
+ * value and only the label changed: a 1,00,000 rupee deposit became 1,00,000 dollars.) fxAt(ccy, date) = `to` per one unit of ccy.
+ * Rates a person typed are remembered per currency (`rates`). Returns {txs, missing}: when a rate is missing nothing should be saved.
+ */
+export function restateCash(txs, from, to, fxAt) {
+  const missing = new Set();
+  if (from === to) return { txs: txs || [], missing: [] };
+  const out = (txs || []).map((t) => {
+    if (!isCash(t)) return t;
+    const ccy = t.ccy || from, orig = t.ccy ? t.orig : t.amount;
+    const rates = { ...(t.rates || {}), ...(ccy !== from && t.rate > 0 ? { [from]: t.rate } : {}) };
+    const r = ccy === to ? 1 : rates[to] ?? fxAt?.(ccy, t.date);
+    if (!(r > 0)) { missing.add(ccy); return t; }
+    const n = { ...t, amount: +(orig * r).toFixed(4), ccy, orig, rate: r };
+    if (Object.keys(rates).length) n.rates = rates;
+    if (ccy === to) { delete n.ccy; delete n.orig; delete n.rate; }
+    return n;
+  });
+  return { txs: out, missing: [...missing] };
+}
+
+/** Deposits and withdrawals added up in each currency they were made in, and in the base currency. */
+export function cashTotals(txs, base) {
+  const by = new Map(); let inBase = 0, outBase = 0;
+  for (const t of txs || []) {
+    if (t.type !== "cash_in" && t.type !== "cash_out") continue;
+    const c = t.ccy || base, a = t.ccy ? t.orig : t.amount;
+    if (!by.has(c)) by.set(c, { currency: c, in: 0, out: 0, inBase: 0, outBase: 0 });
+    const g = by.get(c);
+    if (t.type === "cash_in") { g.in += a; g.inBase += t.amount; inBase += t.amount; } else { g.out += a; g.outBase += t.amount; outBase += t.amount; }
+  }
+  return { byCurrency: [...by.values()].sort((x, y) => y.inBase + y.outBase - x.inBase - x.outBase), inBase, outBase, netBase: inBase - outBase };
+}
+
 const HEAD = {
   date: ["date", "transaction date", "txn date", "value date"],
   portfolio: ["portfolio", "portfolio name", "account"],
@@ -38,9 +78,10 @@ const sameTx = (a, b) => a.date === b.date && a.type === b.type && Math.abs(a.am
  * Read a CSV (Excel sheets are saved as CSV text first) of deposits and withdrawals.
  * Nothing is saved here: `accepted` rows can be imported, `rejected` rows carry the reason and the original line number.
  * opts: { base, portfolioName, existing (the portfolio's txs), fxAt(ccy, date) -> base per unit | null, dayFirst }
- * A row for another portfolio is rejected (named); a row without a rate takes fxAt for its date and says so (`rateFrom`).
+ * With `portfolios` [{id, name, base, existing, fxAt}] a row goes to the portfolio it names (a blank name = `portfolioName`) and an unknown
+ * name is rejected; without it a row for another portfolio is rejected. A row without a rate takes fxAt for its date and says so (`rateFrom`).
  */
-export function parseCashFlows(text, { base = "INR", portfolioName = null, existing = [], fxAt = null, dayFirst = true } = {}) {
+export function parseCashFlows(text, { base = "INR", portfolioName = null, existing = [], fxAt = null, dayFirst = true, portfolios = null } = {}) {
   const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
   if (!lines.length) return { accepted: [], rejected: [], error: "the file is empty" };
   const sep = (lines[0].match(/\t/g) || []).length > (lines[0].match(/,/g) || []).length ? "\t" : (lines[0].match(/;/g) || []).length > (lines[0].match(/,/g) || []).length ? ";" : ",";
@@ -49,12 +90,19 @@ export function parseCashFlows(text, { base = "INR", portfolioName = null, exist
   for (const [k, names] of Object.entries(HEAD)) col[k] = heads.findIndex((h) => names.includes(h));
   const missing = ["date", "type", "amount"].filter((k) => col[k] < 0);
   if (missing.length) return { accepted: [], rejected: [], error: `missing column: ${missing.join(", ")}` };
-  const accepted = [], rejected = [], seen = [...existing];
+  const accepted = [], rejected = [], seenBy = new Map();
+  const lc = (x) => String(x ?? "").trim().toLowerCase(), own = { id: null, name: portfolioName, base, existing, fxAt };
   for (let i = 1; i < lines.length; i++) {
     const c = splitCsvLine(lines[i], sep), get = (k) => (col[k] >= 0 ? String(c[col[k]] ?? "").trim() : "");
     const fail = (why) => rejected.push({ row: i + 1, line: lines[i], why });
     const pf = get("portfolio");
-    if (pf && portfolioName && pf.toLowerCase() !== String(portfolioName).toLowerCase()) { fail(`portfolio “${pf}” is not “${portfolioName}”`); continue; }
+    const same = portfolios ? portfolios.filter((p) => lc(p.name) === lc(pf || portfolioName)) : [];
+    if (portfolios && !same.length) { fail(`no portfolio is called “${pf || portfolioName}”`); continue; }
+    if (same.length > 1) { fail(`${same.length} portfolios are called “${pf || portfolioName}”: rename one first`); continue; }
+    if (!portfolios && pf && portfolioName && lc(pf) !== lc(portfolioName)) { fail(`portfolio “${pf}” is not “${portfolioName}”`); continue; }
+    const P = portfolios ? same[0] : own, pBase = (P.base || "INR").toUpperCase();
+    if (!seenBy.has(P)) seenBy.set(P, [...(P.existing || [])]);
+    const seen = seenBy.get(P);
     const date = parseDate(get("date"), { dayFirst });
     if (!date) { fail(`date “${get("date")}” not understood`); continue; }
     const type = TYPES[get("type").toLowerCase()];
@@ -62,14 +110,14 @@ export function parseCashFlows(text, { base = "INR", portfolioName = null, exist
     const num = (s) => (s === "" ? null : +String(s).replace(/[₹$€£,\s]/g, ""));
     const amount = num(get("amount"));
     if (amount == null || !Number.isFinite(amount)) { fail(`amount “${get("amount")}” is not a number`); continue; }
-    const ccy = (get("ccy") || base).toUpperCase();
+    const ccy = (get("ccy") || pBase).toUpperCase();
     let rate = num(get("rate")), rateFrom = rate ? "file" : null;
-    if (ccy !== base.toUpperCase() && !(rate > 0) && fxAt) { const r = fxAt(ccy, date); if (r > 0) { rate = r; rateFrom = "stored rate for that date"; } }
-    const m = makeCashTx({ date, type, amount: Math.abs(amount), ccy, base, rate, note: get("note") });
+    if (ccy !== pBase && !(rate > 0) && P.fxAt) { const r = P.fxAt(ccy, date); if (r > 0) { rate = r; rateFrom = "stored rate for that date"; } }
+    const m = makeCashTx({ date, type, amount: Math.abs(amount), ccy, base: pBase, rate, note: get("note") });
     if (m.error) { fail(m.error); continue; }
     if (seen.some((t) => sameTx(t, m.tx))) { fail("duplicate: the same date, type, amount, currency and remark is already there"); continue; }
     seen.push(m.tx);
-    accepted.push({ ...m.tx, ...(rateFrom && m.tx.ccy ? { rateFrom } : {}), row: i + 1 });
+    accepted.push({ ...m.tx, ...(rateFrom && m.tx.ccy ? { rateFrom } : {}), row: i + 1, ...(portfolios ? { pfId: P.id, pfName: P.name, pfBase: pBase } : {}) });
   }
   return { accepted, rejected };
 }

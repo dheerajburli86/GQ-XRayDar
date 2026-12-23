@@ -1093,3 +1093,11 @@ they overlap (owner): `mergePanes(panes, mode)` in src/lib/overlayPanes.js, used
 overlapping" (default) / "Separate panels" (`usePanelMode`, synced key `chart.panelMode`). Per indicator, "Show in" still offers: indicator
 panel (default) / its own panel (`display: "own"`, pane `own`) / add to another indicator (same scale) / on the price chart. The old global
 "everything on the price chart" switch stays removed (`useOverlayAll` is always off). Tests: `tests/mergePanes.test.mjs`.
+
+## Points 44h and 45 (added 2026-12-23, owner's rectification list)
+
+- **Multi-chart layouts**: position maths is `src/lib/tileLayout.js` (tests `tests/tileLayout.test.mjs`): move / remove / replace / scrip sync, stable React keys (`tileKeys`), rows (Auto, 1, 2, 3) x per row, tile height. `tileTf` / `tileStudies` are keyed by position, so every change of position must go through these helpers.
+- **Two sync groups per tile / workspace panel**: `sync` (logical, inside one chart: all its panes share `timeline`) and `outer` (time, between charts, `new ChartSync({ hover: true })`). In a hover group only the chart under the pointer leads; loading, resizing or a short history never moves the others (one recent listing used to cut every tile to its own dates). `outer.last` is the shared window a newly loaded chart joins; call `reset()` when the period or the list changes.
+- Scrip sync keeps the arranged instruments in `ownRefs` (tiles) / `panel.own` (workspace) and restores them. A replaced list is kept once as `prev` ("Previous charts"). `?inst=` / `?refs=` are carried out once, then removed from the address.
+- **Currency of a portfolio**: change it only through `changeBase` (`restateCash` in `engine/cashflows.js`): deposits, withdrawals and fees are re-stated from the amount entered, at the rate of their own date; a missing rate refuses the change. Never `put({ base })` alone: it relabels rupees as dollars. PMS stamps `cashBase` (`stampCash`) for the same reason when it merges portfolios.
+- The deposit import routes rows by portfolio name to any of the person's portfolios. Home portfolio widgets convert foreign holdings (`usePfFx`). Stock market caps of Indian stocks stay in rupees in every portfolio (owner's rule), so a rupee sign in that one column of a dollar portfolio is right.

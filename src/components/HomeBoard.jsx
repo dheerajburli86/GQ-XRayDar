@@ -1,7 +1,9 @@
 // Home widgets: each person builds their own start screen from widgets (index / stock levels, news, a watchlist, top
 // movers, page shortcuts). Saved as the synced doc `home.layout`, so it follows the person to every device.
 // Someone who only wants Nifty 50 and Bank Nifty levels keeps exactly that; nothing here opens a page by itself.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAsync } from "../lib/useAsync.js";
+import { loadFxMap, makeFxAt } from "../lib/pmsData.js";
 import { helpIconProps } from "../lib/helpOpen.js";
 import { WIDGET_HELP } from "../lib/help/menuHelp.js";
 import { useData } from "../data/store.jsx";
@@ -67,7 +69,7 @@ export const WIDGETS = {
   watchlist: { label: "Watchlist", icon: "☰", desc: "One of your lists with prices and day change" },
   movers: { label: "Top movers", icon: "⇅", desc: "Biggest gainers and losers of one market" },
   shortcuts: { label: "Shortcuts", icon: "★", desc: "Your favourite pages, one click away" },
-  portfolio: { label: "Portfolio", icon: "₹", desc: "Value, today's change and the biggest holdings of one portfolio" },
+  portfolio: { label: "Portfolio", icon: "💼", desc: "Value, today's change and the biggest holdings of one portfolio" },
   pfperf: { label: "Portfolio Performance", icon: "📊", desc: "Market value, daily and open P/L, benchmark and every holding, like a broker app" },
   chat: { label: "GQ Chat", icon: "💬", desc: "Unread messages and your latest conversations" },
   xasset: { label: "Cross Asset Comparison", icon: "⊕", desc: "Equities, bonds, commodities, currencies and crypto as coloured tiles" },
@@ -252,7 +254,19 @@ function ShortcutsWidget({ w, set, edit }) {
 // Today / since inception (time-weighted) / XIRR of the portfolio next to its benchmark (Shankar Sir, Dec 2026).
 // One currency per portfolio here (no FX on the home page); the Portfolio Manager converts properly.
 /** Portfolio value history (TWR) and its benchmark over the same dates; shared by the two portfolio widgets. */
-function usePfPerf(pf, ccy) {
+/** Exchange rates for one portfolio: its holdings are converted to the portfolio's own currency (a dollar stock in a rupee portfolio used to be added as if it were rupees). */
+function usePfFx(pf) {
+  const d = useData();
+  const base = pf?.base || "INR";
+  const ccyOf = useCallback((r) => (r?.startsWith("s:") ? d.secById.get(r.slice(2))?.currency : null) || base, [d, base]);
+  const need = useMemo(() => [...new Set([base, ...(pf?.txs || []).filter((t) => t.ref).map((t) => ccyOf(t.ref))])].sort().join(","), [pf?.txs, base, ccyOf]);
+  const foreign = need !== base;
+  const { data } = useAsync(() => (foreign ? loadFxMap(d.api, need.split(",")) : Promise.resolve(null)), [need]);
+  const fxAt = useMemo(() => (foreign ? (data ? makeFxAt(data, base) : () => null) : () => 1), [foreign, data, base]);
+  return { fxAt, ccyOf, ready: !foreign || !!data, missing: data?.fxMissing || [] };
+}
+const FxNote = ({ fx }) => (!fx.ready ? <div className="small muted">Loading exchange rates…</div> : fx.missing.length ? <div className="small neg">No exchange rate stored for {fx.missing.join(", ")}: those holdings are not converted.</div> : null);
+function usePfPerf(pf, ccy, fx) {
   const d = useData();
   const bench = useMemo(() => (pf.benchmark ? decodeRef(pf.benchmark, d) : (() => { const x = findSec(d, "NIFTY 500", "India") || findSec(d, "^GSPC", "United States"); return x ? { kind: "sec", id: x.id, label: x.name } : null; })()), [pf.benchmark, d]);
   const refs = useMemo(() => [...new Set((pf.txs || []).filter((x) => x.ref).map((x) => x.ref))].sort(), [pf.txs]);
@@ -261,15 +275,15 @@ function usePfPerf(pf, ccy) {
     let off = false;
     (async () => {
       const series = new Map();
-      await Promise.all(refs.map(async (r) => { const x = await loadInstrument(d.api, decodeRef(r, d), d).catch(() => null); if (x?.time?.length) series.set(r, { time: x.time, close: x.close, currency: x.currency || ccy }); }));
+      await Promise.all(refs.map(async (r) => { const x = await loadInstrument(d.api, decodeRef(r, d), d).catch(() => null); if (x?.time?.length) series.set(r, { time: x.time, close: x.close, currency: x.currency || fx.ccyOf(r) }); }));
       const b = bench ? await loadInstrument(d.api, bench, d).catch(() => null) : null;
       if (!off) setPx({ series, bench: b });
     })();
     return () => { off = true; };
   }, [refs.join(","), bench?.id, d]); // eslint-disable-line react-hooks/exhaustive-deps
   const perf = useMemo(() => {
-    if (!px || !px.series.size) return null;
-    const hist = valueHistory(pf.txs || [], px.series, { cashAccount: pf.cashAccount === true });
+    if (!px || !px.series.size || !fx.ready) return null;
+    const hist = valueHistory(pf.txs || [], px.series, { fxAt: fx.fxAt, cashAccount: pf.cashAccount === true });
     if (!hist?.dates?.length) return null;
     const start = hist.dates[0], end = hist.dates.at(-1);
     const twr = hist.twr.at(-1) - 1, days = (Date.parse(end) - Date.parse(start)) / 86400_000;
@@ -290,12 +304,12 @@ function usePfPerf(pf, ccy) {
       line = hist.dates.map((dt, i) => { while (j + 1 < bt.length && bt[j + 1] <= dt) j++; const bv = bt[j] <= dt ? bc[j] : null; if (b0 == null && bv) b0 = bv; return { t: dt, p: hist.twr[i] - 1, b: b0 && bv ? bv / b0 - 1 : null }; });
     }
     return { twr, xirr: x, bench: b, start, line };
-  }, [px, pf.txs, pf.cashAccount]);
+  }, [px, pf.txs, pf.cashAccount, fx.fxAt, fx.ready]);
   return { perf, bench };
 }
 
-function PerfTable({ pf, t, ccy }) {
-  const { perf, bench } = usePfPerf(pf, ccy);
+function PerfTable({ pf, t, ccy, fx }) {
+  const { perf, bench } = usePfPerf(pf, ccy, fx);
   const P = (v, dp = 2) => (v == null || !Number.isFinite(v) ? "—" : fmtPct(v * 100, dp));
   return (
     <table className="mini-tbl perf-tbl">
@@ -319,16 +333,16 @@ function PortfolioWidget({ w, set, edit }) {
   const [pfs] = usePersistent("portfolios", []);
   const list = Array.isArray(pfs) ? pfs : [];
   const pf = list.find((p) => p.id === w.pf) || list[0];
-  const ledger = useMemo(() => (pf ? runLedger(pf.txs || [], { cashAccount: pf.cashAccount === true }) : null), [pf]);
+  const fx = usePfFx(pf), { fxAt, ccyOf } = fx;
+  const ledger = useMemo(() => (pf && fx.ready ? runLedger(pf.txs || [], { ccyOf, fxAt, cashAccount: pf.cashAccount === true }) : null), [pf, ccyOf, fxAt, fx.ready]);
   const ids = ledger ? [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)) : [];
   const live = useLiveQuotes(ids).quotes;
-  // one currency per portfolio here (no FX on the home page): the full page converts properly
   const hold = useMemo(() => (ledger ? holdings(ledger, { quote: (r) => {
     const id = r.slice(2), q = live[id], row = d.rowById.get(id);
     const px = q?.price ?? (row ? fieldValue("close", row) : null);
     const ch = q?.changePct ?? (row ? fieldValue("ret1D", row) : null);
-    return px == null ? null : { price: px, prevClose: ch != null ? px / (1 + ch / 100) : null };
-  } }) : null), [ledger, live, d]);
+    return px == null ? null : { price: px, prevClose: ch != null ? px / (1 + ch / 100) : null, currency: ccyOf(r) };
+  }, fxNow: (c) => fxAt(c) }) : null), [ledger, live, d, ccyOf, fxAt]);
   if (!list.length) return <div className="small muted">No portfolios yet. <a href={href("portfolio")}>Create one</a> from your trades or a broker file.</div>;
   const t = hold?.totals || {};
   const top = (hold?.rows || []).filter((r) => r.open).sort((a, b) => (b.mvBase || 0) - (a.mvBase || 0)).slice(0, w.w === "full" ? 10 : 6);
@@ -336,7 +350,7 @@ function PortfolioWidget({ w, set, edit }) {
   return (
     <>
       {(edit || list.length > 1) && <div style={{ marginBottom: 6 }}><select value={pf.id} onChange={(e) => set({ pf: e.target.value })}>{list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
-      <PerfTable pf={pf} t={t} ccy={ccy} />
+      <FxNote fx={fx} /><PerfTable pf={pf} t={t} ccy={ccy} fx={fx} />
       <table className="mini-tbl"><thead><tr><th>Top Holdings</th><th className="num">Value ({ccy})</th><th className="num">Weight</th><th className="num">Day %</th></tr></thead><tbody>{top.map((r) => { const sec = d.secById.get(r.ref.slice(2)); const q = live[r.ref.slice(2)]; const ch = q?.changePct ?? (sec ? fieldValue("ret1D", d.rowById.get(sec.id)) : null);
         return <tr key={r.ref}><td>{sec ? <a href={href(`stock/${sec.id}`)}><b>{sec.symbol}</b></a> : r.ref}</td><td className="num mono">{fmtNum(r.mvBase, 0)}</td><td className="num mono">{t.value ? fmtPct((r.mvBase / t.value) * 100, 1) : "—"}</td><td className={`num mono ${signClass(ch)}`}>{fmtPct(ch, 2)}</td></tr>; })}</tbody></table>
       <div className="small" style={{ marginTop: 4 }}><a href={href("portfolio")}>Open Your Portfolio Manager →</a> <span className="muted">(risk, XIRR, rolling returns)</span></div>
@@ -346,7 +360,7 @@ function PortfolioWidget({ w, set, edit }) {
 
 // Portfolio Performance (owner, 2026-12-11, broker-app style): market value, daily and open P/L, the benchmark over the
 // same day and since the first trade, a rebased line of portfolio vs benchmark, and every holding with qty @ avg price
-// and its daily or open P/L. One currency per portfolio (no FX here); the full page converts properly.
+// and its daily or open P/L. Values are in the portfolio's own currency; foreign holdings are converted (usePfFx).
 const SYM = { INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
 /** currency symbol, or the three-letter code with a space when there is no symbol */
 const symOf = (c) => SYM[c] || (c ? `${c} ` : "");
@@ -375,17 +389,18 @@ function PfPerfWidget({ w, set, edit }) {
   const [pfs] = usePersistent("portfolios", []);
   const list = Array.isArray(pfs) ? pfs : [];
   const pf = list.find((p) => p.id === w.pf) || list[0];
-  const ledger = useMemo(() => (pf ? runLedger(pf.txs || [], { cashAccount: pf.cashAccount === true }) : null), [pf]);
+  const fx = usePfFx(pf), { fxAt, ccyOf } = fx;
+  const ledger = useMemo(() => (pf && fx.ready ? runLedger(pf.txs || [], { ccyOf, fxAt, cashAccount: pf.cashAccount === true }) : null), [pf, ccyOf, fxAt, fx.ready]);
   const ids = ledger ? [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)) : [];
   const live = useLiveQuotes(ids).quotes;
   const hold = useMemo(() => (ledger ? holdings(ledger, { quote: (r) => {
     const id = r.slice(2), q = live[id], row = d.rowById.get(id);
     const px = q?.price ?? (row ? fieldValue("close", row) : null);
     const ch = q?.changePct ?? (row ? fieldValue("ret1D", row) : null);
-    return px == null ? null : { price: px, prevClose: ch != null ? px / (1 + ch / 100) : null };
-  } }) : null), [ledger, live, d]);
+    return px == null ? null : { price: px, prevClose: ch != null ? px / (1 + ch / 100) : null, currency: ccyOf(r) };
+  }, fxNow: (c) => fxAt(c) }) : null), [ledger, live, d, ccyOf, fxAt]);
   const ccy = pf?.base || "INR";
-  const { perf, bench } = usePfPerf(pf || { txs: [] }, ccy);
+  const { perf, bench } = usePfPerf(pf || { txs: [] }, ccy, fx);
   const mode = w.mode || "daily";
   if (!list.length) return <div className="small muted">No portfolios yet. <a href={href("portfolio")}>Create one</a> from your trades or a broker file.</div>;
   const t = hold?.totals || {};
@@ -407,6 +422,7 @@ function PfPerfWidget({ w, set, edit }) {
         <div className="pfp-k">Portfolio since start (TWR)</div>
         <div className={`pfp-v small ${signClass(perf?.twr)}`}>{P(perf?.twr, 1)}{perf?.twr != null && perf?.bench?.since != null && <span className={signClass(perf.twr - perf.bench.since)}> · {perf.twr >= perf.bench.since ? "ahead of" : "behind"} benchmark by {fmtPct(Math.abs(perf.twr - perf.bench.since) * 100, 1)}</span>}</div>
       </div>
+      <FxNote fx={fx} />
       <PerfLine line={perf?.line} />
       <div className="seg" style={{ alignSelf: "flex-end" }}>{[["daily", "Daily"], ["open", "Open"]].map(([k, l]) => <button key={k} className={mode === k ? "on" : ""} onClick={() => set({ mode: k })}>{l}</button>)}</div>
       <div className="pfp-list">

@@ -5,7 +5,7 @@
 // All maths: engine/portfolio.js (tests/portfolio.test.mjs). Saved in the synced "portfolios" document.
 import { holdingGeo } from "../../engine/reference/countryEtfs.js";
 import { fileToCsvText } from "../lib/readTable.js";
-import { makeCashTx, parseCashFlows, rejectedCsv, cashTemplateCsv, CASH_CURRENCIES } from "../../engine/cashflows.js";
+import { makeCashTx, parseCashFlows, rejectedCsv, cashTemplateCsv, CASH_CURRENCIES, restateCash, cashTotals } from "../../engine/cashflows.js";
 import { api, SERVER_ON } from "../lib/server.js";
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
@@ -20,7 +20,7 @@ import { PortfolioFundamentals } from "../components/PortfolioFundamentals.jsx";
 import { usePersistent, uid, load as loadLocal, save as saveLocal } from "../lib/storage.js";
 import { exportCsv } from "../lib/exporters.js";
 import { encodeRef, decodeRef } from "../lib/instruments.js";
-import { loadInstrument, loadFx } from "../lib/series.js";
+import { loadInstrument } from "../lib/series.js";
 import { useLiveQuotes, MARKET_TZ, sessionDate } from "../lib/live.js";
 import { MarketBadge } from "../components/Live.jsx";
 import { IMB_V7_NAME, IMB_V7_FILES } from "../lib/imbV7.js";
@@ -30,6 +30,7 @@ import { currencySplit } from "../../engine/currencyView.js";
 import { TrailingStops, TslCell, useTrailingStops } from "../components/TrailingStops.jsx";
 import { marketOf } from "../../engine/intraday.js";
 import { majorCurrency } from "../../engine/fx.js";
+import { makeFxAt, loadFxMap } from "../lib/pmsData.js";
 import { tradeResolver as sharedResolver } from "../../server/lib/tradeResolve.mjs";
 import {
   TX_TYPES, TX_LABEL, cleanTxs, runLedger, holdings, valueHistory, xirr, flowsFromHistory, periodReturn, annualise, monthlyTable,
@@ -55,23 +56,6 @@ const pc = (v, d = 2) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? 
 const P = ({ v, d }) => <span className={signClass(v)}>{pc(v, d)}</span>;
 const M = ({ v, c, sign }) => <span className={sign ? signClass(v) : ""}>{sign && v > 0 ? "+" : ""}{money(v, c)}</span>;
 function lastLE(a, d) { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= d) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
-/** fxAt(ccy, date) = base-currency units per one unit of ccy, from the loaded USD rate histories (null when unknown). */
-function makeFxAt(px, base) {
-  if (!px) return () => 1;
-  const usdPer = (ccy, dt) => {
-    const { major, divisor } = majorCurrency(ccy);
-    if (major === "USD") return 1 / divisor;
-    const s = px.fx.get(major);
-    if (!s) return null;
-    const j = lastLE(s.dates, dt);
-    return s.rate[j >= 0 ? j : 0] / divisor;
-  };
-  return (ccy, dt) => {
-    if (!ccy) return 1;
-    const a = usdPer(ccy, dt || today()), b = usdPer(base, dt || today());
-    return a != null && b ? a / b : null;
-  };
-}
 /** Underwater line of a chain-linked index, in %. */
 function drawdownLine(dates, idx) {
   const out = [];
@@ -101,6 +85,17 @@ export default function Portfolio() {
   const [newName, setNewName] = useState("");
   const put = (patch) => setPfs((all) => (Array.isArray(all) ? all : []).map((p) => (p.id === curId ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p)));
 
+  // Showing a portfolio in another currency re-states its deposits, withdrawals and fees at the rate of their own dates; nothing is saved when a rate is missing
+  const changeBase = async (to) => {
+    const from = pf?.base || "INR";
+    if (!pf || to === from) return;
+    const txs = pf.txs || [], cash = txs.filter((t) => t.type === "cash_in" || t.type === "cash_out" || t.type === "fee");
+    if (!cash.length) { put({ base: to }); return; }
+    const fxAt = makeFxAt(await loadFxMap(d.api, [to, from, ...cash.map((t) => t.ccy)]), to);
+    const { missing } = restateCash(txs, from, to, fxAt);
+    if (missing.length) { alert(`The currency was not changed: no exchange rate is stored for ${missing.join(", ")} to ${to}, so the deposits and withdrawals cannot be converted.`); return; }
+    put((p) => ((p.base || "INR") === from ? { base: to, txs: restateCash(p.txs || [], from, to, fxAt).txs } : {}));
+  };
   const create = () => { const nm = newName.trim() || `Portfolio ${pfs.length + 1}`; /* as many portfolios as anyone wants: a blank name gets a numbered one */ const p = newPortfolio(nm, "INR"); /* the first import switches it to the trades' own currency */ setPfs([...pfs, p]); pick(p.id); setNewName(""); };
   const hasImb = pfs.some((p) => p.name === IMB_V7_NAME);
   const createImb = () => {
@@ -119,7 +114,7 @@ export default function Portfolio() {
     <div className="stack pf-page">
       <PageHead title="Your Portfolio Manager" sub="Your real holdings from your trades: live prices for India and US stocks in market hours, profit and loss, time- and money-weighted returns, risk against a benchmark, allocation, dividends, realised gains by year and rebalancing.">
         <Select label="Portfolio" value={curId || ""} options={pfs.map((p) => ({ value: p.id, label: `${p.name} (${(p.txs || []).length} trades)` }))} onChange={pick} />
-        {pf && <Select label="Show values in" value={pf.base || "INR"} options={BASES} onChange={(v) => put({ base: v })} />}
+        {pf && <Select label="Show values in" value={pf.base || "INR"} options={BASES} onChange={changeBase} />}
         <input placeholder="New portfolio name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ width: 160 }} />
         <button className="btn sm primary" onClick={create} title="Add another portfolio: there is no limit on how many you keep">＋ New portfolio</button>
         {!hasImb && <button className="btn sm" onClick={createImb} title="Creates the portfolio from the desk's two trade files (27 and 30 Nov 2026)">＋ {IMB_V7_NAME} (from the 2 trade files)</button>}
@@ -134,12 +129,12 @@ export default function Portfolio() {
           <div className="small">Give it a name above and press Create. Then add your trades one by one, or import a CSV: the Zerodha Console tradebook works as it is, and any file with date, symbol, buy / sell, quantity and price columns works too.</div>
           <div className="small muted">Everything stays in your account. Sharing is off unless you choose who can see a portfolio.</div>
         </div>
-      ) : <PortfolioBody key={pf.id} pf={pf} put={put} tab={tab} setTab={setTab} />}
+      ) : <PortfolioBody key={pf.id} pf={pf} put={put} tab={tab} setTab={setTab} changeBase={changeBase} pfs={pfs} setPfs={setPfs} />}
     </div>
   );
 }
 
-function PortfolioBody({ pf, put, tab, setTab }) {
+function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
   const d = useData();
   const base = pf.base || "INR";
   const txs = useMemo(() => pf.txs || [], [pf.txs]);
@@ -153,9 +148,10 @@ function PortfolioBody({ pf, put, tab, setTab }) {
     const insts = await Promise.all(want.map((r) => loadInstrument(d.api, decodeRef(r, d), d).catch(() => null)));
     const series = new Map();
     want.forEach((r, i) => { const x = insts[i]; if (x?.time?.length) series.set(r, { time: x.time, close: x.close, high: x.high || x.close, low: x.low || x.close, currency: x.currency || d.secById.get(r.slice(2))?.currency || base }); });
-    const majors = new Set([majorCurrency(base).major, ...[...series.values()].map((s) => majorCurrency(s.currency).major)]);
-    const fx = new Map(), fxMissing = [];
-    await Promise.all([...majors].map(async (m) => { if (m === "USD") return; const f = await loadFx(d.api, m).catch(() => null); if (f?.dates?.length) fx.set(m, f); else fxMissing.push(m); }));
+    // rates for the holdings, plus every currency a deposit can be made in (they were loaded for holdings only, so a dollar deposit into a rupee portfolio found no rate)
+    const need = new Set([base, ...[...series.values()].map((x) => x.currency)].map((c) => majorCurrency(c).major));
+    const m = await loadFxMap(d.api, [...need, ...CASH_CURRENCIES, ...pfs.map((p) => p.base)]);
+    const fx = m.fx, fxMissing = m.fxMissing.filter((c) => need.has(c));
     const unknown = {};
     await Promise.all(refs.filter((r) => r.startsWith("s:") && !d.secById.get(r.slice(2)) && d.api.instrumentInfo).map(async (r) => { const i = await d.api.instrumentInfo(r.slice(2)); if (i) unknown[r.slice(2)] = i; }));
     return { series, fx, fxMissing, unknown };
@@ -237,7 +233,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
           {t.stale.length > 0 && <> · ⚠ {t.stale.map(labelOf).join(", ")} {t.stale.length > 1 ? "are" : "is"} still on {fmtDay(t.priceDateOldest)}</>}
           {openRows.some((r) => r.provisional) && " · a last trade is not the official close; it is replaced when the close is stored"}
         </div>)}
-      {ownCcy && <div className="note small">Every holding here is priced in {ownCcy}, but values are shown in {base}. <button className="btn sm primary" onClick={() => put({ base: ownCcy })}>Show in {ownCcy}</button></div>}
+      {ownCcy && <div className="note small">Every holding here is priced in {ownCcy}, but values are shown in {base}. <button className="btn sm primary" onClick={() => changeBase(ownCcy)}>Show in {ownCcy}</button></div>}
       {error && <ErrorBox error={error} />}
       {(ledger.warnings.length > 0 || px?.fxMissing?.length > 0 || t.missingPrice.length > 0 || hist?.missing?.length > 0) && (
         <div className="note small stack" style={{ gap: 2 }}>
@@ -248,7 +244,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
         </div>
       )}
 
-      {(pf.cashAccount === true || ledger.cashMode) && <CashAccount put={put} cash={t.cash} base={base} fxAt={fxAt} pf={pf} />}
+      {(pf.cashAccount === true || ledger.cashMode) && <CashAccount put={put} cash={t.cash} base={base} fxAt={fxAt} pf={pf} px={px} pfs={pfs} setPfs={setPfs} />}
       {pf.cashAccount !== true && !ledger.cashMode && txs.length > 0 && <div className="small muted"><button className="btn sm" onClick={() => put({ cashAccount: true })} title="Keep a Cash position: buys take cash out, sales put it back, deposits and withdrawals are the only money in / out">＋ Turn on the Cash account</button> Without it every buy counts as money you put in.</div>}
       {hist?.undefinedDays?.length > 0 && <div className="note small">⚠ Time-weighted return is not defined on {hist.undefinedDays.length} day(s) where the portfolio had no equity (cash and holdings netted to zero or less); those days are left flat in the TWRR.</div>}
       {txs.length > 0 && (
@@ -268,7 +264,7 @@ function PortfolioBody({ pf, put, tab, setTab }) {
 
       <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "tm", label: "Time machine" }]} />
 
-      {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} />}
+      {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} fxAt={fxAt} />}
       {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
       {tab !== "tx" && txs.length > 0 && !px && loading && <Loading what="prices" />}
       {tab === "holdings" && txs.length > 0 && <Holdings rows={rows} base={base} stops={stops} />}
@@ -369,7 +365,8 @@ function ColumnPicker({ all, shown, onChange }) {
 }
 
 /** The Cash position: balance (may be negative = overdraft), Deposit and Withdraw. Buys and sales move it by themselves. */
-function CashAccount({ put, cash, base, fxAt, pf }) {
+function CashAccount({ put, cash, base, fxAt, pf, px, pfs, setPfs }) {
+  const tot = useMemo(() => cashTotals(pf.txs, base), [pf.txs, base]);
   const [amt, setAmt] = useState(""), [date, setDate] = useState(today()), [ccy, setCcy] = useState(base), [rate, setRate] = useState("");
   const [imp, setImp] = useState(null);
   useEffect(() => { setCcy(base); setRate(""); }, [base]);
@@ -384,9 +381,13 @@ function CashAccount({ put, cash, base, fxAt, pf }) {
   };
   const readFile = async (file) => {
     const text = await fileToCsvText(file);
-    setImp({ name: file.name, ...parseCashFlows(text, { base, portfolioName: pf.name, existing: pf.txs || [], fxAt: (c, dt) => fxAt?.(c, dt) }) });
+    setImp({ name: file.name, ...parseCashFlows(text, { portfolioName: pf.name, portfolios: pfs.map((p) => ({ id: p.id, name: p.name, base: p.base || "INR", existing: p.txs || [], fxAt: makeFxAt(px, p.base || "INR") })) }) });
   };
-  const doImport = () => { put((p) => ({ cashAccount: true, txs: [...(p.txs || []), ...imp.accepted.map((t) => { const x = { ...t }; delete x.row; delete x.rateFrom; return { id: uid(), ...x }; })] })); setImp(null); };
+  const doImport = () => {
+    const clean = (t) => { const x = { ...t }; for (const k of ["row", "rateFrom", "pfId", "pfName", "pfBase"]) delete x[k]; return { id: uid(), ...x }; };
+    setPfs((all) => (Array.isArray(all) ? all : []).map((p) => { const mine = imp.accepted.filter((t) => t.pfId === p.id && t.pfBase === (p.base || "INR")); return mine.length ? { ...p, cashAccount: true, txs: [...(p.txs || []), ...mine.map(clean)] } : p; }));
+    setImp({ name: imp.name, accepted: [], rejected: imp.rejected, done: imp.accepted.length });
+  };
   const download = (name, text) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); };
   const neg = (cash ?? 0) < -1e-9;
   return (
@@ -407,19 +408,23 @@ function CashAccount({ put, cash, base, fxAt, pf }) {
         <button className="btn sm" onClick={() => download("cash_flows_template.csv", cashTemplateCsv(base))}>Template</button>
       </div>
       <span className="small muted">A buy takes its amount (with charges) out of Cash, a sale puts the proceeds back; Cash may go below zero. Deposits and withdrawals are the only money in or out in the returns. A deposit in another currency is booked in {base} at the rate shown, and the original amount and rate stay on the transaction.</span>
+      {(tot.inBase > 0 || tot.outBase > 0) && <div className="small row wrap" style={{ gap: 14 }}>
+        <span>Deposits <b>{money(tot.inBase, base)}</b></span><span>Withdrawals <b>{money(tot.outBase, base)}</b></span><span>Net put in <b>{money(tot.netBase, base)}</b></span>
+        {(tot.byCurrency.length > 1 || tot.byCurrency[0]?.currency !== base) && <span className="muted">As entered: {tot.byCurrency.map((g) => `${money(g.in, g.currency)} in${g.out ? `, ${money(g.out, g.currency)} out` : ""}`).join(" · ")}</span>}
+      </div>}
       {imp && (
         <div className="card stack" style={{ gap: 6 }}>
-          <b>Preview: {imp.name}</b>
+          <b>{imp.done ? "Imported" : "Preview"}: {imp.name}</b>
           {imp.error ? <div className="neg small">{imp.error}</div> : <>
-            <div className="small"><span className="pos">{imp.accepted.length} ready to import</span> · <span className={imp.rejected.length ? "neg" : ""}>{imp.rejected.length} rejected</span></div>
-            {imp.accepted.length > 0 && <div style={{ maxHeight: 200, overflow: "auto" }}><table className="tbl"><thead><tr><th>Row</th><th>Date</th><th>Type</th><th>Currency</th><th>Amount</th><th>Rate</th><th>In {base}</th><th>Remarks</th></tr></thead><tbody>
-              {imp.accepted.map((t) => <tr key={t.row}><td>{t.row}</td><td>{t.date}</td><td>{t.type === "cash_in" ? "Deposit" : "Withdrawal"}</td><td>{t.ccy || base}</td><td className="num">{fmtNum(t.orig ?? t.amount)}</td><td className="num">{t.rate ? <>{fmtNum(t.rate, 4)}{t.rateFrom && t.rateFrom !== "file" && <span className="small muted" title={t.rateFrom}> ⓘ</span>}</> : "—"}</td><td className="num">{fmtNum(t.amount)}</td><td>{t.note}</td></tr>)}</tbody></table></div>}
+            <div className="small"><span className="pos">{imp.done ? `${imp.done} imported` : `${imp.accepted.length} ready to import`}</span> · <span className={imp.rejected.length ? "neg" : ""}>{imp.rejected.length} rejected</span></div>
+            {imp.accepted.length > 0 && <div style={{ maxHeight: 200, overflow: "auto" }}><table className="tbl"><thead><tr><th>Row</th><th>Portfolio</th><th>Date</th><th>Type</th><th>Currency</th><th>Amount</th><th>Rate</th><th>Booked as</th><th>Remarks</th></tr></thead><tbody>
+              {imp.accepted.map((t) => <tr key={t.row}><td>{t.row}</td><td>{t.pfName}</td><td>{t.date}</td><td>{t.type === "cash_in" ? "Deposit" : "Withdrawal"}</td><td>{t.ccy || t.pfBase}</td><td className="num">{fmtNum(t.orig ?? t.amount)}</td><td className="num">{t.rate ? <>{fmtNum(t.rate, 4)}{t.rateFrom && t.rateFrom !== "file" && <span className="small muted" title={t.rateFrom}> ⓘ</span>}</> : "—"}</td><td className="num">{money(t.amount, t.pfBase)}</td><td>{t.note}</td></tr>)}</tbody></table></div>}
             {imp.rejected.length > 0 && <div style={{ maxHeight: 160, overflow: "auto" }}><table className="tbl"><thead><tr><th>Row</th><th>Why it was rejected</th><th>Line</th></tr></thead><tbody>{imp.rejected.map((r) => <tr key={r.row}><td>{r.row}</td><td className="neg">{r.why}</td><td className="small mono">{r.line}</td></tr>)}</tbody></table></div>}
           </>}
           <div className="row" style={{ gap: 6 }}>
-            <button className="btn sm primary" disabled={!imp.accepted?.length} onClick={doImport}>Import {imp.accepted?.length || 0}</button>
+            {!imp.done && <button className="btn sm primary" disabled={!imp.accepted?.length} onClick={doImport}>Import {imp.accepted?.length || 0}</button>}
             {imp.rejected?.length > 0 && <button className="btn sm" onClick={() => download("cash_flows_errors.csv", rejectedCsv(imp.rejected))}>⤓ Error report</button>}
-            <button className="btn sm" onClick={() => setImp(null)}>Cancel</button>
+            <button className="btn sm" onClick={() => setImp(null)}>{imp.done ? "Close" : "Cancel"}</button>
           </div>
         </div>
       )}
@@ -709,8 +714,8 @@ function Income({ txs, ledger, base, ccyOf, fxAt, cost, labelOf }) {
   );
 }
 
-const BLANK = { type: "buy", date: today(), qty: "", price: "", fees: "", amount: "", ratio: "", note: "" };
-function Transactions({ pf, put, ledger, labelOf }) {
+const BLANK = { type: "buy", date: today(), qty: "", price: "", fees: "", amount: "", ratio: "", note: "", ccy: "", rate: "" };
+function Transactions({ pf, put, ledger, labelOf, fxAt }) {
   const d = useData();
   const [f, setF] = useState(BLANK);
   const [inst, setInst] = useState(null);
@@ -718,18 +723,25 @@ function Transactions({ pf, put, ledger, labelOf }) {
   const [imp, setImp] = useState({ text: "", dayFirst: true, preview: null, date: "", files: [], ai: null, aiNames: [] });
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const needsRef = ["buy", "sell", "div", "split"].includes(f.type);
+  const pfBase = pf.base || "INR", isCashType = f.type === "cash_in" || f.type === "cash_out", cashCcy = f.ccy || pfBase;
+  const autoRate = isCashType && cashCcy !== pfBase ? fxAt?.(cashCcy, f.date) : null;
+  const cashRate = f.rate !== "" ? f.rate : autoRate ? String(+autoRate.toFixed(6)) : "";
   const submit = () => {
     const tx = { id: editId || uid(), date: f.date, type: f.type, note: f.note || undefined };
     if (needsRef) { if (!inst) return alert("Pick the stock or ETF first."); tx.ref = encodeRef(inst); }
     if (f.type === "buy" || f.type === "sell") Object.assign(tx, { qty: +f.qty, price: +f.price, fees: +f.fees || 0 });
     else if (f.type === "split") tx.ratio = +f.ratio;
-    else tx.amount = +f.amount;
+    else if (isCashType) {
+      const m = makeCashTx({ date: f.date, type: f.type, amount: f.amount, ccy: cashCcy, base: pfBase, rate: cashRate, note: f.note, id: tx.id });
+      if (m.error) return alert(`Not saved: ${m.error}.`);
+      Object.assign(tx, m.tx);
+    } else tx.amount = +f.amount;
     const { errors } = cleanTxs([tx]);
     if (errors.length) return alert(`Not saved: ${errors[0].why}.`);
     put((p) => ({ txs: editId ? p.txs.map((x) => (x.id === editId ? tx : x)) : [...(p.txs || []), tx] }));
     setF({ ...BLANK, type: f.type, date: f.date }); setEditId(null);
   };
-  const edit = (t) => { setEditId(t.id); setF({ ...BLANK, ...t, qty: t.qty ?? "", price: t.price ?? "", fees: t.fees ?? "", amount: t.amount ?? "", ratio: t.ratio ?? "", note: t.note || "" }); setInst(t.ref ? decodeRef(t.ref, d) : null); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const edit = (t) => { setEditId(t.id); setF({ ...BLANK, ...t, qty: t.qty ?? "", price: t.price ?? "", fees: t.fees ?? "", amount: (t.ccy ? t.orig : t.amount) ?? "", ccy: t.ccy || "", rate: t.rate ?? "", ratio: t.ratio ?? "", note: t.note || "" }); setInst(t.ref ? decodeRef(t.ref, d) : null); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const remove = (id) => { if (confirmTwice("Delete this transaction?")) put((p) => ({ txs: p.txs.filter((x) => x.id !== id) })); };
   const resolve = useMemo(() => tradeResolver(d), [d]);
   const parseAll = (files, text, dayFirst, date) => {
@@ -792,7 +804,9 @@ function Transactions({ pf, put, ledger, labelOf }) {
             <label className="lbl-ctl">Charges<input type="number" min="0" step="any" value={f.fees} onChange={(e) => set("fees", e.target.value)} style={{ width: 80 }} placeholder="0" /></label>
           </>}
           {f.type === "split" && <label className="lbl-ctl" title="Shares after ÷ shares before: 2-for-1 split or 1:1 bonus = 2; 1:10 consolidation = 0.1">Ratio (after ÷ before)<input type="number" min="0" step="any" value={f.ratio} onChange={(e) => set("ratio", e.target.value)} style={{ width: 80 }} /></label>}
-          {["div", "fee", "cash_in", "cash_out"].includes(f.type) && <label className="lbl-ctl">Amount{f.type === "div" ? " (in the stock's currency)" : ` (${pf.base || "INR"})`}<input type="number" min="0" step="any" value={f.amount} onChange={(e) => set("amount", e.target.value)} style={{ width: 110 }} /></label>}
+          {["div", "fee", "cash_in", "cash_out"].includes(f.type) && <label className="lbl-ctl">Amount{f.type === "div" ? " (in the stock's currency)" : ` (${isCashType ? cashCcy : pfBase})`}<input type="number" min="0" step="any" value={f.amount} onChange={(e) => set("amount", e.target.value)} style={{ width: 110 }} /></label>}
+          {isCashType && <label className="lbl-ctl">Currency<select value={cashCcy} onChange={(e) => setF((x) => ({ ...x, ccy: e.target.value, rate: "" }))}>{[...new Set([pfBase, ...CASH_CURRENCIES])].map((c) => <option key={c}>{c}</option>)}</select></label>}
+          {isCashType && cashCcy !== pfBase && <label className="lbl-ctl" title={`${pfBase} for 1 ${cashCcy} on that date; change it if your bank gave another`}>Rate ({pfBase} per {cashCcy})<input type="number" min="0" step="any" value={cashRate} onChange={(e) => set("rate", e.target.value)} style={{ width: 110 }} /></label>}
           <input placeholder="Note (why, source…)" value={f.note} onChange={(e) => set("note", e.target.value)} style={{ width: 180 }} />
           <button className="btn sm primary" onClick={submit}>{editId ? "Save" : "Add"}</button>
           {editId && <button className="btn sm ghost" onClick={() => { setEditId(null); setF(BLANK); setInst(null); }}>Cancel</button>}
@@ -825,7 +839,7 @@ function Transactions({ pf, put, ledger, labelOf }) {
         <>
           <div className="row"><button className="btn sm" onClick={() => exportCsv(`portfolio_${pf.name}_transactions`, [
             { label: "date", value: (t) => t.date }, { label: "type", value: (t) => t.type }, { label: "symbol", value: (t) => (t.ref ? labelOf(t.ref) : "") }, { label: "ref", value: (t) => t.ref || "" },
-            { label: "quantity", value: (t) => t.qty ?? "" }, { label: "price", value: (t) => t.price ?? "" }, { label: "charges", value: (t) => t.fees ?? "" }, { label: "amount", value: (t) => t.amount ?? "" }, { label: "ratio", value: (t) => t.ratio ?? "" }, { label: "note", value: (t) => t.note || "" },
+            { label: "quantity", value: (t) => t.qty ?? "" }, { label: "price", value: (t) => t.price ?? "" }, { label: "charges", value: (t) => t.fees ?? "" }, { label: "amount", value: (t) => t.amount ?? "" }, { label: "amount currency", value: (t) => (t.amount == null ? "" : t.type === "div" ? d.secById.get(t.ref?.slice(2))?.currency || "" : pfBase) }, { label: "entered currency", value: (t) => t.ccy || "" }, { label: "entered amount", value: (t) => t.orig ?? "" }, { label: "exchange rate", value: (t) => t.rate ?? "" }, { label: "ratio", value: (t) => t.ratio ?? "" }, { label: "note", value: (t) => t.note || "" },
           ], list)}>Export transactions (CSV)</button></div>
           <DataTable exportName={`portfolio_${pf.name}_tx`} rows={list} pageSize={100}
             columns={[
@@ -835,7 +849,7 @@ function Transactions({ pf, put, ledger, labelOf }) {
               { key: "qty", label: "Qty", num: true, value: (t) => t.qty ?? null, render: (t) => (t.qty != null ? fmtNum(t.qty, Number.isInteger(t.qty) ? 0 : 4) : "") },
               { key: "price", label: "Price", num: true, value: (t) => t.price ?? null, render: (t) => (t.price != null ? fmtNum(t.price) : "") },
               { key: "fees", label: "Charges", num: true, value: (t) => t.fees ?? null, render: (t) => (t.fees ? fmtNum(t.fees) : "") },
-              { key: "amount", label: "Amount / ratio", num: true, value: (t) => t.amount ?? t.ratio ?? null, render: (t) => (t.amount != null ? <>{fmtNum(t.amount)}{t.ccy && <div className="small muted" title="Entered in this currency at this exchange rate (base units per 1)">{t.ccy} {fmtNum(t.orig)} @ {fmtNum(t.rate, 4)}</div>}</> : t.ratio != null ? `× ${t.ratio}` : "") },
+              { key: "amount", label: `Amount (${pfBase}) / ratio`, num: true, value: (t) => t.amount ?? t.ratio ?? null, render: (t) => (t.amount != null ? <>{fmtNum(t.amount)}{t.ccy && <div className="small muted" title="Entered in this currency at this exchange rate (base units per 1)">{t.ccy} {fmtNum(t.orig)} @ {fmtNum(t.rate, 4)}</div>}</> : t.ratio != null ? `× ${t.ratio}` : "") },
               { key: "value", label: "Value", num: true, value: (t) => (t.qty != null ? t.qty * t.price : null), render: (t) => (t.qty != null ? fmtNum(t.qty * t.price) : "") },
               { key: "note", label: "Note", value: (t) => t.note || "", render: (t) => <span className="small">{t.note || ""}</span> },
               { key: "act", label: "", value: () => null, export: false, render: (t) => <span className="row" style={{ gap: 0, flexWrap: "nowrap" }}><button className="btn sm ghost" onClick={() => edit(t)} title="Edit">✎</button><button className="btn sm ghost" onClick={() => remove(t.id)} title="Delete">✕</button></span> },
