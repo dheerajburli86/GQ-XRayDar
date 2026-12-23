@@ -546,6 +546,10 @@ btn:Send || .content .card || .empty | - | Test it | Send yourself a message to 
 in:Phone || .content .card || .empty | - | Register once | With the phone number you use for FinXray.
 table || .content .card || .empty | - | Your alerts | The same ones you get on WhatsApp and Telegram.
 
+@connect | connect
+.content .card || .empty | - | The address | Copy it and paste it into Claude, ChatGPT or Cursor as a new connector. Then press Allow here.
+table || .content .card || .empty | - | What it can do | It reads XRayDar and answers with its numbers. It can never change anything.
+
 @settings | settings
 tab:Appearance | click | The look | Film or paper, typeface, text size and your usual market.
 tab:Left menu | click | The menu | Order it, hide what you don't use.

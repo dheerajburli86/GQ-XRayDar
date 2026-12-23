@@ -60,6 +60,8 @@ import { createExchangeHistory } from "./lib/exchangeHistory.mjs";
 import { createFmpExtra } from "./lib/fmpExtra.mjs";
 import { createChannels, webhookAllowed } from "./lib/channels.mjs";
 import { registerPublicApi, attachStream, API_ENDPOINTS } from "./lib/publicApi.mjs";
+import { createMcp, registerMcp } from "./lib/mcp.mjs";
+import { createMcpTools } from "./lib/mcpTools.mjs";
 import { ROLES, need, can } from "./lib/rbac.mjs";
 import { createPms } from "./lib/pmsBackend.mjs";
 import { pgStore } from "./lib/pmsStore.mjs";
@@ -1046,6 +1048,9 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
 
   registerPublicApi({ r, pool, tokens, audit, analysis, newsTv, runImport, readJson });
+  // MCP connector for Claude, ChatGPT, Cursor, Grok ... (server/lib/mcp.mjs, docs/MCP.md)
+  const mcp = createMcp({ cfg, pool, tokens, auth, audit, log, tools: createMcpTools({ pool, data, analysis, userdata, digests, news, newsTv }), outsideAllowed: (cfg.env || process.env).MCP_OUTSIDE === "1" });
+  registerMcp(r, { mcp, auth, readJson });
 
   // ------------------------------------------------------------- HTTP plumbing
   const HANDLER_TIMEOUT_MS = 150_000; // above the slowest legitimate call (the agent proxy waits up to 170 s on its own route)
@@ -1054,6 +1059,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     try {
       url = new URL(req.url, "http://x");
       cors(req, res, cfg.appOrigins);
+      // AI apps that run in a browser may call the connector from any address: it takes a key in a header, never a cookie
+      if (req.method === "OPTIONS" && /^\/(mcp|oauth\/(register|token|revoke)|\.well-known\/oauth-.*)$/.test(url.pathname)) { res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-allow-headers": "authorization, content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id", "access-control-max-age": "600" }); return res.end(); }
       if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
       const m = r.match(req.method, url.pathname);
       if (!m) return send(res, 404, { error: "not found" }, req);

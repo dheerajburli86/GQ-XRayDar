@@ -15,6 +15,7 @@ append-only audit log. Revoke a token from the same page.
 | `market` | `/v1/stock/:ref`, `POST /v1/market/screen`, `/v1/newstv*` |
 | `deriv` | every `/v1/deriv/*` endpoint and the stream |
 | `indices` | `/v1/indices/:key` |
+| `personal` | read your own watchlists and portfolios (MCP connector only) |
 | `portfolio` | `POST /v1/import/portfolio`, `POST /v1/import/watchlist` (writes into the token owner's own portfolios / watchlists) |
 
 ```
@@ -71,8 +72,7 @@ Errors: `401` no / bad / revoked token, `403` missing scope or disabled account,
 ## Plug-ins (added 20 Dec 2026)
 
 `plugins/sheets/` is a Google Sheets script (`=XRAYDAR(symbol, field)`, `=XRAYDAR_SERIES(key)`, a screen menu); Excel uses the same calls
-from Office Scripts or Power Query. `plugins/mcp/server.mjs` is an MCP server (stock, screen, index_series, news_search) whose answers
-carry a `Source:` line. Both only call the read-only endpoints above with your own token.
+from Office Scripts or Power Query. The MCP connector is hosted at `/mcp` on this server: see `docs/MCP.md`; `plugins/mcp/` is a local bridge to it. All of them only read, with your own token.
 
 ## Importing trades and stocks
 

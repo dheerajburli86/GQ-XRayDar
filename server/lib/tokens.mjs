@@ -4,7 +4,7 @@
 import crypto from "node:crypto";
 import { HttpError } from "./http.mjs";
 
-export const API_SCOPES = { market: "Screens, stocks, market overview", deriv: "Derivatives: summaries, chains with IV / Greeks, surfaces, screens", indices: "House CW / EW index series", grir: "GRIR pages (IMB runs) and company descriptions", portfolio: "Import trades into your portfolios and stocks into your watchlists" };
+export const API_SCOPES = { market: "Screens, stocks, market overview", deriv: "Derivatives: summaries, chains with IV / Greeks, surfaces, screens", indices: "House CW / EW index series", grir: "GRIR pages (IMB runs) and company descriptions", portfolio: "Import trades into your portfolios and stocks into your watchlists", personal: "Read your own watchlists and portfolios" };
 const sha = (t) => crypto.createHash("sha256").update(t).digest("hex");
 
 export function createTokens(pool) {

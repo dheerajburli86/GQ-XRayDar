@@ -30,7 +30,7 @@ const NAV_RAW = [
     ["chart", "📈", "Charts", [["chart", "📈", "Chart Lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket Relative (BRP)"], ["tiles", "▦", "Multi-Tile Screen"], ["orb", "◐", "Opening Range and Sessions"], ["workspace", "⊞", "Multi-Chart Workspace"], ["indicators", "ƒ", "Indicator Library"]]],
     ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["results", "₹", "India Results & Events"], ["filings", "🗎", "Company Filings & Big Deals"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"], ["method", "ℹ", "How the Numbers Are Made"]]],
     ["alerts", "◉", "My Work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research Notes"]]],
-    ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"], ["finxray", "◈", "GQ FinXray"]]],
+    ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"], ["finxray", "◈", "GQ FinXray"], ["connect", "⌁", "Connect AI Apps"]]],
   ]],
   // internal tools: never in the sidebar (owner, Dec 2026); admins open them from the account menu
   ["Admin", [["data", "⛁", "Data Centre"], ["admin", "⚿", "People & Access"]]],
@@ -77,7 +77,7 @@ export const NOT_IN_MENU = new Set(["admin", "data"]);
 const PAGE_WORDS = {
   settings: "settings preferences customise customize theme sound notifications menu order hide features sidebar",
   analysis: "analysis centre center stock analysis stocks stock search find look up symbol company name etf index", sectors: "sector analysis sectors industries india us global market cap weighted sector performance", macro: "macro india global economy rates yields fx currency rupee dollar oil gold", idx: "indices index exchange nifty sensex s&p gq indices methodology weights", home: "start home welcome", market: "market brief command centre center dashboard summary", learn: "learn tutorial tour demo guide help how to training academy walkthrough", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
-  xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", finxray: "gq finxray alerts whatsapp telegram notifications gquants", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", mktmacro: "market macro analytics breadth narrow rally 200 day average dma nifty s&p participation month end", indices: "indices cw ew house index",
+  xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", connect: "connect ai apps mcp connector claude chatgpt cursor grok api key", finxray: "gq finxray alerts whatsapp telegram notifications gquants", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", mktmacro: "market macro analytics breadth narrow rally 200 day average dma nifty s&p participation month end", indices: "indices cw ew house index",
   ewcw: "ewcw ew cw equal weight cap weight participation", ww: "ww weight watcher weights", myindex: "my indices custom index",
   chart: "chart lab charts", "screens/RSIACC": "rsiacc rsi acc", "screens/RSCACC": "rscacc rsc acc", "screens/RSIMMA": "rsimma rsi mma", "screens/RSCMMA": "rscmma rsc mma",
   weinstein: "weinstein stage analysis mansfield relative strength rs stage 1 2 3 4 basing advancing topping declining 30 week sma breakout pullback 2a 2b top down",
@@ -198,6 +198,7 @@ export const WHAT = {
   paper: "Practice trading without real money.",
   notes: "Your private research notes.",
   admin: "Admins only: every account, its role, and whether its GQ Agent is on and what it may read.",
+  connect: "Connect Claude, ChatGPT, Cursor or another AI app, so it can answer with XRayDar's own numbers. Read only.",
   finxray: "GQ FinXray alerts: register once, then read the same alerts FinXray sends on WhatsApp and Telegram, inside XRayDar.",
   telegram: "Link your Telegram once, then get charts and messages from XRayDar there and send them to other people.",
   community: "Chat rooms, message boards, group chats and direct messages, plus a Shared items tab: what people share with you (watchlists, screens, formulas, notes, layouts) and what you share. Send charts and files to other XRayDar users.",

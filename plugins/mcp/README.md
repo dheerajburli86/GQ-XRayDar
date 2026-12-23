@@ -1,11 +1,11 @@
-# XRayDar MCP server
+# XRayDar MCP: local bridge
 
-Gives an MCP-capable assistant four read-only tools (stock, screen, index_series, news_search) over the `/v1` API.
-Each answer starts with a `Source:` line naming the call and time, so the assistant can cite it. No maths here; no write tools.
+Most AI apps do not need this. Give them the connector address and sign in: `https://ta-server-production.up.railway.app/mcp` (see `docs/MCP.md`).
 
-Claude Desktop config:
+This small program is for apps that can only start a local MCP server. It passes messages to the same connector, so the tools are the same.
+
 ```json
-{ "mcpServers": { "gq-xraydar": { "command": "node", "args": ["/path/to/plugins/mcp/server.mjs"],
-  "env": { "XRAYDAR_URL": "https://<ta-server>", "XRAYDAR_TOKEN": "xr_..." } } } }
+{ "mcpServers": { "gq-xraydar": { "command": "node", "args": ["/path/to/plugins/mcp/server.mjs"], "env": { "XRAYDAR_TOKEN": "xr_..." } } } }
 ```
-Token scopes needed: market, indices. For chat answers written by the GQ Agent itself, use the app's agent panel.
+
+Make the key in XRayDar: Community > Connect AI Apps.

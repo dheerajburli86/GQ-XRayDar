@@ -100,6 +100,7 @@ const pages = {
   notes: page("notes", () => import("./pages/Notes.jsx")),
   community: page("community", () => import("./pages/Community.jsx")),
   telegram: page("telegram", () => import("./pages/TelegramPage.jsx")),
+  connect: page("connect", () => import("./pages/ConnectAi.jsx")),
   finxray: page("finxray", () => import("./pages/FinXray.jsx")),
   admin: page("admin", () => import("./pages/Admin.jsx")),
   data: page("data", () => import("./pages/DataCentre.jsx")),

@@ -5,6 +5,7 @@
 //
 // INHOUSE_ONLY is the one list: add a page key here to keep it in-house.
 export const INHOUSE_ONLY = new Set([
+  "connect",     // Connect AI Apps (MCP): broker, exchange and CMIE data may not go to outside members yet
   "histimport",  // Import Price History (changes shared data)
   "indexsets",   // GQ Index and US ETF Index
   "imbeti",      // IMB / ETI characteristics

@@ -17,7 +17,7 @@ if (typeof window !== "undefined") {
     window.addEventListener("hashchange", () => {
       try {
         const n = window.location.hash;
-        if (/^#\/[a-z]/i.test(n) && !/^#\/(home|signin|login)(\/|\?|$)/i.test(n)) window.localStorage.setItem(LAST, n);
+        if (/^#\/[a-z]/i.test(n) && !/^#\/(home|signin|login|connect\?req=.*)(\/|\?|$)/i.test(n)) window.localStorage.setItem(LAST, n);
       } catch { /* storage blocked */ }
     });
   } catch { /* storage blocked */ }
