@@ -8,6 +8,8 @@ const LAST = "gq.lastRoute";
 if (typeof window !== "undefined") {
   try {
     const h = window.location.hash;
+    // opened by a link to a page (not simply opened): the guide then greets with a small card, not the full screen
+    window.__gqDeepLink = !!h && !/^#\/?(home)?$/.test(h);
     if ((!h || h === "#" || h === "#/" || h === "#/home") && !window.__GQ_CHAT_ONLY) {
       const last = window.localStorage.getItem(LAST);
       if (last && /^#\/[a-z]/i.test(last) && !/^#\/(home|signin|login)/i.test(last)) window.location.hash = last;

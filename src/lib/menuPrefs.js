@@ -26,10 +26,10 @@ export function applyMenuPrefs(tree, prefs, { keepHidden = false } = {}) {
   const kidId = (parent, c) => (c === parent ? `self:${c}` : c);
   const movable = new Set();
   for (const [, its] of tree) for (const [k, , , kids] of its) {
-    if (!(kids && kids.length) && k !== "heatmap") movable.add(k);
-    for (const [c] of kids || []) if (k !== "heatmap" && (c === k || !tops.has(c))) movable.add(kidId(k, c));
+    if (!(kids && kids.length)) movable.add(k);
+    for (const [c] of kids || []) if (c === k || !tops.has(c)) movable.add(kidId(k, c));
   }
-  let moves = Object.entries(p.kidMove || {}).filter(([k, t]) => movable.has(k) && (typeof t === "string") && (t.startsWith("@") ? groupsAll.includes(t.slice(1)) && !k.startsWith("self:") : tops.has(t) && t !== "heatmap" && t !== k));
+  let moves = Object.entries(p.kidMove || {}).filter(([k, t]) => movable.has(k) && (typeof t === "string") && (t.startsWith("@") ? groupsAll.includes(t.slice(1)) && !k.startsWith("self:") : tops.has(t) && t !== k));
   const receiving = new Set(moves.filter(([, t]) => !t.startsWith("@")).map(([, t]) => t));
   moves = moves.filter(([k]) => !receiving.has(k));               // a dropdown that receives pages is not itself moved
   const movedKeys = new Set(moves.map(([k]) => k));

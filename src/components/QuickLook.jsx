@@ -18,7 +18,7 @@ export function QuickLookHost() {
 }
 
 /** Small button that opens the quick look for a security. */
-export function QuickLookButton({ sec, tab = "tech", label = "🔍 Quick look", className = "btn sm" }) {
+export function QuickLookButton({ sec, tab = "tech", label = "Quick look", className = "btn sm" }) {
   if (!sec) return null;
   return <button type="button" className={className} onClick={() => openQuickLook(sec.id, tab)} title={`Chart, financials and news of ${sec.symbol} without leaving this page`}>{label}</button>;
 }

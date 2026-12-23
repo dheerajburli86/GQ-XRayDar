@@ -49,6 +49,7 @@ import { setAgentContext } from "../components/AgentPanel.jsx";
 import { fmtInr, fmtInrUnit, fmtMoney, fmtNum } from "../lib/format.js";
 import { GBadge, Jump } from "../components/glocomUi.jsx";
 import { ETI_CHARACTERISTICS, groupEti } from "../../engine/eti.js";
+import { Ic } from "../components/Ic.jsx";
 
 const VIEWS = [["tf", "Techno-Fundamental", "Chart and company figures side by side"], ["fa", "Fundamental Analysis", "Company, financial statements, valuation and peers"], ["ta", "Technical Analysis", "Charts, indicators, rating and relative strength"]];
 
@@ -175,12 +176,12 @@ export default function Stock({ route }) {
         </div>
         {isStock && data?.inst ? <StockOverview variant="hero" sec={sec} inst={data.inst} snap={sn} /> : <HeroFundamentals sec={sec} />}
         <div className="sh-actions">
-          <a className="btn primary" href={href(`chart/${id}`)} title="Open the chart lab for this stock">📈 Chart</a>
-          <a className="btn" href={href(`tiles?inst=${encodeURIComponent(`s:${id}`)}`)} title="This stock on several tiles: change the stock or the period of each tile on its own">▦ Multi-Chart</a>
+          <a className="btn primary" href={href(`chart/${id}`)} title="Open the chart lab for this stock"><Ic n="chart" /> Chart</a>
+          <a className="btn" href={href(`tiles?inst=${encodeURIComponent(`s:${id}`)}`)} title="This stock on several tiles: change the stock or the period of each tile on its own"><Ic n="grid" /> Multi-Chart</a>
           {isInhouse() && <Select value="" options={[["RSIMMA", "RSIMMA"], ["RSIACC", "RSIACC"], ["RSCMMA", "RSCMMA (vs benchmark)"], ["RSCACC", "RSCACC (vs benchmark)"]].map(([v, l]) => ({ value: v, label: l }))} onChange={(v) => v && navigate(`screens/${v}/${id}`)} allowEmpty="Analyst screens…" />}
           <Select value="" options={Object.entries(wls).map(([k, v]) => ({ value: k, label: `${inList(k) ? "✓ " : ""}${v.name}` }))} onChange={(k) => k && setWls({ ...wls, [k]: { ...wls[k], ids: inList(k) ? wls[k].ids.filter((x) => x !== id) : [...wls[k].ids, id] } })} allowEmpty="+ Watchlist" />
-          <a className="btn" href={href("alerts", { q: sec.symbol })} title="Set an alert on this stock">🔔 Alert</a>
-          <button className="btn" onClick={() => setTab("notes")} title="Your research notes on this stock">✐ Notes</button>
+          <a className="btn" href={href("alerts", { q: sec.symbol })} title="Set an alert on this stock"><Ic n="bell" /> Alert</a>
+          <button className="btn" onClick={() => setTab("notes")} title="Your research notes on this stock"><Ic n="pen" /> Notes</button>
         </div>
       </div>
       <LiveQuote sec={sec} />
@@ -193,7 +194,7 @@ export default function Stock({ route }) {
           <div className="sv-bar" role="tablist" aria-label="Analysis view">
             {VIEWS.filter(([k]) => isStock || k !== "fa").map(([k, l, tip]) => <button key={k} role="tab" aria-selected={curView === k} className={`sv-btn ${curView === k ? "on" : ""}`} onClick={() => setView(k)} title={tip}>{l}</button>)}
             <span className="grow" />
-            {curView === "tf" && <span className="seg" title="Chart and fundamentals side by side, or one above the other">{[["split", "◧ Side by side"], ["stack", "▤ Stacked"]].map(([k, l]) => <button key={k} className={layout === k ? "on" : ""} onClick={() => setLayout(k)}>{l}</button>)}</span>}
+            {curView === "tf" && <span className="seg" title="Chart and fundamentals side by side, or one above the other">{[["split", "Side by side"], ["stack", "Stacked"]].map(([k, l]) => <button key={k} className={layout === k ? "on" : ""} onClick={() => setLayout(k)}>{l}</button>)}</span>}
           </div>
           {curView === "tf" && (
             <div className={`tf-split ${layout === "split" ? "on" : ""}`}>
@@ -202,7 +203,7 @@ export default function Stock({ route }) {
           <div className="card tight">
             <div className="row between wrap" style={{ padding: "0 4px 6px", gap: 6 }}>
               <span className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} />
-                <button className={`btn sm ${showInd ? "primary" : ""}`} onClick={() => setShowInd((v) => !v)}>📈 Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""}</button>
+                <button className={`btn sm ${showInd ? "primary" : ""}`} onClick={() => setShowInd((v) => !v)}><Ic n="chart" /> Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""}</button>
                 <ChartLayoutToggle value={1} onChange={(n) => n > 1 && navigate("tiles", { inst: `s:${id}`, cols: n, tf })} /></span>
               <Seg value={tf} options={CHART_TFS} onChange={setTf} />
             </div>
@@ -224,7 +225,7 @@ export default function Stock({ route }) {
           <div className="card tight">
             <div className="row between wrap" style={{ padding: "0 4px 6px", gap: 6 }}>
               <span className="row" style={{ gap: 6 }}><Seg value={mode} options={[{ value: "price", label: "Price chart" }, { value: "intraday", label: "Intraday" }]} onChange={setMode} />
-                <button className={`btn sm ${showInd ? "primary" : ""}`} onClick={() => setShowInd((v) => !v)}>📈 Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""}</button>
+                <button className={`btn sm ${showInd ? "primary" : ""}`} onClick={() => setShowInd((v) => !v)}><Ic n="chart" /> Indicators{Object.values(studies).filter((x) => x?.on).length ? ` (${Object.values(studies).filter((x) => x?.on).length})` : ""}</button>
                 <ChartLayoutToggle value={1} onChange={(n) => n > 1 && navigate("tiles", { inst: `s:${id}`, cols: n, tf })} /></span>
               <Seg value={tf} options={CHART_TFS} onChange={setTf} />
             </div>
@@ -276,7 +277,7 @@ export default function Stock({ route }) {
             <div className="card">{data.snap.score ? <Explain snap={data.snap} sec={sec} weights={d.settings.scoreWeights} fundamentalOnly={curView === "fa"} /> : "No score"}</div>
             <div className="stack">
               {wwChild && curView !== "fa" && <div className="card tight"><div className="small muted" style={{ padding: "0 4px 4px" }}>Weight in {sec.country} {sec.sector} CW index (%), quarterly</div>
-                <TvChart height={180} series={[{ type: "line", data: data.ww.dates.map((t, i) => ({ time: t, value: wwChild.weights[i] })).filter((x) => x.value != null), options: { color: "#14a44d", lineWidth: 2, pointMarkersVisible: true } }]} /></div>}
+                <TvChart height={180} series={[{ type: "line", data: data.ww.dates.map((t, i) => ({ time: t, value: wwChild.weights[i] })).filter((x) => x.value != null), options: { color: "var(--ink)", lineWidth: 2, pointMarkersVisible: true } }]} /></div>}
               <div className="card"><h3>Fundamentals</h3>
                 {data.snap.f ? <FundamentalsBody f={data.snap.f} /> : <div className="small muted">No fundamental data.</div>}
                 {data.snap.glocom && curView !== "fa" && !glocomHidden() && <GlocomLine g={data.snap.glocom} />}

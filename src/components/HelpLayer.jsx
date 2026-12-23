@@ -10,6 +10,7 @@ import { PAGE_HELP } from "../lib/help/pages.js";
 import { load, save } from "../lib/storage.js";
 import { parseHash } from "../lib/router.js";
 import { openAgent } from "./AgentPanel.jsx";
+import { startTour } from "../lib/guide/bus.js";
 import { titleCase } from "../lib/titleCase.js";
 import { glocomHidden } from "../lib/audience.js";
 
@@ -20,7 +21,7 @@ const SEL = ".page-head h1, .main h2, .main h3, .main h4, .main h5, .main th, .m
 // these always get an ⓘ, with a card built from the page's own explanation when the label is not in the glossary
 // (owner, 9 Dec 2026: "every member of the dashboard, however small", so buttons, chips and badges are in it too)
 const ALWAYS = ".page-head h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main label, .main legend, .main .btn, .main .chip, .main .badge, .main .pill, .main .tbl-title, .main .sub-head, .main summary";
-const SKIP = ".topbar, .nav, .agent-panel, .help-pop, .navitem, [data-nohelp], tbody, .backbar, .launch-card, .home-w-title, .start-row .grow, .nav-i";
+const SKIP = ".topbar, .nav, .agent-panel, .help-pop, .navitem, [data-nohelp], .g-tour, .g-welcome, tbody, .backbar, .launch-card, .home-w-title, .start-row .grow, .nav-i";
 const SKIP_TAGS = new Set(["SELECT", "OPTION", "INPUT", "TEXTAREA", "SCRIPT", "STYLE", "svg", "SVG", "BUTTON"]);
 
 /** The element's own words (not the options of a select inside a label, not a nested button). */
@@ -46,7 +47,7 @@ const pageKey = () => { const r = parseHash(); return r.page === "screens" && r.
 // option buttons are put in Title Case as they appear, so no page has to remember to. Only the element's own text
 // nodes change, and only their first letters: React keeps owning the nodes and rewrites them when the text changes.
 const TITLE_SEL = ".main h1, .main h2, .main h3, .main h4, .main h5, .main th, .main .kpi .l, .main .tabs button, .main .seg button, .main legend, .main .tbl-title, .main .home-w-title, .main .launch-head, .main .launch-card b, .main .btn, .main label, .main label > span, .main .chip, .main .start-row b, .side .lbl, .side .g, .main .home-w-body .btn";
-const TITLE_SKIP = ".agent-panel, .help-pop, [data-notitle], .md, .msg, .chat-msg, tbody, .brief p";
+const TITLE_SKIP = ".g-tour, .g-welcome, .agent-panel, .help-pop, [data-notitle], .md, .msg, .chat-msg, tbody, .brief p";
 function titleText(root = document) {
   for (const el of root.querySelectorAll(TITLE_SEL)) {
     if (el.closest(TITLE_SKIP)) continue;
@@ -199,7 +200,8 @@ export default function HelpLayer() {
       <h5>What it means</h5><p>{e.what}</p>
       <h5>Why people use it</h5><p>{e.why}</p>
       <h5>How to use it here</h5><p>{e.how}</p>
-      <div className="row between small" style={{ marginTop: 6 }}>
+      {(pop.id?.startsWith("page:") || pop.id?.startsWith("fb:")) && <button className="btn sm" style={{ marginTop: 12 }} onClick={() => { setPop(null); startTour(null); }}>Show me how this page works</button>}
+      <div className="row between small" style={{ marginTop: 10 }}>
         <a href="#" onClick={(ev) => { ev.preventDefault(); openAgent(e.fallback ? `On the XRayDar ${pageKey()} page, what does "${e.title}" mean? Explain very simply, with an everyday example, and how I use it.` : `Explain "${e.title}" to me very simply, with an everyday example, and how I use it on this dashboard.`); setPop(null); }}>Ask the GQ Agent for more ›</a>
         <a href="#" className="muted" onClick={(ev) => { ev.preventDefault(); setOn(false); setPop(null); }}>Hide all ⓘ</a>
       </div>

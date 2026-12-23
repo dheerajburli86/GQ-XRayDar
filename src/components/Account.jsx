@@ -6,6 +6,7 @@ import { CHAT_ONLY } from "../lib/chatOnly.js";
 import { readRecoveryLink, resetErrorText } from "../lib/authLink.js";
 import { auth, LOGIN_REQUIRED, SERVER_ON, api, startSync, flushSync } from "../lib/server.js";
 import { rememberSession, savedAccounts, switchTo, addAnotherAccount, forgetAccount, takePrefillEmail, setAccountName } from "../lib/accounts.js";
+import { Ic } from "./Ic.jsx";
 
 /** Changes of the last seconds go to the account before it is left; never waits more than 4 seconds. */
 const sendWaiting = () => Promise.race([flushSync(), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
@@ -211,7 +212,7 @@ export function SignIn() {
             <div key={a.email} className="row between saved-acct">
               <button type="button" className="btn" style={{ flex: 1, justifyContent: "flex-start" }} disabled={busy}
                 onClick={async () => { setBusy(true); setErr(null); const ok = await switchTo(auth, a.email); if (!ok) { setBusy(false); setSaved(savedAccounts()); setEmail(a.email); setErr(`The saved session for ${a.email} has ended. Enter its password once to sign in again.`); } }}>
-                👤 <b>{a.name || a.email.split("@")[0]}</b> <span className="small muted">{/\.invalid$/.test(a.email) ? "phone account" : a.email}</span></button>
+                <Ic n="user" /> <b>{a.name || a.email.split("@")[0]}</b> <span className="small muted">{/\.invalid$/.test(a.email) ? "phone account" : a.email}</span></button>
               <button type="button" className="btn sm ghost" title="Remove this account from this device" onClick={() => { forgetAccount(a.email); setSaved(savedAccounts()); }}>✕</button>
             </div>))}
           <span className="small muted">Or sign in with another account:</span>
@@ -258,7 +259,7 @@ export function AccountMenu() {
   };
   return (
     <span className="acct-menu">
-      <button className="btn sm ghost" onClick={() => { setOpen(!open); setName(acct.me?.displayName || ""); setMsg(null); }} title={acct.email || ""}>👤 {label}</button>
+      <button className="btn sm ghost" onClick={() => { setOpen(!open); setName(acct.me?.displayName || ""); setMsg(null); }} title={acct.email || ""}><Ic n="user" /> {label}</button>
       {open && (
         <div className="acct-pop card stack" onMouseLeave={() => setOpen(false)}>
           <div className="small muted">{/\.invalid$/.test(acct.email || "") ? "Signed in with your phone number" : acct.email}{acct.me?.isAdmin ? " · admin" : ""}</div>
@@ -288,7 +289,7 @@ function SwitchAccounts({ current }) {
       {others.map((a) => (
         <button key={a.email} className="btn sm" style={{ justifyContent: "flex-start" }} disabled={!!busy}
           onClick={async () => { setBusy(a.email); setMsg(null); await sendWaiting(); const ok = await switchTo(auth, a.email); if (!ok) { setBusy(null); setMsg(`${a.email} needs its password again.`); addAnotherAccount(a.email); } }}>
-          {busy === a.email ? "Switching…" : <>👤 {a.name || a.email.split("@")[0]} <span className="small muted">{a.email}</span></>}</button>))}
+          {busy === a.email ? "Switching…" : <><Ic n="user" /> {a.name || a.email.split("@")[0]} <span className="small muted">{a.email}</span></>}</button>))}
       <button className="btn sm ghost" style={{ justifyContent: "flex-start" }} onClick={async () => { await sendWaiting(); addAnotherAccount(""); }}>＋ Add another account</button>
       {msg && <div className="small">{msg}</div>}
     </div>

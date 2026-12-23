@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, SERVER_URL } from "../lib/server.js";
 import { Modal } from "./Share.jsx";
 import { copyText } from "../lib/exporters.js";
+import { Ic } from "./Ic.jsx";
 
 const base = () => SERVER_URL;
 
@@ -54,7 +55,7 @@ export function MyBots({ onClose }) {
   const act = async (fn) => { setBusy(true); setErr(null); try { await fn(); await load(); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
   const create = () => act(async () => { const r = await api("POST", "/api/bots", form); setFresh({ id: r.bot.id, token: r.token, secret: r.webhookSecret }); setForm({ name: "", description: "", webhookUrl: "", phone: "", discoverable: false }); });
   return (
-    <Modal title="🔌 My bots" onClose={onClose} width={640}>
+    <Modal title="My bots" onClose={onClose} width={640}>
       <div className="small muted">Connect your own bot, for example a Grok bot, so it sits in your chats, reads everything that is said and can reply. Create it here, then open a chat and press 🔌 to add it there.</div>
       {err && <div className="note warn small">{err}</div>}
       {!bots ? <div className="small muted">Loading…</div> : bots.length === 0 ? <div className="small muted">No bots yet.</div> : (
@@ -62,7 +63,7 @@ export function MyBots({ onClose }) {
           {bots.map((b) => (
             <div key={b.id} className="bot-card">
               <div className="row between">
-                <span className="row" style={{ gap: 8 }}><span className="wa-avatar bot" style={{ width: 32, height: 32, fontSize: 14 }}>🔌</span><span><b>{b.name}</b><div className="small muted">{b.description || "—"}</div></span></span>
+                <span className="row" style={{ gap: 8 }}><span className="wa-avatar bot" style={{ width: 32, height: 32, fontSize: 14 }}><Ic n="plug" /></span><span><b>{b.name}</b><div className="small muted">{b.description || "—"}</div></span></span>
                 <span className="row" style={{ gap: 4 }}>
                   <button className="btn sm" disabled={busy} title="Make a new token; the old one stops working" onClick={() => act(async () => { const r = await api("POST", `/api/bots/${b.id}/token`); setFresh({ id: b.id, token: r.token, secret: r.webhookSecret }); })}>New token</button>
                   <button className="btn sm ghost" disabled={busy} onClick={() => confirm(`Disconnect ${b.name}? It leaves every chat at once.`) && act(() => api("DELETE", `/api/bots/${b.id}`))}>Remove</button>
@@ -106,12 +107,12 @@ export function BotsInRoom({ info, onClose, onInfo }) {
   const canAdd = info.myRole && (info.kind !== "room" || info.canManage);
   const addable = mine.filter((b) => !(inRoom || []).some((x) => x.id === b.id));
   return (
-    <Modal title="🔌 Bots in this chat" onClose={onClose} width={540}>
+    <Modal title="Bots in this chat" onClose={onClose} width={540}>
       <div className="small muted">A bot added here receives every message in this chat from then on and can reply. Everyone sees when it joins or leaves.</div>
       {err && <div className="note warn small">{err}</div>}
       {!inRoom ? <div className="small muted">Loading…</div> : inRoom.length === 0 ? <div className="small muted">No bots in this chat.</div> : inRoom.map((b) => (
         <div key={b.id} className="row between bot-card">
-          <span><b>🔌 {b.name}</b><div className="small muted">{b.mine ? "your bot" : `${b.owner.name}'s bot`}{b.description ? ` · ${b.description}` : ""}</div></span>
+          <span><b><Ic n="plug" /> {b.name}</b><div className="small muted">{b.mine ? "your bot" : `${b.owner.name}'s bot`}{b.description ? ` · ${b.description}` : ""}</div></span>
           {(b.mine || info.canManage) && <button className="btn sm ghost" onClick={() => act(() => api("DELETE", `/api/rooms/${info.id}/bots/${b.id}`), `${b.name} left the chat.`)}>Remove</button>}
         </div>))}
       {canAdd ? (addable.length ? (
@@ -123,7 +124,7 @@ export function BotsInRoom({ info, onClose, onInfo }) {
       {canAdd && <div className="stack" style={{ gap: 6 }}>
         <div className="small muted">Find a bot by its phone number (type the whole number; only bots whose owner allowed it show up):</div>
         <div className="row" style={{ gap: 6 }}><input placeholder="+1 415 555 0100" value={q} onChange={(e) => { setQ(e.target.value); setFound(null); }} onKeyDown={(e) => e.key === "Enter" && search()} /><button className="btn sm" onClick={search} disabled={q.trim().length < 8}>Find</button></div>
-        {found && (found.length ? found.map((b) => <div key={b.id} className="row between bot-card"><span><b>🔌 {b.name}</b><div className="small muted">{b.mine ? "your bot" : `${b.owner}'s bot`}{b.description ? ` · ${b.description}` : ""}</div></span><button className="btn sm primary" onClick={() => act(() => api("POST", `/api/rooms/${info.id}/bots`, { botId: b.id }), `${b.name} joined the chat.`)}>+ Add</button></div>) : <div className="small muted">No bot with that number.</div>)}
+        {found && (found.length ? found.map((b) => <div key={b.id} className="row between bot-card"><span><b><Ic n="plug" /> {b.name}</b><div className="small muted">{b.mine ? "your bot" : `${b.owner}'s bot`}{b.description ? ` · ${b.description}` : ""}</div></span><button className="btn sm primary" onClick={() => act(() => api("POST", `/api/rooms/${info.id}/bots`, { botId: b.id }), `${b.name} joined the chat.`)}>+ Add</button></div>) : <div className="small muted">No bot with that number.</div>)}
       </div>}
       {manage && <MyBots onClose={() => { setManage(false); load(); }} />}
     </Modal>

@@ -37,11 +37,11 @@ export const START = {
   // every colour the charts draw with (chart lab, stock page, workspace) and the black Analyst look of
   // the stacked screens / multi-tile (the a* keys)
   colors: {
-    up: "#16a34a", down: "#dc2626", priceLine: "#e5e7eb", compare: "#60a5fa",
+    up: "#1fb15f", down: "#ef4f4a", priceLine: "#8f8f98", compare: "#60a5fa",
     mmaShort: "#facc15", mmaLong: "#ef4444",
     rsi: "#a78bfa", rsiNested: "#64748b", rsiHighLine: "#dc2626", rsiLowLine: "#16a34a",
     macd: "#14a44d", macdSignal: "#d97706", histUp: "#16a34a", histDown: "#dc2626",
-    rsc: "#38bdf8", rscAvg: "#facc15", volume: "#4b5563",
+    rsc: "#38bdf8", rscAvg: "#facc15", volume: "#6b6b73",
     drawing: "#f59e0b", fibRetrace: "#38bdf8", fibExtension: "#94a3b8",
     aBackground: "#000000", aText: "#d4d4d4", aUp: "#00e000", aDown: "#ff3030", aShort: "#ffff00", aLong: "#e00000",
     aBase: "#00ff00", aMmaBase: "#ffff00", aLevels: "#bdbdbd",

@@ -129,7 +129,7 @@ function FundCard({ r, funds, onClose, inCompare, toggle }) {
         <table className="tbl"><thead><tr><th>Period</th><th className="num">Fund</th><th className="num">Category middle</th></tr></thead><tbody>{MF_PERIODS.map(([k, l]) => <tr key={k}><td>{l}</td><td className="num"><Pct v={r[k]} d={2} /></td><td className="num"><Pct v={avg?.[k]} d={2} /></td></tr>)}</tbody></table>
         <Sip pts={pts} />
       </div>
-      {loading ? <Loading what="NAV history" /> : pts.length > 1 && <TvChart height={260} title={r.title} series={[{ id: "nav", type: "line", options: { color: "#16a34a", lineWidth: 2, title: "NAV" }, data: pts.map((p) => ({ time: p.d, value: p.nav })) }]} />}
+      {loading ? <Loading what="NAV history" /> : pts.length > 1 && <TvChart height={260} title={r.title} series={[{ id: "nav", type: "line", options: { color: "var(--ink)", lineWidth: 2, title: "NAV" }, data: pts.map((p) => ({ time: p.d, value: p.nav })) }]} />}
       <div className="small muted">NAV history is daily for the last year and month-end before that.</div>
     </div>
   );

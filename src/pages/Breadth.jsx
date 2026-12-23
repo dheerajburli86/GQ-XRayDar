@@ -70,9 +70,9 @@ export default function Breadth({ route }) {
     ].filter(([, sp]) => sp.length) : [];
     return {
       extra, hasVol: !!full?.hasVol,
-      idx: [{ type: "line", data: lineData(data.cw.dates, data.cw.level), options: { color: "#14a44d", lineWidth: 2, title: "CW index" } }],
-      ad: [{ type: "line", data: lineData(b.dates, b.adLine), options: { color: "#2563eb", lineWidth: 2, title: "A/D line" } }],
-      pct: [{ type: "line", data: lineData(b.dates, b.pct20), options: { color: "#22d3ee", lineWidth: 1, title: "% > 20d" } }, { type: "line", data: lineData(b.dates, b.pct50), options: { color: "#14a44d", lineWidth: 2, title: "% > 50d" }, priceLines: [{ price: 50, color: "#6b7280" }] }, { type: "line", data: lineData(b.dates, b.pct200), options: { color: "#d97706", lineWidth: 1, title: "% > 200d" } }],
+      idx: [{ type: "line", data: lineData(data.cw.dates, data.cw.level), options: { color: "var(--ink)", lineWidth: 2, title: "CW index" } }],
+      ad: [{ type: "line", data: lineData(b.dates, b.adLine), options: { color: "#2f86e8", lineWidth: 2, title: "A/D line" } }],
+      pct: [{ type: "line", data: lineData(b.dates, b.pct20), options: { color: "#22d3ee", lineWidth: 1, title: "% > 20d" } }, { type: "line", data: lineData(b.dates, b.pct50), options: { color: "#14a44d", lineWidth: 2, title: "% > 50d" }, priceLines: [{ price: 50, color: "#6b7280" }] }, { type: "line", data: lineData(b.dates, b.pct200), options: { color: "#ea6a28", lineWidth: 1, title: "% > 200d" } }],
       hl: [{ type: "histogram", data: lineData(b.dates, b.newHigh), options: { color: "#16a34a", title: "52W highs" } }, { type: "histogram", data: lineData(b.dates, b.newLow.map((x) => -x)), options: { color: "#dc2626", title: "52W lows" } }],
       mma: [{ type: "line", data: lineData(b.dates, b.pctBullMma), options: { color: "#a78bfa", lineWidth: 2, title: "% bullish weekly MMA" } }],
       ewcw: ratio ? [{ type: "line", data: lineData(ratio.dates, ratio.ratio), options: { color: "#f472b6", lineWidth: 2, title: "EW/CW" }, priceLines: [{ price: 100, color: "#6b7280" }] }] : [],

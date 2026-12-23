@@ -3,10 +3,10 @@ import { titleCase } from "./titleCase.js";
 // Left-menu structure: [group, [[page key, icon, label, children?], ...]]. Shared by the menu and the Start page.
 // A child is [key, icon, label]; its key may carry a query ("analysis?view=fa"), so it opens that page in a given mode.
 // The main group follows the order Shankar Sir set (Dec 2026): Analysis Centre, Derivatives, Screener, Global Sky Eye,
-// Macro, Heatmaps, Your Portfolio Manager & Watchlist. Heatmaps' children are the user's own order (src/lib/heatmapCats.js), not listed here.
+// Macro, Heatmap (the whole heatmap dashboard, components/HeatmapHost.jsx), Your Portfolio Manager & Watchlist.
 const NAV_RAW = [
   // "Start" and "Main" are drawn without a heading (Dec 9 2026 meeting): the items speak for themselves
-  ["Start", [["home", "⌂", "Home"], ["market", "◎", "Central Command", [["market?m=C:India", "🇮🇳", "Indian Central Command"], ["market?m=C:United States", "🇺🇸", "US Central Command"], ["market?m=G", "🌐", "Global Central Command"]]]]],
+  ["Start", [["home", "⌂", "Home"], ["learn", "◐", "Learn XRayDar"], ["market", "◎", "Central Command", [["market?m=C:India", "🇮🇳", "Indian Central Command"], ["market?m=C:United States", "🇺🇸", "US Central Command"], ["market?m=G", "🌐", "Global Central Command"]]]]],
   ["Main", [
     ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["weinstein", "④", "Weinstein Stage & Mansfield RS"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectorfund", "▤", "Sector Fundamentals"], ["sectors", "▤", "Sectoral (Coming Soon)"]]],
     ["dhome", "⧉", "Derivatives", [["dhome", "⧉", "Derivatives Dashboard"], ["dchain", "⋮", "Option Chain"], ["dfut", "⇉", "Futures & Rollover"], ["dvol", "≈", "Volatility Lab"], ["dstrat", "⟁", "Strategy Builder"], ["drisk", "⚖", "Portfolio Risk"], ["dexpiry", "⏱", "Expiry & Events"], ["dunusual", "⚡", "Unusual Activity"], ["dscreen", "⚲", "Derivatives Screener"], ["dresearch", "⟲", "Derivatives Research"]]],
@@ -14,7 +14,7 @@ const NAV_RAW = [
     ["funnel", "▽", "Global Sky Eye"],
     ["macro", "🌐", "Macro", [["macro?m=India", "🇮🇳", "India"], ["macro?m=Global", "🌐", "Global"]]],
     ["mktmacro", "📊", "Market Macro Analytics"],
-    ["heatmap", "▦", "Heatmaps"],
+    ["heatmap", "▦", "Heatmap"],
     ["portfolio", "₹", "Your Portfolio Manager & Watchlist", [["portfolio", "₹", "Your Portfolio Manager"], ["watchlists", "☰", "Watchlists"], ["pms", "▣", "PMS"], ["pmsledger", "▤", "PMS Ledger"], ["paper", "◈", "Practice Portfolio"]]],
   ]],
   ["Indices", [["idx", "≋", "Indices", [["idx?t=ex", "🏛", "Exchange Indices"], ["idx?t=gq", "≋", "GQ Indices"], ["indices", "⌗", "CW / EW Hierarchy & Weights"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["etfperf", "◴", "ETF Fund Performance"], ["myindex", "✚", "My Indices"]]]]],
@@ -26,7 +26,7 @@ const NAV_RAW = [
   ]],
   // the remaining sections, each one dropdown (Shankar Sir, Dec 2026); clicking the parent opens its first page
   ["More", [
-    ["briefs", "◫", "Markets", [["briefs", "✎", "Market Briefs"], ["explorer", "⇣", "Top Down Explorer"], ["rotation", "↻", "Sector Rotation"], ["timemachine", "⏪", "Market Time Machine"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM Category Portfolios"], ["rsgloloc", "⇅", "RSGloLoc V1"], ["breadth", "▥", "Market Breadth"], ["breadthan", "▤", "Breadth Analyser (CCR)"], ["newstv", "📺", "News TV"]]],
+    ["briefs", "◫", "Markets", [["briefs", "✎", "Market Briefs"], ["xasset", "⊕", "Cross Asset Comparison"], ["explorer", "⇣", "Top Down Explorer"], ["rotation", "↻", "Sector Rotation"], ["timemachine", "⏪", "Market Time Machine"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM Category Portfolios"], ["rsgloloc", "⇅", "RSGloLoc V1"], ["breadth", "▥", "Market Breadth"], ["breadthan", "▤", "Breadth Analyser (CCR)"], ["newstv", "📺", "News TV"]]],
     ["chart", "📈", "Charts", [["chart", "📈", "Chart Lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket Relative (BRP)"], ["tiles", "▦", "Multi-Tile Screen"], ["orb", "◐", "Opening Range and Sessions"], ["workspace", "⊞", "Multi-Chart Workspace"], ["indicators", "ƒ", "Indicator Library"]]],
     ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["results", "₹", "India Results & Events"], ["filings", "🗎", "Company Filings & Big Deals"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"], ["method", "ℹ", "How the Numbers Are Made"]]],
     ["alerts", "◉", "My Work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research Notes"]]],
@@ -76,7 +76,7 @@ export const NOT_IN_MENU = new Set(["admin", "data"]);
 // Words that should also find a page from the top search box (the menu label and the page key are always searched).
 const PAGE_WORDS = {
   settings: "settings preferences customise customize theme sound notifications menu order hide features sidebar",
-  analysis: "analysis centre center stock analysis stocks stock search find look up symbol company name etf index", sectors: "sector analysis sectors industries india us global market cap weighted sector performance", macro: "macro india global economy rates yields fx currency rupee dollar oil gold", idx: "indices index exchange nifty sensex s&p gq indices methodology weights", home: "start home welcome", market: "market brief command centre center dashboard summary", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
+  analysis: "analysis centre center stock analysis stocks stock search find look up symbol company name etf index", sectors: "sector analysis sectors industries india us global market cap weighted sector performance", macro: "macro india global economy rates yields fx currency rupee dollar oil gold", idx: "indices index exchange nifty sensex s&p gq indices methodology weights", home: "start home welcome", market: "market brief command centre center dashboard summary", learn: "learn tutorial tour demo guide help how to training academy walkthrough", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
   xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", finxray: "gq finxray alerts whatsapp telegram notifications gquants", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", mktmacro: "market macro analytics breadth narrow rally 200 day average dma nifty s&p participation month end", indices: "indices cw ew house index",
   ewcw: "ewcw ew cw equal weight cap weight participation", ww: "ww weight watcher weights", myindex: "my indices custom index",
   chart: "chart lab charts", "screens/RSIACC": "rsiacc rsi acc", "screens/RSCACC": "rscacc rsc acc", "screens/RSIMMA": "rsimma rsi mma", "screens/RSCMMA": "rscmma rsc mma",
@@ -141,7 +141,8 @@ export const WHAT = {
   "market?m=C:India": "Indian Central Command: the Indian share market today.", "market?m=C:United States": "US Central Command: the US share market today.", "market?m=G": "Global Central Command: markets around the world today.",
   market: "A one-screen summary of the markets today: strength, breadth, sector rotation and the strongest setups.",
   explorer: "Start at a country, then open its sectors, industries and sub-industries, down to single stocks.",
-  heatmap: "Heatmaps of India Equities, US Equities and Global Equities, the Cross Asset Comparison, your portfolio, ETFs, indices, currencies and commodities. Drag them into the order you prefer.",
+  heatmap: "The full heatmap dashboard: India, US, Global, ETFs, indices, currencies, crypto and commodities as coloured tiles, down to one stock's chart and accounts.",
+  learn: "Every page of XRayDar with a step-by-step demonstration, and a tick for the ones you have finished.",
   xasset: "Equities, bonds, commodities and currencies compared side by side.",
   indices: "Our own cap-weighted (CW) and equal-weighted (EW) indices for every country, sector and region.",
   ewcw: "Is the average stock (EW) beating the biggest stocks (CW)? Shows the gap over time.",

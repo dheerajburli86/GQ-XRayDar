@@ -13,12 +13,17 @@ import { usePersistent } from "./lib/storage.js";
 import { AccountProvider, useAccount, AccountMenu } from "./components/Account.jsx";
 import { QuickLookHost } from "./components/QuickLook.jsx";
 import { setInrUnit } from "../engine/format.js";
-import { TelegramIcon } from "./components/TelegramIcon.jsx";
 import { TelegramLinkWatcher } from "./components/TelegramLink.jsx";
 import { onUnread } from "./lib/community.js";
 import { NAV, NAV_TREE, searchPages, WHAT, MENU_MINIMISED, ADMIN_ONLY, NOT_IN_MENU, NO_HEADING, navMatches } from "./lib/nav.js";
 import { resolveAudience, isRestricted, audiencePending, isInhouse, restrictedLinkCss } from "./lib/audience.js";
-import { useHeatmapCats, catOfRoute, CAT_BY_KEY, moveKey } from "./lib/heatmapCats.js";
+import { HeatmapHost } from "./components/HeatmapHost.jsx";
+import { NavIcon } from "./components/NavIcon.jsx";
+import { ScanMark } from "./components/Ray.jsx";
+import { GuideLayer } from "./components/Guide.jsx";
+import { openGuide, startTour } from "./lib/guide/bus.js";
+import { applyFont, savedFont } from "./lib/fonts.js";
+import { MessagesSquare, Sparkles, SlidersHorizontal, RotateCw, Search, ArrowLeft, CirclePlay, Sun, Moon } from "lucide-react";
 import { applyMenuPrefs, EMPTY_MENU_PREFS, moveBefore, moveToGroup, moveLeaf, toggleHidden } from "./lib/menuPrefs.js";
 import { openHelp } from "./lib/helpOpen.js";
 import { menuHelp } from "./lib/help/menuHelp.js";
@@ -30,6 +35,7 @@ import { AgentPanel, openAgent } from "./components/AgentPanel.jsx";
 import { resolveTheme, watchSystemTheme } from "./lib/theme.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { downloadPage } from "./lib/pagePicture.js";
+import { Ic } from "./components/Ic.jsx";
 
 // A page file can be missing after a new version is deployed while this tab stays open (the
 // old file names no longer exist). One retry, then one reload of the app, instead of a blank screen.
@@ -57,7 +63,7 @@ const pages = {
   home: page("home", () => import("./pages/Start.jsx")),
   market: page("market", () => import("./pages/CommandCentre.jsx")),
   explorer: page("explorer", () => import("./pages/Explorer.jsx")),
-  heatmap: page("heatmap", () => import("./pages/Heatmap.jsx")),
+  learn: page("learn", () => import("./pages/Learn.jsx")),
   indices: page("indices", () => import("./pages/Indices.jsx")),
   ewcw: page("ewcw", () => import("./pages/EwCw.jsx")),
   ww: page("ww", () => import("./pages/WeightWatcher.jsx")),
@@ -135,18 +141,21 @@ const pages = {
 };
 
 
-/** Big, thick Back button on every page and every drill-down (owner's request). All drills are URL-based, so the browser history is the stack. */
-function BackBar({ compact = false }) {
+/** Back, where you are, and "Show me how" on every page. All drills are URL-based, so the browser history is the stack. */
+function BackBar({ compact = false, pageKey }) {
   const goBack = () => {
     const before = window.location.hash;
     if (window.history.length > 1) window.history.back();
     // arrived on a deep link, or Back did not move: fall back to the Start page
     setTimeout(() => { if (window.location.hash === before) navigate("home"); }, 350);
   };
+  const hit = NAV.flatMap(([g, items]) => items.map(([k, , l]) => ({ k, l, g }))).find((x) => x.k === pageKey);
+  const parent = hit && NAV_TREE.flatMap(([, items]) => items).find(([p, , , kids]) => p !== hit.k && (kids || []).some(([k]) => k === hit.k));
   return (
     <div className={`backbar${compact ? " compact" : ""}`}>
-      <button className="backbtn" onClick={goBack} title="Go back one step (Alt+←)"><span className="backarrow">←</span> Back</button>
-      <a className="backhome" href={href("home")} title="Home page">⌂ Home</a>
+      <button className="backbtn" onClick={goBack} title="Go back one step (Alt+←)"><ArrowLeft size={16} aria-hidden /> Back</button>
+      {hit && <div className="bb-where">{parent && <><span>{parent[2]}</span><span aria-hidden>/</span></>}<b>{hit.l.replace(`${parent?.[2]} · `, "")}</b></div>}
+      <button className="btn sm bb-how" data-nohelp onClick={() => startTour(null)} title="A step-by-step demonstration of this page"><CirclePlay size={15} aria-hidden /> Show me how</button>
     </div>
   );
 }
@@ -240,8 +249,8 @@ function CommandBar() {
 
   return (
     <div className="cmd">
-      <span className="ico">⌕</span>
-      <input ref={inputRef} value={q} title="Search (Ctrl+K)" placeholder="Search or ask…"
+      <span className="ico"><Search size={16} aria-hidden /></span>
+      <input ref={inputRef} value={q} title="Search (Ctrl+K)" placeholder="Search a stock, a page, or ask a question"
         onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(sugg.length - 1, h + 1)); }
@@ -277,8 +286,36 @@ function PageDownload({ route, asOf }) {
   };
   return (
     <span className="seg" title="Download this screen" data-html2canvas-ignore>
-      <button onClick={() => go("png")} disabled={busy}>{busy ? "…" : "⤓ PNG"}</button>
+      <button onClick={() => go("png")} disabled={busy}>{busy ? "…" : "PNG"}</button>
       <button onClick={() => go("pdf")} disabled={busy}>PDF</button>
+    </span>
+  );
+}
+
+/** Theme, text size, downloads and the ⓘ switch behind one button, so the top bar stays quiet. */
+function ViewMenu({ d, route, tools }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); }, esc = (e) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("pointerdown", away); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("pointerdown", away); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  const dark = resolveTheme(d.settings.theme) === "dark";
+  return (
+    <span className="view-pop row" ref={ref} style={{ gap: 6, flexWrap: "nowrap" }}>
+      <button className="gqagent-btn" onClick={() => d.setSetting("theme", dark ? "light" : "dark")} title={dark ? "Switch to paper (light)" : "Switch to film (dark)"} aria-label={dark ? "Light theme" : "Dark theme"}>{dark ? <Sun size={16} /> : <Moon size={16} />}</button>
+      <button className="gqagent-btn m-hide" onClick={() => setOpen(!open)} aria-expanded={open} title="Text size, theme, download and explainers"><SlidersHorizontal size={16} aria-hidden /><span className="gqchat-t">View</span></button>
+      {open && (
+        <div className="card view-menu" data-nohelp>
+          <div className="view-row"><span>Theme</span><div className="seg theme-seg">{[["light", "Paper"], ["dark", "Film"], ["system", "Device"]].map(([k, l]) => <button key={k} className={d.settings.theme === k ? "on" : ""} onClick={() => d.setSetting("theme", k)}>{l}</button>)}</div></div>
+          <div className="view-row"><span>Text size</span><FontSizer /></div>
+          {tools && <div className="view-row"><span>Download page</span><PageDownload route={route} asOf={d.info?.asOf} /></div>}
+          <div className="view-row"><span>Explainers ⓘ</span><button className="btn sm help-toggle" onClick={() => window.dispatchEvent(new Event("gqta-help-toggle"))}>Show or hide</button></div>
+          <div className="view-row"><span>Latest data</span><button className="btn sm" onClick={() => { setOpen(false); d.reload(); }}><RotateCw size={13} aria-hidden /> Reload</button></div>
+          <a className="btn" style={{ textAlign: "center" }} href={href("settings")} onClick={() => setOpen(false)}>All settings, fonts and colours</a>
+        </div>)}
     </span>
   );
 }
@@ -327,6 +364,8 @@ function Shell() {
     apply();
     return d.settings.theme === "system" ? watchSystemTheme(apply) : undefined;
   }, [d.settings.theme]);
+  const [font] = usePersistent("ui.font", savedFont());
+  useEffect(() => { applyFont(font); }, [font]);
   setInrUnit(d.settings.inrUnit); // module-level unit for Indian market caps; set before children render
   // in-house vs outside member (src/lib/audience.js): module-level, so isHidden() works in every component this render
   resolveAudience({ serverOn: acct.serverOn, me: acct.me, meError: acct.meError, session: acct.session });
@@ -355,25 +394,23 @@ function Shell() {
   const restricted = isRestricted(pageKey);
   const Page = restricted ? (audiencePending() ? Loading : NotAvailable) : (!isHidden(route.page) && pages[route.page]) || pages.home;
   const menuHits = searchPages(menuQ, (p) => isHidden(p.split("?")[0]) || (ADMIN_ONLY.has(p) && !acct.me?.isAdmin)).slice(0, 14);
-  const hm = useHeatmapCats();
   const [openNav, setOpenNav] = usePersistent("nav.open.v2", {}); // dropdowns start closed (owner, 9 Dec 2026); .v2 drops the old open state
-  // children of a menu item: the static list, or for Heatmaps the person's own order of heatmaps
   const hiddenSet = new Set(menuPrefs.hidden || []);
-  // children of a menu item, hidden ones included (flag `off`): the static list, or for Heatmaps the person's own order
-  const kidsOf = (p, kids) => (p === "heatmap"
-    ? hm.order.map((key) => CAT_BY_KEY.get(key)).filter(Boolean).map((c) => ({ k: `heatmap:${c.key}`, cat: c.key, off: hm.hidden.has(c.key), ic: c.icon, l: c.label, to: href(...c.route), on: (route.page === "heatmap" || route.page === "xasset") && (catOfRoute(route.page, route.query) || hm.visible[0].key) === c.key }))
-    : (kids || []).filter(([k]) => !isHidden(k.split("?")[0]) && !MENU_MINIMISED.has(k) && !NOT_IN_MENU.has(k)).map(([k, ic, l]) => ({ k, off: hiddenSet.has(k), ic, l, to: href(k), on: navMatches(k, route) })));
+  // children of a menu item, hidden ones included (flag `off`)
+  const kidsOf = (p, kids) => (kids || []).filter(([k]) => !isHidden(k.split("?")[0]) && !MENU_MINIMISED.has(k) && !NOT_IN_MENU.has(k)).map(([k, ic, l]) => ({ k, off: hiddenSet.has(k), ic, l, to: href(k), on: navMatches(k, route) }));
   const hideKey = (key, hide) => setMenuPrefs(toggleHidden(menuPrefs, key, hide));
-  const hideKid = (parent, kid, hide) => {
-    if (parent !== "heatmap") return hideKey(kid.k, hide);
-    const h = new Set(hm.hidden); if (hide) h.add(kid.cat); else h.delete(kid.cat);
-    if (hm.order.some((k) => !h.has(k))) hm.setHidden(h); // keep at least one heatmap
-  };
-  const dropKid = (parent, key, before, all) => {
-    if (parent === "heatmap") hm.setOrder(moveKey(hm.order, key.replace("heatmap:", ""), before.replace("heatmap:", "")));
-    else setMenuPrefs({ ...EMPTY_MENU_PREFS, ...menuPrefs, kids: { ...(menuPrefs.kids || {}), [parent]: moveBefore(all, key, before) } });
-    setDragNav(null);
-  };
+  const hideKid = (parent, kid, hide) => hideKey(kid.k, hide);
+  const dropKid = (parent, key, before, all) => { setMenuPrefs({ ...EMPTY_MENU_PREFS, ...menuPrefs, kids: { ...(menuPrefs.kids || {}), [parent]: moveBefore(all, key, before) } }); setDragNav(null); };
+  // the guide points at a menu entry: open the dropdown it sits in
+  useEffect(() => {
+    const h = (e) => {
+      const key = e.detail?.key; setMenuQ("");
+      const parent = applyMenuPrefs(NAV_TREE, menuPrefs, { keepHidden: true }).flatMap(([, items]) => items).find(([, , , kids]) => (kids || []).some(([k]) => k === key));
+      if (parent) setOpenNav((o) => ({ ...(o || {}), [parent[0]]: true }));
+    };
+    window.addEventListener("gqta-nav-reveal", h);
+    return () => window.removeEventListener("gqta-nav-reveal", h);
+  }, [menuPrefs, setOpenNav]);
   // the ⓘ card for a menu entry: What it means / Why people use it / How to use it here (src/lib/help/menuHelp.js)
   const navCard = (key, label) => menuHelp(key, label) || { title: label, what: WHAT[key] || `${label} is one of the pages of XRayDar.`, why: "It is one of the tools of the dashboard.", how: "Click the name to open it." };
   const navHelp = (e, key, label, hover) => { if (hover) { clearTimeout(tipT.current); setTip(null); } openHelp(e, { entry: navCard(key, label), hover, side: "right" }); };
@@ -382,13 +419,13 @@ function Shell() {
       <button className="nav-i" type="button" aria-label={`What is ${label}?`} onMouseEnter={(e) => navHelp(e, key, label, true)} onClick={(e) => navHelp(e, key, label, false)}>ⓘ</button>
       {onHide && <button className="nav-x" title={`Hide ${label} from the menu`} aria-label={`Hide ${label}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onHide(); }}>✕</button>}
     </span>);
-  const parentOn = (p) => navMatches(p, route) || (p === "analysis" && route.page === "stock") || (p === "heatmap" && route.page === "xasset");
+  const parentOn = (p) => navMatches(p, route) || (p === "analysis" && route.page === "stock");
   // menu item with a hover bubble saying what the page is for (first-time users, Shankar Sir Dec 2026)
   const navItem = (p, ic, l, group, on, to, tools, no) => (
     <a key={p} href={to || href(p)} draggable={false} data-nav={p} className={`navitem ${on ?? (activeKey === p || navMatches(p, route)) ? "active" : ""}`} aria-label={l}
       onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); clearTimeout(tipT.current); tipT.current = setTimeout(() => setTip({ p, l, top: r.top + r.height / 2, left: r.right }), 380); }}
       onMouseLeave={() => { clearTimeout(tipT.current); setTip(null); }} onClick={() => { setTip(null); setMenuQ(""); }}>
-      {no != null && <span className="nav-no">{no}.</span>}<span className="ic">{p === "telegram" ? <TelegramIcon size={15} /> : ic}</span><span className="lbl">{l}{group && <span className="muted small"> · {group}</span>}</span>
+      {no != null && <span className="nav-no">{no}.</span>}<span className="ic"><NavIcon k={p} fallback={ic} /></span><span className="lbl">{l}{group && <span className="muted small"> · {group}</span>}</span>
       {p === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
       {tools}
     </a>);
@@ -405,7 +442,7 @@ function Shell() {
   const menuNow = () => applyMenuPrefs(NAV_TREE.filter(([x]) => x !== "Settings"), menuPrefs, { keepHidden: true });
   const moveInto = (key, parent, before) => { setMenuPrefs(moveLeaf(menuPrefs, menuNow(), key, { parent }, before)); setDragNav(null); };
   const moveOut = (key, group, before) => { setMenuPrefs(moveLeaf(menuPrefs, menuNow(), key, { group }, before)); setDragNav(null); };
-  const dragsPage = !!(dragNav?.kid || dragNav?.leaf) && dragNav?.parent !== "heatmap";
+  const dragsPage = !!(dragNav?.kid || dragNav?.leaf);
   const canTop = !!dragNav?.kid && dragsPage && !String(dragNav.id).startsWith("self:"); // an option that is its dropdown's own page cannot become a second top-level entry
   const dropGroup = (group, before) => {
     const all = applyMenuPrefs(NAV_TREE.filter(([x]) => x !== "Settings"), menuPrefs, { keepHidden: true }).map(([x]) => x);
@@ -417,10 +454,12 @@ function Shell() {
     const p = d.state.progress;
     const pct = p?.phase === "indices" ? 10 + (p.done / p.total) * 40 : p?.phase === "signals" ? 55 + (p.done / p.total) * 40 : p?.phase === "analytics" || p?.phase === "weight_watcher" ? 96 : 5;
     return (
-      <div className="loading-screen"><div className="box card">
-        <div className="brand"><div className="logo">GQ</div><div><div className="t1">GQ XRayDar</div><div className="t2">{d.mode === "demo" ? "Building the demo universe with the full calculation engine…" : "Loading from Supabase…"}</div></div></div>
-        <div className="progress" style={{ margin: "8px 0" }}><div style={{ width: `${pct}%` }} /></div>
-        <div className="small muted">{p ? `${p.phase}${p.note ? ` · ${p.note}` : ""}` : "starting"}</div>
+      <div className="loading-screen"><div className="box card" style={{ textAlign: "center" }}>
+        <ScanMark />
+        <div className="ls-name">GQ XRayDar</div>
+        <div className="small muted" style={{ margin: "6px 0 16px" }}>{d.mode === "demo" ? "Building the demo universe with the full calculation engine…" : "Reading the markets…"}</div>
+        <div className="progress"><div style={{ width: `${pct}%` }} /></div>
+        <div className="small muted" style={{ marginTop: 8 }}>{p ? `${p.phase}${p.note ? ` · ${p.note}` : ""}` : "starting"}</div>
       </div></div>
     );
   }
@@ -439,7 +478,7 @@ function Shell() {
         </div>
         {!collapsed && <MenuSearch q={menuQ} setQ={setMenuQ} />}
         <a href={href("settings")} className={`navitem side-settings ${route.page === "settings" ? "active" : ""}`} title="Settings: look, left menu, sounds, home page and features" aria-label="Settings">
-          <span className="ic side-gear" aria-hidden>⚙️</span><span className="lbl">Settings</span>
+          <span className="ic side-gear" aria-hidden><NavIcon k="settings" /></span><span className="lbl">Settings</span>
         </a>
         {menuQ.trim() ? (
           <div className="navgroup">
@@ -455,12 +494,12 @@ function Shell() {
             {!NO_HEADING.has(g) && <div className="g" draggable={!collapsed} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDragNav({ group: g }); }} onDragEnd={() => setDragNav(null)} title="Drag to move this section">{g}</div>}
             {items.map(([p, ic, l, kids]) => {
               const no = ++navNo; // every menu entry is numbered (owner, 9 Dec 2026): 1, 2, 3 ... and 3.1, 3.2 inside a dropdown
-              const allKs = kids || p === "heatmap" ? kidsOf(p, kids) : [];
+              const allKs = kids ? kidsOf(p, kids) : [];
               const ks = allKs.filter((k) => !k.off), offKs = allKs.filter((k) => k.off);
               const hideMe = () => hideKey(p, true);
               const isOpen = !collapsed && openNav[p] === true;
-              const isDrop = allKs.length > 0 && p !== "heatmap"; // a dropdown that can take pages
-              const dnd = collapsed ? {} : { draggable: true, onDragStart: (e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ g, p, leaf: !allKs.length && p !== "heatmap" }); },
+              const isDrop = allKs.length > 0; // a dropdown that can take pages
+              const dnd = collapsed ? {} : { draggable: true, onDragStart: (e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ g, p, leaf: !allKs.length }); },
                 onDragEnd: () => setDragNav(null),
                 onDragOver: (e) => {
                   if (dragsPage && dragNav.kid) { e.preventDefault(); e.stopPropagation(); if (isDrop && !isOpen && dragNav.parent !== p) setOpenNav({ ...openNav, [p]: true }); return; }
@@ -474,7 +513,7 @@ function Shell() {
               const showOff = openNav[`${p}:off`];
               const agentRow = p === "market" && feat.agentTab && !collapsed ? (
                 <div key="agent-nav" role="button" tabIndex={0} className="navitem nav-agent" onClick={() => openAgent()} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openAgent(); } }} title="Ask the GQ Agent">
-                  <span className="nav-no">{++navNo}.</span><span className="ic">✦</span><span className="lbl">{titleCase("GQ Agent")}</span>
+                  <span className="nav-no">{++navNo}.</span><span className="ic"><Sparkles size={17} strokeWidth={1.75} /></span><span className="lbl">{titleCase("GQ Agent")}</span>
                   <span className="navtools"><button className="nav-i" type="button" aria-label="What is the GQ Agent?" onMouseEnter={(e) => navHelp(e, "assistant", "GQ Agent", true)} onClick={(e) => { e.stopPropagation(); navHelp(e, "assistant", "GQ Agent", false); }}>ⓘ</button></span>
                 </div>) : null;
               return (
@@ -482,24 +521,24 @@ function Shell() {
                 <div {...dnd} className={`navparent ${isOpen ? "open" : ""} ${dnd.className || ""}`}>
                   <div className="navrow">
                     {navItem(p, ic, l, null, parentOn(p) || anyOn, isHidden(p) && ks[0] ? ks[0].to : undefined, navTools(p, l, hideMe), no)}
-                    {!collapsed && <button className="navcaret" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${l} options`} title={isOpen ? "Hide options" : "Show options"} onClick={() => setOpenNav({ ...openNav, [p]: !isOpen })}>{isOpen ? "▾" : "▸"}</button>}
+                    {!collapsed && <button className="navcaret" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${l} options`} title={isOpen ? "Hide options" : "Show options"} onClick={() => setOpenNav({ ...openNav, [p]: !isOpen })}>{isOpen ? "−" : "+"}</button>}
                   </div>
                   {isOpen && <div className="navkids">
                     {ks.map((k, ki) => (
                       <a key={k.k} href={k.to} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""} ${dragNav?.kid === k.k ? "dragging" : ""}`} onClick={() => setMenuQ("")}
                         draggable onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ parent: p, kid: k.k, id: k.k === p ? `self:${k.k}` : k.k }); }} onDragEnd={() => setDragNav(null)}
-                        onDragOver={(e) => { if (!dragNav || dragNav.kid === k.k || dragNav.p === k.k) return; if (dragNav.parent === p || (dragsPage && p !== "heatmap")) { e.preventDefault(); e.stopPropagation(); } }}
+                        onDragOver={(e) => { if (!dragNav || dragNav.kid === k.k || dragNav.p === k.k) return; if (dragNav.parent === p || dragsPage) { e.preventDefault(); e.stopPropagation(); } }}
                         onDrop={(e) => {
                           if (!dragNav || dragNav.kid === k.k) return;
                           if (dragNav.parent === p) { e.preventDefault(); e.stopPropagation(); dropKid(p, dragNav.kid, k.k, allKs.map((x) => x.k)); return; }
-                          if (dragsPage && p !== "heatmap") { e.preventDefault(); e.stopPropagation(); moveInto(dragNav.id || dragNav.p, p, k.k); } }}>
-                        <span className="nav-no">{no}.{ki + 1}</span><span className="ic">{k.k === "telegram" ? <TelegramIcon size={14} /> : k.ic}</span><span className="lbl">{k.l}</span>
+                          if (dragsPage) { e.preventDefault(); e.stopPropagation(); moveInto(dragNav.id || dragNav.p, p, k.k); } }}>
+                        <span className="nav-no">{no}.{ki + 1}</span><span className="ic"><NavIcon k={k.k} size={15} fallback={k.ic} /></span><span className="lbl">{k.l}</span>
                         {k.k === "community" && unread > 0 && <span className="unread" title={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
-                        {navTools(k.k, k.l, p === "heatmap" && ks.length <= 1 ? null : () => hideKid(p, k, true))}
+                        {navTools(k.k, k.l, () => hideKid(p, k, true))}
                       </a>))}
                     {offKs.length > 0 && <button className="nav-restore" onClick={() => setOpenNav({ ...openNav, [`${p}:off`]: !showOff })}>{showOff ? "▾" : "＋"} {offKs.length} hidden {offKs.length === 1 ? "option" : "options"}</button>}
                     {showOff && offKs.map((k) => (
-                      <div key={k.k} className="navitem navkid nav-off"><span className="ic">{k.ic}</span><span className="lbl">{k.l}</span>
+                      <div key={k.k} className="navitem navkid nav-off"><span className="ic"><NavIcon k={k.k} size={15} fallback={k.ic} /></span><span className="lbl">{k.l}</span>
                         <button className="nav-add" title={`Bring ${k.l} back`} onClick={() => hideKid(p, k, false)}>＋ Add</button></div>))}
                   </div>}
                 </div>
@@ -510,7 +549,7 @@ function Shell() {
             {!collapsed && gone.length > 0 && <>
               <button className="nav-restore" onClick={() => setOpenNav({ ...openNav, [`g:${g}:off`]: !openNav[`g:${g}:off`] })}>{openNav[`g:${g}:off`] ? "▾" : "＋"} {gone.length} hidden {gone.length === 1 ? "item" : "items"}</button>
               {openNav[`g:${g}:off`] && gone.map(([p, ic, l]) => (
-                <div key={p} className="navitem nav-off"><span className="ic">{ic}</span><span className="lbl">{l}</span>
+                <div key={p} className="navitem nav-off"><span className="ic"><NavIcon k={p} fallback={ic} /></span><span className="lbl">{l}</span>
                   <button className="nav-add" title={`Bring ${l} back`} onClick={() => hideKey(p, false)}>＋ Add</button></div>))}
             </>}
           </div>);
@@ -524,28 +563,22 @@ function Shell() {
         {d.state.refreshError && <div className="banner demo" role="status"><b>NOT UPDATED</b> The latest run could not be loaded ({String(d.state.refreshError.message || d.state.refreshError).slice(0, 120)}); showing the run of {d.info?.asOf}. Use reload to try again.</div>}
         {offline && <div className="banner demo" role="status"><b>OFFLINE</b> No internet connection. What is already on screen still works; new data loads when the connection is back.</div>}
         <div className="topbar">
-          <button className="btn sm hamb" onClick={() => setDrawer(true)} title="Menu" aria-label="Menu">☰</button>
+          <button className="btn sm hamb" onClick={() => setDrawer(true)} title="Menu" aria-label="Menu"><Ic n="list" /></button>
           <CommandBar />
-          {acct.me && feat.chatButton && <a className={`gqchat-btn ${route.page === "community" ? "on" : ""} ${unread > 0 ? "has-unread" : ""}`} href={href("community")} title={unread > 0 ? `GQ Chat: ${unread} unread message${unread > 1 ? "s" : ""}` : "GQ Chat: your chats, groups and rooms"}>
-            <span className="gqchat-ic" aria-hidden>💬</span><span className="gqchat-t">GQ Chat</span>{unread > 0 && <span key={unread} className="gqchat-badge">{unread > 99 ? "99+" : unread}</span>}</a>}
-          {feat.agentTab && <button type="button" className="gqagent-btn" onClick={() => openAgent()} title="Ask the GQ Agent: questions about any stock, chart or market"><span className="gqchat-ic" aria-hidden>✦</span><span className="gqchat-t">GQ Agent</span></button>}
-          {route.page !== "home" && <a className="gqagent-btn gqhome-btn" href={href("home")} title="Back to the Home page"><span className="gqchat-ic" aria-hidden>⌂</span><span className="gqchat-t">Home</span></a>}
           <div className="grow" />
-          <span className="small muted m-hide" title="Date of the last full analysis run (not a price date). Prices carry their own date on each page.">Analysis as of <b className="mono">{d.info?.asOf}</b></span>
-          <button className="btn sm" onClick={() => d.reload()} title="Reload the latest calculation run without reloading the page">↻</button>
-          {feat.topTools && <span className="m-hide"><PageDownload route={route} asOf={d.info?.asOf} /></span>}
-          <div className="seg theme-seg" title="Appearance">
-            {[["light", "☀", "Light"], ["dark", "☾", "Dark"], ["system", "Auto", "Same as device"]].map(([k, ic, l]) => <button key={k} className={d.settings.theme === k ? "on" : ""} onClick={() => d.setSetting("theme", k)} title={l}>{ic}</button>)}
-          </div>
-          <span className="m-hide"><FontSizer /></span>
-          <button className="btn sm help-toggle" onClick={() => window.dispatchEvent(new Event("gqta-help-toggle"))} title="Show or hide the ⓘ explainers (tap any ⓘ to learn what a section means)">ⓘ</button>
-          <a className={`btn sm top-settings ${route.page === "settings" ? "primary" : ""}`} href={href("settings")} title="Settings: look, left menu, sounds, home page and features">⚙ Settings</a>
+          <span className="small muted m-hide tb-asof" title="Date of the last full analysis run (not a price date). Prices carry their own date on each page.">Analysis as of <b className="mono">{d.info?.asOf}</b></span>
+          <button type="button" className="gqagent-btn guide-btn" onClick={() => openGuide()} title="Ray, your guide: takes you to any section and shows you how it works (press ?)"><CirclePlay size={16} aria-hidden /><span className="gqchat-t">Guide me</span></button>
+          {feat.agentTab && <button type="button" className="gqagent-btn" onClick={() => openAgent()} title="Ask the GQ Agent: questions about any stock, chart or market"><Sparkles size={16} aria-hidden /><span className="gqchat-t">GQ Agent</span></button>}
+          {acct.me && feat.chatButton && <a className={`gqchat-btn ${route.page === "community" ? "on" : ""} ${unread > 0 ? "has-unread" : ""}`} href={href("community")} title={unread > 0 ? `GQ Chat: ${unread} unread message${unread > 1 ? "s" : ""}` : "GQ Chat: your chats, groups and rooms"}>
+            <MessagesSquare size={16} aria-hidden /><span className="gqchat-t">GQ Chat</span>{unread > 0 && <span key={unread} className="gqchat-badge">{unread > 99 ? "99+" : unread}</span>}</a>}
+          <ViewMenu d={d} route={route} tools={feat.topTools} />
           <AccountMenu />
         </div>
         <ErrorBoundary silent><Tickers /></ErrorBoundary>
         <DataWindow />
-        <div className="content">
-          {route.page !== "home" && feat.backBar && <BackBar compact={["screens", "tiles", "workspace", "chart"].includes(route.page)} />}
+        <HeatmapHost on={route.page === "heatmap"} query={route.query} />
+        <div className={`content ${route.page === "heatmap" ? "flush" : ""}`}>
+          {route.page !== "home" && feat.backBar && <BackBar compact={["screens", "tiles", "workspace", "chart"].includes(route.page)} pageKey={NAV.flatMap(([, it]) => it).find(([k]) => k.includes("?") && navMatches(k, route))?.[0] || activeKey} />}
           {loadErr && (
             <div className="note warn row between" role="alert" style={{ marginBottom: 8 }}>
               <span>Some data on this page could not be loaded ({String(loadErr).slice(0, 160)}). Check the connection and try again.</span>
@@ -554,13 +587,14 @@ function Shell() {
           )}
           <ErrorBoundary resetKey={route.path + retryKey}>
             <Suspense fallback={<Loading />}>
-              <Page route={route} key={route.page + (route.args[0] || "") + retryKey} />
+              {route.page === "heatmap" ? null : <Page route={route} key={route.page + (route.args[0] || "") + retryKey} />}
             </Suspense>
           </ErrorBoundary>
         </div>
       </div>
       {feat.agentTab && <ErrorBoundary silent><AgentPanel /></ErrorBoundary>}
       <ErrorBoundary silent><HelpLayer /></ErrorBoundary>
+      <ErrorBoundary silent><GuideLayer route={route} /></ErrorBoundary>
       <ErrorBoundary silent><QuickLookHost /></ErrorBoundary>
       <ErrorBoundary silent><TelegramLinkWatcher /></ErrorBoundary>
     </div>

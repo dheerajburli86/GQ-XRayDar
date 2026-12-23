@@ -1,6 +1,7 @@
 // Small SVG chart for numeric x axes (strikes, spot levels, days to expiry):
 // lines, bars (optionally mirrored / stacked side by side), vertical markers
 // and a hover read-out. Time-series charts use TvChart instead.
+import { Ic } from "./Ic.jsx";
 import { useMemo, useRef, useState } from "react";
 import { SendChartButton } from "./SendToChat.jsx";
 
@@ -49,7 +50,7 @@ export function XYChart({ series, markers = [], height = 260, xFmt = fmt, yFmt =
   });
   return (
     <div className="tvwrap" style={{ position: "relative" }}>
-      <SendChartButton className="chart-dl chart-send" label="💬" tip="Send this chart to a chat" title={yLabel || xLabel || "Chart"} getBlob={sendBlob} link={() => window.location.hash || "#/home"} />
+      <SendChartButton className="chart-dl chart-send" label={<Ic n="chat" />} tip="Send this chart to a chat" title={yLabel || xLabel || "Chart"} getBlob={sendBlob} link={() => window.location.hash || "#/home"} />
       <svg ref={ref} viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height }} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         {ticks(...dom.y).map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={sy(t)} y2={sy(t)} stroke="var(--line)" strokeWidth="0.5" /><text x={L - 6} y={sy(t) + 4} textAnchor="end" fontSize="10" fill="var(--muted)">{yFmt(t)}</text></g>)}
         {R > 20 && ticks(...dom.y2).map((t, i) => <text key={i} x={W - R + 6} y={sy(t, "right") + 4} fontSize="10" fill="var(--muted)">{y2Fmt(t)}</text>)}

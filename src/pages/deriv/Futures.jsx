@@ -100,7 +100,7 @@ function Roll({ tbl, ro, rh, hist }) {
       {alerts.map((a) => <div key={a} className="note warn small">{a}</div>)}
       <div className="grid g2">
         <div className="card"><div className="h3">Rollover % by session</div><TvChart height={220} series={[{ id: "r", type: "line", data: lineData(d, hist.map((h) => (h.rolloverPct != null ? h.rolloverPct * 100 : null))).filter((p) => p.value != null), options: { color: "#16a34a" } }]} /></div>
-        <div className="card"><div className="h3">Calendar spread % (next − near)</div><TvChart height={220} series={[{ id: "s", type: "line", data: lineData(d, hist.map((h) => (h.rollSpreadPct != null ? h.rollSpreadPct * 100 : null))).filter((p) => p.value != null), options: { color: "#d97706" } }]} /></div>
+        <div className="card"><div className="h3">Calendar spread % (next − near)</div><TvChart height={220} series={[{ id: "s", type: "line", data: lineData(d, hist.map((h) => (h.rollSpreadPct != null ? h.rollSpreadPct * 100 : null))).filter((p) => p.value != null), options: { color: "#ea6a28" } }]} /></div>
       </div>
       <div className="card">
         <div className="h3">Roll calendar: past expiry cycles</div>
@@ -121,7 +121,7 @@ function Continuous({ api, und }) {
       <Select value={method} onChange={setMethod} options={Object.entries(ROLL_METHODS).map(([value, label]) => ({ value, label }))} label="Roll method" />
       {!cf ? <Loading what="stored sessions" /> : (
         <>
-          <TvChart height={300} series={[{ id: "c", type: "line", data: cf.points.map((p) => ({ time: p.date, value: p.adj })), options: { color: "#2563eb", lineWidth: 2 } }]} />
+          <TvChart height={300} series={[{ id: "c", type: "line", data: cf.points.map((p) => ({ time: p.date, value: p.adj })), options: { color: "#2f86e8", lineWidth: 2 } }]} />
           <div className="small muted">{cf.points.length} stored sessions; rolls: {cf.rolls.map((r) => `${r.date} (${r.from} → ${r.to}, gap ${fn(r.gap)})`).join("; ") || "none in this window"}.</div>
         </>
       )}

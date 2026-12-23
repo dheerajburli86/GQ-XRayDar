@@ -7,6 +7,7 @@
 //   explain        a plain-English read of the chart; ask the GQ Agent about it
 //   export         PNG, PDF; notes saved next to the chart
 // Everything shown is computed by the engine from stored prices.
+import { StartTiles } from "../components/StartTiles.jsx";
 import { newHoverRegistry, hoverSeries, hoverLine, hoverPick, fmtHover } from "../lib/chartHover.js";
 import { TechnicalRatingPanel } from "../components/TechnicalRating.jsx";
 import { SendChartButton } from "../components/SendToChat.jsx";
@@ -34,7 +35,7 @@ import { usePersistent, uid } from "../lib/storage.js";
 import { NoteBox } from "./Notes.jsx";
 import { setAgentContext, openAgent } from "../components/AgentPanel.jsx";
 import { downloadBlob } from "../lib/exporters.js";
-import { cleanSeriesData } from "../components/TvChart.jsx";
+import { cleanSeriesData, themeOptions } from "../components/TvChart.jsx";
 import { QuickTicker } from "../components/QuickTicker.jsx";
 import { useChartKeys } from "../lib/chartKeys.js";
 import { useLastInstrument } from "../lib/instruments.js";
@@ -87,11 +88,10 @@ function foUnderlying(sec) {
   return null;
 }
 
+/** The look every other chart has, plus what this one needs: separators between its panes and more room on the right. */
 function themeOpts() {
-  const cs = getComputedStyle(document.documentElement);
-  const v = (n) => cs.getPropertyValue(n).trim() || undefined;
-  return { layout: { background: { color: "transparent" }, textColor: v("--chart-text"), fontFamily: v("--font"), fontSize: 11, attributionLogo: false, panes: { separatorColor: v("--line") } },
-    grid: { vertLines: { color: v("--chart-grid") }, horzLines: { color: v("--chart-grid") } }, rightPriceScale: { borderColor: v("--line") }, timeScale: { borderColor: v("--line"), rightOffset: 6, minBarSpacing: 0.05, rightBarStaysOnScroll: true }, crosshair: { mode: 0 } };
+  const t = themeOptions();
+  return { ...t, layout: { ...t.layout, panes: { separatorColor: getComputedStyle(document.documentElement).getPropertyValue("--line").trim() || undefined } }, timeScale: { ...t.timeScale, rightOffset: 6 } };
 }
 const L = (time, vals) => { const out = []; for (let i = 0; i < time.length; i++) if (vals[i] != null && Number.isFinite(vals[i])) out.push({ time: time[i], value: vals[i] }); return out; };
 
@@ -243,7 +243,7 @@ export default function ChartLab({ route }) {
     setPaper({ ...paper, cash: paper.cash + (side === "buy" ? -1 : 1) * n * r.flat.closeUsd, trades: [...paper.trades, { tid: uid(), id, side, qty: n, priceUsd: r.flat.closeUsd, priceLocal: r.flat.close, date: d.info.asOf, at: new Date().toISOString() }] });
     setAlertMsg(`Practice ${side} of ${n} ${sec.symbol} recorded at ${r.flat.close}. See Practice portfolio.`);
   };
-  if (!sec) return <div className="stack"><PageHead title="Chart lab" sub="Pick an instrument to chart." /><InstrumentPicker secOnly value={null} onChange={(r) => r.kind === "sec" && navigate(`chart/${r.id}`)} placeholder="Search stock…" width={260} /></div>;
+  if (!sec) return <div className="stack"><PageHead title="Chart lab" sub="Pick an instrument to chart." /><InstrumentPicker secOnly value={null} onChange={(r) => r.kind === "sec" && navigate(`chart/${r.id}`)} placeholder="Search stock…" width={260} /><StartTiles onPick={(x) => navigate(`chart/${x.id}`)} /></div>;
   const timeStyle = TIME_STYLES.has(v.style);
   const extrasOn = !!(v.sr || v.vp || v.fib || v.pat || v.fo || v.macd);
 
@@ -291,13 +291,11 @@ export default function ChartLab({ route }) {
       <div className="card tight">
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           <TfPicker value={v.tf} onChange={(tf) => set({ tf })} />
-          <Seg value={v.style} options={STYLES.map(([value, label]) => ({ value, label }))} onChange={(style) => set({ style })} />
-        </div>
-        <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+          <label className="lbl-ctl small">Chart type <select className="input sm" value={v.style} onChange={(e) => set({ style: e.target.value })}>{STYLES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label className="lbl-ctl small">Scale <select className="input sm" value={v.scale || "linear"} onChange={(e) => set({ scale: e.target.value })}>{SCALES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          <span className="small muted">Range</span>
+          <span className="row" style={{ gap: 8, flexWrap: "nowrap" }}><span className="small muted">Range</span>
           <Seg value={v.range && !v.range.startsWith("c:") ? v.range : v.range ? "custom" : "max"} options={[...(RANGES[v.tf.replace(/^\d+/, "").slice(-1)] || RANGES.D).map((x) => ({ value: x, label: x })), { value: "max", label: "Max" }, { value: "custom", label: "Custom" }]}
-            onChange={(r) => set({ range: r === "max" ? null : r === "custom" ? `c:${v.rangeFrom || bars?.time?.[Math.max(0, (bars?.time?.length || 1) - 250)] || ""}` : r })} />
+            onChange={(r) => set({ range: r === "max" ? null : r === "custom" ? `c:${v.rangeFrom || bars?.time?.[Math.max(0, (bars?.time?.length || 1) - 250)] || ""}` : r })} /></span>
           {v.range?.startsWith("c:") && <>
             <input className="input sm" type="date" value={v.range.slice(2, 12)} onChange={(e) => set({ range: `c:${e.target.value}${v.range.slice(12)}`, rangeFrom: e.target.value })} title="From" />
             <input className="input sm" type="date" value={v.range.slice(13) || ""} onChange={(e) => set({ range: `c:${v.range.slice(2, 12)}|${e.target.value}` })} title="To (blank = latest)" />

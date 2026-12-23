@@ -15,6 +15,7 @@ import { href } from "../lib/router.js";
 import { FIELD, fieldValue } from "../../engine/fields.js";
 import { fmtCapOf } from "../../engine/format.js";
 import { downloadPage } from "../lib/pagePicture.js";
+import { Ic } from "../components/Ic.jsx";
 
 const SECTIONS = [
   ["snapshot", "Company snapshot", "who the company is, what it sells, where it sits (sector, industry, size)"],
@@ -106,7 +107,7 @@ export default function Research() {
         <div className="row wrap" style={{ gap: 10 }}>
           <InstrumentPicker value={sel} onChange={setSel} secOnly placeholder="Pick a company…" width={280} />
           <div className="seg">{[["brief", "Brief"], ["full", "Full report"]].map(([k, l]) => <button key={k} className={depth === k ? "on" : ""} onClick={() => setDepth(k)}>{l}</button>)}</div>
-          <button className="btn primary" disabled={!sec || busy || !picked.length} onClick={generate}>{busy ? "Writing the report… (up to two minutes)" : "✦ Generate report"}</button>
+          <button className="btn primary" disabled={!sec || busy || !picked.length} onClick={generate}>{busy ? "Writing the report… (up to two minutes)" : "Generate report"}</button>
         </div>
         <div className="row wrap" style={{ gap: 6 }}>
           {SECTIONS.map(([k, t, what]) => <label key={k} className="chk small" title={what}><input type="checkbox" checked={picked.includes(k)} onChange={(e) => setPicked(e.target.checked ? [...picked, k] : picked.filter((x) => x !== k))} />{t}</label>)}
@@ -121,7 +122,7 @@ export default function Research() {
             <div><h2 style={{ margin: 0 }}>{cur.name} ({cur.symbol})</h2><div className="small muted">Equity research report · written {cur.at.slice(0, 16).replace("T", " ")} · data to {cur.asOf} · by {cur.source === "stored data" ? "XRayDar stored data" : "GQ Agent"}</div></div>
             <div className="row" style={{ gap: 6 }} data-html2canvas-ignore>
               <a className="btn sm" href={href(`stock/${cur.secId}`, { view: "tf" })}>Open stock page</a>
-              <button className="btn sm" onClick={() => downloadPage(ref.current, "pdf", { name: `research_${cur.symbol}`, title: `${cur.name} · equity research report`, subtitle: `GQ XRayDar · data to ${cur.asOf}` })}>⬇ PDF</button>
+              <button className="btn sm" onClick={() => downloadPage(ref.current, "pdf", { name: `research_${cur.symbol}`, title: `${cur.name} · equity research report`, subtitle: `GQ XRayDar · data to ${cur.asOf}` })}><Ic n="down" /> PDF</button>
               <button className="btn sm ghost" onClick={() => navigator.clipboard?.writeText(cur.text)}>Copy text</button>
             </div>
           </div>

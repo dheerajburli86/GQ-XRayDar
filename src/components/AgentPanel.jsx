@@ -18,6 +18,7 @@ import { secRankCmp } from "../../engine/turnover.js";
 import { loadInstrument } from "../lib/series.js";
 import { listen, speak, stopSpeaking, sttSupported, ttsSupported, VOICE_LANGS } from "../lib/voice.js";
 import { VoicePicker, fetchCloudAudio, parseVoice } from "./VoicePicker.jsx";
+import { Ic } from "./Ic.jsx";
 
 /**
  * Chart actions the agent does here in the app (owner's feature list): create a projection on
@@ -298,10 +299,10 @@ export function AgentPanel() {
   return (
     <aside className={`agent-panel card ${big ? "big" : ""} ${mini ? "mini" : ""}`}>
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <b>✦ GQ Agent</b>
+        <b><Ic n="spark" /> GQ Agent</b>
         <div className="row">
           <span className="small muted" title={viaAgent ? `Your agent may use: ${(access?.sources || []).join(", ")}` : "Built-in assistant: stored calculations only"}>{!allowed ? "not enabled" : viaAgent ? "connected" : "stored data only"}</span>
-          <button className="btn sm ghost" onClick={() => setShowList((v) => !v)} title="Previous conversations">☰ Chats</button>
+          <button className="btn sm ghost" onClick={() => setShowList((v) => !v)} title="Previous conversations"><Ic n="list" /> Chats</button>
           <button className="btn sm ghost" onClick={newChat} title="New conversation">＋ New</button>
           <button className="btn sm ghost" onClick={() => { setMini((m) => !m); }} title={mini ? "Restore" : "Minimise"}>{mini ? "▢" : "–"}</button>
           <button className="btn sm ghost" onClick={() => { setBig((b) => !b); setMini(false); }} title={big ? "Normal size" : "Full size"}>{big ? "❐" : "⤢"}</button>
@@ -327,7 +328,7 @@ export function AgentPanel() {
         {hist.map((m, i) => (
           <div key={i} className="stack" style={{ gap: 4 }}>
             <div className="msg user">{m.q}{m.ctx ? <span className="small muted"> · {m.ctx}</span> : null}</div>
-            {m.pending ? <Working since={m.at} agent={viaAgent} /> : <div className="msg bot">{m.notice && <div className="small muted">{m.notice}</div>}{m.text ? <Rich text={m.text} /> : <Blocks blocks={m.blocks || []} />}{ttsSupported() && <button className="btn sm ghost agent-listen" title="Read this answer aloud" onClick={() => sayAnswer(m)}>🔊 Listen</button>}</div>}
+            {m.pending ? <Working since={m.at} agent={viaAgent} /> : <div className="msg bot">{m.notice && <div className="small muted">{m.notice}</div>}{m.text ? <Rich text={m.text} /> : <Blocks blocks={m.blocks || []} />}{ttsSupported() && <button className="btn sm ghost agent-listen" title="Read this answer aloud" onClick={() => sayAnswer(m)}><Ic n="sound" /> Listen</button>}</div>}
           </div>
         ))}
         <div ref={endRef} />
@@ -336,7 +337,7 @@ export function AgentPanel() {
         <div className="note">The GQ Agent is not switched on for your account yet. An XRayDar admin can enable it and choose what it may read for you.</div>
       ) : <div className="stack" style={{ gap: 6 }}>
         <div className="row wrap small agent-voice" style={{ gap: 10 }}>
-          {ttsSupported() && <label className="row" style={{ gap: 4 }} title="Read every answer aloud"><input type="checkbox" checked={speakOn || talk} disabled={talk} onChange={(e) => setSpeakOn(e.target.checked)} />🔊 Speak answers</label>}
+          {ttsSupported() && <label className="row" style={{ gap: 4 }} title="Read every answer aloud"><input type="checkbox" checked={speakOn || talk} disabled={talk} onChange={(e) => setSpeakOn(e.target.checked)} /><Ic n="sound" /> Speak answers</label>}
           {sttSupported() && ttsSupported() && <label className="row" style={{ gap: 4 }} title="Hands-free: after each spoken answer the microphone opens again for your next question"><input type="checkbox" checked={talk} onChange={(e) => { setTalk(e.target.checked); if (e.target.checked) { setSpeakOn(true); if (!busy && !listening) startListening(); } else stopVoice(); }} />🗣 Conversation</label>}
           {sttSupported() && <select value={vlang} onChange={(e) => setVlang(e.target.value)} title="The language you speak in (for the microphone)" style={{ fontSize: 12, padding: "1px 4px" }}>{VOICE_LANGS.map(([v, l]) => <option key={v} value={v}>I speak {l}</option>)}</select>}
           {ttsSupported() && <VoicePicker value={voice} onChange={setVoice} lang={vlang} />}

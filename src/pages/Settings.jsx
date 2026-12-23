@@ -10,7 +10,8 @@ import { TickerManager } from "../components/Tickers.jsx";
 import { NAV_TREE, NOT_IN_MENU } from "../lib/nav.js";
 import { applyMenuPrefs, moveIn, EMPTY_MENU_PREFS } from "../lib/menuPrefs.js";
 import { SOUNDS, DEFAULT_SOUNDS, playSound } from "../lib/sound.js";
-import { HEATMAP_CATS, useHeatmapCats } from "../lib/heatmapCats.js";
+import { FONTS, DEFAULT_FONT } from "../lib/fonts.js";
+import { GUIDE_PREFS } from "../lib/guide/bus.js";
 import { IndicatorSettingsPanel } from "../components/IndicatorSettings.jsx";
 import { href } from "../lib/router.js";
 import { DEFAULT_FEATURES, DEFAULT_LAUNCH } from "../lib/uiPrefs.js";
@@ -46,9 +47,15 @@ const Row = ({ label, help, children }) => (
 
 function Look() {
   const d = useData(), s = d.settings;
+  const [font, setFont] = usePersistent("ui.font", DEFAULT_FONT);
+  // the samples are drawn in their own typeface
+  useEffect(() => { FONTS.forEach((f) => f.load?.().catch(() => {})); }, []);
   return (
     <div className="card stack">
-      <Row label="Theme" help="Light, dark, or follow your device."><Seg value={s.theme} options={[{ value: "light", label: "☀ Light" }, { value: "dark", label: "☾ Dark" }, { value: "system", label: "Same as device" }]} onChange={(v) => d.setSetting("theme", v)} /></Row>
+      <Row label="Theme" help="Film is white on black, paper is black on white. The menu stays black in both."><Seg value={s.theme} options={[{ value: "light", label: "Paper (light)" }, { value: "dark", label: "Film (dark)" }, { value: "system", label: "Same as device" }]} onChange={(v) => d.setSetting("theme", v)} /></Row>
+      <div className="set-row"><div className="set-l"><b>Typeface</b><div className="small muted">Changes every page and chart at once.</div></div>
+        <div className="font-pick">{FONTS.map((f) => <button key={f.key} className={`font-card ${font === f.key ? "on" : ""}`} onClick={() => setFont(f.key)} aria-pressed={font === f.key} style={{ fontFamily: `${f.head}, sans-serif` }}>
+          <span className="font-ag">₹1,240.55</span><b>{f.label}</b><span className="small muted">{f.note}</span></button>)}</div></div>
       <Row label="Text size" help="Every page and chart follows it."><FontSizer /></Row>
       <Row label="Default market" help="Which market pages open on (Central Command, Heatmaps, market briefs and others)."><Seg value={s.market} options={["India", "US", "Global"]} onChange={(v) => d.setSetting("market", v)} /></Row>
       <Row label="Indian market caps in" help="How rupee market caps are written."><Seg value={s.inrUnit || "cr"} options={[{ value: "cr", label: "₹ Crore" }, { value: "mn", label: "₹ Million" }, { value: "full", label: "Full rupees" }]} onChange={(v) => d.setSetting("inrUnit", v)} /></Row>
@@ -70,7 +77,7 @@ function Menu() {
   const toggle = (k, show) => { const h = new Set(hidden); if (show) h.delete(k); else h.add(k); set({ hidden: [...h] }); };
   const moveGroup = (i, dir) => set({ groups: moveIn(tree.map(([g]) => g), i, dir) });
   const moveItem = (g, items, i, dir) => set({ items: { ...p.items, [g]: moveIn(items.map(([k]) => k), i, dir) } });
-  const parents = tree.flatMap(([, items]) => items.filter(([, , , kids]) => kids?.length).map(([k]) => k)).concat("heatmap");
+  const parents = tree.flatMap(([, items]) => items.filter(([, , , kids]) => kids?.length).map(([k]) => k));
   return (
     <div className="stack">
       <div className="card stack">
@@ -128,6 +135,8 @@ function Sounds() {
 
 function Home() {
   const [lay, setLay] = usePersistent("home.layout", null);
+  const [g0, setG] = usePersistent("guide.prefs", GUIDE_PREFS);
+  const g = { ...GUIDE_PREFS, ...(g0 || {}) };
   // the shortcut sections and the guide are home widgets (meeting 2026-12-09): ticking adds one, unticking removes it
   const ws = lay?.v === 2 ? lay.widgets || [] : null;
   const has = (id) => (ws ? ws.some((w) => w.id === id) : true);
@@ -145,6 +154,8 @@ function Home() {
         <Check checked={has("launch-ue")} onChange={(v) => toggle("launch-ue", { type: "launch", section: "ue" }, v)}>User Essentials (GQ Chat, Portfolio, Watchlists)</Check>
         <Check checked={has("guide")} onChange={(v) => toggle("guide", { type: "guide" }, v)}>Guide to Every Page</Check>
       </div></Row>
+      <Row label="Welcome" help="Ray greets you when you open XRayDar and asks what you want to work on."><Seg value={g.welcome} options={[{ value: "full", label: "Full screen" }, { value: "small", label: "Small card" }, { value: "off", label: "Off" }]} onChange={(v) => setG({ ...g, welcome: v })} /></Row>
+      <Row label="Read demonstrations aloud" help="Uses the voice you picked in the GQ Agent."><Seg value={g.voice ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={(v) => setG({ ...g, voice: v === "on" })} /></Row>
       <Row label="Scrolling tickers" help="Strips under the top bar. Make as many as you like, each with stocks, ETFs, indices and / or news."><TickerManager /></Row>
       <Row label="Home widgets" help="Add, remove, move and resize them on the home page itself."><a className="btn sm" href={href("home")}>Open Home → Customise</a></Row>
     </div>
@@ -157,20 +168,14 @@ function Features() {
   const [help, setHelp] = useState(() => load("help.icons", true) !== false);
   const flipHelp = (on) => { if (on !== help) window.dispatchEvent(new Event("gqta-help-toggle")); setHelp(on); };
   useEffect(() => { const h = () => setHelp(load("help.icons", true) !== false); window.addEventListener("gqta-store", h); return () => window.removeEventListener("gqta-store", h); }, []);
-  const { hidden, setHidden } = useHeatmapCats();
   return (
     <div className="stack">
       <div className="card stack">
         <Row label="ⓘ explainers" help="The small ⓘ next to headings and labels that explain what things mean."><Seg value={help ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => flipHelp(v === "on")} /></Row>
         <Row label="GQ Agent button" help="The ✦ GQ Agent button in the top bar and under Central Command in the left menu."><Seg value={f.agentTab ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, agentTab: v === "on" })} /></Row>
         <Row label="GQ Chat button in the top bar"><Seg value={f.chatButton ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, chatButton: v === "on" })} /></Row>
-        <Row label="Download and share buttons" help="PNG / PDF and Share in the top bar."><Seg value={f.topTools ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, topTools: v === "on" })} /></Row>
+        <Row label="Download and share buttons" help="PNG / PDF under View in the top bar."><Seg value={f.topTools ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, topTools: v === "on" })} /></Row>
         <Row label="Back button" help="The big ← Back at the top of every page."><Seg value={f.backBar ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, backBar: v === "on" })} /></Row>
-      </div>
-      <div className="card stack">
-        <h3 style={{ margin: 0 }}>Heatmaps you see</h3>
-        <div className="row wrap" style={{ gap: 10 }}>{HEATMAP_CATS.map((c) => <Check key={c.key} checked={!hidden.has(c.key)} onChange={(v) => { const h = new Set(hidden); if (v) h.delete(c.key); else h.add(c.key); setHidden(h); }}>{c.icon} {c.label}</Check>)}</div>
-        <div className="small muted">Drag them into your order on the Heatmaps page. To hide whole pages or sections, use the Left menu tab.</div>
       </div>
     </div>
   );
@@ -178,11 +183,11 @@ function Features() {
 
 function Reset() {
   const defaults = { "menu.prefs": EMPTY_MENU_PREFS, "nav.open.v2": {}, "navWidth.v2": 300, navCollapsed: false, "ui.sounds": DEFAULT_SOUNDS, "ui.features": DEFAULT_FEATURES,
-    "home.launch": DEFAULT_LAUNCH, "home.guide": true, "home.cols": "auto", "news.ticker": true, tickers: null, "heatmaps.order.v2": HEATMAP_CATS.map((c) => c.key), "heatmaps.hidden": [] };
+    "home.launch": DEFAULT_LAUNCH, "home.guide": true, "home.cols": "auto", "news.ticker": true, tickers: null, "ui.font": DEFAULT_FONT, "guide.prefs": GUIDE_PREFS };
   const [done, setDone] = useState(false);
   return (
     <div className="card stack">
-      <div>Put the menu, sounds, home page sections, features and Heatmap order back as they came. Your watchlists, portfolios, alerts, notes, My Home widgets and chart settings are <b>not</b> touched.</div>
+      <div>Put the menu, sounds, home page sections, features, typeface and guide back as they came. Your watchlists, portfolios, alerts, notes, My Home widgets and chart settings are <b>not</b> touched.</div>
       <div><button className="btn" onClick={() => { if (!confirm("Reset these dashboard settings?")) return; for (const [k, v] of Object.entries(defaults)) save(k, v); if (load("help.icons", true) === false) window.dispatchEvent(new Event("gqta-help-toggle")); setDone(true); }}>Reset dashboard settings</button>{done && <span className="small pos" style={{ marginLeft: 8 }}>Done. Everything is back as it came.</span>}</div>
     </div>
   );

@@ -14,6 +14,7 @@ import { fmtNum, fmtPct, signClass } from "../lib/format.js";
 import { InstrumentPicker } from "./pickers.jsx";
 import { useNews, ago } from "./News.jsx";
 import { SERVER_ON } from "../lib/server.js";
+import { Ic } from "./Ic.jsx";
 
 const SPEEDS = [["slow", "Slow", 7], ["normal", "Normal", 4.5], ["fast", "Fast", 2.5]];
 
@@ -88,7 +89,7 @@ function TickerStrip({ t, onEdit, onHide }) {
     <div className="ticker" role="region" aria-label={`${t.name} ticker`}>
       <span className="tk-label">{(t.name || "Ticker").toUpperCase()}</span>
       <div className="tk-track"><div className="tk-run" style={{ animationDuration: `${dur}s` }}>{items}{items}</div></div>
-      <button className="tk-x tk-act" onClick={onEdit} title="Edit tickers: add stocks, ETFs, indices or news, make new tickers">⚙</button>
+      <button className="tk-x tk-act" onClick={onEdit} title="Edit tickers: add stocks, ETFs, indices or news, make new tickers"><Ic n="gear" /></button>
       <button className="tk-x" onClick={onHide} title="Hide this ticker (bring it back from ⚙ or Settings → Home)">✕</button>
     </div>
   );

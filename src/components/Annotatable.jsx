@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePersistent } from "../lib/storage.js";
 import { SendChartButton } from "./SendToChat.jsx";
+import { Ic } from "./Ic.jsx";
 
 const COLORS = ["#111827", "#dc2626", "#2563eb", "#16a34a", "#ea580c", "#9333ea"];
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
@@ -67,7 +68,7 @@ export function Annotatable({ id, title, children, link }) {
       <div className="row" style={{ flexWrap: "wrap", gap: 6, alignItems: "center" }} data-html2canvas-ignore>
         <b className="small">Draw / write</b>
         {T("view", "Off", "Look only: the chart can be hovered and nothing is drawn")}
-        {T("pen", "✏️ Draw", "Free-hand pen: press and drag on the chart")}
+        {T("pen", "Draw", "Free-hand pen: press and drag on the chart")}
         {T("line", "╱ Line", "Straight line: press, drag, release")}
         {T("text", "T Write", "Type the text in the box, then click on the chart where it should go")}
         {T("erase", "Eraser", "Click a drawing or a note to remove it")}
@@ -76,7 +77,7 @@ export function Annotatable({ id, title, children, link }) {
         <select value={width} onChange={(e) => setWidth(+e.target.value)} title="Pen, line and text size">{Object.entries(WIDTHS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <button className="btn sm" disabled={!objs.length} onClick={() => setObjs((o) => o.slice(0, -1))}>Undo</button>
         <button className="btn sm" disabled={!objs.length} onClick={() => { if (window.confirm("Remove every drawing and note on this chart?")) setObjs([]); }}>Clear</button>
-        <button className="btn sm" onClick={save} title="Download the chart with your drawings and notes as a picture">⤓ Save picture</button>
+        <button className="btn sm" onClick={save} title="Download the chart with your drawings and notes as a picture"><Ic n="down" /> Save picture</button>
         <SendChartButton title={title} getBlob={blob} link={link || (() => window.location.hash || "#/home")} />
       </div>
       <div ref={wrap} style={{ position: "relative" }}>

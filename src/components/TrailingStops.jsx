@@ -11,6 +11,7 @@ import { usePersistent, uid } from "../lib/storage.js";
 import { fmtNum } from "../lib/format.js";
 import { TSL_METHODS, TSL_DEFAULT, tslConfig, describeTsl, trailingStop, holdingStart, effectiveTsl } from "../../engine/trailingStop.js";
 import { localToday } from "../lib/today.js";
+import { Ic } from "./Ic.jsx";
 
 const METHOD_OPTS = Object.entries(TSL_METHODS).map(([value, label]) => ({ value, label }));
 const pc = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(2)}%`);
@@ -101,7 +102,7 @@ export function TrailingStops({ pf, put, openRows, stops, series }) {
     const startIdx = bars ? Math.max(0, bars.time.indexOf(s[0].date) - 20) : 0;
     const px = bars ? bars.time.slice(startIdx).map((time, i) => ({ time, value: bars.close[startIdx + i] })) : s.map((x) => ({ time: x.date, value: x.close }));
     const out = [
-      { id: "px", name: `${labelOf(selRow)} close`, type: "line", data: px, options: { color: "#2563eb", lineWidth: 2 } },
+      { id: "px", name: `${labelOf(selRow)} close`, type: "line", data: px, options: { color: "#2f86e8", lineWidth: 2 } },
       { id: "stop", name: "Trailing stop", type: "line", data: s.filter((x) => x.stop != null).map((x) => ({ time: x.date, value: x.stop })), options: { color: "#dc2626", lineWidth: 2, lineType: 1 } },
     ];
     return out;
@@ -122,7 +123,7 @@ export function TrailingStops({ pf, put, openRows, stops, series }) {
             <button className="btn" onClick={() => saveDefault(false)}>Switch Off For The Portfolio</button>
             <span className="small muted">Now: {describeTsl(tsl.default)}</span>
           </> : <button className="btn primary" onClick={() => saveDefault(true)}>Switch On For Every Holding</button>}
-          <Check checked={!!alertRule} onChange={toggleAlert}>🔔 Alert me when a stop is hit (Telegram / phone)</Check>
+          <Check checked={!!alertRule} onChange={toggleAlert}><Ic n="bell" /> Alert me when a stop is hit (Telegram / phone)</Check>
           {alertRule && <AlertBotsPanel only="portfolio" />}
         </div>
       </div>

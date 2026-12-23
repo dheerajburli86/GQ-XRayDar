@@ -63,9 +63,9 @@ export default function Indices({ route }) {
 
   const series = useMemo(() => {
     if (!data?.s) return [];
-    const out = [{ id: "s", type: "line", data: lineData(data.s.dates, data.s.level), options: { color: "#14a44d", lineWidth: 2, title: `${p.family} ${p.ccy}` } }];
-    if (data.pair) out.push({ id: "pair", type: "line", data: lineData(data.pair.dates, data.pair.level), options: { color: "#2563eb", lineWidth: 1, title: `${p.family === "CW" ? "EW" : "CW"} ${p.ccy}` } });
-    if (data.other) out.push({ id: "o", type: "line", data: lineData(data.other.dates, data.other.level), options: { color: "#d97706", lineWidth: 1, lineStyle: 2, title: `${p.family} ${p.ccy === "USD" ? "LCL" : "USD"}` } });
+    const out = [{ id: "s", type: "line", data: lineData(data.s.dates, data.s.level), options: { color: "var(--ink)", lineWidth: 2, title: `${p.family} ${p.ccy}` } }];
+    if (data.pair) out.push({ id: "pair", type: "line", data: lineData(data.pair.dates, data.pair.level), options: { color: "#2f86e8", lineWidth: 1, title: `${p.family === "CW" ? "EW" : "CW"} ${p.ccy}` } });
+    if (data.other) out.push({ id: "o", type: "line", data: lineData(data.other.dates, data.other.level), options: { color: "#ea6a28", lineWidth: 1, lineStyle: 2, title: `${p.family} ${p.ccy === "USD" ? "LCL" : "USD"}` } });
     return out;
   }, [data, p.family, p.ccy]);
 

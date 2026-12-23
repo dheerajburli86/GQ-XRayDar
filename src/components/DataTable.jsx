@@ -7,6 +7,7 @@ import { isGlocomRestricted } from "../lib/audience.js";
 import { titleCase } from "../lib/titleCase.js";
 import { exportCsv, exportXlsx } from "../lib/exporters.js";
 import { usePersistent } from "../lib/storage.js";
+import { Ic } from "./Ic.jsx";
 
 const EMPTY = { order: [], hidden: [], widths: {}, added: [] };
 
@@ -118,7 +119,7 @@ export function DataTable({ title, columns: columnsIn, rows, pageSize = 50, init
       <div className="tbl-foot">
         <div className="row">{toolbar}<span>{rows.length.toLocaleString()} rows</span></div>
         <div className="row">
-          <button className={`btn sm ${panel ? "primary" : ""}`} title="Show, hide, reorder and add columns; drag a header's right edge to change its width" onClick={() => setPanel(!panel)}>⚙ Columns</button>
+          <button className={`btn sm ${panel ? "primary" : ""}`} title="Show, hide, reorder and add columns; drag a header's right edge to change its width" onClick={() => setPanel(!panel)}><Ic n="gear" /> Columns</button>
           <button className="btn sm" onClick={() => exportCsv(exportName, expCols, sorted)}>CSV</button>
           <button className="btn sm" onClick={() => exportXlsx(exportName, [{ name: exportName, columns: expCols, rows: sorted }])}>Excel</button>
         </div>

@@ -38,6 +38,7 @@ import { tfLabel } from "../../engine/calendar.js";
 import { fmtCapOf } from "../lib/format.js";
 import { useIndSettings } from "../lib/indSettings.js";
 import { localToday } from "../lib/today.js";
+import { Ic } from "../components/Ic.jsx";
 
 const TFS = ["D", "W", "M", "Q", "H", "Y"];
 const EXAMPLE = "Show us the Semiconductor sector in US, top 8 market cap companies relative to the semiconductor sector index, daily charts in MMA format";
@@ -315,7 +316,7 @@ export default function Tiles({ route }) {
       {!max.length && refs.length > 0 && <div className="row" style={{ gap: 6, marginTop: 6, alignItems: "center" }}>
         <span className="small muted">Rows</span>
         <div className="seg rows-toggle" title="How many rows of charts fit the window">{[[0, "Auto"], [1, "1 row"], [2, "2 rows"], [3, "3 rows"]].map(([n, l]) => <button key={n} className={(s.rows || 0) === n ? "on" : ""} onClick={() => setRows(n)}>{l}</button>)}</div>
-        <span className="small muted">{s.from ? "✎ on a chart changes its stock, the box beside it changes its period; the others stay as they are." : "◂ ▸ on a chart moves it; the others stay as they are."}</span>
+        <span className="small muted">{s.from ? "on a chart changes its stock, the box beside it changes its period; the others stay as they are." : "◂ ▸ on a chart moves it; the others stay as they are."}</span>
         {s.from && <button className="btn sm" onClick={loadPeers} title="Show the largest companies of the same industry instead">Load peers</button>}
       </div>}
       </div>
@@ -448,7 +449,7 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
           <a className={canRight ? "" : "off"} title="Move this chart one place on" onClick={() => canRight && onMove(1)}>▸</a>
           <TfPicker dark value={tf} onChange={onTf} />
           <a title={ownStudies ? "This tile has its own indicators: edit them" : "Add indicators to this tile only"} onClick={onStudies} style={ownStudies ? { color: "#22c55e", fontWeight: 700 } : undefined}>ƒ</a>
-          <a title="Change instrument" onClick={onChange}>✎</a>
+          <a title="Change instrument" onClick={onChange}><Ic n="pen" /></a>
           <a title={maximised ? "Back to all tiles" : marked ? "Marked: click ⤢ on another tile to open both" : "Maximise (Shift + click marks it to open with another)"} onClick={onMax}>{maximised ? "⤡" : "⤢"}</a>
           <a title="Remove" onClick={onRemove}>✕</a>
         </span>

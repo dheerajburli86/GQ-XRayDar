@@ -18,6 +18,7 @@ import { majorCurrency } from "../../engine/fx.js";
 import { allocation, concentration, rollingReturns, historyNeeded, monthlyTable } from "../../engine/portfolio.js";
 import { periodTable, calendarYears, monthStats, drawdownEpisodes, riskSuite, rollingRisk, returnHistogram, varTable, stressTable, liquidityProfile, checkPmsLimits, DEFAULT_LIMITS, pnlContribution, brinsonVsUniverse, PMS_VERSION } from "../../engine/pms.js";
 import { localToday as today } from "../lib/today.js";
+import { Ic } from "../components/Ic.jsx";
 
 const ALL = "__all__";
 const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
@@ -293,7 +294,7 @@ function Holdings({ m }) {
   const rows = [...openRows].sort((a, b) => (by === "pnl" ? (b.totalBase || 0) - (a.totalBase || 0) : by === "day" ? (b.dayPct || -9) - (a.dayPct || -9) : (b.weight || 0) - (a.weight || 0)));
   return (
     <div className="card">
-      <div className="row between wrap"><h3>Holdings ({rows.length})</h3><div className="row"><Seg value={by} onChange={setBy} options={[{ value: "weight", label: "By weight" }, { value: "pnl", label: "By P&L" }, { value: "day", label: "By day move" }]} /><button className="btn sm" onClick={() => exportCsv(`pms_holdings_${m.endDay}`, ["Holding", "Sector", "Country", "Qty", "Avg cost", "Price", "Value", "Weight", "Unrealised", "Realised", "Dividends", "Total P&L"], rows.map((r) => [r.label, sectorOf(r), r.sec?.country || "", r.qty, r.avgCost, r.price, r.mvBase, r.weight, r.unrealBase, r.realisedBase, r.divBase, r.totalBase]))}>⤓ CSV</button></div></div>
+      <div className="row between wrap"><h3>Holdings ({rows.length})</h3><div className="row"><Seg value={by} onChange={setBy} options={[{ value: "weight", label: "By weight" }, { value: "pnl", label: "By P&L" }, { value: "day", label: "By day move" }]} /><button className="btn sm" onClick={() => exportCsv(`pms_holdings_${m.endDay}`, ["Holding", "Sector", "Country", "Qty", "Avg cost", "Price", "Value", "Weight", "Unrealised", "Realised", "Dividends", "Total P&L"], rows.map((r) => [r.label, sectorOf(r), r.sec?.country || "", r.qty, r.avgCost, r.price, r.mvBase, r.weight, r.unrealBase, r.realisedBase, r.divBase, r.totalBase]))}><Ic n="down" /> CSV</button></div></div>
       <div className="scroll-x"><table className="tbl"><thead><tr><th>Holding</th><th>Sector</th><th>Country</th><th className="num">Qty</th><th className="num">Avg cost</th><th className="num">Price</th><th className="num">Value</th><th className="num">Weight</th><th className="num">Day</th><th className="num">Unrealised</th><th className="num">Total P&L</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.ref}><td>{r.sec ? <StockLink sec={r.sec} /> : r.label}</td><td className="small">{sectorOf(r)}</td><td className="small">{r.sec?.country || "—"}</td><td className="num mono">{r.qty}</td><td className="num mono">{r.avgCost != null ? r.avgCost.toFixed(2) : "—"}</td><td className="num mono">{r.price != null ? r.price.toFixed(2) : "—"}</td><td className="num mono">{money(r.mvBase, base)}</td><td className="num">{pu(r.weight)}</td><td className="num"><P v={r.dayPct} /></td><td className={`num mono ${signClass(r.unrealBase)}`}>{money(r.unrealBase, base)}</td><td className={`num mono ${signClass(r.totalBase)}`}>{money(r.totalBase, base)}</td></tr>)}</tbody>
         <tfoot><tr><td colSpan={6}><b>Total</b>{t.cash != null ? ` (cash ${money(t.cash, base)})` : ""}</td><td className="num mono"><b>{money(t.marketValue, base)}</b></td><td className="num">100%</td><td></td><td className={`num mono ${signClass(t.unrealised)}`}>{money(t.unrealised, base)}</td><td className={`num mono ${signClass(t.totalPnl)}`}>{money(t.totalPnl, base)}</td></tr></tfoot></table></div>
@@ -426,7 +427,7 @@ function Factsheet({ m, s, pf }) {
   return (
     <div className="stack fact-sheet">
       <div className="row"><button className="btn sm primary" onClick={() => window.print()}>🖨 Print / save as PDF</button>
-        <button className="btn sm" onClick={() => exportCsv(`factsheet_${m.endDay}`, ["Period", "Portfolio", "Benchmark", "Excess"], s.pt.map((r) => [r.label, r.port, r.bench, r.excess]))}>⤓ Performance CSV</button></div>
+        <button className="btn sm" onClick={() => exportCsv(`factsheet_${m.endDay}`, ["Period", "Portfolio", "Benchmark", "Excess"], s.pt.map((r) => [r.label, r.port, r.bench, r.excess]))}><Ic n="down" /> Performance CSV</button></div>
       <div className="card">
         <div className="row between wrap"><div><h2 style={{ margin: 0 }}>{pf.name}</h2><div className="small muted">Monthly factsheet · valuation date {m.endDay} · currency {base} · benchmark {bench ? bench.label : "none selected"}</div></div><div style={{ textAlign: "right" }}><div className="small muted">NAV</div><div style={{ fontSize: 22, fontWeight: 700 }}>{money(t.value, base)}</div></div></div>
         <div className="grid g2" style={{ marginTop: 10 }}>

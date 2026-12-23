@@ -62,7 +62,7 @@ function LayerTwo({ st }) {
         ]} />
       <div className="card"><div className="h3">Growth of 100 after cost (log scale), against {d.bench}</div>
         <TvChart height={320} logScale series={[
-          { id: "net", type: "line", options: { color: "#16a34a", lineWidth: 2, title: "Strategy" }, data: d.curve.dates.map((t, i) => ({ time: t, value: d.curve.net[i] })) },
+          { id: "net", type: "line", options: { color: "var(--ink)", lineWidth: 2, title: "Strategy" }, data: d.curve.dates.map((t, i) => ({ time: t, value: d.curve.net[i] })) },
           { id: "bench", type: "line", options: { color: "#6b7280", lineWidth: 1, title: d.bench }, data: d.curve.dates.map((t, i) => ({ time: t, value: d.curve.bench[i] })).filter((x) => x.value != null) }]} /></div>
     </>
   );
@@ -98,7 +98,7 @@ function LayerOne({ st }) {
           { key: "band", label: "GLOCOM band", value: (r) => r.band },
         ]} />
       <div className="card"><div className="h3">Growth of 100 after cost (log scale)</div>
-        <TvChart height={320} logScale series={[{ id: "net", type: "line", options: { color: "#16a34a", lineWidth: 2, title: "Net" }, data: d.curve.dates.map((t, i) => ({ time: t, value: d.curve.net[i] })) }]} /></div>
+        <TvChart height={320} logScale series={[{ id: "net", type: "line", options: { color: "var(--ink)", lineWidth: 2, title: "Net" }, data: d.curve.dates.map((t, i) => ({ time: t, value: d.curve.net[i] })) }]} /></div>
       {d.glitches.length > 0 && <DataTable title="Data errors replaced (weeks beyond ±50%)" exportName={`rsgloloc_${st.key}_glitches`} rows={d.glitches} rowKey={(r) => r.group + r.date} pageSize={25}
         columns={[{ key: "group", label: "Group", value: (r) => r.group }, { key: "date", label: "Week", value: (r) => r.date }, N("raw", "Raw 1 week", pc), N("used", "Used instead", pc)]} />}
     </>

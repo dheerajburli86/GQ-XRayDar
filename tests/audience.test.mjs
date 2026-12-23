@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveAudience, isRestricted, INHOUSE_ONLY, restrictedLinkCss } from "../src/lib/audience.js";
 import { NAV_TREE, NO_HEADING } from "../src/lib/nav.js";
-import { HEATMAP_CATS } from "../src/lib/heatmapCats.js";
 
 test("outside members do not see in-house pages; in-house members and the local demo see everything", () => {
   resolveAudience({ serverOn: true, me: { audience: "outside" } });
@@ -30,13 +29,6 @@ test("menu names and order from the Dec 9 2026 meeting", () => {
   assert.ok(NO_HEADING.has("Start") && NO_HEADING.has("Main"));
   const main = NAV_TREE.find(([g]) => g === "Main")[1].map(([k]) => k);
   assert.deepEqual(main, ["analysis", "dhome", "scanners", "funnel", "macro", "mktmacro", "heatmap", "portfolio"]);
-});
-
-test("Heatmaps: no Sector or Watchlist Heatmap, Cross Asset Comparison right after Global", () => {
-  const keys = HEATMAP_CATS.map((c) => c.key);
-  assert.ok(!keys.includes("sector") && !keys.includes("watchlist"));
-  assert.equal(keys.indexOf("xasset"), keys.indexOf("global") + 1);
-  assert.deepEqual(keys.slice(0, 3), ["india", "us", "global"]);
 });
 
 test("an older server without audience: outside by the listed emails only", async () => {

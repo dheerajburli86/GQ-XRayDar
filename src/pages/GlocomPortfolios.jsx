@@ -12,6 +12,7 @@ import { GLOCOM_RULES, glocomBand } from "../../engine/glocom.js";
 import { GP_UNIVERSES, GP_KEYS } from "../../engine/gpUniverses.js";
 import GlocomOutcomes from "../components/GlocomOutcomes.jsx";
 import { PORTFOLIOS, runPortfolio, sliceRun, stats, rolling, drawdown, normaliseWeights, WEIGHT_RULES } from "../../engine/glocomPortfolio.js";
+import { Ic } from "../components/Ic.jsx";
 
 const CODE = Object.fromEntries([...GLOCOM_RULES.map((r) => [r.label, r.code]), ["Neutral 40 60", 3]]);
 const catColor = (l) => glocomBand(CODE[l]).bg;
@@ -212,7 +213,7 @@ export default function GlocomPortfolios() {
           <label className="lbl-ctl">Weights at each rebalance<select value={rule} onChange={(e) => setRule(e.target.value)}>{Object.entries(WEIGHT_RULES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label className="lbl-ctl">Cost per unit traded (bp)<input type="number" min={0} step={1} value={cost} onChange={(e) => setCost(Math.max(0, +e.target.value || 0))} style={{ width: 70 }} /></label>
           <label className="lbl-ctl">Risk-free rate (% a year)<input type="number" step={0.25} value={rf * 100} onChange={(e) => setRf((+e.target.value || 0) / 100)} style={{ width: 70 }} /></label>
-          <button className="btn" onClick={exportAll}>⬇ Excel (stats, NAV, composition)</button>
+          <button className="btn" onClick={exportAll}><Ic n="down" /> Excel (stats, NAV, composition)</button>
         </div>
         <p className="legend-note">{GP_UNIVERSES[uk].note} Benchmark: {GP_UNIVERSES[uk].benchmark.label}. Window: {runs.start} to {runs.W.dates.at(-1)} ({members.length} members). History is limited by the price series held, which start in 2010 (ETFs from their launch).</p>
       </div>
@@ -284,7 +285,7 @@ export default function GlocomPortfolios() {
         <div className="row between"><div className="h3">Composition at each rebalance ({freqName[view]})</div>
           <div className="row" style={{ gap: 8 }}>
             <Select label="Rebalance" value={whenH?.date} onChange={(v) => setWhen(v)} options={[...hold].reverse().map((h) => h.date)} />
-            <button className="btn" onClick={() => exportCsv(`glocom-composition-${uk}-${pk}-${view}`, [{ label: "Date", value: (r) => r.date }, { label: "Category", value: (r) => r.category }, { label: "Symbol", value: (r) => r.key }, { label: "Index", value: (r) => r.label }, { label: "Weight", value: (r) => r.w }], hold.flatMap((h) => h.members.map((m) => ({ ...m, date: h.date }))))}>⬇ CSV (all dates)</button>
+            <button className="btn" onClick={() => exportCsv(`glocom-composition-${uk}-${pk}-${view}`, [{ label: "Date", value: (r) => r.date }, { label: "Category", value: (r) => r.category }, { label: "Symbol", value: (r) => r.key }, { label: "Index", value: (r) => r.label }, { label: "Weight", value: (r) => r.w }], hold.flatMap((h) => h.members.map((m) => ({ ...m, date: h.date }))))}><Ic n="down" /> CSV (all dates)</button>
           </div></div>
         {whenH ? <>
           <p className="small muted">Traded {fp(whenH.turnover)} one way · cash {fp(whenH.cash)} · {whenH.members.length} holdings</p>

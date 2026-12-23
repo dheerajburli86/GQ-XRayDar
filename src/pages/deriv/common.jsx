@@ -81,7 +81,7 @@ export function UndSelect({ rows, value, onChange, nseOnly = false }) {
       <optgroup label="NSE stocks">{opts.filter((r) => r.kind !== "index").map((r) => <option key={r.und} value={r.und}>{r.und}</option>)}</optgroup>
       {groups.map((x) => <optgroup key={x} label={`${EXCH_NAME[x] || x} (live)`}>{extra.filter((u) => u.exch === x).map((u) => <option key={u.und} value={u.und}>{u.und.replace(/^[A-Z]+:/, "")}{x === "NFO" ? " (live)" : ""}</option>)}</optgroup>)}
     </select>
-    {sec && <QuickLookButton sec={sec} label="🔍 Chart · financials · news" />}
+    {sec && <QuickLookButton sec={sec} label="Chart · financials · news" />}
     </span>
   );
 }

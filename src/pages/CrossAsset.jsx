@@ -1,9 +1,8 @@
-// Cross Asset Comparison (renamed from Cross-asset context, Dec 2026; first item under Heatmaps): equities, REITs, commodities, crypto, currencies and
+// Cross Asset Comparison (renamed from Cross-asset context, Dec 2026; under Markets): equities, REITs, commodities, crypto, currencies and
 // fixed income on one page, in USD: returns heatmap, correlation matrix,
 // volatility and relative strength against global equities.
 import { useMemo, useState } from "react";
 import { PageHead, Seg, Loading, ErrorBox, Empty, Pct, Check } from "../components/ui.jsx";
-import { HeatmapBar } from "../components/HeatmapBar.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { TvChart, PALETTE } from "../components/TvChart.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -31,7 +30,7 @@ function rebased(s, days) {
   return out;
 }
 
-export default function CrossAsset({ embedded = false }) {
+export default function CrossAsset() {
   const { data, loading, error } = useAsync(loadSeries, []);
   const [win, setWin] = useState(365);
   const [cls, setCls] = useState("picked");
@@ -51,14 +50,13 @@ export default function CrossAsset({ embedded = false }) {
     const pool = (data || []).filter((s) => (cls === "picked" ? picked.includes(s.key) : s.cls === cls));
     return pool.map((s, i) => ({ id: s.key, type: "line", data: rebased(s, win), options: { color: PALETTE[i % PALETTE.length], lineWidth: 2, title: s.label.split(" (")[0] } })).filter((x) => x.data.length > 1);
   }, [data, cls, picked, win]);
-  const bar = embedded ? null : <HeatmapBar active="xasset" />;
-  if (loading) return <>{bar}<Loading what="cross-asset series" /></>;
-  if (error) return <>{bar}<ErrorBox error={error} /></>;
-  if (!data?.length) return <>{bar}<Empty>No cross-asset series yet. The server builds them once a day (tas_xasset).</Empty></>;
+  if (loading) return <><Loading what="cross-asset series" /></>;
+  if (error) return <><ErrorBox error={error} /></>;
+  if (!data?.length) return <><Empty>No cross-asset series yet. The server builds them once a day (tas_xasset).</Empty></>;
   const missing = XASSETS.filter((a) => !data.some((s) => s.key === a.key));
   return (
     <div className="stack">
-      {bar}
+      
       <PageHead title="Cross Asset Comparison" sub="Equities, REITs, commodities, crypto, currencies and fixed income side by side, in USD." />
       <div className="card">
         <div className="row between wrap">

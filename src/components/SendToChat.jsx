@@ -9,9 +9,10 @@ import { pagePicture } from "../lib/pagePicture.js";
 import { navigate } from "../lib/router.js";
 import { TelegramIcon } from "./TelegramIcon.jsx";
 import { startTelegramLink } from "./TelegramLink.jsx";
+import { Ic } from "./Ic.jsx";
 
 // Chart pages pass their own picture and a link carrying their exact state (comparison, style, period).
-export function SendChartButton({ title, getBlob, link, className = "btn sm", label = "💬 Send to chat", tip }) {
+export function SendChartButton({ title, getBlob, link, className = "btn sm", label = "Send to chat", tip }) {
   const acct = useAccount();
   const [open, setOpen] = useState(false);
   if (!SERVER_ON || !acct.me) return null;
@@ -186,7 +187,7 @@ function SendDialog({ title, onClose, getBlob, link: fixedLink }) {
   const list = (rooms || []).filter((r) => r.kind !== "board");
   const tabs = (
     <div className="row" style={{ gap: 6 }}>
-      <button className={`btn sm ${dest === "chat" ? "primary" : ""}`} onClick={() => setDest("chat")}>💬 Chat</button>
+      <button className={`btn sm ${dest === "chat" ? "primary" : ""}`} onClick={() => setDest("chat")}><Ic n="chat" /> Chat</button>
       {acct.me?.shareBot && <button className={`btn sm ${dest === "telegram" ? "primary" : ""}`} onClick={() => setDest("telegram")}><TelegramIcon size={14} /> Telegram</button>}
     </div>
   );

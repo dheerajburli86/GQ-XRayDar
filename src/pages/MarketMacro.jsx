@@ -1,6 +1,7 @@
 // Market Macro Analytics: is the index rally broad or narrow? The index level on the last trading day of every month
 // against the share of stocks above their own 200-day (or 50-day) average. Idea: SOIC Signals' "Same Nifty, almost half
 // the breadth" exhibit (Dec 2026). Data: tas_macro_breadth / tas_macro_index, rebuilt by pg_cron from price_history.
+import { Ic } from "../components/Ic.jsx";
 import { useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -44,7 +45,7 @@ function Exhibit({ rows, cmpIdx, onPick, title, indexName, maLabel, source }) {
   const h = hover != null ? rows[hover] : null;
   return (
     <div className="tvwrap" style={{ position: "relative" }}>
-      <SendChartButton className="chart-dl chart-send" label="💬" tip="Send this chart to a chat" title={title} getBlob={sendBlob} link={() => window.location.hash || "#/mktmacro"} />
+      <SendChartButton className="chart-dl chart-send" label={<Ic n="chat" />} tip="Send this chart to a chat" title={title} getBlob={sendBlob} link={() => window.location.hash || "#/mktmacro"} />
       <svg ref={ref} viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", cursor: "pointer" }} onMouseMove={onMove} onMouseLeave={() => setHover(null)} onClick={() => hover != null && onPick(hover)}>
         <text x={L - 52} y={18} fontSize="12" fontWeight="700" fill={C.line}>EXHIBIT</text>
         <text x={L + 10} y={18} fontSize="14" fontWeight="700" fill={C.text}>{title}</text>

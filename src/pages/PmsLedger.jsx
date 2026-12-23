@@ -6,6 +6,7 @@ import { api } from "../lib/server.js";
 import { usePersistent } from "../lib/storage.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
 import { localToday as today } from "../lib/today.js";
+import { Ic } from "../components/Ic.jsx";
 
 const TABS = [["tx", "Transactions"], ["cash", "Cash"], ["pos", "Positions"], ["nav", "NAV"], ["units", "Units"], ["fees", "Fees"], ["attr", "Attribution"], ["audit", "Audit"]].map(([value, label]) => ({ value, label }));
 const f2 = (v) => (v == null || v === "" || Number.isNaN(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }));
@@ -44,7 +45,7 @@ export default function PmsLedger() {
           <Field label="As of" type="date" value={f.asOf || ""} onChange={(v) => set("asOf", v)} />
           <button className="btn" onClick={load}>Reload</button>
           {pf && <button className="btn ghost" title="Reverses every posted transaction and rejects pending ones. Nothing is erased: each reversal is kept in the audit." onClick={() => { const reason = prompt("Reason for reversing all transactions"); if (reason && confirmTwice("Reverse ALL transactions of this portfolio?")) act("POST", `/portfolios/${pf}/reverse-all`, { reason }, "All transactions reversed."); }}>Delete all transactions</button>}
-          {pf && <button className="btn ghost" title="Removes the portfolio from the list. The records are kept for audit." onClick={async () => { const reason = prompt("Reason for deleting this portfolio"); if (reason && confirmTwice("Delete this portfolio?")) { const r = await call("POST", `/portfolios/${pf}/archive`, { reason }); if (r) { setUi({ ...u, pf: null }); setPfs((x) => x.filter((p) => p.id !== pf)); setMsg("Portfolio deleted."); } } }}>🗑 Delete portfolio</button>}
+          {pf && <button className="btn ghost" title="Removes the portfolio from the list. The records are kept for audit." onClick={async () => { const reason = prompt("Reason for deleting this portfolio"); if (reason && confirmTwice("Delete this portfolio?")) { const r = await call("POST", `/portfolios/${pf}/archive`, { reason }); if (r) { setUi({ ...u, pf: null }); setPfs((x) => x.filter((p) => p.id !== pf)); setMsg("Portfolio deleted."); } } }}><Ic n="trash" /> Delete portfolio</button>}
         </Row>
         <Tabs tabs={TABS} value={tab} onChange={(v) => setUi({ ...u, tab: v })} />
         {err && <ErrorBox>{err}</ErrorBox>}{msg && <div className="pos">{msg}</div>}

@@ -136,15 +136,15 @@ export default function CommandCentre({ route }) {
       <div className="card tight">
         <div className="row between" style={{ padding: "0 4px 6px" }}><h3>{scopeName} {fam === "EW" ? "EW" : "CW vs EW"} <span className="small muted">last 5 years, rebased to 100</span></h3>{main && <a href={href("indices", { key: `${fam}|${ccy}|${m}` })} className="small">Open index →</a>}</div>
         {main ? <TvChart height={460} series={[
-          { id: "cw", type: "line", data: last5(main.dates, main.level, true), options: { color: "#14a44d", lineWidth: 2, title: fam } },
-          ...(ew && fam !== "EW" ? [{ id: "ew", type: "line", data: last5(ew.dates, ew.level, true), options: { color: "#2563eb", lineWidth: 2, title: "EW" } }] : []),
+          { id: "cw", type: "line", data: last5(main.dates, main.level, true), options: { color: "var(--ink)", lineWidth: 2, title: fam } },
+          ...(ew && fam !== "EW" ? [{ id: "ew", type: "line", data: last5(ew.dates, ew.level, true), options: { color: "#2f86e8", lineWidth: 2, title: "EW" } }] : []),
         ]} /> : <div className="small muted">No index for this market.</div>}
       </div>
       <div className="card tight">
         <div className="row between" style={{ padding: "0 4px 6px" }}><h3>Participation: % above 50 / 200-day EMA <span className="small muted">last 5 years</span></h3><a href={href("breadth", { scope: m })} className="small">Breadth →</a></div>
         {br ? <TvChart height={460} series={[
-          { id: "p50", type: "line", data: last5(br.dates, br.pct50), options: { color: "#14a44d", lineWidth: 2, title: "% > 50d" }, priceLines: [{ price: 50, color: "#888", title: "" }] },
-          { id: "p200", type: "line", data: last5(br.dates, br.pct200), options: { color: "#d97706", lineWidth: 2, title: "% > 200d" } },
+          { id: "p50", type: "line", data: last5(br.dates, br.pct50), options: { color: "var(--ink)", lineWidth: 2, title: "% > 50d" }, priceLines: [{ price: 50, color: "#888", title: "" }] },
+          { id: "p200", type: "line", data: last5(br.dates, br.pct200), options: { color: "#ea6a28", lineWidth: 2, title: "% > 200d" } },
         ]} /> : <div className="small muted">No breadth series for this market.</div>}
       </div>
 

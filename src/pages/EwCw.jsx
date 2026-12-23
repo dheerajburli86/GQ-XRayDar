@@ -133,16 +133,16 @@ export default function EwCw({ route }) {
               <div className="card tight">
                 <b style={{ padding: "2px 6px", display: "block" }}>EW and CW, rebased to 100 ({period})</b>
                 <TvChart height={360} series={[
-                  { id: "ew", type: "line", data: lineData(view5.dates, view5.ewL), options: { color: "#2563eb", lineWidth: 2, title: "EW" } },
-                  { id: "cw", type: "line", data: lineData(view5.dates, view5.cwL), options: { color: "#14a44d", lineWidth: 2, title: "CW" } },
+                  { id: "ew", type: "line", data: lineData(view5.dates, view5.ewL), options: { color: "#2f86e8", lineWidth: 2, title: "EW" } },
+                  { id: "cw", type: "line", data: lineData(view5.dates, view5.cwL), options: { color: "var(--ink)", lineWidth: 2, title: "CW" } },
                 ]} />
               </div>
               <div className="grid g2">
                 <div className="card tight">
                   <b style={{ padding: "2px 6px", display: "block" }}>EW/CW ratio and its 6-month average</b>
                   <TvChart height={280} series={[
-                    { id: "r", type: "line", data: lineData(view5.dates, view5.ratio), options: { color: "#14a44d", lineWidth: 2, title: "EW/CW" }, priceLines: [{ price: 100, color: "#888", title: "base" }] },
-                    { id: "a", type: "line", data: lineData(view5.dates, view5.avg), options: { color: "#d97706", lineWidth: 1, lineStyle: 2, title: "6M avg" } },
+                    { id: "r", type: "line", data: lineData(view5.dates, view5.ratio), options: { color: "var(--ink)", lineWidth: 2, title: "EW/CW" }, priceLines: [{ price: 100, color: "#888", title: "base" }] },
+                    { id: "a", type: "line", data: lineData(view5.dates, view5.avg), options: { color: "#ea6a28", lineWidth: 1, lineStyle: 2, title: "6M avg" } },
                   ]} />
                 </div>
                 <div className="card tight">

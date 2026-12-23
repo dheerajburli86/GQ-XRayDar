@@ -54,7 +54,7 @@ function SectorAnalysisLive({ route }) {
     }).sort((a, b) => (b["3M"] ?? -1e9) - (a["3M"] ?? -1e9));
   }, [d.rows, mkt, by]);
   const country = MKT[mkt];
-  const heat = (name) => navigate("heatmap", country ? { cat: mkt === "US" ? "us" : "india", level: "stocks", country, sector: name } : { cat: "global", level: "stocks", sector: name });
+  const heat = (name) => navigate("heatmap", country ? { country, sector: name } : { cat: "global" });
   return (
     <div className="stack">
       <MarketBar value={mkt} options={["India", "US", "Global"].map((v) => ({ value: v, label: v }))} onChange={(v) => navigate("sectors", { ...q, m: v })} />
@@ -64,7 +64,7 @@ function SectorAnalysisLive({ route }) {
       <div className="card">
         <h3 className="tbl-title">{by === "industry" ? "Industries" : "Sectors"} by Market Cap Weighted Return</h3>
         <DataTable rows={rows} exportName={`sectors ${mkt}`} pageSize={50} onRowClick={(r) => heat(r.name)} columns={[
-          { key: "name", label: by === "industry" ? "Industry" : "Sector", value: (r) => r.name, render: (r) => <a href={href("heatmap", country ? { cat: mkt === "US" ? "us" : "india", level: "stocks", country, sector: r.name } : { cat: "global", level: "stocks", sector: r.name })} onClick={(e) => e.stopPropagation()}><b>{r.name}</b></a> },
+          { key: "name", label: by === "industry" ? "Industry" : "Sector", value: (r) => r.name, render: (r) => <a href={href("heatmap", country ? { country, sector: r.name } : { cat: "global" })} onClick={(e) => e.stopPropagation()}><b>{r.name}</b></a> },
           { key: "n", label: "Stocks", num: true, value: (r) => r.n },
           ...HS.map((h) => ({ key: h, label: h, num: true, value: (r) => r[h], render: (r) => <Pct v={r[h]} /> })),
           { key: "bull", label: "% in Uptrend (Weekly MMA)", num: true, value: (r) => r.bull, render: (r) => `${fmtNum(r.bull, 0)}%` },

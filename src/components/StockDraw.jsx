@@ -5,6 +5,7 @@ import { DRAW_TOOLS } from "../../engine/drawings.js";
 import { undoLast, clearUnlocked, alertsFor, dropAlertsFor } from "../../engine/drawingList.js";
 import { drawClickHandler, DRAW_HINTS } from "../lib/drawClick.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
+import { Ic } from "./Ic.jsx";
 
 export function useStockDraw(id) {
   const [all, setAll] = usePersistent("drawings", {});
@@ -34,7 +35,7 @@ export function StockDrawBar({ draw }) {
   const { list, tool, setTool, keep } = draw;
   return (
     <span className="row" style={{ gap: 6, alignItems: "center" }}>
-      <span className="small muted">✏️ Draw</span>
+      <span className="small muted"><Ic n="pen" /> Draw</span>
       <select className="input sm" value={tool} onChange={(e) => setTool(e.target.value)} title="Drawing tools. Drawings are saved for this stock and show in the Chart Lab too">
         <option value="none">Off</option>
         {DRAW_TOOLS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}

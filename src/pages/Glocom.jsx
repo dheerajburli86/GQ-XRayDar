@@ -17,6 +17,7 @@ import { wbName, flatName } from "../../engine/indexEngine.js";
 import { wbPlacementsOf } from "../../engine/wbClass.js";
 import { CategoryLines } from "../components/CategoryLines.jsx";
 import { GBadge, Jump, UP, DOWN, comName, BandChange } from "../components/glocomUi.jsx";
+import { Ic } from "../components/Ic.jsx";
 
 const pct01 = (v) => (v == null ? "—" : Math.round(v * 100));
 
@@ -73,10 +74,10 @@ export default function Glocom({ route }) {
         <Select label="Market" value={market} options={markets.map((k) => ({ value: k, label: label(k) }))} onChange={(v) => set({ m: v, g: undefined })} />
         <Seg value={level} options={[{ value: "industry", label: "Industries" }, { value: "sector", label: "Sectors" }, ...(market === "G" ? [{ value: "country", label: "Countries" }] : [])]} onChange={(v) => set({ lv: v, g: undefined })} />
         <Seg value={String(back)} options={BACK} onChange={(v) => set({ back: v })} />
-        {SERVER_ON && <button className="btn primary" title="The end-of-day workbook: global sectors, industries and countries, US sectors, India sectors and industries, with ranks, moves and category changes" onClick={downloadDaily}>⬇ Daily Excel</button>}
-        {SERVER_ON && <button className="btn" title="Every stored session, one row per date and group: band, rank, score, 1W / 6M / 1Y returns and percentiles, stock count" onClick={() => download(false)}>⬇ History (this market)</button>}
-        {SERVER_ON && <button className="btn" title="The same for every market and level" onClick={() => download(true)}>⬇ History (all)</button>}
-        {SERVER_ON && <button className="btn" title="One row per week since 2010 for this market: bands, ranks, returns, percentiles and each group's market-cap weighted return level. Each week uses only prices up to that week; industries are today's." onClick={() => download(false, true)}>⬇ Weekly since 2010 (this market)</button>}
+        {SERVER_ON && <button className="btn primary" title="The end-of-day workbook: global sectors, industries and countries, US sectors, India sectors and industries, with ranks, moves and category changes" onClick={downloadDaily}><Ic n="down" /> Daily Excel</button>}
+        {SERVER_ON && <button className="btn" title="Every stored session, one row per date and group: band, rank, score, 1W / 6M / 1Y returns and percentiles, stock count" onClick={() => download(false)}><Ic n="down" /> History (this market)</button>}
+        {SERVER_ON && <button className="btn" title="The same for every market and level" onClick={() => download(true)}><Ic n="down" /> History (all)</button>}
+        {SERVER_ON && <button className="btn" title="One row per week since 2010 for this market: bands, ranks, returns, percentiles and each group's market-cap weighted return level. Each week uses only prices up to that week; industries are today's." onClick={() => download(false, true)}><Ic n="down" /> Weekly since 2010 (this market)</button>}
       </PageHead>
       {dl && <div className="note small">{dl}</div>}
       {loading ? <Loading /> : !hist ? <Empty>No GLOCOM history yet for this market. It is written by the nightly engine run.</Empty> : (
@@ -156,7 +157,7 @@ function GroupDetail({ hist, name, market, level, rows, onClose }) {
     api("GET", `/api/glocom-group-history?scope=${encodeURIComponent(scope)}&group=${encodeURIComponent(name)}`).then((r) => { if (live) setWk(r); }).catch((e) => { if (live) setWkErr(e.message); });
     return () => { live = false; };
   }, [market, level, name]);
-  const wkSeries = useMemo(() => (wk ? [{ id: "lvl", name: `${name} (market-cap weighted, 100 = first week)`, type: "line", data: wk.dates.map((t, i) => (wk.level[i] == null ? null : { time: t, value: wk.level[i] })).filter(Boolean), options: { color: "#16a34a", lineWidth: 2 } }] : []), [wk, name]);
+  const wkSeries = useMemo(() => (wk ? [{ id: "lvl", name: `${name} (market-cap weighted, 100 = first week)`, type: "line", data: wk.dates.map((t, i) => (wk.level[i] == null ? null : { time: t, value: wk.level[i] })).filter(Boolean), options: { color: "var(--ink)", lineWidth: 2 } }] : []), [wk, name]);
   const stocks = useMemo(() => rows.filter((r) => (r.sec.assetClass || "Stock") === "Stock" && (market === "C:India GQ" ? r.sec.country === "India" && wbPlacementsOf(r.sec).some(([s, i]) => (level === "industry" ? flatName(i) : wbName(s)) === name)
     : (market === "G" || r.sec.country === market.slice(2)) && (level === "industry" ? r.sec.industryGroup : level === "country" ? r.sec.country : r.sec.sector) === name)), [rows, market, level, name]);
   return (

@@ -3,6 +3,7 @@ import { isHidden } from "../lib/features.js";
 import { useEffect, useState } from "react";
 import { href } from "../lib/router.js";
 import { fmtPct, signClass } from "../lib/format.js";
+import { Ic } from "./Ic.jsx";
 
 export function Seg({ value, options, onChange, title }) {
   return (
@@ -56,16 +57,15 @@ export function Tabs({ tabs, value, onChange }) {
 
 /**
  * The active market, always shown at the top of a market page with one-click switching (Shankar Sir, Dec 2026:
- * "never default silently to India"). options: [{ value, label }]; flags are added for India / US / Global.
+ * "never default silently to India"). options: [{ value, label }].
  */
-const FLAG = { India: "🇮🇳", US: "🇺🇸", "United States": "🇺🇸", Global: "🌐" };
 export function MarketBar({ value, options, onChange, extra }) {
   const cur = options.find((o) => o.value === value);
   return (
     <div className="market-bar" data-html2canvas-ignore>
       <span className="mb-label">Market</span>
-      <span className="mb-now">{FLAG[cur?.label] || "◎"} {cur?.label || value || "—"}</span>
-      <div className="seg mb-seg">{options.map((o) => <button key={o.value} className={o.value === value ? "on" : ""} onClick={() => onChange(o.value)}>{FLAG[o.label] ? `${FLAG[o.label]} ` : ""}{o.label}</button>)}</div>
+      <span className="mb-now">{cur?.label || value || "—"}</span>
+      <div className="seg mb-seg">{options.map((o) => <button key={o.value} className={o.value === value ? "on" : ""} onClick={() => onChange(o.value)}>{o.label}</button>)}</div>
       {extra}
     </div>
   );
@@ -104,7 +104,7 @@ export function StockLink({ sec, children }) {
       {m && (
         <div className="sl-menu" style={{ left: Math.min(m.x, window.innerWidth - 170), top: Math.min(m.y, window.innerHeight - 250) }} onClick={(e) => e.stopPropagation()}>
           <div className="sl-head">{sec.symbol}</div>
-          <a href="#" onClick={(e) => { e.preventDefault(); setM(null); window.dispatchEvent(new CustomEvent("gqta-quicklook", { detail: { id: String(sec.id), tab: "tech" } })); }}>🔍 Quick look (stay here)</a>
+          <a href="#" onClick={(e) => { e.preventDefault(); setM(null); window.dispatchEvent(new CustomEvent("gqta-quicklook", { detail: { id: String(sec.id), tab: "tech" } })); }}><Ic n="search" /> Quick look (stay here)</a>
           {STOCK_SCREENS.filter(([, path]) => !isHidden(path("x").split("/").slice(0, 2).join("/"))).map(([label, path]) => <a key={label} href={href(path(sec.id))} onClick={() => setM(null)}>{label}</a>)}
         </div>
       )}

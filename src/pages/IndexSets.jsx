@@ -28,7 +28,7 @@ export default function IndexSets() {
     const last = ser.close[n - 1];
     return { last, d1: last / ser.close[n - 2] - 1, m1: last / at(30) - 1, y1: last / at(365) - 1, all: last / ser.close[0] - 1 };
   }, [ser]);
-  const series = ser?.dates?.length ? [{ id: "set", type: "line", data: ser.dates.map((d, i) => ({ time: d, value: ser.close[i] })), options: { color: "#16a34a", lineWidth: 2, title: cur?.code } }] : [];
+  const series = ser?.dates?.length ? [{ id: "set", type: "line", data: ser.dates.map((d, i) => ({ time: d, value: ser.close[i] })), options: { color: "var(--ink)", lineWidth: 2, title: cur?.code } }] : [];
   const chartHref = cur ? href(`chart/${encodeURIComponent(encodeRef({ kind: "x", key: cur.symbol }))}`) : "#";
 
   if (loading) return <Loading what="index sets" />;

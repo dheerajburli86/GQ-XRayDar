@@ -24,6 +24,7 @@ import { secRankCmp } from "../../engine/turnover.js";
 import { fmtNum, signClass } from "../lib/format.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
 import { localToday as today } from "../lib/today.js";
+import { Ic } from "../components/Ic.jsx";
 
 const fr = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : ""}${(v * 100).toFixed(2)}%`);
 const F = ({ v }) => <span className={signClass(v)}>{fr(v)}</span>;
@@ -180,7 +181,7 @@ export default function Watchlists() {
         <button className="btn sm primary" onClick={create} title="Add another watchlist: there is no limit on how many you keep">＋ New watchlist</button>
         {wl && <ShareButton sourceKey="watchlists" item={cur} title={wl.name} />}
         {wl && <button className="btn sm" onClick={rename}>Rename</button>}
-        {wl && <button className="btn sm ghost" onClick={del} title="Delete this list">🗑</button>}
+        {wl && <button className="btn sm ghost" onClick={del} title="Delete this list"><Ic n="trash" /></button>}
       </PageHead>
       {!wl ? <div className="note">Create a list to start. Lists feed the alerts, the custom backtest, the workspace and BRP.</div> : (
         <>
@@ -192,7 +193,7 @@ export default function Watchlists() {
               <button className="btn sm" onClick={newSection}>+ Section</button>
               <button className="btn sm" disabled={!rows.length} onClick={openBrp} title="All stocks on one chart from the date the first one was added (BRP)">Open in BRP</button>
               <button className="btn sm" disabled={!rows.length} onClick={exportCsv}>Export CSV</button>
-              <button className={`btn sm${showAlerts ? " primary" : ""}`} title="Telegram / phone alerts for every stock on this list: big daily move, target, stop, 52-week high or low" onClick={() => setShowAlerts((x) => !x)}>🔔 Alerts{(Array.isArray(alertRules) ? alertRules : []).some((r) => r.kind === "watchlist" && r.watchlistId === cur && r.enabled !== false) ? " (on)" : ""}</button>
+              <button className={`btn sm${showAlerts ? " primary" : ""}`} title="Telegram / phone alerts for every stock on this list: big daily move, target, stop, 52-week high or low" onClick={() => setShowAlerts((x) => !x)}><Ic n="bell" /> Alerts{(Array.isArray(alertRules) ? alertRules : []).some((r) => r.kind === "watchlist" && r.watchlistId === cur && r.enabled !== false) ? " (on)" : ""}</button>
               <Select label="Group by" value={group} options={GROUPS} onChange={(g) => setPrefs({ ...(prefs || {}), group: g })} />
             </div>
             {showAlerts && <WatchlistAlertPanel wlId={cur} wlName={wl.name} compact />}

@@ -111,7 +111,7 @@ function Fx() {
         columns={[{ key: "c", label: "Currency", value: (r) => r.currency }, { key: "s", label: "Source", value: (r) => r.source }, { key: "l", label: "USD per unit", num: true, value: (r) => r.latest },
           { key: "e", label: "Estimated", value: (r) => r.estimated, render: (r) => (r.estimated ? <Badge kind="a">estimated</Badge> : <Badge kind="g">history</Badge>) },
           { key: "st", label: "Stale days", num: true, value: (r) => r.staleDays }, { key: "mx", label: "Longest gap", num: true, value: (r) => r.maxStale }]} />
-      <div className="card tight">{series ? <><div className="small muted" style={{ padding: 4 }}>{ccy}: USD per 1 {ccy}, as used by the index engine</div><TvChart height={300} series={[{ type: "line", data: lineData(series.dates, series.rate), options: { color: "#14a44d", lineWidth: 2 } }]} /></> : <div className="empty">Select a currency</div>}</div>
+      <div className="card tight">{series ? <><div className="small muted" style={{ padding: 4 }}>{ccy}: USD per 1 {ccy}, as used by the index engine</div><TvChart height={300} series={[{ type: "line", data: lineData(series.dates, series.rate), options: { color: "var(--ink)", lineWidth: 2 } }]} /></> : <div className="empty">Select a currency</div>}</div>
     </div>
   );
 }

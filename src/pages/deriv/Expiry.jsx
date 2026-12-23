@@ -81,7 +81,7 @@ function WarRoom({ chain, hist }) {
           <XYChart height={240} series={[{ name: "Straddle", type: "line", color: "#7c3aed", points: decay }]} xLabel="days to expiry" /></div>
       </div>
       {drift.length > 1 && <div className="card"><div className="h3">Max pain drift for {ex.expiry}</div>
-        <TvChart height={200} series={[{ id: "mp", type: "line", data: lineData(drift.map((h) => h.date), drift.map((h) => h.maxPain)), options: { color: "#d97706", title: "max pain" } }, { id: "s", type: "line", data: lineData(drift.map((h) => h.date), drift.map((h) => h.spot)), options: { color: "#64748b", title: "spot" } }]} /></div>}
+        <TvChart height={200} series={[{ id: "mp", type: "line", data: lineData(drift.map((h) => h.date), drift.map((h) => h.maxPain)), options: { color: "#ea6a28", title: "max pain" } }, { id: "s", type: "line", data: lineData(drift.map((h) => h.date), drift.map((h) => h.spot)), options: { color: "#64748b", title: "spot" } }]} /></div>}
     </div>
   );
 }

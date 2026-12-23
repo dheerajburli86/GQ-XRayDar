@@ -1,6 +1,10 @@
 // Home widgets: each person builds their own start screen from widgets (index / stock levels, news, a watchlist, top
 // movers, page shortcuts). Saved as the synced doc `home.layout`, so it follows the person to every device.
 // Someone who only wants Nifty 50 and Bank Nifty levels keeps exactly that; nothing here opens a page by itself.
+import { NavIcon } from "./NavIcon.jsx";
+import { Search } from "lucide-react";
+import { useAccount } from "./Account.jsx";
+import { openGuide, greeting, firstName } from "../lib/guide/bus.js";
 import { SignalsWidget } from "./SignalCards.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAsync } from "../lib/useAsync.js";
@@ -65,19 +69,19 @@ function findSec(d, symbol, country) {
 const refOf = (d, symbol, country) => { const s = findSec(d, symbol, country); return s ? `s:${s.id}` : null; };
 
 export const WIDGETS = {
-  levels: { label: "Index & stock levels", icon: "▤", desc: "Big numbers for the instruments you pick" },
-  news: { label: "Economic news", icon: "📰", desc: "Headlines, a new edition every hour; page back through earlier hours and days" },
-  watchlist: { label: "Watchlist", icon: "☰", desc: "One of your lists with prices and day change" },
-  movers: { label: "Top movers", icon: "⇅", desc: "Biggest gainers and losers of one market" },
-  signals: { label: "Daily Signals", icon: "⚡", desc: "New highs, breakouts, strong results and other events in the latest data" },
-  shortcuts: { label: "Shortcuts", icon: "★", desc: "Your favourite pages, one click away" },
-  portfolio: { label: "Portfolio", icon: "💼", desc: "Value, today's change and the biggest holdings of one portfolio" },
-  pfperf: { label: "Portfolio Performance", icon: "📊", desc: "Market value, daily and open P/L, benchmark and every holding, like a broker app" },
-  chat: { label: "GQ Chat", icon: "💬", desc: "Unread messages and your latest conversations" },
-  xasset: { label: "Cross Asset Comparison", icon: "⊕", desc: "Equities, bonds, commodities, currencies and crypto as coloured tiles" },
-  heatmap: { label: "Market Heatmap", icon: "▦", desc: "The sectors of one market as coloured tiles, for today or a longer period" },
-  charts: { label: "Price Charts", icon: "📈", desc: "One to four small price charts side by side" },
-  funds: { label: "Funds", icon: "◴", desc: "Best-performing ETFs; mutual funds coming soon" },
+  levels: { label: "Index & stock levels", desc: "Big numbers for the instruments you pick" },
+  news: { label: "Economic news", desc: "Headlines, a new edition every hour; page back through earlier hours and days" },
+  watchlist: { label: "Watchlist", desc: "One of your lists with prices and day change" },
+  movers: { label: "Top movers", desc: "Biggest gainers and losers of one market" },
+  signals: { label: "Daily Signals", desc: "New highs, breakouts, strong results and other events in the latest data" },
+  shortcuts: { label: "Shortcuts", desc: "Your favourite pages, one click away" },
+  portfolio: { label: "Portfolio", desc: "Value, today's change and the biggest holdings of one portfolio" },
+  pfperf: { label: "Portfolio Performance", desc: "Market value, daily and open P/L, benchmark and every holding, like a broker app" },
+  chat: { label: "GQ Chat", desc: "Unread messages and your latest conversations" },
+  xasset: { label: "Cross Asset Comparison", desc: "Equities, bonds, commodities, currencies and crypto as coloured tiles" },
+  heatmap: { label: "Market Heatmap", desc: "The sectors of one market as coloured tiles, for today or a longer period" },
+  charts: { label: "Price Charts", desc: "One to four small price charts side by side" },
+  funds: { label: "Funds", desc: "Best-performing ETFs; mutual funds coming soon" },
 };
 
 export function presetLayout(d, name) {
@@ -242,7 +246,7 @@ function ShortcutsWidget({ w, set, edit }) {
       <div className="shortcut-grid">
         {pages.filter((p) => !isHidden(String(p).split("?")[0])).map((p) => (
           <a key={p} className="shortcut" href={edit ? undefined : href(p)}>
-            <span className="sc-ic">{icon(p)}</span><span>{pageLabel(p)}</span>
+            <span className="sc-ic"><NavIcon k={p} fallback={icon(p)} /></span><span>{pageLabel(p)}</span>
             {edit && <button className="lvl-x" onClick={(e) => { e.preventDefault(); set({ pages: pages.filter((x) => x !== p) }); }}>✕</button>}
           </a>))}
       </div>
@@ -505,7 +509,7 @@ function HeatmapWidget({ w, set }) {
       x.n += 1; x.sum += v; x.up += v > 0 ? 1 : 0; g.set(r.sec.sector, x);
     }
     return [...g].map(([name, x]) => { const avg = x.sum / x.n; return { key: name, label: name, size: x.n, color: divergingColor(avg, h === "1D" ? 2.5 : h === "1W" ? 5 : 12), sub: fmtPct(avg, 2),
-      title: name, onClick: () => navigate("heatmap", { level: "stocks", country, sector: name, h: h === "1D" ? "1D" : undefined }), tip: [["Average return", fmtPct(avg, 2)], ["Stocks up", `${x.up} of ${x.n}`]] }; });
+      title: name, onClick: () => navigate("heatmap", { country, sector: name }), tip: [["Average return", fmtPct(avg, 2)], ["Stocks up", `${x.up} of ${x.n}`]] }; });
   }, [d.rows, country, h, live]);
   return (
     <>
@@ -571,7 +575,7 @@ function FundsWidget({ w, set }) {
 }
 
 const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, signals: SignalsWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, pfperf: PfPerfWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget, launch: LaunchWidget, guide: GuideWidget };
-const META = { ...WIDGETS, launch: { label: "Shortcuts section", icon: "⚑", desc: "Central Command, Analysis Centre or User Essentials shortcuts" }, guide: { label: "Guide to Every Page", icon: "☷", desc: "Every menu item with what it is for" } };
+const META = { ...WIDGETS, launch: { label: "Shortcuts section", desc: "Central Command, Analysis Centre or User Essentials shortcuts" }, guide: { label: "What do you want to do?", desc: "Find any page, be taken there, or be shown how it works" } };
 const titleOf = (w) => w.title || (w.type === "launch" ? LAUNCH[w.section]?.[0] : null) || META[w.type]?.label || w.type;
 
 // Picking a widget and adding it are two steps: a select that added on every change turned each arrow-key press over
@@ -579,9 +583,9 @@ const titleOf = (w) => w.title || (w.type === "launch" ? LAUNCH[w.section]?.[0] 
 function AddWidget({ onAdd, present }) {
   const [t, setT] = useState("");
   const opts = [
-    ...Object.entries(WIDGETS).filter(([k]) => !(k === "funds" && isHidden("etfperf"))).map(([k, v]) => [k, `${v.icon} ${v.label}`]),
-    ...Object.entries(LAUNCH).filter(([k]) => !present.has(`launch-${k}`)).map(([k, [lab]]) => [`launch:${k}`, `⚑ ${lab} shortcuts`]),
-    ...(present.has("guide") ? [] : [["guide", "☷ Guide to Every Page"]]),
+    ...Object.entries(WIDGETS).filter(([k]) => !(k === "funds" && isHidden("etfperf"))).map(([k, v]) => [k, v.label]),
+    ...Object.entries(LAUNCH).filter(([k]) => !present.has(`launch-${k}`)).map(([k, [lab]]) => [`launch:${k}`, `${lab} shortcuts`]),
+    ...(present.has("guide") ? [] : [["guide", "Guide to Every Page"]]),
   ];
   return (
     <span className="row" style={{ gap: 4 }}>
@@ -601,6 +605,9 @@ const PRESETS = [["minimal", "Only Nifty 50 + Bank Nifty levels"], ["india", "In
 
 export function HomeBoard() {
   const d = useData();
+  const who = firstName(useAccount().me);
+  const [clock, setClock] = useState(() => new Date()); // the greeting changes at noon and at five while the page stays open
+  useEffect(() => { const t = setInterval(() => setClock(new Date()), 60_000); return () => clearInterval(t); }, []);
   const [layout, setLayout] = usePersistent("home.layout", null);
   const [launch0] = usePersistent("home.launch", DEFAULT_LAUNCH);
   const [guide0] = usePersistent("home.guide", true);
@@ -663,7 +670,7 @@ export function HomeBoard() {
     return (
       <div key={w.id} data-hw={w.id} className={`card home-w type-${w.type} ${edit ? "editing" : ""} ${w.g.w < 8 || phone ? "narrow" : ""}`}>
         <div className="home-w-head" title={locked ? "" : "Drag anywhere on the widget to move it; drag any edge or corner to resize"}>
-          <span className="home-w-title"><span className="hw-grip" aria-hidden>⋮⋮</span><span className="hw-ic">{meta.icon}</span>
+          <span className="home-w-title"><span className="hw-grip" aria-hidden>⋮⋮</span>
             {edit ? <input className="hw-title-in" value={w.title ?? titleOf(w)} onChange={(e) => setW(w.id, { title: e.target.value })} aria-label="Widget title" /> : <span className="hw-t">{titleOf(w)}</span>}
             <button {...helpIconProps({ ...help, title: titleOf(w) })}>ⓘ</button></span>
           <span className="row hw-tools" style={{ gap: 2 }}>
@@ -678,9 +685,12 @@ export function HomeBoard() {
 
   return (
     <section className={`home-board density-${density}`}>
+      <div className="hero" data-nohelp data-notitle>
+        <h1>{greeting(clock)}{who ? `, ${who}` : ""}</h1>
+        <button className="hero-ask" onClick={() => openGuide()}><Search size={18} aria-hidden /><span>What do you want to work on?</span><kbd className="kbd">?</kbd></button>
+      </div>
       <div className="home-bar">
-        <button className={`btn sm ${edit ? "primary" : ""}`} onClick={() => setEdit(!edit)} aria-expanded={edit}>{edit ? "✓ Done" : "✎ Customise"}</button>
-        {!edit && <span className="small muted">Drag a header to move a widget; drag any edge or corner to resize it.</span>}
+        <button className={`btn sm ${edit ? "primary" : ""}`} onClick={() => setEdit(!edit)} aria-expanded={edit}>{edit ? "Done" : "Customise"}</button>
       </div>
       {edit && (
         <div className="card home-custom">
@@ -698,7 +708,7 @@ export function HomeBoard() {
               </select></span>
             <div className="seg" title="Pack: widgets slide up to fill gaps. Free: each stays exactly where you drop it.">{[["up", "Pack"], ["free", "Free"]].map(([k, l]) => <button key={k} className={pack === k ? "on" : ""} onClick={() => setLayout({ ...lay, v: 2, pack: k })}>{l}</button>)}</div>
             <div className="seg" title="Space between and inside widgets">{[["compact", "Compact"], ["comfortable", "Roomy"]].map(([k, l]) => <button key={k} className={density === k ? "on" : ""} onClick={() => setLayout({ ...lay, v: 2, density: k })}>{l}</button>)}</div>
-            <button className={`btn sm ${locked ? "primary" : ""}`} onClick={() => setLayout({ ...lay, v: 2, locked: !locked })} title="Stop widgets moving or resizing by accident">{locked ? "🔒 Locked" : "🔓 Lock layout"}</button>
+            <button className={`btn sm ${locked ? "primary" : ""}`} onClick={() => setLayout({ ...lay, v: 2, locked: !locked })} title="Stop widgets moving or resizing by accident">{locked ? "Locked" : "🔓 Lock layout"}</button>
           </div>
           <div className="small muted" style={{ marginTop: 6 }}>Your layout is saved to your account and follows you to every device. Edit a title by typing in it; ✕ removes a widget.</div>
         </div>

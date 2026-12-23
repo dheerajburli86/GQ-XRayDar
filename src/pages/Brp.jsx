@@ -19,6 +19,7 @@ import { secRankCmp } from "../../engine/turnover.js";
 import { fmtNum } from "../lib/format.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
 import { localToday as today } from "../lib/today.js";
+import { Ic } from "../components/Ic.jsx";
 
 export const BRP_MAX = 30;
 const SEP = "~";
@@ -218,9 +219,9 @@ export default function Brp({ route }) {
         <Select label="Saved" value={curId || ""} allowEmpty="—" options={savedList.map((s) => ({ value: s.id, label: `${s.name} (${(s.refs || []).length})` }))} onChange={openBasket} />
         <input placeholder={cur ? `Save as (${cur.name})` : "Name this basket"} value={name} onChange={(e) => setName(e.target.value)} style={{ width: 160 }} />
         <button className="btn sm primary" disabled={!refs.length} onClick={saveBasket}>Save</button>
-        {cur && <button className="btn sm ghost" onClick={deleteBasket} title="Delete this saved basket">🗑</button>}
+        {cur && <button className="btn sm ghost" onClick={deleteBasket} title="Delete this saved basket"><Ic n="trash" /></button>}
         {cur && <ShareButton sourceKey="brp.baskets" item={cur.id} title={cur.name} />}
-        <button className="btn sm" disabled={!refs.length} onClick={copyLink} title="Copy a link to exactly this chart">🔗 Link</button>
+        <button className="btn sm" disabled={!refs.length} onClick={copyLink} title="Copy a link to exactly this chart"><Ic n="link" /> Link</button>
       </PageHead>
 
       <div className="card stack" style={{ gap: 8 }}>

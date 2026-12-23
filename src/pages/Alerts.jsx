@@ -31,6 +31,7 @@ import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
 import { WatchlistAlertsTab } from "../components/WatchlistAlerts.jsx";
 import { AlertBotsPanel } from "../components/AlertBots.jsx";
 import { RULE_HELP, TEMPLATE_HELP, DERIV_HELP, ALERT_TAB_HELP } from "../lib/help/alertHelp.js";
+import { Ic } from "../components/Ic.jsx";
 
 const TFL = { D: "daily", W: "weekly", M: "monthly" };
 
@@ -226,7 +227,7 @@ function IndicatorAlerts({ rules, all, setRules, wls }) {
                 <tr key={r.id} style={{ opacity: r.enabled === false ? 0.55 : 1 }}>
                   <td><Check checked={r.enabled !== false} onChange={(v) => toggle(r.id, v)} /></td>
                   <td title={RULE_HELP[r.rule] || ""}>{RULES[r.rule] ? describeRule(r.rule, r.params) : r.rule} {RULE_HELP[r.rule] && <span className="help-dot" aria-label={RULE_HELP[r.rule]}>ⓘ</span>}{r.source === "telegram" && <Badge>from Telegram</Badge>}</td>
-                  <td>{r.target?.instrumentId ? <StockLink sec={d.secById.get(r.target.instrumentId)} /> : <span>☰ {wls[r.target?.watchlistId]?.name || r.target?.watchlistName || "deleted list"} ({ids(r).length})</span>}</td>
+                  <td>{r.target?.instrumentId ? <StockLink sec={d.secById.get(r.target.instrumentId)} /> : <span><Ic n="list" /> {wls[r.target?.watchlistId]?.name || r.target?.watchlistName || "deleted list"} ({ids(r).length})</span>}</td>
                   <td>{TFL[r.tf || "D"]}</td>
                   <td className="small">{!c ? <span className="muted">—</span> : fired.length ? <span className="pos">fired on the latest candle: {fired.map((x) => d.secById.get(x.id)?.symbol).join(", ")}</span> : holding.length ? <span>condition true for {holding.map((x) => d.secById.get(x.id)?.symbol).slice(0, 8).join(", ")}{holding.length > 8 ? "…" : ""}</span> : <span className="muted">not true now</span>}</td>
                   <td><span className="row" style={{ gap: 4 }}><ShareButton sourceKey="alerts.rules" item={r.id} title={RULES[r.rule] ? describeRule(r.rule, r.params) : r.rule} label="" /><button className="btn sm ghost" onClick={() => setRules(all.filter((x) => x.id !== r.id))}>✕</button></span></td>

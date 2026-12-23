@@ -66,7 +66,7 @@ function Rankings({ rows }) {
     <div className="card">
       <Seg value={k} onChange={setK} options={Object.entries(BUILDUP).map(([key, v]) => ({ value: key, label: `${v.label} (${counts[key] || 0})`, title: v.read }))} />
       <p className="small muted">{BUILDUP[k].read} Open interest does not show who opened a position.</p>
-      <DataTable rows={list} exportName={`fo-${k}`} pageSize={30} columns={[
+      <DataTable rows={list} title={BUILDUP[k].label} exportName={`fo-${k}`} pageSize={30} columns={[
         { key: "und", label: "Underlying", value: (r) => r.und, render: (r) => undLink(r) },
         { key: "sec", label: "Sector", value: (r) => r.sec?.sector || (r.kind === "index" ? "Index" : "—") },
         { key: "chg", label: "Price 1D", num: true, value: (r) => r.s.fut?.pxChg ?? r.s.spotChg, render: (r) => <FP v={r.s.fut?.pxChg ?? r.s.spotChg} d={2} /> },

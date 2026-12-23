@@ -19,7 +19,7 @@ export function WeinAlertButton({ sec }) {
   const add = () => setRules([...list, { id: uid(), kind: "weinstein", event: ev, toStage: null, target: { ids: [sec.id], symbol: sec.symbol }, enabled: true, createdAt: new Date().toISOString(), name: `${sec.symbol}: ${describeWeinRule({ event: ev })}` }]);
   return (
     <span className="row" style={{ gap: 6 }}>
-      <Select label="🔔 Alert me on" value={ev} options={EVENTS} onChange={setEv} />
+      <Select label="Alert me on" value={ev} options={EVENTS} onChange={setEv} />
       <button className="btn sm" disabled={has} onClick={add}>{has ? "✓ Alert set" : "Add alert"}</button>
     </span>
   );

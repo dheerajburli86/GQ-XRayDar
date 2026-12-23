@@ -23,6 +23,7 @@ import { useChartKeys } from "../lib/chartKeys.js";
 import { rowRankCmp } from "../../engine/turnover.js";
 import { ShareButton } from "../components/Share.jsx";
 import { localToday } from "../lib/today.js";
+import { Ic } from "../components/Ic.jsx";
 
 const newPanel = (inst) => ({ id: uid(), inst, tf: "D", base: "price", adds: [], bench: { kind: "index", key: "CW|USD|G", label: "Global CW (USD)" } });
 
@@ -222,7 +223,7 @@ function ChartPanel({ p, onChange, onRemove, sync, onMove, canLeft, canRight }) 
         <div className="row">
           <button className="btn sm ghost" disabled={!canLeft} onClick={() => onMove(-1)} title="Move this chart one place back">◂</button>
           <button className="btn sm ghost" disabled={!canRight} onClick={() => onMove(1)} title="Move this chart one place on">▸</button>
-          <button className="btn sm ghost" onClick={() => setBig(true)} title="Open this chart full screen">⤢</button>
+          <button className="btn sm ghost" onClick={() => setBig(true)} title="Open this chart full screen"><Ic n="max" /></button>
           <button className="btn sm ghost" onClick={onRemove} title="Remove panel">✕</button>
         </div>
       </div>

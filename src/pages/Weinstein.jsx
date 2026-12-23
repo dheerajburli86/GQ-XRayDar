@@ -16,6 +16,7 @@ import { loadInstrument, defaultBenchmark } from "../lib/series.js";
 import { FIELD } from "../../engine/fields.js";
 import { rowRankCmp } from "../../engine/turnover.js";
 import { weinstein, packWeinstein, topDown, WEINSTEIN_DEFAULTS, STAGE_INFO, REGIMES } from "../../engine/weinstein.js";
+import { Ic } from "../components/Ic.jsx";
 
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 const sgn = (v, d = 2) => (num(v) ? `${v > 0 ? "+" : ""}${v.toFixed(d)}` : "—");
@@ -257,8 +258,8 @@ function Method() {
       <div className="card"><h3>Use It Outside the Dashboard</h3>
         <div className="small muted" style={{ marginBottom: 6 }}>The same rules as this page, as files (the guide's tweak 3 and its Python engine). Checked against the dashboard's own engine on the same prices: identical stages, Mansfield RS and signals.</div>
         <div className="row wrap" style={{ gap: 8 }}>
-          <a className="btn sm" href="/weinstein/weinstein_stage_mrs_v5.pine" download>⤓ TradingView Pine Script v5 (weinstein_stage_mrs_v5.pine)</a>
-          <a className="btn sm" href="/weinstein/weinstein_stage_rs.py" download>⤓ Python module (weinstein_stage_rs.py)</a>
+          <a className="btn sm" href="/weinstein/weinstein_stage_mrs_v5.pine" download><Ic n="down" /> TradingView Pine Script v5 (weinstein_stage_mrs_v5.pine)</a>
+          <a className="btn sm" href="/weinstein/weinstein_stage_rs.py" download><Ic n="down" /> Python module (weinstein_stage_rs.py)</a>
         </div>
         <div className="small muted" style={{ marginTop: 6 }}>Pine Script: open a weekly chart in TradingView, Pine Editor, paste, Add to chart; set the benchmark (BSE:BSE500, NSE:NIFTY, AMEX:SPY ...). Python: needs pandas and numpy; <code>analyze(stock_df, market_df, sector_df)</code> for one stock, <code>rank_universe(...)</code> for the ranking protocol.</div>
       </div>

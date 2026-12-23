@@ -4,6 +4,7 @@
 import { useRef, useState } from "react";
 import { runOutcomeStudy, answers, sweepRows } from "../../engine/glocomOutcomes.js";
 import { exportCsv } from "../lib/exporters.js";
+import { Ic } from "./Ic.jsx";
 
 const cache = new Map();
 
@@ -36,7 +37,7 @@ export default function GlocomOutcomes({ uk, ukLabel, members, bench, cost, rf }
             { label: "CAGR", value: (r) => r.cagr }, { label: "Sharpe", value: (r) => r.sharpe }, { label: "Max drawdown", value: (r) => r.maxDrawdown }, { label: "Volatility", value: (r) => r.volatility },
             { label: "CAGR minus benchmark", value: (r) => r.cagrMinusBenchmark }, { label: "Total return", value: (r) => r.totalReturn }, { label: "Turnover / yr", value: (r) => r.turnover },
             { label: "Sharpe 1st half", value: (r) => r.sharpeFirstHalf }, { label: "Sharpe 2nd half", value: (r) => r.sharpeSecondHalf },
-          ], sweepRows(study))}>⬇ CSV (every weight combination)</button>}
+          ], sweepRows(study))}><Ic n="down" /> CSV (every weight combination)</button>}
         </div>
       </div>
       <p className="legend-note">Runs all three portfolios, weekly and monthly, on <b>{ukLabel}</b>, then tries every split of the category weights in steps of 10% (each category at least 10%). One window for every run, {cost} bp cost per unit traded. {prog ? "" : "Takes a few seconds."}</p>

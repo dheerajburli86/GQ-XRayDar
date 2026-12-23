@@ -4,6 +4,7 @@
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import "../styles.css";
+import "../theme.css";
 import { resolveTheme } from "../lib/theme.js";
 import { AccountProvider, AccountMenu, useAccount } from "../components/Account.jsx";
 import { ErrorBoundary } from "../components/ErrorBoundary.jsx";
@@ -30,6 +31,7 @@ function ChatShell() {
   );
 }
 
+import("../lib/fonts.js").then((m) => m.applyFont(m.savedFont()));
 import("../lib/fontSize.js").then((m) => m.applyFontSize());
 document.documentElement.dataset.theme = resolveTheme((() => { try { return JSON.parse(localStorage.getItem("gqta.v1.chat.theme")) || "dark"; } catch { return "dark"; } })());
 createRoot(document.getElementById("root")).render(<StrictMode><ErrorBoundary title="GQ Chat hit a problem"><AccountProvider><ChatShell /></AccountProvider></ErrorBoundary></StrictMode>);

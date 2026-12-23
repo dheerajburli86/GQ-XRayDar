@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useIndSettings, START, COLOR_LABELS } from "../lib/indSettings.js";
 import { MA_KINDS } from "../../engine/studies.js";
 import { ShareButton } from "./Share.jsx";
+import { Ic } from "./Ic.jsx";
 
 const PALETTE = ["#22d3ee", "#14a44d", "#d97706", "#a78bfa", "#f472b6", "#facc15", "#ef4444", "#e5e7eb"];
 
@@ -119,7 +120,7 @@ export function IndicatorSettingsButton({ only = null }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className={`btn sm ${open ? "primary" : ""}`} onClick={() => setOpen(!open)} title="Periods, colours and levels of every line on the charts">⚙ Settings</button>
+      <button className={`btn sm ${open ? "primary" : ""}`} onClick={() => setOpen(!open)} title="Periods, colours and levels of every line on the charts"><Ic n="gear" /> Settings</button>
       {open && <div style={{ flexBasis: "100%" }}><IndicatorSettingsPanel only={only} /></div>}
     </>
   );

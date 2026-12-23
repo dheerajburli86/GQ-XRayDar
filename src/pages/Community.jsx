@@ -23,6 +23,7 @@ import { CHAT_ONLY } from "../lib/chatOnly.js";
 import { BotsInRoom, MyBots } from "../components/ExtBots.jsx";
 import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, chartHref, saveCopy, fmtSize, bumpUnread } from "../lib/community.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
+import { Ic } from "../components/Ic.jsx";
 
 const KIND_LABEL = { room: "Room", board: "Board", group: "Group", dm: "Direct" };
 const POLL_MS = 3000;
@@ -44,7 +45,7 @@ function Attachment({ a, onInfo }) {
   if (a.type === "chart") {
     return (
       <div className="att card">
-        <div className="row between"><b>📈 {a.title || "Chart"}</b><a className="btn sm" href={chartHref(a)}>Open chart</a></div>
+        <div className="row between"><b><Ic n="chart" /> {a.title || "Chart"}</b><a className="btn sm" href={chartHref(a)}>Open chart</a></div>
         {a.fileId && <AuthedImage fileId={a.fileId} alt={a.title} />}
         <div className="small muted">{[a.screen && a.screen !== "chart" ? a.screen : "Chart lab", a.tf, a.cmp ? "with comparison" : null].filter(Boolean).join(" · ")}</div>
       </div>
@@ -55,7 +56,7 @@ function Attachment({ a, onInfo }) {
     return (
       <div className="att card">
         {img ? <AuthedImage fileId={a.fileId} alt={a.name} /> : null}
-        <div className="row between"><span>📄 {a.name} <span className="small muted">{a.size ? fmtSize(a.size) : ""}</span></span><button className="btn sm" onClick={() => downloadFile(a.fileId, a.name).catch((e) => onInfo(e.message))}>Download</button></div>
+        <div className="row between"><span><Ic n="file" /> {a.name} <span className="small muted">{a.size ? fmtSize(a.size) : ""}</span></span><button className="btn sm" onClick={() => downloadFile(a.fileId, a.name).catch((e) => onInfo(e.message))}>Download</button></div>
       </div>
     );
   }
@@ -63,7 +64,7 @@ function Attachment({ a, onInfo }) {
     return <ItemAttachment a={a} onInfo={onInfo} />;
   }
   if (a.type === "share") return <div className="att card row between"><span>⇪ {a.title || "Shared item"}</span><a className="btn sm" href={href("community", { view: "shared" })}>Open shared items</a></div>;
-  if (a.type === "link") return <div className="att"><a href={a.url} target={a.url.startsWith("#") ? undefined : "_blank"} rel="noopener noreferrer nofollow">🔗 {a.title || a.url}</a></div>;
+  if (a.type === "link") return <div className="att"><a href={a.url} target={a.url.startsWith("#") ? undefined : "_blank"} rel="noopener noreferrer nofollow"><Ic n="link" /> {a.title || a.url}</a></div>;
   return null;
 }
 function ItemAttachment({ a, onInfo }) {
@@ -184,7 +185,7 @@ function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onRep
           <div className="small muted ellipsis">{m.author.name}: {(m.body || "").slice(0, 160)}</div>
           <div className="small muted">{m.replies ?? 0} {m.replies === 1 ? "reply" : "replies"}</div>
         </div>
-        <button className="wa-icon" title="Delete topic" onClick={(e) => { e.stopPropagation(); onDelete(m); }}>🗑</button>
+        <button className="wa-icon" title="Delete topic" onClick={(e) => { e.stopPropagation(); onDelete(m); }}><Ic n="trash" /></button>
       </div>
     );
   }
@@ -192,7 +193,7 @@ function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onRep
   return (
     <div className={`wa-row ${mine ? "mine" : ""}`} id={`msg-${m.id}`}>
       <div className={`wa-bubble ${mine ? "mine" : m.bot ? "bot" : m.author?.ext ? "bot ext" : ""}`}>
-        {!mine && (showAuthor || m.bot || m.author?.ext) && <div className="wa-author" style={m.bot ? undefined : { color: colorOf(m.author.botId || m.author.id || m.author.name) }}>{m.bot ? "🤖 GQ Bot" : m.author?.ext ? `🔌 ${m.author.name}` : m.author.name}{m.author?.ext && <span className="wa-botlabel">bot</span>}</div>}
+        {!mine && (showAuthor || m.bot || m.author?.ext) && <div className="wa-author" style={m.bot ? undefined : { color: colorOf(m.author.botId || m.author.id || m.author.name) }}>{m.bot ? "GQ Bot" : m.author?.ext ? `🔌 ${m.author.name}` : m.author.name}{m.author?.ext && <span className="wa-botlabel">bot</span>}</div>}
         {m.replyTo && <button type="button" className="wa-quote" onClick={() => onJump?.(m.replyTo.id)}><b>{m.replyTo.bot ? "GQ Bot" : m.replyTo.author || "Message"}</b><span>{m.replyTo.body}</span></button>}
         {m.title && <div className="msg-title">{m.title}</div>}
         {m.body && <div className="wa-text">{m.bot ? <BotText text={m.body} /> : <Linkified text={m.body} />}</div>}
@@ -202,8 +203,8 @@ function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onRep
           {onReply && <button type="button" title="Reply" onClick={() => onReply(m)}>↩</button>}
           {onReact && <button type="button" title="React" onClick={() => setPicker(!picker)}>☺</button>}
           {m.body && <button type="button" title="Copy text" onClick={() => copyText(m.body).then((ok) => onInfo(ok ? "Copied." : "Could not copy."))}>⧉</button>}
-          {mine && <button type="button" title="Edit" onClick={() => onEdit(m)}>✎</button>}
-          <button type="button" title="Delete" onClick={() => onDelete(m)}>🗑</button>
+          {mine && <button type="button" title="Edit" onClick={() => onEdit(m)}><Ic n="pen" /></button>}
+          <button type="button" title="Delete" onClick={() => onDelete(m)}><Ic n="trash" /></button>
         </div>
         {picker && <div className="wa-react-pick" onMouseLeave={() => setPicker(false)}>{REACTIONS.map((e) => <button type="button" key={e} onClick={() => { setPicker(false); onReact(m, e); }}>{e}</button>)}</div>}
       </div>
@@ -339,24 +340,24 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
   const insert = (s) => { const t = taRef.current; if (!t) { setText((x) => x + s); return; } const a = t.selectionStart ?? text.length, b = t.selectionEnd ?? text.length; setText(text.slice(0, a) + s + text.slice(b)); setTimeout(() => { t.focus(); t.selectionStart = t.selectionEnd = a + s.length; }, 0); };
   return (
     <div className="wa-composer" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files?.length) onFiles(e.dataTransfer.files); }}>
-      {replyTo && <div className="wa-replybar"><div className="wa-quote"><b>{replyTo.bot ? "GQ Bot" : replyTo.author.name}</b><span>{replyTo.body || "📎 attachment"}</span></div><button className="wa-icon" onClick={onCancelReply} title="Cancel reply">✕</button></div>}
+      {replyTo && <div className="wa-replybar"><div className="wa-quote"><b>{replyTo.bot ? "GQ Bot" : replyTo.author.name}</b><span>{replyTo.body || "attachment"}</span></div><button className="wa-icon" onClick={onCancelReply} title="Cancel reply">✕</button></div>}
       {att.length > 0 && <div className="wa-atts">{att.map((a, i) => <span key={i} className="chip">{a.type === "file" ? `📄 ${a.name}` : a.type === "chart" ? `📈 ${a.title}` : `⇪ ${a.title}`}<button className="btn sm ghost" onClick={() => setAtt(att.filter((_, j) => j !== i))} aria-label="Remove">✕</button></span>)}</div>}
       {needTitle && <div className="wa-atts"><input placeholder="Topic title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} style={{ flex: 1 }} /></div>}
       <div className="wa-compose">
-        <button type="button" className="wa-icon" title="Emoji" onClick={() => setPop(pop === "emoji" ? null : "emoji")}>😊</button>
-        <button type="button" className="wa-icon" title="Attach" onClick={() => setPop(pop === "attach" ? null : "attach")}>📎</button>
+        <button type="button" className="wa-icon" title="Emoji" onClick={() => setPop(pop === "emoji" ? null : "emoji")}><Ic n="smile" /></button>
+        <button type="button" className="wa-icon" title="Attach" onClick={() => setPop(pop === "attach" ? null : "attach")}><Ic n="clip" /></button>
         <input ref={fileRef} type="file" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; setPop(null); }} />
         <textarea ref={taRef} rows={1} placeholder={needTitle ? "What do you want to discuss?" : botOn ? "Type a message · @GQBot to ask the bot" : "Type a message"} value={text}
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !needTitle) { e.preventDefault(); send(); } if (e.key === "Escape") onCancelReply?.(); }}
           onPaste={(e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); onFiles(f); } }} maxLength={8000} />
-        {botOn && !text.includes("@GQBot") && <button type="button" className="wa-icon" title="Ask GQ Bot" onClick={() => insert("@GQBot ")}>🤖</button>}
+        {botOn && !text.includes("@GQBot") && <button type="button" className="wa-icon" title="Ask GQ Bot" onClick={() => insert("@GQBot ")}><Ic n="bot" /></button>}
         {acct.me?.shareBot && !isBoard && <button type="button" className="wa-icon" title="Message to Telegram" onClick={() => setTg({ text })}><TelegramIcon size={20} /></button>}
         <button type="button" className="wa-send" onClick={send} disabled={busy} title={needTitle ? "Post topic" : "Send (Enter)"} aria-label="Send">{busy ? "…" : "➤"}</button>
         {pop === "emoji" && <div className="wa-pop"><div className="wa-emoji">{EMOJIS.map((e) => <button type="button" key={e} onClick={() => insert(e)}>{e}</button>)}</div></div>}
         {pop === "attach" && (
           <div className="wa-pop wa-menu">
-            <button type="button" onClick={() => fileRef.current?.click()}>📄 Document or picture <span className="small muted">(10 MB max)</span></button>
-            {!CHAT_ONLY && <button type="button" onClick={() => { setPop(null); setPicking("chart"); }}>📈 Chart</button>}
+            <button type="button" onClick={() => fileRef.current?.click()}><Ic n="file" /> Document or picture <span className="small muted">(10 MB max)</span></button>
+            {!CHAT_ONLY && <button type="button" onClick={() => { setPop(null); setPicking("chart"); }}><Ic n="chart" /> Chart</button>}
             {acct.me?.shareBot && !isBoard && <button type="button" onClick={() => { setPop(null); setTg({ text }); }}><TelegramIcon size={14} /> Message to Telegram <span className="small muted">(members who linked it)</span></button>}
             {!CHAT_ONLY && <button type="button" onClick={() => { setPop(null); setPicking("item"); }}>⇪ One of my items <span className="small muted">(watchlist, screen, formula…)</span></button>}
           </div>)}
@@ -456,10 +457,10 @@ function Conversation({ roomId, threadId, me, onChanged }) {
           <div className="sub">{sub}</div>
         </div>
         {!info.myRole && info.visibility === "public" && <button className="btn sm primary" onClick={async () => { await api("POST", `/api/rooms/${roomId}/join`); await reload(); onChanged(); }}>Join</button>}
-        {!isBoard && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}>🤖</button>}
-        {!isBoard && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)">🔌</button>}
-        {info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("members")} title="People">👥</button>}
-        {info.canManage && info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("settings")} title="Settings">⚙</button>}
+        {!isBoard && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}><Ic n="bot" /></button>}
+        {!isBoard && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)"><Ic n="plug" /></button>}
+        {info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("members")} title="People"><Ic n="users" /></button>}
+        {info.canManage && info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("settings")} title="Settings"><Ic n="gear" /></button>}
       </div>
       {note && <div className="wa-toast" role="status">{note}</div>}
       {isBoard && !threadId ? <BoardTopics roomId={roomId} me={me} canManage={info.canManage} onInfo={setNote} />
@@ -484,7 +485,7 @@ function BotPanel({ info, botBy, canBot, access, onClose, onChanged, onInfo }) {
   const save = (on) => act(async () => { await api("POST", `/api/rooms/${info.id}/bot`, { on, mode }); await onChanged(); onInfo(on ? "GQ Bot is in this chat." : "GQ Bot left the chat."); if (!on) onClose(); });
   const analyse = () => act(async () => { const r = await api("POST", `/api/rooms/${info.id}/bot/analyse`); if (r.posted) { onInfo("GQ Bot posted a summary in the chat."); onClose(); } else setResult(r.text); });
   return (
-    <Modal title="🤖 GQ Bot in this chat" onClose={onClose} width={560}>
+    <Modal title="GQ Bot in this chat" onClose={onClose} width={560}>
       <div className="small">{info.bot
         ? <>GQ Bot is in this chat, added by <b>{botBy}</b>. {info.bot.mode === "all" ? "It reads every message and joins in when it can help." : "It answers when someone writes @GQBot or replies to it."}</>
         : <>Add GQ Bot and it reads this chat: it answers questions about stocks, indices and markets with XRayDar's data and the web, checks figures people quote and can summarise the discussion.</>}</div>
@@ -496,7 +497,7 @@ function BotPanel({ info, botBy, canBot, access, onClose, onChanged, onInfo }) {
       {!canBot && <div className="note small">{info.kind === "room" ? "In a room, only its owner or an admin can add or change GQ Bot." : "Join this conversation to add GQ Bot."}</div>}
       {canBot && !hasAccess && !info.bot && <div className="note small">Your account does not have GQ Agent access to market data or the web yet. Ask an admin to switch it on.</div>}
       <div className="row between wrap">
-        <button className="btn" disabled={busy} onClick={analyse} title={info.bot ? "GQ Bot posts the summary in the chat" : "Only you see the summary"}>📋 Analyse this chat</button>
+        <button className="btn" disabled={busy} onClick={analyse} title={info.bot ? "GQ Bot posts the summary in the chat" : "Only you see the summary"}><Ic n="board" /> Analyse this chat</button>
         <span className="row" style={{ gap: 6 }}>
           {info.bot && canBot && <button className="btn ghost" disabled={busy} onClick={() => save(false)}>Remove GQ Bot</button>}
           {canBot && <button className="btn primary" disabled={busy || (!hasAccess && !info.bot)} onClick={() => save(true)}>{info.bot ? "Save" : "Add GQ Bot"}</button>}
@@ -541,8 +542,8 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
       {isBoard && <a className="small wa-backlink" href={href(`community/${roomId}`)}>← All topics</a>}
       {delFor && <DeleteDialog m={delFor} me={me} canManage={canManage} onChoose={doDelete} onClose={() => setDelFor(null)} />}
       <div className="wa-msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
-        {bot && <div className="wa-banner">🤖 GQ Bot is in this chat (added by {botBy}). {bot.mode === "all" ? "It reads every message and joins in when it can help." : "Write @GQBot to ask it something."}</div>}
-        <div className="wa-banner lock">🔒 Only people in this conversation can read it{bot ? ", and GQ Bot" : ""}.</div>
+        {bot && <div className="wa-banner"><Ic n="bot" /> GQ Bot is in this chat (added by {botBy}). {bot.mode === "all" ? "It reads every message and joins in when it can help." : "Write @GQBot to ask it something."}</div>}
+        <div className="wa-banner lock"><Ic n="lock" /> Only people in this conversation can read it{bot ? ", and GQ Bot" : ""}.</div>
         {err && <div className="note warn">{err}</div>}
         {!msgs ? <div className="wa-empty">Loading…</div> : !msgs.length ? <div className="wa-empty">No messages yet. Say hello 👋</div> : (
           <>
@@ -550,7 +551,7 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
             {rows}
           </>
         )}
-        {meta.botTyping && <div className="wa-typing">🤖 GQ Bot is typing…</div>}
+        {meta.botTyping && <div className="wa-typing"><Ic n="bot" /> GQ Bot is typing…</div>}
       </div>
       {canPost && <Composer roomId={roomId} isBoard={isBoard} parentId={parent} onInfo={onInfo} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} botOn={!!bot}
         onSent={(m) => { stick.current = true; setReplyTo(null); upsert(m); }} />}
@@ -703,7 +704,7 @@ function ProfileDialog({ me, profile, onClose, onSaved }) {
   );
 }
 
-const FILTERS = [["all", "All"], ["unread", "Unread"], ["dm", "Direct"], ["group", "Groups"], ["room", "Rooms"], ["board", "Boards"], ["bot", "🤖 With GQ Bot"]];
+const FILTERS = [["all", "All"], ["unread", "Unread"], ["dm", "Direct"], ["group", "Groups"], ["room", "Rooms"], ["board", "Boards"], ["bot", "With GQ Bot"]];
 export default function Community() {
   const acct = useAccount();
   const route = useRoute();
@@ -742,17 +743,17 @@ export default function Community() {
           <div className="wa-side-head">
             <span className="row" style={{ gap: 8 }}><button type="button" className="wa-me" onClick={() => setProfileOpen(true)} title="Your profile: name, @username, phone, photo"><Avatar name={acct.me.displayName || acct.me.name} id={me} size={34} photo={avatarUrl(me, myProfile?.avatarV)} /></button><b>Chats</b></span>
             <span className="row" style={{ gap: 2, position: "relative" }}>
-              <a className="wa-icon" href={href("community", { browse: "room" })} title="Browse public rooms">🌐</a>
-              <a className="wa-icon" href={href("community", { browse: "board" })} title="Browse message boards">📋</a>
+              <a className="wa-icon" href={href("community", { browse: "room" })} title="Browse public rooms"><Ic n="globe" /></a>
+              <a className="wa-icon" href={href("community", { browse: "board" })} title="Browse message boards"><Ic n="board" /></a>
               <button className="wa-icon" title="Message to Telegram" onClick={() => setTgOpen(true)}><TelegramIcon size={20} /></button>
-              <button className="wa-icon" title="My bots: connect your own bot (Grok or any other)" onClick={() => setBotsOpen(true)}>🔌</button>
-              <button className="wa-icon" title="New chat" onClick={() => setNewMenu(!newMenu)}>✎</button>
+              <button className="wa-icon" title="My bots: connect your own bot (Grok or any other)" onClick={() => setBotsOpen(true)}><Ic n="plug" /></button>
+              <button className="wa-icon" title="New chat" onClick={() => setNewMenu(!newMenu)}><Ic n="pen" /></button>
               {newMenu && <div className="wa-pop wa-menu" style={{ top: 36, right: 0, left: "auto", bottom: "auto" }} onMouseLeave={() => setNewMenu(false)}>
-                {[["tg", "✈ Message to Telegram"], ["dm", "👤 New message"], ["group", "👥 New group"], ["room", "# New room"], ["board", "📋 New board"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setNewMenu(false); if (k === "tg") setTgOpen(true); else setCreating(k); }}>{k === "tg" ? <><TelegramIcon size={14} /> Message to Telegram</> : l}</button>)}
+                {[["tg", "✈ Message to Telegram"], ["dm", "New message"], ["group", "New group"], ["room", "# New room"], ["board", "New board"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setNewMenu(false); if (k === "tg") setTgOpen(true); else setCreating(k); }}>{k === "tg" ? <><TelegramIcon size={14} /> Message to Telegram</> : l}</button>)}
               </div>}
             </span>
           </div>
-          <div className="wa-search"><span>🔍</span><input placeholder="Search chats" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
+          <div className="wa-search"><span><Ic n="search" /></span><input placeholder="Search chats" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
           <div className="wa-chips">{FILTERS.map(([k, l]) => <button key={k} type="button" className={`wa-chip ${chip === k ? "on" : ""}`} onClick={() => setChip(k)}>{l}</button>)}</div>
           <div className="wa-list">
             {!rooms ? <div className="small muted" style={{ padding: 12 }}>Loading…</div> : visible.map((r) => (
@@ -780,7 +781,7 @@ export default function Community() {
               ))}
             </div>
           ) : roomId ? <Conversation key={roomId} roomId={roomId} threadId={threadId} me={me} onChanged={refresh} />
-            : <div className="wa-empty"><div style={{ fontSize: 46 }}>💬</div><h2>{CHAT_ONLY ? "GQ Chat" : "GQ XRayDar chat"}</h2><div className="small">Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</div></div>}
+            : <div className="wa-empty"><div style={{ fontSize: 46 }}><Ic n="chat" /></div><h2>{CHAT_ONLY ? "GQ Chat" : "GQ XRayDar chat"}</h2><div className="small">Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</div></div>}
         </section>
       </div>}
       {tgOpen && <TelegramDirectDialog onClose={() => setTgOpen(false)} />}

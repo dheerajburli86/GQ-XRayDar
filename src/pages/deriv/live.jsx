@@ -168,7 +168,7 @@ export function IntradaySeries({ und }) {
   const T = pts.map((p) => chartTime(p.t));
   return (
     <div className="stack">
-      <div className="card"><div className="h3">Spot and nearest future</div><TvChart height={200} series={[{ id: "s", type: "line", data: lineData(T, pts.map((p) => p.spot)), options: { color: "#2563eb" } }, { id: "f", type: "line", data: lineData(T, pts.map((p) => p.fut)), options: { color: "#d97706" } }]} hoverNames /></div>
+      <div className="card"><div className="h3">Spot and nearest future</div><TvChart height={200} series={[{ id: "s", type: "line", data: lineData(T, pts.map((p) => p.spot)), options: { color: "#2f86e8" } }, { id: "f", type: "line", data: lineData(T, pts.map((p) => p.fut)), options: { color: "#ea6a28" } }]} hoverNames /></div>
       <div className="card"><div className="h3">PCR (OI and volume)</div><TvChart height={180} series={[{ id: "po", type: "line", data: lineData(T, pts.map((p) => p.pcrOi)), options: { color: "#16a34a" } }, { id: "pv", type: "line", data: lineData(T, pts.map((p) => p.pcrVol)), options: { color: "#94a3b8" } }]} hoverNames /></div>
       <div className="card"><div className="h3">Call vs put open interest</div><TvChart height={180} series={[{ id: "c", type: "line", data: lineData(T, pts.map((p) => p.ceOi)), options: { color: "#dc2626" } }, { id: "p", type: "line", data: lineData(T, pts.map((p) => p.peOi)), options: { color: "#16a34a" } }]} hoverNames /></div>
       <div className="card"><div className="h3">ATM implied volatility (nearest expiry, %)</div><TvChart height={160} series={[{ id: "iv", type: "line", data: lineData(T, pts.map((p) => (p.atmIv != null ? p.atmIv * 100 : null))), options: { color: "#7c3aed" } }]} /></div>

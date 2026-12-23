@@ -35,6 +35,7 @@ import { captureStack, savePng, savePdf } from "../lib/snapshot.js";
 import { tfLabel } from "../../engine/calendar.js";
 import { applyWhatIf, nextWeekday, keepWhatIf } from "../../engine/whatif.js";
 import { ANALYST_MODES, buildAnalystColumn, analystDate } from "../../engine/analyst.js";
+import { Ic } from "../components/Ic.jsx";
 
 const fmt = (v) => (v == null ? "—" : v.toFixed(2));
 
@@ -227,7 +228,7 @@ export default function StackedScreens({ route }) {
       <div key={ci} className="anl-col" onMouseDown={() => setActive(ci)}>
         <div className={`anl-head ${active === ci ? "on" : ""}`} onDoubleClick={() => !full && setFocus("both")}>
           <span>{tfLabel(col.tf)}{col.header ? `  ${fmt(col.header.close)}  [ ${col.header.chg == null ? "—" : `${col.header.chg >= 0 ? "" : "-"}${Math.abs(col.header.chg * 100).toFixed(2)}%`} ] - ${analystDate(col.header.date)}${basics}` : "  no data"}</span>
-          {!full && <button className="anl-exp" title="Full screen (both windows)" onClick={(e) => { e.stopPropagation(); setFocus("both"); }}>⤢</button>}
+          {!full && <button className="anl-exp" title="Full screen (both windows)" onClick={(e) => { e.stopPropagation(); setFocus("both"); }}><Ic n="max" /></button>}
         </div>
         {col.rows.map((row, ri) => (
           <Pane key={`${full ? "f" : ""}${ci}-${ri}`} row={row} ri={ri} last={ri === col.rows.length - 1 && !(extras[ci]?.panes?.length)} mode={mode} overlay={cfg.overlay} v={v} tf={col.tf} from={from}
@@ -310,7 +311,7 @@ export default function StackedScreens({ route }) {
         <span className="small muted">Left</span><TfPicker value={left} onChange={(tf) => setTf("left", tf)} />
         <span className="small muted">Right</span><TfPicker value={right} onChange={(tf) => setTf("right", tf)} />
         <button className={`btn sm m-only ${toolsOpen ? "primary" : ""}`} onClick={() => setToolsOpen(!toolsOpen)}>{toolsOpen ? "Hide controls ▴" : "More controls ▾"}</button>
-        {columns && <button className="btn sm primary" onClick={() => setFocus("both")} title="Both windows on the whole screen (Esc or ✕ to come back)">⤢ Full screen</button>}
+        {columns && <button className="btn sm primary" onClick={() => setFocus("both")} title="Both windows on the whole screen (Esc or ✕ to come back)"><Ic n="max" /> Full screen</button>}
       </div>
       <div className={`row anl-tools ${toolsOpen ? "" : "closed"}`} style={{ gap: 8, flexWrap: "wrap" }}>
         {toolsEls}

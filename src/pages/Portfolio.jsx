@@ -40,6 +40,7 @@ import { fmtNum, signClass } from "../lib/format.js";
 import { sizeText, sizeValue } from "../lib/etfAum.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
 import { localToday as today } from "../lib/today.js";
+import { Ic } from "../components/Ic.jsx";
 
 const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
 const SYMBOL = { INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
@@ -121,7 +122,7 @@ export default function Portfolio() {
         {pf && <ShareButton sourceKey="portfolios" item={pf.id} title={pf.name} />}
         {pf && <button className="btn sm" onClick={rename}>Rename</button>}
         {pf && (pf.txs || []).length > 0 && <button className="btn sm ghost" onClick={delAllTx} title="Delete every transaction of this portfolio in one go (asks twice)">Delete all transactions</button>}
-        {pf && <button className="btn sm ghost" onClick={del} title="Delete this portfolio (asks twice)">🗑 Delete portfolio</button>}
+        {pf && <button className="btn sm ghost" onClick={del} title="Delete this portfolio (asks twice)"><Ic n="trash" /> Delete portfolio</button>}
       </PageHead>
       {!pf ? (
         <div className="card stack">
@@ -297,7 +298,7 @@ function WatchlistSync({ pf, openRows }) {
     saveLocal("watchlists", all);
     setMsg(`Watchlist “${pf.name} (holdings)” ${prev ? "updated" : "created"} with ${ids.length} stocks.`);
   };
-  return <span className="row" style={{ gap: 4 }}><button className="btn sm" disabled={!ids.length} onClick={run} title="Create or refresh a watchlist of the open holdings (with their weights), so alerts can follow them">☰ Holdings → watchlist</button>{msg && <span className="small muted">{msg}</span>}</span>;
+  return <span className="row" style={{ gap: 4 }}><button className="btn sm" disabled={!ids.length} onClick={run} title="Create or refresh a watchlist of the open holdings (with their weights), so alerts can follow them"><Ic n="list" /> Holdings → watchlist</button>{msg && <span className="small muted">{msg}</span>}</span>;
 }
 
 // Holdings table columns. DEFAULT_COLS is the owner's sheet order (4 Dec 2026), then the remaining fields; every column can be
@@ -426,7 +427,7 @@ function CashAccount({ put, cash, base, fxAt, pf, px, pfs, setPfs }) {
           </>}
           <div className="row" style={{ gap: 6 }}>
             {!imp.done && <button className="btn sm primary" disabled={!imp.accepted?.length} onClick={doImport}>Import {imp.accepted?.length || 0}</button>}
-            {imp.rejected?.length > 0 && <button className="btn sm" onClick={() => download("cash_flows_errors.csv", rejectedCsv(imp.rejected))}>⤓ Error report</button>}
+            {imp.rejected?.length > 0 && <button className="btn sm" onClick={() => download("cash_flows_errors.csv", rejectedCsv(imp.rejected))}><Ic n="down" /> Error report</button>}
             <button className="btn sm" onClick={() => setImp(null)}>{imp.done ? "Close" : "Cancel"}</button>
           </div>
         </div>
@@ -481,7 +482,7 @@ function Holdings({ rows, base, stops }) {
   const list = useMemo(() => rows.filter((r) => showClosed || r.open).slice().sort((a, b) => (b.mvBase ?? -Infinity) - (a.mvBase ?? -Infinity)).map((r, i) => ({ ...r, sl: i + 1, tslT: stops?.get(r.ref) || null })), [rows, showClosed, stops]);
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <div className="row wrap"><ColumnPicker all={all} shown={shown} onChange={setSaved} /><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><Check checked={charts} onChange={setCharts}>📊 Show as charts</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>
+      <div className="row wrap"><ColumnPicker all={all} shown={shown} onChange={setSaved} /><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><Check checked={charts} onChange={setCharts}><Ic n="pie" /> Show as charts</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>
       {charts && <AllocationCharts openRows={rows.filter((r) => r.open)} base={base} money={money} />}
       <div className="mincols"><DataTable exportName="portfolio_holdings" rows={list} initialSort={{ key: "sl", dir: "asc" }} pageSize={100} columns={columns} /></div>
       {panel && <HoldingPanel key={`${panel.sec.id}|${panel.tab}`} sec={panel.sec} tab={panel.tab} price={panel.price} onClose={() => setPanel(null)} />}
@@ -867,7 +868,7 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
               { key: "amount", label: `Amount (${pfBase}) / ratio`, num: true, value: (t) => t.amount ?? t.ratio ?? null, render: (t) => (t.amount != null ? <>{fmtNum(t.amount)}{t.ccy && <div className="small muted" title="Entered in this currency at this exchange rate (base units per 1)">{t.ccy} {fmtNum(t.orig)} @ {fmtNum(t.rate, 4)}</div>}</> : t.ratio != null ? `× ${t.ratio}` : "") },
               { key: "value", label: "Value", num: true, value: (t) => (t.qty != null ? t.qty * t.price : null), render: (t) => (t.qty != null ? fmtNum(t.qty * t.price) : "") },
               { key: "note", label: "Note", value: (t) => t.note || "", render: (t) => <span className="small">{t.note || ""}</span> },
-              { key: "act", label: "", value: () => null, export: false, render: (t) => <span className="row" style={{ gap: 0, flexWrap: "nowrap" }}><button className="btn sm ghost" onClick={() => edit(t)} title="Edit">✎</button><button className="btn sm ghost" onClick={() => remove(t.id)} title="Delete">✕</button></span> },
+              { key: "act", label: "", value: () => null, export: false, render: (t) => <span className="row" style={{ gap: 0, flexWrap: "nowrap" }}><button className="btn sm ghost" onClick={() => edit(t)} title="Edit"><Ic n="pen" /></button><button className="btn sm ghost" onClick={() => remove(t.id)} title="Delete">✕</button></span> },
             ]} />
         </>)}
     </div>

@@ -133,7 +133,7 @@ function Editor({ d, idx, update, remove }) {
           </div>
           <div className="card">
             <div className="h3">{idx.name} ({ccy === "USD" ? "USD" : [...ccys][0]})</div>
-            <TvChart height={320} series={[{ id: "lvl", type: "line", data: lineData(res.dates, res.level), options: { color: "#14a44d", lineWidth: 2 } }]} />
+            <TvChart height={320} series={[{ id: "lvl", type: "line", data: lineData(res.dates, res.level), options: { color: "var(--ink)", lineWidth: 2 } }]} />
           </div>
           <div className="card">
             <div className="h3">Weight Watcher: each member’s share of the index, quarter by quarter</div>

@@ -9,22 +9,33 @@ import { newHoverRegistry, hoverSeries, hoverLine, hoverPick, fmtHover } from ".
 import { useEffect, useRef, useState } from "react";
 import { createChart, CandlestickSeries, BarSeries, LineSeries, HistogramSeries, AreaSeries, createSeriesMarkers, LineStyle } from "lightweight-charts";
 import { localToday } from "../lib/today.js";
+import { Ic } from "./Ic.jsx";
 
 const TYPES = { candles: CandlestickSeries, bar: BarSeries, line: LineSeries, histogram: HistogramSeries, area: AreaSeries };
 
-function themeOptions() {
+export function themeOptions() {
   const cs = getComputedStyle(document.documentElement);
   const v = (n) => cs.getPropertyValue(n).trim() || undefined;
   return {
     layout: { background: { color: "transparent" }, textColor: v("--chart-text"), fontFamily: v("--font"), fontSize: Math.round(11 * (parseFloat(v("--fs")) || 1)), attributionLogo: false },
-    grid: { vertLines: { color: v("--chart-grid") }, horzLines: { color: v("--chart-grid") } },
-    rightPriceScale: { borderColor: v("--line") },
+    // figures sit on quiet dotted levels; no vertical bars and no frame, so the line itself is what you see
+    grid: { vertLines: { visible: false }, horzLines: { color: v("--chart-grid"), style: LineStyle.Solid } },
+    rightPriceScale: { borderVisible: false },
     // rightBarStaysOnScroll: zooming with the wheel keeps the latest bar where it is; only a
     // click-and-drag moves the end point (owner, improvements 1)
-    timeScale: { borderColor: v("--line"), rightOffset: 4, minBarSpacing: 0.05, rightBarStaysOnScroll: true, lockVisibleTimeRangeOnResize: true },
-    crosshair: { mode: 0 },
+    timeScale: { borderColor: v("--chart-grid"), rightOffset: 4, minBarSpacing: 0.05, rightBarStaysOnScroll: true, lockVisibleTimeRangeOnResize: true },
+    crosshair: { mode: 0, vertLine: { color: v("--muted"), width: 1, style: LineStyle.Dotted, labelBackgroundColor: v("--ink") }, horzLine: { color: v("--muted"), width: 1, style: LineStyle.Dotted, labelBackgroundColor: v("--ink") } },
   };
 }
+
+/** A colour a chart can draw: "var(--ink)" (black on paper, white on film) becomes the colour of the theme on screen. */
+const cssColor = (c) => { const m = /^var\((--[\w-]+)\)$/.exec(c || ""); return m ? getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() || "#888888" : c; };
+const COLOR_KEYS = ["color", "lineColor", "topColor", "bottomColor", "upColor", "downColor"];
+const drawable = (o = {}) => { const out = { ...o }; for (const k of COLOR_KEYS) if (typeof out[k] === "string") out[k] = cssColor(out[k]); return out; };
+const fade = (c, a) => (/^#[0-9a-f]{6}$/i.test(c) ? `${c}${Math.round(a * 255).toString(16).padStart(2, "0")}` : "transparent");
+/** The one main line of a small chart gets a soft fill under it. Not on log charts, comparisons of many lines, dashes or candles. */
+const wantsFill = (spec, list, pane) => (spec.type || "line") === "line" && !spec.options?.lineStyle && !spec.options?.lineType && !spec.options?.priceScaleId && (spec.options?.lineWidth ?? 2) >= 2 && spec.fill !== false
+  && list.filter((x) => x && (x.pane || 0) === pane && x.data?.length).length <= 2 && list.find((x) => x && (x.pane || 0) === pane && x.data?.length) === spec;
 
 /** Shared scroll/zoom/crosshair across charts. */
 // chart containers -> chart, so a key press can zoom the chart under the mouse (owner: Z zooms out the window)
@@ -187,7 +198,8 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
       chart.subscribeCrosshairMove((p) => setHover(hoverPick(chart, p, regRef.current, el.current, 9)));
     }
     const node = el.current;
-    const mo = new MutationObserver(() => { try { chart.applyOptions(withTheme(themeOptions(), theme)); } catch { /* removed */ } });
+    let themeNow = document.documentElement.dataset.theme;
+    const mo = new MutationObserver(() => { if (document.documentElement.dataset.theme !== themeNow) { themeNow = document.documentElement.dataset.theme; setGen((g) => g + 1); } try { chart.applyOptions(withTheme(themeOptions(), theme)); } catch { /* removed */ } });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "style"] });
     return () => { mo.disconnect(); unsub?.(); unsubOuter?.(); try { CHART_BY_EL.delete(node); } catch { /* gone */ } try { chart.remove(); } catch { /* already removed */ } chartRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -220,10 +232,13 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
         panesSeen.add(pane);
         const name = spec.name || spec.options?.title || "";
         const quiet = axisLabels ? {} : firstInPane ? { title: "" } : { title: "", lastValueVisible: false };
-        s = chart.addSeries(TYPES[spec.type || "line"] || LineSeries, { priceLineVisible: false, lastValueVisible: true, ...spec.options, ...quiet }, pane);
+        const opt = drawable(spec.options), area = !logScale && !theme && wantsFill(spec, series, pane);
+        s = area
+          ? chart.addSeries(AreaSeries, { priceLineVisible: false, lastValueVisible: true, ...opt, ...quiet, lineColor: opt.color || cssColor("var(--ink)"), topColor: fade(opt.color || cssColor("var(--ink)"), 0.16), bottomColor: fade(opt.color || cssColor("var(--ink)"), 0) }, pane)
+          : chart.addSeries(TYPES[spec.type || "line"] || LineSeries, { priceLineVisible: false, lastValueVisible: true, ...opt, ...quiet }, pane);
         s.setData(data);
         if (spec.scale) { try { s.priceScale().applyOptions(spec.scale); } catch { /* scale not ready */ } }
-        if (!firstInPane || name) hoverSeries(reg, s, name || spec.id, spec.options?.color, pane);
+        if (!firstInPane || name) hoverSeries(reg, s, name || spec.id, opt.color, pane);
         for (const pl of spec.priceLines || []) if (num(pl?.price)) {
           s.createPriceLine({ lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, ...pl, ...(axisLabels ? {} : { axisLabelVisible: false, title: "" }) });
           hoverLine(reg, s, pl.price, pl.title || `level ${fmtHover(pl.price)}`, pl.color, pane);
@@ -280,8 +295,8 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
     <div className="tvwrap" style={{ position: "relative" }}>
       <div ref={el} className="chartbox" style={{ height }} />
       {legend && ohlcv ? <OhlcvLegend src={ohlcv} /> : title ? <div className="chart-title">{title}</div> : null}
-      <button className="chart-dl" title="Download this chart (PNG)" onClick={dl} data-html2canvas-ignore>⤓</button>
-      <SendChartButton className="chart-dl chart-send" label="💬" tip="Send this chart to a chat" title={downloadName || ohlcv?.name || "Chart"} getBlob={sendBlob} link={() => window.location.hash || "#/home"} />
+      <button className="chart-dl" title="Download this chart (PNG)" onClick={dl} data-html2canvas-ignore><Ic n="down" /></button>
+      <SendChartButton className="chart-dl chart-send" label={<Ic n="chat" />} tip="Send this chart to a chat" title={downloadName || ohlcv?.name || "Chart"} getBlob={sendBlob} link={() => window.location.hash || "#/home"} />
       {hover && (
         <div className="chart-hover" style={{ left: hover.x + 12, top: Math.max(0, hover.y - 22), borderColor: hover.color }}>
           <span style={{ color: hover.color }}>●</span> {hover.name} <b>{fmtHover(hover.v)}</b>
@@ -302,4 +317,6 @@ export function candleData(b) {
   for (let i = 0; i < b.time.length; i++) out.push({ time: b.time[i], open: b.open[i], high: b.high[i], low: b.low[i], close: b.close[i] });
   return out;
 }
-export const PALETTE = ["#14a44d", "#2563eb", "#d97706", "#db2777", "#7c3aed", "#0891b2", "#65a30d", "#dc2626", "#ca8a04", "#4f46e5", "#0d9488", "#9333ea", "#ea580c", "#475569"];
+// Line colours, in this order everywhere. The first is ink: the thing you are looking at. The next seven were checked for
+// colour-blind separation and contrast on both the black and the white background; the rest only appear past eight lines.
+export const PALETTE = ["var(--ink)", "#2f86e8", "#ea6a28", "#00a888", "#cf8d00", "#e3588f", "#8069ea", "#ea5253", "#0a9a1f", "#64748b", "#0891b2", "#a16207", "#c026d3", "#4f46e5"];

@@ -6,6 +6,7 @@ import { answer } from "../lib/assistant.js";
 import { href } from "../lib/router.js";
 import { usePersistent } from "../lib/storage.js";
 import { useAccount } from "../components/Account.jsx";
+import { Ic } from "../components/Ic.jsx";
 
 export default function Assistant({ route }) {
   const d = useData();
@@ -57,7 +58,7 @@ export default function Assistant({ route }) {
       </div>
       <div className="row">
         <input style={{ flex: 1 }} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask(q)} placeholder="Ask about a stock, a screen, rotation, breadth or regime…" disabled={busy} />
-        {sttSupported() && <button className={`btn ${listening ? "primary pulse" : ""}`} onClick={voice} title="Speak your question">🎙</button>}
+        {sttSupported() && <button className={`btn ${listening ? "primary pulse" : ""}`} onClick={voice} title="Speak your question"><Ic n="mic" /></button>}
         <button className="btn primary" onClick={() => ask(q)} disabled={busy}>{busy ? "…" : "Ask"}</button>
       </div>
     </div>

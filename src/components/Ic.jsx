@@ -1,0 +1,5 @@
+// One set of line icons for buttons and labels, instead of colour emoji (they draw differently on every machine and
+// break the black-and-white look). Size and colour follow the text beside them.
+import { Bell, Bot, ChartCandlestick, ChartPie, ClipboardList, Crosshair, Download, FileText, Globe, Grid2x2, Link2, List, Lock, Maximize2, MessageSquare, Mic, Paperclip, Pencil, Plug, Search, Smile, Sparkles, Settings2, Trash2, User, Users, Volume2, Newspaper } from "lucide-react";
+const SET = { bell: Bell, bot: Bot, chart: ChartCandlestick, pie: ChartPie, board: ClipboardList, target: Crosshair, down: Download, file: FileText, globe: Globe, grid: Grid2x2, link: Link2, list: List, lock: Lock, max: Maximize2, chat: MessageSquare, mic: Mic, clip: Paperclip, pen: Pencil, plug: Plug, search: Search, smile: Smile, spark: Sparkles, gear: Settings2, trash: Trash2, user: User, users: Users, sound: Volume2, news: Newspaper };
+export function Ic({ n }) { const I = SET[n]; return I ? <I className="ic-t" size="1.12em" strokeWidth={1.8} aria-hidden /> : null; }

@@ -18,6 +18,7 @@ import { ForwardProof } from "../components/ForwardProof.jsx";
 import { ScanLibrary } from "../components/ScanLibrary.jsx";
 import { SCREEN_CATEGORIES, categoryOf, fieldsIn } from "../lib/screenerCategories.js";
 import { INR_UNITS } from "../../engine/format.js";
+import { Ic } from "../components/Ic.jsx";
 
 /** "+ Valuation", "+ Growth", ... (TradingView-style): pick a category, then a criterion inside it. */
 function AddCriterion({ onAdd }) {
@@ -118,7 +119,7 @@ export default function Screener({ route }) {
       </PageHead>
       {saved.length > 0 && (
         <div className="row wrap small" style={{ gap: 6 }}><span className="muted">My saved screens:</span>
-          {saved.map((s) => <span key={s.id} className="chip"><a style={{ cursor: "pointer" }} onClick={() => load(s)}>{s.name}</a><button className="btn sm ghost" title="Alert me when a new stock starts to match this screen" onClick={() => navigate("alerts", { fromScreen: JSON.stringify({ name: s.name, conditions: s.conditions, match: s.match, scope: s.scope || {} }) })}>🔔</button><ShareButton sourceKey="screens" item={s.id} title={s.name} label="" /><button className="btn sm ghost" title="Delete" onClick={() => confirm(`Delete "${s.name}"?`) && setSaved(saved.filter((x) => x.id !== s.id))}>✕</button></span>)}
+          {saved.map((s) => <span key={s.id} className="chip"><a style={{ cursor: "pointer" }} onClick={() => load(s)}>{s.name}</a><button className="btn sm ghost" title="Alert me when a new stock starts to match this screen" onClick={() => navigate("alerts", { fromScreen: JSON.stringify({ name: s.name, conditions: s.conditions, match: s.match, scope: s.scope || {} }) })}><Ic n="bell" /></button><ShareButton sourceKey="screens" item={s.id} title={s.name} label="" /><button className="btn sm ghost" title="Delete" onClick={() => confirm(`Delete "${s.name}"?`) && setSaved(saved.filter((x) => x.id !== s.id))}>✕</button></span>)}
         </div>
       )}
       <ScanLibrary scans={PRESETS} onLoad={(cs) => { setConds(cs); setMatch("all"); setUnderstood(null); }} />
