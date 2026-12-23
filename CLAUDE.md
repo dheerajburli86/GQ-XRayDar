@@ -1128,3 +1128,17 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - **Screen tracking** (`engine/screenTrack.js`, doc `screens.tracked`): today's list frozen, returns from the last close on or before the start day.
 - pg_net responses are deleted by each loader; keep that, the bodies are large.
 - **GLOCOM / LOCOM is frozen nightly** in `tas_glocom_frozen` (first value kept, never rewritten; pg_cron `tas-glocom-freeze`), because `tas_glocom_weekly` is re-derived by every run and past weeks move.
+
+## Results, events, alerts, health scores, daily GLOCOM Excel, full review (added 2026-12-24)
+
+- **India results / events** (pages `results`, `signals`, `sectorfund`, `method`; stock page tab "Results & events"): pg_cron `tas-exchange` (`tas_exch_tick(20)` every minute) reads NSE's integrated filings (XBRL), board meetings, corporate actions, shareholding and pledge lists into `tas_result`, `tas_event`, `tas_promoter`, `tas_pledge`. BSE-only companies are not covered; insider trades are not available (NSE returns an empty list). Older quarters load for about a day after 24 Dec.
+- `tas_row_extras()` joins delivery, pledge and results onto every screen row (browser and server, every 15 min). Piotroski / Altman / Beneish are written by the engine run.
+- **Saved-screen and template alerts fire only for stocks that START to match** (`tas_screen_state`), more than 8 collapse into one message. Watchlist alerts gained result / deal / pledge; `kind: "deals"` follows the names on `deals.follow`.
+- The price-and-OI readings carry no "build-up" wording (owner's tracker 16.2-07); the keys (`long_buildup` ...) are unchanged.
+- **Daily GLOCOM / LOCOM Excel**: `engine/glocomDaily.js` + `server/lib/glocomDaily.mjs`, `GET /api/glocom-daily?date=` (in-house), button on the GLOCOM page, and a Telegram file once per data date for in-house people who tick it on Link Telegram (`settings.glocomDaily`).
+- **Big tables are read by id range, never OFFSET** (`allById` in supabaseApi.js): the public key has a 3-second limit and deep OFFSET pages of `tas_snapshot` failed under load. Every paged read needs a unique order, or rows repeat and go missing.
+- **Unsent changes are kept** (`src/lib/syncDirty.js`): a change the server has not confirmed is marked with the copy it started from and merged at the next start; pushes retry; `startSync` retries when the server is restarting. Sign-out is `scope: "local"`.
+- `/api/me` reads the person fresh (`auth.fresh`); the login cache is 5 minutes for everything else, so call `auth.forgetUser(id)` after changing a person.
+- `stripGlocom` keeps values with `toJSON` (dates): before this every date an outside member received was `{}`. API tokens of outside members are stripped too.
+- `tas_extra_series` freshness checks must ignore `GQ%` symbols (the index-set jobs touch the same table).
+- "Today" in the browser is `localToday()` (src/lib/today.js), on the server `istDate()`; `toISOString().slice(0,10)` is yesterday in India until 05:30.

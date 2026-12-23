@@ -217,10 +217,10 @@ function Risk({ m }) {
   const [rw, setRw] = useState(63);
   const n = hist.dates.length;
   const from = win === "All" ? 1 : Math.max(1, n - (win === "1Y" ? 252 : 756));
-  const ret = hist.ret.slice(from), bret = bench ? bench.ret.slice(from) : null;
+  const ret = useMemo(() => hist.ret.slice(from), [hist, from]), bret = useMemo(() => (bench ? bench.ret.slice(from) : null), [bench, from]);
   const rs = useMemo(() => riskSuite(ret, bret, { rf: (+rf || 0) / 100 }), [ret, bret, rf]);
   const eps = useMemo(() => drawdownEpisodes(hist.dates, hist.twr), [hist]);
-  const rr = useMemo(() => rollingRisk(hist.dates.slice(from), ret, bret, { window: rw }), [hist, from, rw]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rr = useMemo(() => rollingRisk(hist.dates.slice(from), ret, bret, { window: rw }), [hist, from, ret, bret, rw]);
   const hg = useMemo(() => returnHistogram(ret), [ret]);
   const vt = useMemo(() => varTable(ret, t.value), [ret, t.value]);
   const st = useMemo(() => stressTable(ret, rs?.beta, t.value), [ret, rs, t.value]);

@@ -151,7 +151,7 @@ export function createAnalysis(data, cfg) {
     if (sc.sector) sc = { ...sc, sector: pick(sc.sector, st.sectors) };
     let rows = runScreen(st.rows, { conditions: conds, scope: { country: sc.country, region: sc.region, classification: sc.classification, sector: sc.sector, industryGroup: sc.industryGroup, cap: sc.cap, assetClass: sc.assetClass } });
     const sf = so?.field || "score";
-    rows = [...rows].sort((p, q) => { const u = FIELD[sf]?.get(p), v = FIELD[sf]?.get(q); if (u == null) return 1; if (v == null) return -1; return so?.dir === "asc" ? u - v : v - u; });
+    rows = [...rows].sort((p, q) => { const u = FIELD[sf]?.get(p), v = FIELD[sf]?.get(q); if (u == null) return 1; if (v == null) return -1; const k = typeof u === "number" && typeof v === "number" ? u - v : String(u).localeCompare(String(v)); return so?.dir === "asc" ? k : -k; });
     return {
       asOf: st.info.asOf, understood, conditions: conds, scope: sc, total: rows.length, sortedBy: sf,
       ...(rows.length ? {} : { hint: `nothing matched; countries are written like ${st.countries.slice(0, 6).join(", ")}; sectors: ${st.sectors.join(", ")}` }),

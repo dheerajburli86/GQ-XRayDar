@@ -30,11 +30,12 @@ export function createTokens(pool) {
     const h = String(req.headers.authorization || "");
     const t = h.replace(/^(Token|Bearer)\s+/i, "");
     if (!t.startsWith("xr_")) throw new HttpError(401, "API token required: Authorization: Token xr_...");
-    const { rows } = await pool.query(`select t.*, u.email, u.role from tas_api_token t join tas_user u on u.id = t.user_id where t.token_hash = $1`, [sha(t)]);
+    const { rows } = await pool.query(`select t.*, u.email, u.role, u.audience from tas_api_token t join tas_user u on u.id = t.user_id where t.token_hash = $1`, [sha(t)]);
     const tok = rows[0];
     if (!tok || tok.revoked_at) throw new HttpError(401, "token unknown or revoked");
     if (tok.role === "disabled") throw new HttpError(403, "account disabled");
     if (scope && !tok.scopes.includes(scope)) throw new HttpError(403, `token lacks the "${scope}" scope`);
+    if (tok.audience !== "inhouse" && tok.role !== "admin") req.gqAudience = "outside"; // an outside member's token gets no GLOCOM / LOCOM either
     const now = Date.now(), w = (hits.get(tok.id) || []).filter((x) => now - x < 60000);
     if (w.length >= tok.rate_per_min) throw new HttpError(429, `rate limit ${tok.rate_per_min}/min for this token`);
     w.push(now); hits.set(tok.id, w);

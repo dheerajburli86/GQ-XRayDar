@@ -272,8 +272,9 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       {tab === "holdings" && txs.length > 0 && <Holdings rows={rows} base={base} stops={stops} />}
       {tab === "holdings" && txs.length > 0 && <CurrencyView rows={rows} base={base} realised={ledger.realised} />}
       {tab === "tsl" && txs.length > 0 && <TrailingStops pf={pf} put={put} openRows={openRows} stops={stops} series={px?.series} />}
-      {tab === "perf" && hist && <Performance hist={hist} bench={bench} base={base} rows={rows} split={fxSplit} />}
-      {tab === "risk" && hist && <Risk hist={hist} bench={bench} base={base} value={t.value} openRows={openRows} series={px?.series} />}
+      {(tab === "perf" || tab === "risk") && hist && !hist.dates.length && <Empty>No daily prices to work from yet. A portfolio whose first trade is newer than the last stored close shows figures after the next close.</Empty>}
+      {tab === "perf" && hist?.dates.length > 0 && <Performance hist={hist} bench={bench} base={base} rows={rows} split={fxSplit} />}
+      {tab === "risk" && hist?.dates.length > 0 && <Risk hist={hist} bench={bench} base={base} value={t.value} openRows={openRows} series={px?.series} />}
       {tab === "alloc" && txs.length > 0 && <Allocation openRows={openRows} base={base} />}
       {tab === "income" && txs.length > 0 && <Income txs={txs} ledger={ledger} base={base} ccyOf={ccyOf} fxAt={fxAt} cost={t.cost} labelOf={labelOf} />}
       {tab === "rebal" && txs.length > 0 && <Rebalance pf={pf} put={put} rows={rows} base={base} fxNow={(c) => fxAt(c, today())} quote={quote} labelOf={labelOf} />}
