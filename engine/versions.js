@@ -29,6 +29,7 @@ export const MODEL_VERSIONS = {
   valuation: "1.0 TTM (4 quarters) else latest annual; price ratios only when statements and price share a currency",
   technicalRating: "1 indicator votes (12 averages, 10 oscillators, 5 trend, 4 volume) -> Strongly Bullish .. Strongly Bearish at +/-0.5 and +/-0.1 of (bull - bear) / counted; no buy / sell wording",
   ewcw: "1.1 ratio changes and the 6-month average on calendar windows (30 / 91 / 182 / 365 days); 1.0 counted rows",
+  rsGloLoc: "1.1 Shankar Sir's specification of 23 Dec 2026: G2 score, F2 state machine, data cleaning rules 1-4; Layer 1 live on tas_glocom_weekly, Layer 2 coded but waiting for the sector stock lists",
   glocomOutcomes: "1.0 three portfolios x weekly / monthly on one window, category-weight sweep in 10% steps, answers to 18.11 (a)-(f) with a first / second half Sharpe check",
   formula: "1.0 safe expression language (no eval)",
   projection: "1.0 target / measured / ATR / percent / analogue / slope",

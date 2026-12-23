@@ -7,7 +7,7 @@ import { HEATMAP_CATS } from "../src/lib/heatmapCats.js";
 
 test("outside members do not see in-house pages; in-house members and the local demo see everything", () => {
   resolveAudience({ serverOn: true, me: { audience: "outside" } });
-  for (const k of ["indexsets", "imbeti", "pms", "paper", "ww", "etfperf", "indices", "glocom", "gport", "breadthan", "scores", "early", "rs", "screens/RSIMMA", "screens/RSCMMA", "screens/RSIACC", "screens/RSCACC", "glocom?m=G"]) assert.equal(isRestricted(k), true, k);
+  for (const k of ["indexsets", "imbeti", "pms", "paper", "ww", "etfperf", "indices", "glocom", "gport", "rsgloloc", "breadthan", "scores", "early", "rs", "screens/RSIMMA", "screens/RSCMMA", "screens/RSIACC", "screens/RSCACC", "glocom?m=G"]) assert.equal(isRestricted(k), true, k);
   for (const k of ["home", "market", "analysis", "scanners", "screener", "funnel", "heatmap", "portfolio", "watchlists", "chart", "idx"]) assert.equal(isRestricted(k), false, k);
   resolveAudience({ serverOn: true, me: { audience: "inhouse" } });
   assert.equal(isRestricted("glocom"), false);

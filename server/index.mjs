@@ -69,6 +69,7 @@ import { MODEL_VERSIONS, ENGINE_VERSION } from "../engine/versions.js";
 import { createAi, importPortfolio, importWatchlist } from "./lib/importer.mjs";
 import { createHistoryImport } from "./lib/historyImport.mjs";
 import { chainLevels } from "../engine/groupSeries.js";
+import { RSGL_STRATEGIES, layer1Report } from "../engine/rsGloLoc.js";
 import { glocomHistoryRows, toCsv, scopeParts, GLOCOM_EXPORT_COLUMNS, GLOCOM_WEEKLY_COLUMNS } from "../engine/glocomExport.js";
 
 const log = (m) => console.log(`${new Date().toISOString().slice(0, 19)} ${m}`);
@@ -967,6 +968,19 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const body = Buffer.from(toCsv(rows, cols));
     const name = weekly ? "glocom_locom_weekly_history.csv" : "glocom_locom_band_history.csv";
     return { __raw: { status: 200, body, headers: { "content-type": "text/csv; charset=utf-8", "content-length": body.length, "cache-control": "no-store", "content-disposition": `attachment; filename="${name}"` } } };
+  });
+  // RSGloLoc V1, Layer 1 strategies (engine/rsGloLoc.js) on the stored weekly history; in-house only. ?s=india|us|global|country|india_ind|global_ind
+  const rsgl = new Map();
+  r.get("/api/rsgloloc", async (req, _, url) => {
+    const who = await auth.any(req);
+    if (who?.user?.audience === "outside" || outside(req)) throw new HttpError(403, "RSGloLoc is available to in-house members only");
+    const st = RSGL_STRATEGIES.find((x) => x.key === q(url, "s", "india"));
+    if (!st) throw new HttpError(400, "unknown strategy");
+    if (st.layer !== 1) throw new HttpError(409, "this strategy needs the stock list of each sector, which has not been loaded");
+    const { rows } = await pool.query(`select run_id from tas_glocom_weekly where scope_key = $1`, [st.scope]);
+    if (!rows.length) throw new HttpError(404, "no weekly history stored for this strategy yet");
+    if (rsgl.get(st.key)?.run !== rows[0].run_id) rsgl.set(st.key, { run: rows[0].run_id, out: layer1Report(await data.api.glocomWeekly(st.scope), st) });
+    return rsgl.get(st.key).out;
   });
   // One group's whole weekly history (since 2010) for the GLOCOM page: market-cap weighted level (100 at the first week), rank, band, score.
   r.get("/api/glocom-group-history", async (req, _, url) => {

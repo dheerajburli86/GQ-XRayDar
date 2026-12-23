@@ -83,6 +83,7 @@ const pages = {
   etfperf: page("etfperf", () => import("./pages/EtfPerformance.jsx")),
   newstv: page("newstv", () => import("./pages/NewsTv.jsx")),
   orb: page("orb", () => import("./pages/OpeningRange.jsx")),
+  rsgloloc: page("rsgloloc", () => import("./pages/RsGloLoc.jsx")),
   gport: page("gport", () => import("./pages/GlocomPortfolios.jsx")),
   scores: page("scores", () => import("./pages/Scores.jsx")),
   assistant: page("assistant", () => import("./pages/Assistant.jsx")),
