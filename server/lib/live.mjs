@@ -28,10 +28,24 @@ export function decodeRows(buf) {
   return out;
 }
 
+/**
+ * The database copies every India tick to EVERY instrument with that symbol, whatever its market: Meta Platforms got the
+ * Rs 6.69 of an Indian company also called META and showed -99% (24 Dec 2026). A row outside India that carries the same
+ * price at the same instant as the Indian stock of that symbol is that copy, not a trade: it is left out.
+ */
+export function sameSymbolTicks(rows, symbolOf, isIndia) {
+  const india = new Set();
+  for (const r of rows) if (isIndia(r.id)) { const s = symbolOf(r.id); if (s) india.add(`${s}|${r.ms}|${r.p}`); }
+  const out = new Set();
+  if (india.size) for (const r of rows) if (!isIndia(r.id)) { const s = symbolOf(r.id); if (s && india.has(`${s}|${r.ms}|${r.p}`)) out.add(r.id); }
+  return out;
+}
+
 export function createLive({ pool, data, log = console.log, now = () => Date.now(), pollMs = 3000 }) {
   const books = new Map();      // id -> book (current session)
   const quotes = new Map();     // id -> quote
   const marketById = new Map(); // id -> IN | US
+  const symById = new Map();    // id -> symbol, every market (see sameSymbolTicks)
   const symToId = new Map();    // India symbol -> id (india_live_prices is keyed by symbol)
   const cumVol = new Map();     // India id -> cumulative day volume
   const seenAt = new Map();     // id -> last as_of (ms) processed
@@ -45,8 +59,9 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
     let secs;
     try { secs = (await data.facade()).secs; }
     catch { secs = (await pool.query(`select id, symbol, country from tas_security where country in ('India', 'United States')`)).rows; }
-    marketById.clear(); symToId.clear();
+    marketById.clear(); symToId.clear(); symById.clear();
     for (const s of secs) {
+      if (s.symbol) symById.set(String(s.id), String(s.symbol));
       const m = marketOf(s);
       if (!m) continue;
       marketById.set(String(s.id), m);
@@ -134,7 +149,8 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
     } catch { /* table absent in the test database */ }
     // replay both feeds in time order
     const ev = [];
-    for (const r of pr) ev.push({ ms: r.ms, kind: "p", r });
+    const foreign = sameSymbolTicks(pr, (id) => symById.get(id), (id) => marketById.get(id) === "IN");
+    for (const r of pr) if (!foreign.has(r.id)) ev.push({ ms: r.ms, kind: "p", r });
     for (const r of iv) { const id = symToId.get(r.symbol); if (id) ev.push({ ms: r.ms, kind: "v", id, r }); }
     ev.sort((a, b) => a.ms - b.ms);
     for (const e of ev) {

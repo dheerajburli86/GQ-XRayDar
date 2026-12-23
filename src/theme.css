@@ -207,7 +207,7 @@ a.lvl-tile:hover .lvl-name { color: var(--text); text-decoration: underline; }
 
 /* ---------- the heatmap dashboard, drawn as a page of this app ---------- */
 .content.flush { padding: 0; overflow: hidden; display: none; }
-.hm-host { flex: 1; min-height: 0; position: relative; background: var(--bg); }
+.hm-host { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--bg); }
 .hm-host[hidden] { display: none; }
 .hm-host iframe { width: 100%; height: 100%; border: 0; display: block; opacity: 0; transition: opacity .3s; } .hm-host.ready iframe { opacity: 1; }
 .hm-wait { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); }
@@ -265,3 +265,8 @@ a.lvl-tile:hover .lvl-name { color: var(--text); text-decoration: underline; }
 .crumbs a + .sep, .crumbs .sep { border: 0; padding: 0; } .crumbs { gap: 4px 6px; color: var(--muted); }
 .crumbs .sep { width: auto; height: auto; background: none; }
 @media (max-width: 760px) { .topbar { padding-left: 10px; padding-right: 10px; gap: 6px; } .topbar .cmd { flex: 1 1 0; min-width: 0; } .topbar .cmd input::placeholder { color: transparent; } .topbar > .btn, .topbar > button { flex: none; padding-left: 9px; padding-right: 9px; } }
+
+/* chat in the same black and white: your own messages are the quiet grey, GQ Bot keeps its green edge */
+[data-theme="dark"] { --wa-wall: #000; --wa-dots: rgba(255,255,255,.05); --wa-in: #18181a; --wa-out: #2b2b30; --wa-bot: #101a14; --wa-note: #1c1c1f; --wa-head: #0c0c0d; }
+[data-theme="light"] { --wa-wall: #f4f4f4; --wa-dots: rgba(0,0,0,.05); --wa-in: #fff; --wa-out: #e2e2e4; --wa-bot: #eef7f1; --wa-note: #ececee; --wa-head: #fff; }
+.wa-side-head { flex-wrap: wrap; gap: 6px 10px; }
