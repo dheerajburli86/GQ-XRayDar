@@ -49,7 +49,7 @@ export function DataTable({ title, columns: columnsIn, rows, pageSize = 50, init
     const have = new Set(columns.map((c) => c.key));
     const extra = makeColumn ? (cfg.added || []).filter((k) => !have.has(k)).map((k) => ({ ...makeColumn(k), added: true })).filter((c) => c && c.key && !isGlocomRestricted(c.key)) : [];
     return [...columns, ...extra];
-  }, [columns, cfg.added, makeColumn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [columns, cfg.added, makeColumn]);
   const ordered = useMemo(() => {
     const byKey = new Map(allCols.map((c) => [c.key, c]));
     const first = (cfg.order || []).filter((k) => byKey.has(k)).map((k) => byKey.get(k));

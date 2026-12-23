@@ -56,7 +56,7 @@ test("community end to end", { skip: !DB && "set TEST_DATABASE_URL to a local Po
     const byUser = (await call("GET", "/api/people?q=%40alice", undefined, B)).json;
     assert.equal(byUser[0]?.username, "alice_w"); assert.equal(byUser[0].phone, undefined, "a phone is never returned");
     assert.equal((await call("GET", `/api/people?q=${encodeURIComponent("+91 98765 43210")}`, undefined, B)).json[0]?.name, "Alice");
-    assert.equal((await call("GET", "/api/people?q=98765", undefined, B)).json.length, 0, "part of a phone number finds nobody");
+    assert.equal((await call("GET", "/api/people?q=98765", undefined, B)).json[0]?.matched, "phonePrefix", "digits typed so far suggest people, without showing the number");
     assert.equal((await call("GET", `/api/avatar/${me[A].id}`, undefined, null)).status, 200);
     const su = await call("POST", "/api/auth/signup", { email: "New.Person@signup.test", password: "longenough", name: "New Person" });
     assert.equal(su.status, 200, JSON.stringify(su.json));

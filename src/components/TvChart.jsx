@@ -8,6 +8,7 @@ import { reportHover } from "../lib/dataWindow.js";
 import { newHoverRegistry, hoverSeries, hoverLine, hoverPick, fmtHover } from "../lib/chartHover.js";
 import { useEffect, useRef, useState } from "react";
 import { createChart, CandlestickSeries, BarSeries, LineSeries, HistogramSeries, AreaSeries, createSeriesMarkers, LineStyle } from "lightweight-charts";
+import { localToday } from "../lib/today.js";
 
 const TYPES = { candles: CandlestickSeries, bar: BarSeries, line: LineSeries, histogram: HistogramSeries, area: AreaSeries };
 
@@ -272,7 +273,7 @@ export function TvChart({ series, height = 300, sync, onReady, logScale = false,
   // every chart carries a small download button (shown on hover; never part of a picture)
   const dl = () => {
     const c = chartRef.current?.takeScreenshot?.();
-    if (c) c.toBlob((b) => { if (!b) return; const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `${downloadName || "chart"}_${new Date().toISOString().slice(0, 10)}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+    if (c) c.toBlob((b) => { if (!b) return; const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `${downloadName || "chart"}_${localToday()}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
   };
   const sendBlob = () => new Promise((res) => { const c = chartRef.current?.takeScreenshot?.(); if (!c) return res(null); c.toBlob(res, "image/png"); });
   return (

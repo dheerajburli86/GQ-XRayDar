@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
-import { usePersistent } from "../lib/storage.js";
+import { usePersistent, uid } from "../lib/storage.js";
 import { PageHead, Select, Loading, Empty, Tabs, StockLink, Check } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { navigate } from "../lib/router.js";
@@ -65,6 +65,9 @@ function Deals() {
   const [names0, setNames] = usePersistent("deals.follow", []);
   const names = Array.isArray(names0) ? names0 : [];
   const [add, setAdd] = useState("");
+  const [rules0, setRules] = usePersistent("alerts.rules", []);
+  const rules = Array.isArray(rules0) ? rules0 : [], dealRule = rules.find((r) => r.kind === "deals");
+  const setDealAlert = (v) => setRules(dealRule ? rules.map((r) => (r === dealRule ? { ...r, enabled: v } : r)) : [...rules, { id: uid(), kind: "deals", name: "Deals by names I follow", enabled: v, createdAt: new Date().toISOString() }]);
   const { data, loading, error } = useAsync(() => (d.api.deals ? d.api.deals(ago(days)) : []), [d.api, days]);
   const deals = useMemo(() => data || [], [data]);
   const byStock = useMemo(() => dealsByStock(deals, { net }), [deals, net]);
@@ -84,6 +87,7 @@ function Deals() {
       <div className="card stack" style={{ gap: 8 }}><b>Names I Follow</b>
         <form className="row wrap" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); const v = add.trim(); if (v && !names.includes(v)) setNames([...names, v]); setAdd(""); }}><input placeholder="Investor or fund, as named in deals" value={add} onChange={(e) => setAdd(e.target.value)} style={{ width: 260 }} /><button className="btn sm primary" disabled={!add.trim()}>Follow</button>
           {names.map((n) => <span key={n} className="chip">{n} <button type="button" className="btn sm ghost" aria-label={`Stop following ${n}`} onClick={() => setNames(names.filter((x) => x !== n))}>✕</button></span>)}</form>
+        {names.length > 0 && <Check checked={!!dealRule && dealRule.enabled !== false} onChange={setDealAlert}>Send me an alert when one of these names shows up in a bulk or block deal</Check>}
         {names.length > 0 && (mine.length ? <DataTable title="Their Deals" exportName="followed_deals" tableId="deals" rows={mine} rowKey={(r) => r.id} pageSize={25} initialSort={{ key: "d", dir: "desc" }} columns={dealCols} /> : <span className="small muted">No deals by these names in this period.</span>)}
       </div>
       <DataTable title="Stocks With the Most Buying" exportName="deals_by_stock" tableId="deals-stock" rows={byStock} rowKey={(r) => r.symbol} pageSize={25} initialSort={{ key: "net", dir: "desc" }} columns={[

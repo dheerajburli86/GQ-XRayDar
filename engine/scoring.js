@@ -129,6 +129,12 @@ export function splitScores(score) {
   if (!c) return { technical: null, fundamental: null, combined: null, combinedBasis: null };
   return splitFromParts(Object.fromEntries(Object.keys(c).map((k) => [k, c[k]?.score ?? null])));
 }
+/** A screen row keeps the parts as flat score_* fields: this puts them back in the {total, components} shape of the full snapshot. */
+export function scoreFromFlat(f) {
+  if (!f) return null;
+  const components = Object.fromEntries(["technical", "relative", "participation", "fundamentals", "timeframe"].filter((k) => f[`score_${k}`] != null).map((k) => [k, { score: f[`score_${k}`] }]));
+  return Object.keys(components).length ? { total: f.score ?? null, components } : null;
+}
 /** Same, from component scores {technical, relative, participation, timeframe, fundamentals} (the flat score_* fields). */
 export function splitFromParts(p) {
   const c = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, { score: v }]));

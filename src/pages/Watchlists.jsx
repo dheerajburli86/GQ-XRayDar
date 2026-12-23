@@ -2,7 +2,7 @@
 // (Massive) stocks, the price and date each stock was added, notes, targets and stops, sections, any screen
 // field as a column, a tiles view, the exposure overlay, CSV import / export and "open in BRP".
 import { fileToCsvText } from "../lib/readTable.js";
-import { api, SERVER_ON } from "../lib/server.js";
+import { postLong, SERVER_ON } from "../lib/server.js";
 import { parseWatchlistImport } from "../lib/watchlistCsv.js";
 import { isGlocomRestricted } from "../lib/audience.js";
 // A list is still {name, ids, weights} underneath (alerts, backtests and the agent read that); rules: engine/watchlist.js.
@@ -23,8 +23,8 @@ import { normaliseList, addToList, removeFromList, moveInList, setMeta, readRow,
 import { secRankCmp } from "../../engine/turnover.js";
 import { fmtNum, signClass } from "../lib/format.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
+import { localToday as today } from "../lib/today.js";
 
-const today = () => new Date().toISOString().slice(0, 10);
 const fr = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : ""}${(v * 100).toFixed(2)}%`);
 const F = ({ v }) => <span className={signClass(v)}>{fr(v)}</span>;
 const FLAG_ORDER = [null, ...Object.keys(FLAGS)];
@@ -107,7 +107,7 @@ export default function Watchlists() {
     if (!SERVER_ON) throw new Error("Reading screenshots, PDFs and emails needs the XRayDar server (sign in).");
     setMsg(`Reading ${file.name}…`);
     const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = () => no(new Error("could not read the file")); r.readAsDataURL(file); });
-    const r = await api("POST", "/api/import/watchlist", { watchlist: cur, files: [{ name: file.name, type: file.type, data }] });
+    const r = await postLong("/api/import/watchlist", { watchlist: cur, files: [{ name: file.name, type: file.type, data }] });
     const ids = (r.add || []).map((x) => x.id);
     if (!ids.length) { setMsg(`Nothing new found in ${file.name}${(r.alreadyOn || []).length ? ` (${r.alreadyOn.length} already on the list)` : ""}${(r.notFound || []).length ? `. Not found: ${r.notFound.slice(0, 20).join(", ")}` : ""}${(r.errors || []).length ? `. ${r.errors.join(" · ")}` : ""}.`); return; }
     if (!confirm(`Add ${ids.length} stock${ids.length === 1 ? "" : "s"} read from ${file.name}: ${(r.add || []).map((x) => x.symbol).slice(0, 30).join(", ")}${ids.length > 30 ? "…" : ""}?`)) { setMsg(""); return; }

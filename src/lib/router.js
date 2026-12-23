@@ -21,10 +21,12 @@ if (typeof window !== "undefined") {
   } catch { /* storage blocked */ }
 }
 
+/** A broken % code in a pasted link must not stop the app (the last address is reopened at every start). */
+const dec = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
 export function parseHash(h = window.location.hash) {
   const s = h.replace(/^#\/?/, "");
   const [path, qs] = s.split("?");
-  const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+  const parts = path.split("/").filter(Boolean).map(dec);
   const query = Object.fromEntries(new URLSearchParams(qs || ""));
   return { page: parts[0] || "home", args: parts.slice(1), query, path };
 }

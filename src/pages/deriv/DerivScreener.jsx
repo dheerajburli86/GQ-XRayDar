@@ -42,7 +42,7 @@ function Results({ rows, conds, rank, asc, name }) {
     <DataTable rows={out} exportName={name || "deriv-scan"} pageSize={40} columns={[
       { key: "u", label: "Underlying", value: (r) => r.und, render: (r) => <a href={href("dchain", { und: r.und })}>{r.und}</a> },
       { key: "sec", label: "Sector", value: (r) => r.sec?.sector || (r.kind === "index" ? "Index" : "—") },
-      { key: "b", label: "Positioning", value: (r) => r.s.buildup, render: (r) => <Badge kind={BUILD_BADGE[r.s.buildup]}>{BUILDUP[r.s.buildup]?.label}</Badge> },
+      { key: "b", label: "Price and OI", value: (r) => r.s.buildup, render: (r) => <Badge kind={BUILD_BADGE[r.s.buildup]}>{BUILDUP[r.s.buildup]?.label}</Badge> },
       ...extra.map((k) => ({ key: k, label: DERIV_FIELD[k].label, num: DERIV_FIELD[k].type !== "cat", value: (r) => DERIV_FIELD[k].value(r), render: (r) => show(DERIV_FIELD[k], DERIV_FIELD[k].value(r)) })),
       { key: "cf", label: "Confluence", num: true, value: (r) => r.conf?.score, render: (r) => r.conf?.score ?? "—" },
     ]} />
@@ -76,7 +76,7 @@ function Custom({ rows }) {
   return (
     <div className="card">
       <div className="row wrap" style={{ gap: 8 }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && runText()} placeholder='e.g. "stocks with long build-up and IV rank below 30"' style={{ flex: 1, minWidth: 320 }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && runText()} placeholder='e.g. "stocks with price up, OI up and IV rank below 30"' style={{ flex: 1, minWidth: 320 }} />
         <button className="btn sm" onClick={runText}>Read</button>
       </div>
       {read && <p className="small muted">Read as: {read.length ? read.join(" · ") : "nothing recognised; edit the conditions below"}</p>}
@@ -140,7 +140,7 @@ function Confluence({ rows }) {
       <Seg value={min} onChange={setMin} options={[{ value: 0, label: "All" }, { value: 60, label: "Score ≥ 60" }, { value: 80, label: "Score ≥ 80" }]} />
       <DataTable rows={list} exportName="confluence" initialSort={{ key: "s", dir: "desc" }} columns={[
         { key: "u", label: "Underlying", value: (r) => r.und, render: (r) => <a href={href("dchain", { und: r.und })}>{r.und}</a> },
-        { key: "b", label: "Positioning", value: (r) => r.s.buildup, render: (r) => <Badge kind={BUILD_BADGE[r.s.buildup]}>{BUILDUP[r.s.buildup]?.label}</Badge> },
+        { key: "b", label: "Price and OI", value: (r) => r.s.buildup, render: (r) => <Badge kind={BUILD_BADGE[r.s.buildup]}>{BUILDUP[r.s.buildup]?.label}</Badge> },
         { key: "s", label: "Confluence", num: true, value: (r) => r.conf.score },
         { key: "a", label: "Agree / checks", value: (r) => `${r.conf.agree} / ${r.conf.n}` },
         { key: "e", label: "Agreements", value: (r) => r.conf.items.filter((x) => x.agree).map((x) => `${x.area}: ${x.text}`).join("; ") },

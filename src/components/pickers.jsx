@@ -1,3 +1,4 @@
+import { inScope } from "../../engine/scope.js";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { FIELD, fieldValue } from "../../engine/fields.js";
@@ -54,10 +55,7 @@ export function ScopeFilter({ scope, onChange, show = ["region", "country", "sec
 }
 export function applyScope(rows, scope0, market) {
   const scope = effectiveScope(scope0, market);
-  return rows.filter((r) => (!scope.region || (scope.region === "India" ? r.sec.country === "India" : r.sec.region === scope.region)) && (!scope.classification || r.sec.classification === scope.classification)
-    && (!scope.country || r.sec.country === scope.country) && (!scope.sector || r.sec.sector === scope.sector)
-    && (!scope.industryGroup || r.sec.industryGroup === scope.industryGroup) && (!scope.cap || r.sec.capSegment === scope.cap)
-    && (!scope.assetClass || (r.sec.assetClass || "Stock") === scope.assetClass));
+  return rows.filter((r) => inScope(r.sec, scope));
 }
 
 /** Plain-text line of the filters in force, why some do not apply, and a way out when nothing is in scope.

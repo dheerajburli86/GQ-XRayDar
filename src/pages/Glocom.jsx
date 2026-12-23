@@ -34,6 +34,11 @@ export default function Glocom({ route }) {
       setDl(null);
     } catch (e) { setDl(`Download failed: ${e.message}`); }
   };
+  const downloadDaily = async () => {
+    setDl("Preparing the file...");
+    try { await downloadFromServer("/api/glocom-daily", `GLOCOM_LOCOM_${(asOf || "").replace(/-/g, "")}_EOD.xlsx`); setDl(null); }
+    catch (e) { setDl(`Download failed: ${e.message}`); }
+  };
   const markets = useMemo(() => [...new Set((scopes || []).map((k) => k.split("|")[0]).filter((k) => k !== "C:India GQ"))].sort((a, b) => (a === "G" ? -1 : b === "G" ? 1 : a.localeCompare(b))), [scopes]);
   const market = q.m || (markets.includes("G") ? "G" : markets[0] || "G");
   const level = q.lv === "country" && market !== "G" ? "industry" : q.lv || (market === "G" ? "country" : "industry");
@@ -68,6 +73,7 @@ export default function Glocom({ route }) {
         <Select label="Market" value={market} options={markets.map((k) => ({ value: k, label: label(k) }))} onChange={(v) => set({ m: v, g: undefined })} />
         <Seg value={level} options={[{ value: "industry", label: "Industries" }, { value: "sector", label: "Sectors" }, ...(market === "G" ? [{ value: "country", label: "Countries" }] : [])]} onChange={(v) => set({ lv: v, g: undefined })} />
         <Seg value={String(back)} options={BACK} onChange={(v) => set({ back: v })} />
+        {SERVER_ON && <button className="btn primary" title="The end-of-day workbook: global sectors, industries and countries, US sectors, India sectors and industries, with ranks, moves and category changes" onClick={downloadDaily}>⬇ Daily Excel</button>}
         {SERVER_ON && <button className="btn" title="Every stored session, one row per date and group: band, rank, score, 1W / 6M / 1Y returns and percentiles, stock count" onClick={() => download(false)}>⬇ History (this market)</button>}
         {SERVER_ON && <button className="btn" title="The same for every market and level" onClick={() => download(true)}>⬇ History (all)</button>}
         {SERVER_ON && <button className="btn" title="One row per week since 2010 for this market: bands, ranks, returns, percentiles and each group's market-cap weighted return level. Each week uses only prices up to that week; industries are today's." onClick={() => download(false, true)}>⬇ Weekly since 2010 (this market)</button>}

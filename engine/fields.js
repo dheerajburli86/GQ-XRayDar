@@ -329,6 +329,26 @@ add("currentRatio", "Current ratio", "Fundamentals", "num", (r) => r.f?.currentR
 add("roa", "ROA %", "Fundamentals", "pct", (r) => r.f?.roa);
 add("fundAsOf", "Latest results period", "Fundamentals", "text", (r) => r.f?.asOf);
 add("fundImproving", "Fundamentals improving", "Fundamentals", "bool", (r) => r.f?.improving);
+// statement scores (engine/healthScores.js); lenders are not scored
+add("piotroski", "Piotroski score (0-9)", "Fundamentals", "num", (r) => r.f?.piotroski);
+add("altmanZ", "Altman Z-score (below 1.81 = distress zone)", "Fundamentals", "num", (r) => r.f?.altmanZ);
+add("beneishM", "Beneish M-score (above -1.78 = look at the accounts)", "Fundamentals", "num", (r) => r.f?.beneishM);
+// India, joined after the nightly run (engine/rowExtras.js): the engine itself stores nothing here
+const X = () => null;
+add("delivPct", "Delivery % (latest session, NSE + BSE, India)", "Volume & liquidity", "num", X);
+add("delivAvg", "Delivery %, average of the 20 sessions before (India)", "Volume & liquidity", "num", X);
+add("delivX", "Shares delivered / their 20-session average (India)", "Volume & liquidity", "num", X);
+add("delivHigh", "High-delivery day: 10+ points above its average on 1.5x the delivered shares (India)", "Volume & liquidity", "bool", X);
+add("promoterPct", "Promoter holding % (India)", "Fundamentals", "num", X);
+add("promoterChgQ", "Promoter holding, change on the quarter (points, India)", "Fundamentals", "num", X);
+add("promoterChgY", "Promoter holding, change on the year (points, India)", "Fundamentals", "num", X);
+add("pledgePct", "Promoter shares pledged % (India)", "Fundamentals", "num", X);
+add("pledgeChg", "Promoter pledge, change since the last update (points, India)", "Fundamentals", "num", X);
+add("resQuarter", "Latest quarter filed (India)", "Fundamentals", "text", X);
+add("resDate", "Date of the latest result (India)", "Fundamentals", "text", X);
+add("resDays", "Days since the latest result (India)", "Fundamentals", "num", X);
+add("resSalesYoY", "Latest quarter: sales growth on the year % (India)", "Fundamentals", "num", X);
+add("resProfitYoY", "Latest quarter: profit growth on the year % (India)", "Fundamentals", "num", X);
 
 // weight watcher
 add("wwTrend", "WW trend (weight in its sector)", "Weight Watcher", "cat", (r) => r.ww?.trend, { values: ["rising", "falling", "sideways", "turn_up_from_low", "turn_down_from_high"] });

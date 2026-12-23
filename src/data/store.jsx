@@ -6,6 +6,7 @@ import { labelIndexSecurity } from "../lib/currencyLabel.js";
 import { getApi, onProgress, DATA_SOURCE } from "./api.js";
 import { decodeFlat } from "../../engine/screenRow.js";
 import { usePersistent } from "../lib/storage.js";
+import { mergeExtras } from "../../engine/rowExtras.js";
 import { splitFromParts } from "../../engine/scoring.js";
 import { METHODOLOGY } from "../../engine/methodology.js";
 import { clearSeriesCache } from "../lib/series.js";
@@ -86,10 +87,19 @@ export function DataProvider({ children }) {
 
   // technical / fundamental / combined scores (engine/scoring.js splitFromParts) on every row: depends only on the
   // loaded bundle, so it is computed once per run, not on every settings change (a toggle used to copy ~25k rows)
-  const splitRows = useMemo(() => (base ? base.rows.map((r) => {
+  const scoredRows = useMemo(() => (base ? base.rows.map((r) => {
     const sp = splitFromParts(Object.fromEntries(["technical", "relative", "participation", "fundamentals", "timeframe"].map((k) => [k, r.flat[`score_${k}`] ?? null])));
     return { ...r, flat: { ...r.flat, scoreTech: sp.technical, scoreFund: sp.fundamental, scoreCombined: sp.combined, scoreBasis: sp.combinedBasis } };
   }) : []), [base]);
+  // delivery, promoter pledge and the latest result (India) join the rows when they arrive; the page never waits for them
+  const [extras, setExtras] = useState(null);
+  useEffect(() => {
+    if (!base || !api?.rowExtras) return undefined;
+    let on = true;
+    Promise.resolve(api.rowExtras()).then((x) => { if (on && x) startTransition(() => setExtras(x)); }).catch(() => {});
+    return () => { on = false; };
+  }, [base, api]);
+  const splitRows = useMemo(() => mergeExtras(scoredRows, extras), [scoredRows, extras]);
   // composite score under the user's weights (components are stored per row). Keyed on the weights' VALUES: the
   // settings object is re-read from storage on every change, so its identity changes even when the weights do not.
   const swKey = JSON.stringify(s.scoreWeights || {});
@@ -119,10 +129,12 @@ export function DataProvider({ children }) {
 
   // a toggle must paint at once: the settings write is urgent, the re-render of every page that reads it is not
   const setSetting = useCallback((k, v) => startTransition(() => setSettings((old) => ({ ...DEFAULT_SETTINGS, ...old, [k]: v }))), [setSettings]);
+  // the lookup must hold the same finished rows as the list (score split, own weights, daily extras), not the bundle's raw ones
+  const rowById = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const value = useMemo(() => ({
-    api, mode: DATA_SOURCE, state, ...(base || {}), rows, settings: s,
+    api, mode: DATA_SOURCE, state, ...(base || {}), rows, rowById, settings: s,
     reload: () => setReloadKey((k) => k + 1),
     setSetting,
-  }), [api, state, base, rows, s, setSetting, aumTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [api, state, base, rows, rowById, s, setSetting, aumTick]); // eslint-disable-line react-hooks/exhaustive-deps
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

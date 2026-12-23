@@ -5,9 +5,9 @@ import { PageHead, Select, Tabs, Empty, Loading, ErrorBox } from "../components/
 import { api } from "../lib/server.js";
 import { usePersistent } from "../lib/storage.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
+import { localToday as today } from "../lib/today.js";
 
 const TABS = [["tx", "Transactions"], ["cash", "Cash"], ["pos", "Positions"], ["nav", "NAV"], ["units", "Units"], ["fees", "Fees"], ["attr", "Attribution"], ["audit", "Audit"]].map(([value, label]) => ({ value, label }));
-const today = () => new Date().toISOString().slice(0, 10);
 const f2 = (v) => (v == null || v === "" || Number.isNaN(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }));
 const A = (p) => `/api/v1${p}`;
 

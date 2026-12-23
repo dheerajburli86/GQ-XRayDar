@@ -2,6 +2,7 @@
 // rendered with html2canvas (it copies chart canvases too), a title line is added on top, and
 // the result is saved as PNG or as an A4 landscape PDF.
 import { savePng, savePdf } from "./snapshot.js";
+import { localToday } from "./today.js";
 
 export async function pagePicture(el, { title = document.title, subtitle = "" } = {}) {
   const { default: html2canvas } = await import("html2canvas");
@@ -24,7 +25,7 @@ export async function pagePicture(el, { title = document.title, subtitle = "" } 
 
 export async function downloadPage(el, kind, { name = "gq_xraydar", title, subtitle } = {}) {
   const c = await pagePicture(el, { title, subtitle });
-  const file = `${name.replace(/[^\w.-]+/g, "_").slice(0, 60)}_${new Date().toISOString().slice(0, 10)}`;
+  const file = `${name.replace(/[^\w.-]+/g, "_").slice(0, 60)}_${localToday()}`;
   if (kind === "pdf") await savePdf(c, `${file}.pdf`, { footer: title || "GQ XRayDar" });
   else await savePng(c, `${file}.png`);
 }

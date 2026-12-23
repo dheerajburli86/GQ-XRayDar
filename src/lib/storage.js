@@ -4,15 +4,19 @@
 // so the phone, the laptop and the Telegram agent see the same lists.
 // Every read is guarded because storage can be unavailable.
 import { useEffect, useState, useCallback } from "react";
+import { clearAllDirty } from "./syncDirty.js";
 
 const PREFIX = "gqta.v1.";
 export function load(key, fallback) {
   try { const v = localStorage.getItem(PREFIX + key); return v == null ? fallback : JSON.parse(v); } catch { return fallback; }
 }
-let syncHook = null;
+let syncHook = null, beforeSave = null;
 /** The server sync (lib/server.js) registers here; local saves are mirrored to the account. */
 export const setSyncHook = (fn) => { syncHook = fn; };
+/** Called with the key just before a change made here is written (lib/server.js notes changes made before the account is connected). */
+export const setBeforeSave = (fn) => { beforeSave = fn; };
 export function save(key, value, { fromServer = false } = {}) {
+  if (!fromServer && beforeSave) beforeSave(key);
   try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* storage full or blocked */ }
   window.dispatchEvent(new CustomEvent("gqta-store", { detail: key }));
   if (!fromServer && syncHook) syncHook(key, value);
@@ -28,6 +32,7 @@ const DEVICE_KEYS = new Set(["help.icons", "nav.open.v2", "ticker.category", "ch
 /** Remove every saved item of the account that was signed in here (its own copy stays on the server). */
 export function clearAccountData() {
   for (const k of localKeys()) if (!DEVICE_KEYS.has(k)) { try { localStorage.removeItem(PREFIX + k); } catch { /* blocked */ } }
+  clearAllDirty();
 }
 export function usePersistent(key, fallback) {
   const [v, setV] = useState(() => load(key, fallback));

@@ -5,6 +5,7 @@ import { useAccount } from "../components/Account.jsx";
 import { PageHead, Empty } from "../components/ui.jsx";
 import { TelegramIcon } from "../components/TelegramIcon.jsx";
 import { startTelegramLink } from "../components/TelegramLink.jsx";
+import { isInhouse } from "../lib/audience.js";
 
 export default function TelegramPage() {
   const acct = useAccount();
@@ -22,6 +23,7 @@ export default function TelegramPage() {
           {me.shareLinked ? (
             <>
               <div className="note">Telegram is linked. Every chart has a Send → Telegram option, and Community & chat has a Telegram button.</div>
+              {isInhouse() && <label className="chk"><input type="checkbox" checked={!!me.settings?.glocomDaily} disabled={busy} onChange={(e) => { const on = e.target.checked; run(async () => { await api("PATCH", "/api/settings", { glocomDaily: on }); await acct.refreshMe(); setMsg(on ? "The GLOCOM / LOCOM Excel will come here after each engine run with a new session." : "The daily GLOCOM / LOCOM Excel is off."); }); }} /> Send me the GLOCOM / LOCOM Excel every day</label>}
               <div className="row" style={{ gap: 8 }}>
                 <button className="btn" disabled={busy} onClick={() => run(async () => { await api("POST", `/api/telegram/share?title=${encodeURIComponent("Test")}&note=${encodeURIComponent("Telegram is linked to GQ XRayDar.")}`); setMsg("A test message was sent to your Telegram."); })}>Send me a test message</button>
                 <button className="btn ghost" disabled={busy} onClick={() => run(async () => { if (confirm("Stop receiving on Telegram?")) { await api("POST", "/api/telegram/share-unlink"); await acct.refreshMe(); } })}>Unlink</button>

@@ -84,6 +84,16 @@ export function createAuth(cfg, pool, fetchImpl = fetch) {
     if (req.headers["x-ta-secret"]) return agent(req);
     return { user: await web(req), agent: false };
   }
+  /** The signed-in person as stored right now (a Telegram link, a setting or a role changed a moment ago is in it); refreshes the cached login. */
+  async function fresh(req) {
+    const u = await web(req);
+    const { rows } = await pool.query(`select * from tas_user where id = $1`, [u.id]);
+    if (!rows[0]) return u;
+    const now = shape(rows[0]);
+    for (const v of cache.values()) if (v.user?.id === u.id) v.user = now;
+    if (now.audience === "outside") req.gqAudience = "outside"; else delete req.gqAudience;
+    return now;
+  }
   /** Drop cached logins so a changed name / agent access / role takes effect on the next call. */
   const forget = (req) => { const h = req?.headers?.authorization || ""; if (h.startsWith("Bearer ")) cache.delete(h.slice(7)); };
   const forgetUser = (id) => { for (const [k, v] of cache) if (v.user?.id === id) cache.delete(k); };
@@ -93,5 +103,5 @@ export function createAuth(cfg, pool, fetchImpl = fetch) {
     const { rows } = await pool.query(`select * from tas_user where id = $1`, [id]);
     try { return rows[0] ? shape(rows[0]) : null; } catch { return null; }
   }
-  return { web, agent, any, allowed, forget, forgetUser, byId };
+  return { web, fresh, agent, any, allowed, forget, forgetUser, byId };
 }

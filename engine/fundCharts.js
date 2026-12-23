@@ -57,7 +57,7 @@ export function fromProwess(tables) {
     capex: abs(pick(ca, ["Purchase of fixed assets"])), capexSale: pick(ca, ["Sale of fixed assets"]),
     buyInv: abs(pick(ca, ["Purchase of investments"])), sellInv: pick(ca, ["Sale of investments"]),
     interest: abs(pick(ca, ["Interest paid"])), dividends: abs(pick(ca, ["Dividend paid"])), shareIssue: pick(ca, ["Proceeds from share issues"]),
-    dCash: pick(ca, ["Change in cash"]),
+    cash: pick(ba, ["Cash & bank balance"]), dCash: pick(ca, ["Change in cash"]),
   };
   a.fcf = annualCols.map((_, i) => (a.cfo[i] != null ? a.cfo[i] - (a.capex[i] ?? 0) : null));
   const qCols = cols(pq);
@@ -75,7 +75,7 @@ export function fromFmp(f) {
   const by = (rows, k, neg) => dates.map((d) => { const r = rows.find((x) => x.date === d); const v = r ? nn(r[k]) : null; return v == null ? null : neg ? Math.abs(v) : v; });
   const a = {
     revenue: by(I, "revenue"), grossProfit: by(I, "grossProfit"), ebitda: by(I, "ebitda"), opProfit: by(I, "operatingIncome"), netProfit: by(I, "netIncome"), pbt: by(I, "incomeBeforeTax"), otherIncome: by(I, "totalOtherIncomeExpensesNet"), eps: by(I, "epsDiluted"),
-    equity: by(B, "totalStockholdersEquity"), debt: by(B, "totalDebt"), assets: by(B, "totalAssets"),
+    equity: by(B, "totalStockholdersEquity"), debt: by(B, "totalDebt"), assets: by(B, "totalAssets"), cash: by(B, "cashAndShortTermInvestments"),
     cfo: by(C, "operatingCashFlow"), cfi: by(C, "netCashProvidedByInvestingActivities"), cff: by(C, "netCashProvidedByFinancingActivities"),
     capex: by(C, "capitalExpenditure", true), dividends: by(C, "commonDividendsPaid", true), fcf: by(C, "freeCashFlow"),
   };

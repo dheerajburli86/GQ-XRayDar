@@ -13,7 +13,7 @@ export class PerfError extends Error { constructor(code, message) { super(messag
  *              START_OF_DAY r = NAV_end / (NAV_begin + flow) - 1
  * A day with no opening NAV (first day, or a zero NAV) has no return and is listed in `undefinedDays` - it is never silently 0.
  */
-export function dailyReturns(navs, flows = [], { timing = POLICY.performance.flowTiming } = {}) {
+export function dailyReturns(navs, flows = [], { flowTiming = POLICY.performance.flowTiming, timing = flowTiming } = {}) {
   const fl = {};
   for (const f of flows) fl[f.date] = (fl[f.date] || D(0)).add(f.amount);
   const s = [...navs].sort((a, b) => (a.date < b.date ? -1 : 1)), out = [], undefinedDays = [];

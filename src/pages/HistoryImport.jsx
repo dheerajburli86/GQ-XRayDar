@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { PageHead, Check } from "../components/ui.jsx";
 import { InstrumentPicker } from "../components/pickers.jsx";
 import { DataTable } from "../components/DataTable.jsx";
-import { api, SERVER_ON } from "../lib/server.js";
+import { api, postLong, SERVER_ON } from "../lib/server.js";
 
 export default function HistoryImport() {
   const [inst, setInst] = useState(null), [file, setFile] = useState(null), [text, setText] = useState("");
@@ -17,7 +17,7 @@ export default function HistoryImport() {
     setBusy(true); setErr("");
     try {
       const body = { ref: inst?.ref, dayFirst, rescale, apply, ...(file ? { file } : { text }) };
-      const r = await api("POST", "/api/history/import", body);
+      const r = await postLong("/api/history/import", body);
       setRes(r); if (r.applied) loadList();
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };

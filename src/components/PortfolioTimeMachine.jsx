@@ -4,10 +4,10 @@ import { useMemo, useState } from "react";
 import { portfolioAt, holdThenReveal } from "../../engine/portfolioTimeMachine.js";
 import { TvChart, PALETTE } from "./TvChart.jsx";
 import { Kpi, Empty } from "./ui.jsx";
+import { localToday as todayIso } from "../lib/today.js";
 
 const money = (v, c) => (v == null || !Number.isFinite(v) ? "—" : `${c ? c + " " : ""}${Math.round(v).toLocaleString("en-IN")}`);
 const pct = (v, d = 1) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(d)}%`);
-const todayIso = () => new Date().toISOString().slice(0, 10);
 
 export function PortfolioTimeMachine({ txs, series, fxAt, ccyOf, base, labelOf, sectorOf, cashAccount }) {
   const first = txs.length ? txs.map((t) => t.date).sort()[0] : null;

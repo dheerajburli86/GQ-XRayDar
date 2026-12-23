@@ -18,6 +18,8 @@ export function stripGlocom(v, depth = 0) {
   if (typeof v === "string") return stripGlocomText(v);
   if (Array.isArray(v)) return v.map((x) => stripGlocom(x, depth + 1));
   if (typeof v !== "object") return v;
+  // a database date (or any value that writes itself as text) is one value, not an object to walk: walking it turned every date an outside member received into {}
+  if (typeof v.toJSON === "function") return stripGlocom(v.toJSON(), depth + 1);
   const out = {};
   for (const [k, x] of Object.entries(v)) {
     if (KEY.test(k)) continue;

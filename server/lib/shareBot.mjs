@@ -49,6 +49,16 @@ export function createShareBot({ cfg, pool, fetchImpl = fetch, log = console.log
     }
   }
 
+  /** Any file (an Excel workbook, a PDF) with a caption. */
+  async function document(chatId, buf, name, captionHtml) {
+    if (!enabled) throw new Error("the Telegram share bot is not configured");
+    const fd = new FormData();
+    fd.set("chat_id", String(chatId)); fd.set("parse_mode", "HTML");
+    if (captionHtml) fd.set("caption", String(captionHtml).slice(0, 1000));
+    fd.set("document", new Blob([buf]), name);
+    return call("sendDocument", fd, { form: true, timeoutMs: 60_000 });
+  }
+
   async function handle(upd) {
     const m = upd.message;
     if (!m || !m.chat || m.chat.type !== "private" || typeof m.text !== "string") return;
@@ -98,5 +108,5 @@ export function createShareBot({ cfg, pool, fetchImpl = fetch, log = console.log
     }
     running = false;
   }
-  return { enabled, message, photo, handle, start: () => { if (enabled) loop().catch((e) => log(`[sharebot] stopped: ${e.message}`)); }, stop: () => { stopped = true; }, username: cfg.shareBotUsername };
+  return { enabled, message, photo, document, handle, start: () => { if (enabled) loop().catch((e) => log(`[sharebot] stopped: ${e.message}`)); }, stop: () => { stopped = true; }, username: cfg.shareBotUsername };
 }

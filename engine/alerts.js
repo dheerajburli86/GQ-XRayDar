@@ -5,6 +5,7 @@
 // plug into `deliver` later.
 
 import { testCondition } from "./fields.js";
+import { inScope } from "./scope.js";
 
 export const ALERT_TEMPLATES = [
   { id: "rsc_mma", name: "RSC + MMA", desc: "Weekly RSC vs country rising AND weekly MMA in bullish alignment",
@@ -34,6 +35,20 @@ function matchesRule(row, rule, asOf) {
   return conds.every((c) => testCondition(row, c, { asOf })) && (rule.extra || []).every((c) => testCondition(row, c, { asOf }));
 }
 
+/** What makes a rule's list its own: when any of this is edited, the list starts again without a message. */
+export const ruleSignature = (r) => JSON.stringify([r.template || null, r.match || "all", r.conditions || null, r.extra || null, r.universe || null]);
+/**
+ * Only what is NEW since the last look (a rule fires when a stock starts to match, not every day it keeps matching).
+ * prev = {asOf, sig, ids} or null; matches = evaluateAlerts of ONE rule. Returns {fresh, state, seeded}: the first look, and the first after an
+ * edit, records the list and reports nothing. Within one session the list only grows, so a value that wobbles does not fire twice.
+ */
+export function newMatches(rule, prev, matches, asOf) {
+  const sig = ruleSignature(rule), key = (m) => String(m.id || m.name), ids = matches.map(key);
+  if (!prev || prev.sig !== sig) return { fresh: [], state: { asOf, sig, ids }, seeded: true };
+  const had = new Set(prev.ids);
+  return { fresh: matches.filter((m) => !had.has(key(m))), state: { asOf, sig, ids: prev.asOf === asOf ? [...new Set([...prev.ids, ...ids])] : ids }, seeded: false };
+}
+
 /**
  * rules:   [{id, name, template, conditions?, universe:{watchlistIds?:[], country?, region?, sector?}, enabled}]
  * rows:    screen rows ({sec, flat})
@@ -44,7 +59,7 @@ export function evaluateAlerts(rules, rows, watchlists = {}, sectorCtx = null, a
   const out = [];
   for (const rule of rules) {
     if (!rule.enabled) continue;
-    if (rule.kind === "tsl") continue; // trailing stops are checked against the portfolio (engine/trailingStop.js), not the snapshot
+    if (!rule.template) continue; // indicator, watchlist, trailing-stop ... rules have their own checks; only templates read the snapshot
     if (rule.template === "sector_rsc_ewcw") {
       if (!sectorCtx) continue;
       const ew = new Map((sectorCtx.ewcw || []).filter((e) => e.ccy === (e.scopeKey.startsWith("C:") ? "LCL" : "USD")).map((e) => [e.scopeKey, e]));
@@ -66,9 +81,7 @@ export function evaluateAlerts(rules, rows, watchlists = {}, sectorCtx = null, a
       if (allowed && !allowed.has(r.sec.id)) continue;
       const u = rule.universe || {};
       if (u.ids?.length && !u.ids.includes(r.sec.id)) continue;
-      if (u.country && r.sec.country !== u.country) continue;
-      if (u.region && r.sec.region !== u.region) continue;
-      if (u.sector && r.sec.sector !== u.sector) continue;
+      if (!inScope(r.sec, u)) continue;
       if (!matchesRule(r, rule, asOf)) continue;
       const d = r.flat?.asOf || asOf;
       // a one-time rule matches an instrument once ever; a recurring one once per session

@@ -87,7 +87,7 @@ export function UndSelect({ rows, value, onChange, nseOnly = false }) {
 }
 
 export const DataNote = ({ status }) => (
-  <p className="legend-note">Exchange end-of-day data · latest session <b>{status?.latest || "—"}</b> · {status?.sessions || 0} sessions stored. <b>Fact</b> = published by the exchange (prices, OI, participant OI, ban list). <b>Interpretation</b> = calculated here with stated assumptions (IV, Greeks, build-up, writing / buying, GEX).</p>
+  <p className="legend-note">Exchange end-of-day data · latest session <b>{status?.latest || "—"}</b> · {status?.sessions || 0} sessions stored. <b>Fact</b> = published by the exchange (prices, OI, participant OI, ban list). <b>Interpretation</b> = calculated here with stated assumptions (IV, Greeks, price and OI reading, GEX).</p>
 );
 
 export const BUILD_BADGE = { long_buildup: "g", short_covering: "g", short_buildup: "r", long_unwinding: "r", neutral: "" };

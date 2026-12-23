@@ -6,7 +6,7 @@
 import { holdingGeo } from "../../engine/reference/countryEtfs.js";
 import { fileToCsvText } from "../lib/readTable.js";
 import { makeCashTx, parseCashFlows, rejectedCsv, cashTemplateCsv, CASH_CURRENCIES, restateCash, cashTotals } from "../../engine/cashflows.js";
-import { api, SERVER_ON } from "../lib/server.js";
+import { postLong, SERVER_ON } from "../lib/server.js";
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -39,10 +39,10 @@ import {
 import { fmtNum, signClass } from "../lib/format.js";
 import { sizeText, sizeValue } from "../lib/etfAum.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
+import { localToday as today } from "../lib/today.js";
 
 const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
 const SYMBOL = { INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
-const today = () => new Date().toISOString().slice(0, 10);
 const fmtDay = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
 const minusMonths = (iso, k) => { const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 - k, d = +iso.slice(8, 10); const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12; const last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate(); return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`; };
 export function money(v, ccy = "INR", dp = null) {
@@ -188,7 +188,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
   const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt, cashAccount: pf.cashAccount === true }) : null), [txs, px, fxAt, pf.cashAccount]);
 
   const foreignHeld = [...(px?.series.values() || [])].some((x) => majorCurrency(x.currency).major !== base);
-  const fxSplit = useMemo(() => (px && foreignHeld ? fxReturnSplit(txs, px.series, fxAt) : null), [txs, px, fxAt, foreignHeld]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fxSplit = useMemo(() => (px && foreignHeld ? fxReturnSplit(txs, px.series, fxAt) : null), [txs, px, fxAt, foreignHeld]);
   // benchmark in the base currency on the history's dates
   const bench = useMemo(() => {
     if (!hist?.dates.length || !pf.benchmark || !px?.series.get(pf.benchmark)) return null;
@@ -781,7 +781,7 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
   const AI_FILE = /\.(pdf|png|jpe?g|webp|gif|eml)$/i;
   const toB64 = (file) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = () => no(new Error(`could not read ${file.name}`)); r.readAsDataURL(file); });
   const serverRead = async ({ files = [], text = null }) => {
-    const r = await api("POST", "/api/import/portfolio", { portfolioId: pf.id, portfolio: pf.name, date: imp.date || undefined, dayFirst: imp.dayFirst, files, ...(text ? { text } : {}) });
+    const r = await postLong("/api/import/portfolio", { portfolioId: pf.id, portfolio: pf.name, date: imp.date || undefined, dayFirst: imp.dayFirst, files, ...(text ? { text } : {}) });
     return { txs: (r.trades || []).map((t) => ({ date: t.date, type: t.type, ref: t.ref, qty: t.qty, price: t.price, fees: t.fees, ...(t.amount != null ? { amount: t.amount } : {}) })), missing: r.notFound || [], skipped: r.skippedRows || 0,
       errors: [...(r.errors || []), ...((r.duplicates || []).length ? [`${r.duplicates.length} trade(s) already in this portfolio were left out`] : [])], format: "ai", sources: r.sources };
   };

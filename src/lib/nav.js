@@ -8,9 +8,9 @@ const NAV_RAW = [
   // "Start" and "Main" are drawn without a heading (Dec 9 2026 meeting): the items speak for themselves
   ["Start", [["home", "⌂", "Home"], ["market", "◎", "Central Command", [["market?m=C:India", "🇮🇳", "Indian Central Command"], ["market?m=C:United States", "🇺🇸", "US Central Command"], ["market?m=G", "🌐", "Global Central Command"]]]]],
   ["Main", [
-    ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["weinstein", "④", "Weinstein Stage & Mansfield RS"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectors", "▤", "Sectoral (Coming Soon)"]]],
+    ["analysis", "⌕", "Analysis Centre", [["analysis?view=fa", "₹", "Fundamental"], ["analysis?view=ta", "📈", "Technical"], ["weinstein", "④", "Weinstein Stage & Mansfield RS"], ["analysis?view=tf", "◧", "Techno-Fundamental"], ["sectorfund", "▤", "Sector Fundamentals"], ["sectors", "▤", "Sectoral (Coming Soon)"]]],
     ["dhome", "⧉", "Derivatives", [["dhome", "⧉", "Derivatives Dashboard"], ["dchain", "⋮", "Option Chain"], ["dfut", "⇉", "Futures & Rollover"], ["dvol", "≈", "Volatility Lab"], ["dstrat", "⟁", "Strategy Builder"], ["drisk", "⚖", "Portfolio Risk"], ["dexpiry", "⏱", "Expiry & Events"], ["dunusual", "⚡", "Unusual Activity"], ["dscreen", "⚲", "Derivatives Screener"], ["dresearch", "⟲", "Derivatives Research"]]],
-    ["scanners", "⌖", "Screener", [["scanners", "⌖", "Pre-Built Screener"], ["screener", "⚲", "Create Your Own Screener"], ["early", "◷", "Early-Stage Scanner"], ["rs", "↗", "Relative Strength"], ["imbeti", "◈", "IMB / ETI Characteristics"], ["grir", "▦", "GRIR (IMB Runs)"]]],
+    ["scanners", "⌖", "Screener", [["scanners", "⌖", "Pre-Built Screener"], ["screener", "⚲", "Create Your Own Screener"], ["signals", "⚡", "Daily Signals"], ["early", "◷", "Early-Stage Scanner"], ["rs", "↗", "Relative Strength"], ["imbeti", "◈", "IMB / ETI Characteristics"], ["grir", "▦", "GRIR (IMB Runs)"]]],
     ["funnel", "▽", "Global Sky Eye"],
     ["macro", "🌐", "Macro", [["macro?m=India", "🇮🇳", "India"], ["macro?m=Global", "🌐", "Global"]]],
     ["mktmacro", "📊", "Market Macro Analytics"],
@@ -28,7 +28,7 @@ const NAV_RAW = [
   ["More", [
     ["briefs", "◫", "Markets", [["briefs", "✎", "Market Briefs"], ["explorer", "⇣", "Top Down Explorer"], ["rotation", "↻", "Sector Rotation"], ["timemachine", "⏪", "Market Time Machine"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM Category Portfolios"], ["rsgloloc", "⇅", "RSGloLoc V1"], ["breadth", "▥", "Market Breadth"], ["breadthan", "▤", "Breadth Analyser (CCR)"], ["newstv", "📺", "News TV"]]],
     ["chart", "📈", "Charts", [["chart", "📈", "Chart Lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket Relative (BRP)"], ["tiles", "▦", "Multi-Tile Screen"], ["orb", "◐", "Opening Range and Sessions"], ["workspace", "⊞", "Multi-Chart Workspace"], ["indicators", "ƒ", "Indicator Library"]]],
-    ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["filings", "🗎", "Company Filings & Big Deals"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"]]],
+    ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["results", "₹", "India Results & Events"], ["filings", "🗎", "Company Filings & Big Deals"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"], ["method", "ℹ", "How the Numbers Are Made"]]],
     ["alerts", "◉", "My Work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research Notes"]]],
     ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"], ["finxray", "◈", "GQ FinXray"]]],
   ]],
@@ -88,6 +88,7 @@ const PAGE_WORDS = {
   dhome: "derivatives dashboard fno f&o", dchain: "option chain options", dfut: "futures rollover", dvol: "volatility lab iv", dstrat: "strategy builder", drisk: "portfolio risk", dexpiry: "expiry events", dunusual: "unusual activity", dscreen: "derivatives screener", dresearch: "derivatives research",
   alerts: "alerts alert notifications", tasks: "tasks todo", portfolio: "portfolio manager holdings your portfolio manager", pms: "pms portfolio management system performance attribution risk factsheet nav", watchlists: "watchlists watchlist", paper: "practice portfolio paper trading", notes: "research notes notes",
   research: "ai research report equity report write report company analysis",
+  results: "results quarterly results earnings result calendar board meeting ex-date dividend bonus split rights corporate actions season", signals: "daily signals signal feed today new highs breakouts oversold", sectorfund: "sector fundamentals median pe roe sector pe industry valuation", method: "methodology how numbers are made sources data method limits mistake correction about",
   filings: "filings announcements special situations buyback open offer merger demerger delisting rights bonus split bulk block deals superstar investors nse", dmf: "mutual funds mf fund nav sip data", histimport: "import csv history older prices backfill upload index etf stock",dmacro: "macro data economy gdp inflation rates data series",
   community: "community chat messages rooms gq chat whatsapp groups direct", data: "data centre data center health", admin: "people access admin users",
 };
@@ -122,6 +123,10 @@ export const WHAT = {
   sectors: "Every sector of India, the US or the world, with returns weighted by market cap, so larger companies count for more; also breadth and the leading stocks.",
   research: "AI Research Report: a written report on one company (snapshot, business, results, valuation, technicals, risks), drafted by the GQ Agent.",
   histimport: "Add older daily prices for a stock, index or ETF from a CSV or Excel file, beyond the ~20 years our data sources give.",
+  results: "India Results & Events: every quarterly result as it is filed, the calendar of results and board meetings, and dividends, bonus issues, splits and rights.",
+  signals: "Daily Signals: what turned up in the latest data, such as new highs, breakouts, strong results, high delivery and large deals.",
+  sectorfund: "Sector Fundamentals: the middle company of every sector on P/E, return on equity, growth, margins and debt.",
+  method: "Where every number comes from, how fresh it is, how it is worked out, what it cannot tell you, and how to report a mistake.",
   filings: "Company Filings & Big Deals: buybacks, mergers, open offers and other special situations, filings of your watchlist stocks, and who bought or sold large blocks.",
   dmf: "India's mutual funds: returns for every period, rank in category, assets, expense ratio, fund houses, comparison and a monthly-investment check. US and Global are coming soon.",
   dmacro: "Coming soon: macro data series for India, the US and the world: growth, inflation, rates, money, trade.",

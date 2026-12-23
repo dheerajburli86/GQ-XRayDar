@@ -18,11 +18,11 @@ import { majorCurrency } from "../../engine/fx.js";
 import { secRankCmp } from "../../engine/turnover.js";
 import { fmtNum } from "../lib/format.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
+import { localToday as today } from "../lib/today.js";
 
 export const BRP_MAX = 30;
 const SEP = "~";
 const BASKET_COLOR = "#14a44d", BENCH_COLOR = "#64748b";
-const today = () => new Date().toISOString().slice(0, 10);
 /** The same day n months earlier (clamped to the month's last day). */
 export function monthsBefore(iso, n) {
   const y = +iso.slice(0, 4), m = +iso.slice(5, 7) - 1 - n, d = +iso.slice(8, 10);

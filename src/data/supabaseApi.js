@@ -26,12 +26,12 @@ export function createSupabaseApi(url, key) {
   // Pages are fetched in parallel (PostgREST caps a response at PAGE rows, so a 29k-row table is 29 requests).
   // The first page also returns the row count; the rest go out PAR at a time and are joined in order.
   const PAR = 8;
-  let mfCache = null;
+  let mfCache = null, extrasCache = null;
   let perfCache = null; // ETF performance, ~4,800 rows: one read per 30 minutes
   async function all(table, select, build = (q) => q, order = null) {
     const page = async (from, count) => {
       let q = sb.from(table).select(select, count ? { count: "exact" } : undefined).range(from, from + PAGE - 1);
-      if (order) q = q.order(order, { ascending: true });
+      for (const o of order ? [].concat(order) : []) q = q.order(o, { ascending: true });
       q = build(q);
       const { data, error, count: n } = await q;
       if (error) throw new Error(`${table}: ${error.message}`);
@@ -48,6 +48,35 @@ export function createSupabaseApi(url, key) {
     let out = parts.flat();
     if (parts[pages - 1].length === PAGE) for (let from = pages * PAGE; ; from += PAGE) { const { data } = await withRetry(() => page(from)); out = out.concat(data); if (data.length < PAGE) break; }
     return out;
+  }
+  // The two big tables (about 30,000 rows with uuid ids) are read by id range, not by OFFSET: a page at offset 25,000 makes the database read and
+  // throw away 25,000 wide rows first, and under load those pages hit the 3-second limit and the whole start failed. Every range is an index read.
+  const HEX = Array.from({ length: 32 }, (_, i) => (i * 8).toString(16).padStart(2, "0"));
+  async function allById(table, select) {
+    const ranges = [[null, HEX[1]], ...HEX.slice(1).map((lo, i) => [lo, HEX[i + 2] || "g"]), ["g", null]]; // the last one: ids that are not uuids (h:...)
+    const parts = new Array(ranges.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < ranges.length) {
+        const i = next++, [lo, hi] = ranges[i], got = [];
+        for (let after = null; ;) {
+          const data = await withRetry(async () => {
+            let q = sb.from(table).select(select).order("id", { ascending: true }).limit(PAGE);
+            if (after != null) q = q.gt("id", after); else if (lo) q = q.gte("id", lo);
+            if (hi) q = q.lt("id", hi);
+            const { data: d, error } = await q;
+            if (error) throw new Error(`${table}: ${error.message}`);
+            return d || [];
+          });
+          got.push(...data);
+          if (data.length < PAGE) break;
+          after = data[data.length - 1].id;
+        }
+        parts[i] = got;
+      }
+    };
+    await Promise.all(Array.from({ length: PAR }, worker));
+    return parts.flat();
   }
   const one = async (q) => { const { data, error } = await q; if (error) throw new Error(error.message); return data; };
 
@@ -106,7 +135,7 @@ export function createSupabaseApi(url, key) {
       return infoCache;
     },
     async securities() {
-      const rows = await all("tas_security", "*", undefined, "id");
+      const rows = await allById("tas_security", "*");
       return rows.filter((r) => !HIDE_CRYPTO || r.asset_class !== "Crypto").map((r) => (CAP_UNRELIABLE_COUNTRIES.has(r.country) ? { ...r, cap_local: null, cap_currency: null, cap_usd: null, cap_usd_now: null, cap_segment: null } : r)).map((r) => ({
         id: r.id, symbol: r.universe === "house_indices" && String(r.id).startsWith("h:") ? houseSymbol(r.id.slice(2)) : r.symbol, name: r.name, universe: r.universe, exchange: r.exchange, isin: r.isin, country: r.country, region: r.region,
         classification: r.classification, geoAssigned: r.geo_assigned, currency: r.currency, currencyMajor: r.currency_major, currencyDivisor: r.currency_divisor,
@@ -116,7 +145,7 @@ export function createSupabaseApi(url, key) {
         capLocal: r.cap_local, capCurrency: r.cap_currency, capUsd: r.cap_usd, capUsdNow: r.cap_usd_now, turnoverUsd: r.turnover_usd ?? null, capSegment: r.cap_segment, assetClass: r.asset_class || "Stock", active: r.active, dormant: !!r.dormant,
       }));
     },
-    async screenRows() { return (await all("tas_snapshot", "id,flat,rs_rank", undefined, "id")).map((r) => ({ id: r.id, flat: r.flat, rsRank: r.rs_rank })); },
+    async screenRows() { return (await allById("tas_snapshot", "id,flat,rs_rank")).map((r) => ({ id: r.id, flat: r.flat, rsRank: r.rs_rank })); },
     // Full statements from the heatmap's `fundamentals` table (read-only, one stock at a time, cached).
     async fundamentals(id) {
       return one(sb.from("fundamentals").select("income_statement,income_statement_q,balance_sheet,balance_sheet_q,cash_flow,cash_flow_q,reported_currency,profile,updated_at").eq("instrument_id", id).maybeSingle());
@@ -175,7 +204,7 @@ export function createSupabaseApi(url, key) {
     },
     /** Chart-only instruments the heatmap does not carry (tas_extra_series, cli/extraJob.mjs). */
     async extraList() {
-      try { return (await all("tas_extra_series", "symbol,label,category,region,country,currency,source")).map((r) => ({ ...r })); } catch { return []; }
+      try { return (await all("tas_extra_series", "symbol,label,category,region,country,currency,source", undefined, "symbol")).map((r) => ({ ...r })); } catch { return []; }
     },
     /** The workbook index sets and what each holds (tas_index_set, cli/indexSetsJob.mjs). */
     async indexSets() {
@@ -185,7 +214,7 @@ export function createSupabaseApi(url, key) {
     },
     async extraSeries(symbol) { const r = await one(sb.from("tas_extra_series").select("dates,close,currency,label").eq("symbol", symbol).maybeSingle()); return r; },
     async fxSeries(ccy) { const r = await one(sb.from("tas_fx").select("dates,rate,stale").eq("currency", ccy).maybeSingle()); return r; },
-    async wwGroups() { return (await all("tas_ww", "parent_key,parent_type,child_type")).map((r) => ({ parentKey: r.parent_key, parentType: r.parent_type, childType: r.child_type })); },
+    async wwGroups() { return (await all("tas_ww", "parent_key,parent_type,child_type", undefined, ["parent_key", "child_type"])).map((r) => ({ parentKey: r.parent_key, parentType: r.parent_type, childType: r.child_type })); },
     async ww(parentKey, childType) {
       const r = await one(sb.from("tas_ww").select("*").eq("parent_key", parentKey).eq("child_type", childType).maybeSingle());
       return r ? { parentKey: r.parent_key, parentType: r.parent_type, childType: r.child_type, dates: r.dates, latestFlags: r.latest_flags, children: r.children, gaps: r.gaps || [] } : null;
@@ -197,12 +226,12 @@ export function createSupabaseApi(url, key) {
       return r ? { country: r.country, date: r.rebalance_date, latest: r.is_latest, members: r.members } : null;
     },
     async membershipDates(country) { return (await one(sb.from("tas_membership").select("rebalance_date").eq("country", country).eq("is_latest", false).order("rebalance_date"))).map((r) => r.rebalance_date); },
-    async breadthKeys() { return (await all("tas_breadth", "scope_key,light")).map((r) => ({ key: r.scope_key, light: r.light })); },
+    async breadthKeys() { return (await all("tas_breadth", "scope_key,light", undefined, "scope_key")).map((r) => ({ key: r.scope_key, light: r.light })); },
     async breadth(key) { const r = await one(sb.from("tas_breadth").select("data").eq("scope_key", key).maybeSingle()); return r?.data || null; },
     async rotationScopes() { return (await all("tas_rotation", "scope_key")).map((r) => r.scope_key); },
     async etiRows() { return all("tas_eti_characteristic", "company_id,characteristic,framework,isin,nse_symbol,bse_code,company_name,instrument_id,as_of,meets,value,note,method_version,synced_at", undefined, "company_id"); },
     async etfAum() {
-      const [us, ind] = await Promise.all([all("tas_etf_info", "symbol,universe,aum:info->aum").catch(() => []), all("tas_etf_aum", "symbol,aum_cr,aum_usd,period").catch(() => [])]);
+      const [us, ind] = await Promise.all([all("tas_etf_info", "symbol,universe,aum:info->aum", undefined, "symbol").catch(() => []), all("tas_etf_aum", "symbol,aum_cr,aum_usd,period").catch(() => [])]);
       return { other: us.filter((r) => r.universe !== "india_etfs"), india: ind };
     },
     // India mutual funds (AMFI): growth plans and ETFs in full, payout plans only for the asset totals; one fund's NAV history with its unit splits
@@ -232,6 +261,24 @@ export function createSupabaseApi(url, key) {
       return (await Promise.all(parts)).flat();
     },
     async deals(since) { return all("tas_deal", "id,d,kind,symbol,name,client,side,qty,price,value_cr,instrument_id", (q) => q.gte("d", since), "id"); },
+    // facts joined to the screen rows after the nightly run (delivery, promoter pledge, latest result): engine/rowExtras.js
+    async rowExtras() {
+      if (extrasCache && Date.now() - extrasCache.at < 15 * 60_000) return extrasCache.p;
+      const p = one(sb.rpc("tas_row_extras")).catch((e) => { extrasCache = null; throw e; });
+      extrasCache = { at: Date.now(), p };
+      return p;
+    },
+    // India quarterly results as filed with NSE, each with the same quarter a year ago and the quarter before (engine/results.js)
+    async results({ since = null, id = null }) { return (await one(sb.rpc("tas_results_since", { p_since: since || "2000-01-01", p_instrument: id }))) || []; },
+    async resultsExpected() { return (await one(sb.rpc("tas_results_expected"))) || []; },
+    // board meetings ahead and corporate actions, NSE
+    async exchangeEvents({ kind = null, from = null, to = null, id = null, cats = null }) {
+      return all("tas_event", "id,kind,d,symbol,name,isin,instrument_id,cat,text,url,at", (q) => { let x = q; if (kind) x = x.eq("kind", kind); if (from) x = x.gte("d", from); if (to) x = x.lte("d", to); if (id) x = x.eq("instrument_id", id); if (cats) x = x.in("cat", cats); return x; }, "id");
+    },
+    async promoterTrend(id) {
+      const [holding, pledge] = await Promise.all([all("tas_promoter", "d,promoter,public_pct", (q) => q.eq("instrument_id", id), "d"), all("tas_pledge", "seen,d,pct_promoter,pct_total", (q) => q.eq("instrument_id", id), "seen")]);
+      return { holding, pledge };
+    },
     async mfNav(code) {
       const [nav, splits] = await Promise.all([all("tas_mf_nav", "d,nav", (q) => q.eq("code", code), "d"), all("tas_mf_split", "d,factor", (q) => q.eq("code", code), "d")]);
       return { nav, splits };
@@ -239,8 +286,8 @@ export function createSupabaseApi(url, key) {
     // Market Macro Analytics: month-end breadth and index closes (tas_macro_breadth / tas_macro_index, built by pg_cron)
     async macroBreadth(market) {
       const [breadth, index] = await Promise.all([
-        all("tas_macro_breadth", "month,as_of,threshold,cap_ccy,n200,a200,n50,a50", (q) => q.eq("market", market)),
-        all("tas_macro_index", "symbol,name,month,as_of,close", (q) => q.eq("market", market)),
+        all("tas_macro_breadth", "month,as_of,threshold,cap_ccy,n200,a200,n50,a50", (q) => q.eq("market", market), ["month", "threshold"]),
+        all("tas_macro_index", "symbol,name,month,as_of,close", (q) => q.eq("market", market), ["symbol", "month"]),
       ]);
       return { breadth, index };
     },
@@ -268,11 +315,11 @@ export function createSupabaseApi(url, key) {
     async rotation(key) { const r = await one(sb.from("tas_rotation").select("sectors").eq("scope_key", key).maybeSingle()); return r?.sectors || null; },
     // the label and its inputs only: the stored daily history (9 MB in all) is not read by any page
     async regimes() {
-      const rows = await all("tas_regime", "index_key,name:data->>name,label:data->>label,asOf:data->>asOf,er:data->er,volPctile:data->volPctile,volNow:data->volNow,direction:data->direction");
+      const rows = await all("tas_regime", "index_key,name:data->>name,label:data->>label,asOf:data->>asOf,er:data->er,volPctile:data->volPctile,volNow:data->volNow,direction:data->direction", undefined, "index_key");
       return Object.fromEntries(rows.map(({ index_key: k, ...v }) => [k, v]));
     },
     async ewcw() {
-      return (await all("tas_ewcw", "*")).map((r) => ({ pairKey: r.pair_key, scopeKey: r.scope_key, ccy: r.ccy, name: r.name, level: r.level, asOf: r.as_of, ratio: r.ratio, chg: r.chg, aboveTrend: r.above_trend, label: r.label }));
+      return (await all("tas_ewcw", "*", undefined, "pair_key")).map((r) => ({ pairKey: r.pair_key, scopeKey: r.scope_key, ccy: r.ccy, name: r.name, level: r.level, asOf: r.as_of, ratio: r.ratio, chg: r.chg, aboveTrend: r.above_trend, label: r.label }));
     },
     async events(id) { const r = await one(sb.from("tas_events").select("events").eq("id", id).maybeSingle()); return decodeEvents(r?.events); },
     async eventsMany(ids) {
@@ -284,7 +331,7 @@ export function createSupabaseApi(url, key) {
       return o;
     },
     async backtestSummary() {
-      return (await all("tas_backtest", "*")).map((r) => ({ type: r.type, scope: r.scope, horizon: r.horizon, n: r.n, mean: r.mean, median: r.median, hitRate: r.hit_rate, excessMean: r.excess_mean, excessHitRate: r.excess_hit_rate, mfe: r.mfe, mae: r.mae }));
+      return (await all("tas_backtest", "*", undefined, ["type", "scope", "horizon"])).map((r) => ({ type: r.type, scope: r.scope, horizon: r.horizon, n: r.n, mean: r.mean, median: r.median, hitRate: r.hit_rate, excessMean: r.excess_mean, excessHitRate: r.excess_hit_rate, mfe: r.mfe, mae: r.mae }));
     },
     async issues() {
       const info = await api.info();

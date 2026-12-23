@@ -18,6 +18,7 @@ import { enrichChain, oiWalls } from "../../../engine/deriv/chain.js";
 import { TEMPLATES, TEMPLATE_GROUPS, legsFromTemplate, makeLeg, strategyMetrics, positionPnl, positionGreeks, scenarioMatrix, strategyCosts, marginEstimate, recommend, adjustments, legLabel } from "../../../engine/deriv/strategy.js";
 import { settlementInfo } from "../../../engine/deriv/futures.js";
 import { confirmTwice } from "../../lib/confirmTwice.js";
+import { localToday } from "../../lib/today.js";
 
 const money = (v) => (v === Infinity ? "Unlimited" : v === -Infinity ? "Unlimited" : fn(v, 0));
 
@@ -282,7 +283,7 @@ function Journal({ api, rows }) {
     const st = pos ? rows?.find((r) => r.und === pos.und)?.s : null;
     let fees = draft.fees === "" ? null : +draft.fees;
     if (fees == null && pos) { try { const d = await api.chain(pos.und); if (d) fees = strategyCosts(pos.legs, enrichChain(d)).total; } catch { /* keep null */ } }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localToday();
     const next = (events || []).map((e) => e.date).filter((d) => d >= today).sort()[0];
     const snapshot = st ? { und: pos.und, session: st.date, spot: st.spot, ivPct: st.ivPct ?? null, volRegime: st.volRegime ?? null, buildup: st.buildup ?? null, pcr: st.pcrOi ?? null, eventDays: next ? Math.round((Date.parse(next) - Date.parse(today)) / 86400000) : null } : null;
     setItems([{ id: uid(), at: today, ...draft, tag: draft.tag || pos?.tag || "", legs: pos?.legs || null, lots: +draft.lots || 1, plannedMaxLoss: draft.plannedMaxLoss === "" ? null : +draft.plannedMaxLoss, pnl: draft.pnl === "" ? null : +draft.pnl, fees, exitAt: draft.exitAt || null, snapshot, adjustments: [] }, ...items]);
@@ -310,7 +311,7 @@ function Journal({ api, rows }) {
           {inp("outcome", "Outcome", 160)}{inp("lesson", "Lesson", 160)}
           <button className="btn sm primary" onClick={add}>Add entry</button>
         </div>
-        <div className="small muted">Linking a saved position stores its legs, the round-trip fees and STT estimate, and a snapshot of the market at entry (IV percentile, volatility regime, build-up, PCR, days to the next event in your calendar).</div>
+        <div className="small muted">Linking a saved position stores its legs, the round-trip fees and STT estimate, and a snapshot of the market at entry (IV percentile, volatility regime, price and OI, PCR, days to the next event in your calendar).</div>
       </div>
       <div className="card">
         <div className="row between"><div className="h3">AI risk coach<Tag k="est" /></div>
@@ -329,9 +330,9 @@ function Journal({ api, rows }) {
       <div className="card">
         <DataTable rows={items} exportName="trade-journal" columns={[{ key: "a", label: "Entry", value: (x) => x.at }, { key: "x", label: "Exit", value: (x) => x.exitAt || "" }, { key: "p", label: "Position", value: (x) => x.position }, { key: "tg", label: "Tag", value: (x) => x.tag }, { key: "lt", label: "Lots", num: true, value: (x) => x.lots },
           { key: "t", label: "Thesis", value: (x) => x.thesis }, { key: "snap", label: "At entry", value: (x) => (x.snapshot ? `IV pct ${x.snapshot.ivPct != null ? Math.round(x.snapshot.ivPct * 100) : "—"} · ${x.snapshot.volRegime || "—"} · ${x.snapshot.buildup || "—"}` : "") },
-          { key: "adj", label: "Adjustments", num: true, value: (x) => (x.adjustments || []).length, render: (x) => <a style={{ cursor: "pointer" }} onClick={() => { const t = prompt("Describe the adjustment (roll, add wing, partial close…)"); if (t) upd(x.id, { adjustments: [...(x.adjustments || []), { at: new Date().toISOString().slice(0, 10), text: t }] }); }}>{(x.adjustments || []).length} +</a> },
+          { key: "adj", label: "Adjustments", num: true, value: (x) => (x.adjustments || []).length, render: (x) => <a style={{ cursor: "pointer" }} onClick={() => { const t = prompt("Describe the adjustment (roll, add wing, partial close…)"); if (t) upd(x.id, { adjustments: [...(x.adjustments || []), { at: localToday(), text: t }] }); }}>{(x.adjustments || []).length} +</a> },
           { key: "f", label: "Fees", num: true, value: (x) => x.fees, render: (x) => fn(x.fees, 0) },
-          { key: "pnl", label: "P&L", num: true, value: (x) => x.pnl, render: (x) => (x.pnl == null ? <a style={{ cursor: "pointer" }} onClick={() => { const v = prompt("Closed P&L ₹"); if (v != null && v !== "") upd(x.id, { pnl: +v, exitAt: x.exitAt || new Date().toISOString().slice(0, 10) }); }}>close…</a> : <span className={x.pnl >= 0 ? "pos" : "neg"}>{fn(x.pnl, 0)}</span>) },
+          { key: "pnl", label: "P&L", num: true, value: (x) => x.pnl, render: (x) => (x.pnl == null ? <a style={{ cursor: "pointer" }} onClick={() => { const v = prompt("Closed P&L ₹"); if (v != null && v !== "") upd(x.id, { pnl: +v, exitAt: x.exitAt || localToday() }); }}>close…</a> : <span className={x.pnl >= 0 ? "pos" : "neg"}>{fn(x.pnl, 0)}</span>) },
           { key: "rev", label: "Review", value: (x) => postTradeReview(x), render: (x) => <a style={{ cursor: "pointer" }} onClick={() => setEdit(edit === x.id ? null : x.id)}>{edit === x.id ? "hide" : "review"}</a> },
           { key: "d", label: "", export: false, value: () => "", render: (x) => <a style={{ cursor: "pointer" }} onClick={() => confirmTwice("Delete this entry?") && setItems(items.filter((y) => y.id !== x.id))}>delete</a> }]} />
         {edit && (() => { const x = items.find((y) => y.id === edit); return x ? <div className="note small" style={{ marginTop: 8 }}><b>Post-trade review.</b> {postTradeReview(x)}{x.lesson ? ` Your lesson: “${x.lesson}”.` : ""}{(x.adjustments || []).length ? ` Adjustments: ${x.adjustments.map((a) => `${a.at} ${a.text}`).join("; ")}.` : ""}</div> : null; })()}

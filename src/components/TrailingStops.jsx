@@ -10,6 +10,7 @@ import { TvChart } from "./TvChart.jsx";
 import { usePersistent, uid } from "../lib/storage.js";
 import { fmtNum } from "../lib/format.js";
 import { TSL_METHODS, TSL_DEFAULT, tslConfig, describeTsl, trailingStop, holdingStart, effectiveTsl } from "../../engine/trailingStop.js";
+import { localToday } from "../lib/today.js";
 
 const METHOD_OPTS = Object.entries(TSL_METHODS).map(([value, label]) => ({ value, label }));
 const pc = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(2)}%`);
@@ -148,7 +149,7 @@ export function TrailingStops({ pf, put, openRows, stops, series }) {
             { key: "act", label: "", sortable: false, value: () => "", render: (r) => (
               <span className="row" style={{ gap: 4 }}>
                 <button className="btn sm ghost" onClick={() => { setSel(r.ref); setEdit({ ref: r.ref, mode: "rule", config: r.own?.config || tsl.default || TSL_DEFAULT }); }}>Own rule</button>
-                <button className="btn sm ghost" onClick={() => { setSel(r.ref); setEdit({ ref: r.ref, mode: "manual", price: r.t?.res?.stop ?? "", date: r.priceDate || new Date().toISOString().slice(0, 10), note: "" }); }}>Set stop</button>
+                <button className="btn sm ghost" onClick={() => { setSel(r.ref); setEdit({ ref: r.ref, mode: "manual", price: r.t?.res?.stop ?? "", date: r.priceDate || localToday(), note: "" }); }}>Set stop</button>
                 {r.own?.enabled === false ? <button className="btn sm ghost" onClick={() => setHolding(r.ref, { enabled: undefined }, "holding back on the portfolio rule", "left out", "portfolio rule")}>Include</button>
                   : <button className="btn sm ghost" title="No trailing stop for this holding" onClick={() => setHolding(r.ref, { enabled: false }, "holding left out", r.t ? describeTsl(r.t.eff.config) : "—", "left out")}>Leave out</button>}
               </span>) },

@@ -1,6 +1,7 @@
 // Home widgets: each person builds their own start screen from widgets (index / stock levels, news, a watchlist, top
 // movers, page shortcuts). Saved as the synced doc `home.layout`, so it follows the person to every device.
 // Someone who only wants Nifty 50 and Bank Nifty levels keeps exactly that; nothing here opens a page by itself.
+import { SignalsWidget } from "./SignalCards.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAsync } from "../lib/useAsync.js";
 import { loadFxMap, makeFxAt } from "../lib/pmsData.js";
@@ -68,6 +69,7 @@ export const WIDGETS = {
   news: { label: "Economic news", icon: "📰", desc: "Headlines, a new edition every hour; page back through earlier hours and days" },
   watchlist: { label: "Watchlist", icon: "☰", desc: "One of your lists with prices and day change" },
   movers: { label: "Top movers", icon: "⇅", desc: "Biggest gainers and losers of one market" },
+  signals: { label: "Daily Signals", icon: "⚡", desc: "New highs, breakouts, strong results and other events in the latest data" },
   shortcuts: { label: "Shortcuts", icon: "★", desc: "Your favourite pages, one click away" },
   portfolio: { label: "Portfolio", icon: "💼", desc: "Value, today's change and the biggest holdings of one portfolio" },
   pfperf: { label: "Portfolio Performance", icon: "📊", desc: "Market value, daily and open P/L, benchmark and every holding, like a broker app" },
@@ -568,7 +570,7 @@ function FundsWidget({ w, set }) {
   );
 }
 
-const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, pfperf: PfPerfWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget, launch: LaunchWidget, guide: GuideWidget };
+const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, signals: SignalsWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, pfperf: PfPerfWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget, launch: LaunchWidget, guide: GuideWidget };
 const META = { ...WIDGETS, launch: { label: "Shortcuts section", icon: "⚑", desc: "Central Command, Analysis Centre or User Essentials shortcuts" }, guide: { label: "Guide to Every Page", icon: "☷", desc: "Every menu item with what it is for" } };
 const titleOf = (w) => w.title || (w.type === "launch" ? LAUNCH[w.section]?.[0] : null) || META[w.type]?.label || w.type;
 

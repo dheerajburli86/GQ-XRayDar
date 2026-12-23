@@ -27,7 +27,7 @@ rl.on("line", async (line) => {
   const ok = (result) => send({ jsonrpc: "2.0", id: m.id, result });
   try {
     if (m.method === "initialize") return ok({ protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "gq-xraydar", version: "1.0.0" } });
-    if (m.method === "tools/list") return ok({ tools: TOOLS.map(({ run, ...t }) => t) });
+    if (m.method === "tools/list") return ok({ tools: TOOLS.map(({ run: _run, ...t }) => t) });
     if (m.method === "tools/call") { const t = TOOLS.find((x) => x.name === m.params?.name); if (!t) return send({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown tool" } }); return ok(await call(t, m.params.arguments)); }
     if (m.id != null) send({ jsonrpc: "2.0", id: m.id, result: {} });
   } catch (e) { if (m.id != null) send({ jsonrpc: "2.0", id: m.id, error: { code: -32000, message: String(e.message).slice(0, 200) } }); }

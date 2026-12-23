@@ -7,6 +7,7 @@ import { loadInstrument, loadFx } from "./series.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { restateCash } from "../../engine/cashflows.js";
 import { runLedger, holdings, valueHistory, gridReturns } from "../../engine/portfolio.js";
+import { localToday } from "./today.js";
 
 function lastLE(a, d) { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= d) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
 /** Marks each deposit / withdrawal / fee with the currency its portfolio keeps its books in, so portfolios can be shown together or in another currency. */
@@ -31,7 +32,7 @@ export function makeFxAt(px, base) {
   };
   return (ccy, dt) => {
     if (!ccy) return 1;
-    const day = dt || new Date().toISOString().slice(0, 10);
+    const day = dt || localToday();
     const a = usdPer(ccy, day), b = usdPer(base, day);
     return a != null && b ? a / b : null;
   };
@@ -63,7 +64,7 @@ export function usePmsData(pf, d, { asOf = null } = {}) {
     return cashCcys.length === 1 && cashCcys[0] === base ? list : list.map((t) => (t.cashBase && t.cashBase !== base ? restateCash([t], t.cashBase, base, fxAt).txs[0] : t));
   }, [txsAll, asOf, px, cashCcys, base, fxAt]);
   const ccyOf = (r) => px?.series.get(r)?.currency || d.secById.get(r.slice(2))?.currency || base;
-  const endDay = asOf || new Date().toISOString().slice(0, 10);
+  const endDay = asOf || localToday();
   const ledger = useMemo(() => runLedger(txs, { ccyOf, fxAt }), [txs, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const quote = (r) => {
     const s = px?.series.get(r);

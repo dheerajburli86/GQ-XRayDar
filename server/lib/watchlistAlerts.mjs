@@ -18,6 +18,9 @@ export const WL_EVENTS = {
   high52: "New 52-week high",
   low52: "New 52-week low",
   filing: "New company filing",
+  result: "Quarterly result",
+  deal: "Bulk or block deal",
+  pledge: "Promoter pledge went up",
 };
 const r2 = (x) => Math.round(x * 100) / 100;
 const fmtP = (x) => (x == null ? "" : x >= 1000 ? x.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : String(r2(x)));
@@ -33,6 +36,9 @@ export function describeWatchRule(rule, listName = "watchlist") {
   if (e.high52) parts.push("makes a 52-week high");
   if (e.low52) parts.push("makes a 52-week low");
   if (e.filing) parts.push("makes an important filing");
+  if (e.result) parts.push("files its quarterly result");
+  if (e.deal) parts.push("has a bulk or block deal");
+  if (e.pledge) parts.push("has more promoter shares pledged");
   return `${listName}: any stock that ${parts.length ? parts.join(", ").replace(/, ([^,]*)$/, " or $1") : "(no events chosen)"}`;
 }
 
@@ -40,6 +46,16 @@ export function describeWatchRule(rule, listName = "watchlist") {
 export const FILING_ALERT_CATS = ["Buyback", "Open offer", "Large holding change", "Delisting", "Merger / demerger", "Insolvency", "New shares / fund raising", "Bonus / split", "Acquisition", "Sale / closure", "Order won", "Results / board meeting", "Credit rating", "Risk / legal", "Business update"];
 /** rows = tas_filing rows of one stock -> events, one per filing. */
 export const filingEvents = (rows) => rows.map((f) => ({ event: "filing", key: `filing:${f.id}`, asOf: String(f.at).slice(0, 10), text: `${f.cat}: ${String(f.text || f.topic || "").replace(/\s+/g, " ").slice(0, 300)}${f.url ? ` ${f.url}` : ""}` }));
+
+/** Events of one stock from {results (with text), deals, pledges}. A result is keyed by quarter and basis, so the standalone and the consolidated one are separate. */
+export function exchangeEventsFor(x, id) {
+  const inr = (v) => `₹${v >= 100 ? Math.round(v).toLocaleString("en-IN") : v.toFixed(1)} Cr`;
+  return [
+    ...x.results.filter((r) => r.id === id).map((r) => ({ event: "result", key: `result:${r.qe}:${r.cons ? "c" : "s"}`, asOf: String(r.at).slice(0, 10), text: r.text })),
+    ...x.deals.filter((d) => d.iid === id).map((d) => ({ event: "deal", key: `deal:${d.id}`, asOf: d.d, text: `${d.client} ${d.side === "BUY" ? "bought" : "sold"} ${Math.round(d.qty).toLocaleString("en-IN")} shares at ₹${d.price} (${inr(d.value_cr)}, ${d.kind} deal)` })),
+    ...x.pledges.filter((p) => p.iid === id).map((p) => ({ event: "pledge", key: `pledge:${p.seen}`, asOf: p.seen, text: `${(+p.now_pct).toFixed(1)}% of the promoters' shares are pledged, up from ${(+p.was_pct).toFixed(1)}%` })),
+  ];
+}
 
 /**
  * Events for one stock. row = server screen row ({sec, flat}); quote = live quote or null; meta = the list's notes for it.

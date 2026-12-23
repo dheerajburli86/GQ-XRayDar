@@ -5,6 +5,7 @@ import { prependHistory } from "../../engine/historyImport.js";
 import { canonicalIndustryGroup } from "../../engine/reference/industryAliases.js";
 import { decodeFlat, SCREEN_KEYS } from "../../engine/screenRow.js";
 import { decodeEvents } from "../../engine/eventCodec.js";
+import { mergeExtras } from "../../engine/rowExtras.js";
 import { capOf } from "../../engine/turnover.js";
 import { applyCorporateActions, applyPriceRepairs, removeBadPrints, cutAtTickerReuse } from "../../engine/quality.js";
 import { rerateHistory } from "../../engine/glocom.js";
@@ -13,7 +14,17 @@ import { METHODOLOGY } from "../../engine/methodology.js";
 const REFRESH_MS = 5 * 60_000;
 
 export function createData(pool, log = console.log) {
-  let state = null, checkedAt = 0, loading = null;
+  let state = null, checkedAt = 0, loading = null, extrasAt = 0;
+  // delivery, pledge and results change between runs: re-joined at most every 15 minutes, never fatal
+  async function withExtras(st) {
+    if (Date.now() - extrasAt < 15 * 60_000 && st.extrasDone) return st;
+    try {
+      const { rows } = await pool.query(`select tas_row_extras() x`);
+      const merged = mergeExtras(st.baseRows || st.rows, rows[0]?.x);
+      extrasAt = Date.now();
+      return { ...st, baseRows: st.baseRows || st.rows, rows: merged, rowById: new Map(merged.map((r) => [r.id, r])), extrasDone: true };
+    } catch (e) { extrasAt = Date.now(); if (!st.extrasDone) log(`[data] row extras skipped: ${e.message}`); return { ...st, extrasDone: true }; }
+  }
   const lru = new Map();
   const remember = (k, v) => { lru.set(k, v); if (lru.size > 3000) lru.delete(lru.keys().next().value); return v; };
 
@@ -68,7 +79,7 @@ export function createData(pool, log = console.log) {
   async function get() {
     if (state && Date.now() - checkedAt < REFRESH_MS) return state;
     // a refresh that fails (database blip) keeps serving the last good run instead of failing every request
-    if (!loading) loading = load().catch((e) => { if (state) { log(`[data] refresh failed, serving run ${state.run.run_id}: ${e.message}`); return state; } throw e; })
+    if (!loading) loading = load().then(async (st) => (state = await withExtras(st))).catch((e) => { if (state) { log(`[data] refresh failed, serving run ${state.run.run_id}: ${e.message}`); return state; } throw e; })
       .finally(() => { loading = null; checkedAt = state ? Date.now() : 0; });
     return loading;
   }
@@ -104,9 +115,12 @@ export function createData(pool, log = console.log) {
       return remember(k, out);
     },
     async bars(id) {
-      const k = `bars:${id}`; if (lru.has(k)) return lru.get(k);
-      const m = await api.barsMany([id]);
-      return remember(k, m.get(id) || null);
+      // kept 15 minutes only: new sessions reach price_history hours before the next engine run clears this cache
+      const k = `bars:${id}`, hit = lru.get(k);
+      if (hit && Date.now() - hit.at < 15 * 60_000) return hit.bars;
+      const bars = (await api.barsMany([id])).get(id) || null;
+      lru.delete(k); remember(k, { at: Date.now(), bars });
+      return bars;
     },
     /** Daily bars for many instruments (split-adjusted). */
     async barsMany(ids, fromDate = "1990-01-01") {

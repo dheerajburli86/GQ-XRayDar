@@ -23,6 +23,7 @@ import { computeWeightWatcher, wwTrend } from "./weightWatcher.js";
 import { analyzeSecurity, detectEvents, withForwardReturns } from "./signals.js";
 import { Breadth } from "./breadth.js";
 import { rotation, regime, ewcw } from "./analytics.js";
+import { healthNumbers, isLender } from "./healthScores.js";
 import { fundamentalMetrics, fundamentalPercentiles } from "./fundamentals.js";
 import { scoreSetup } from "./scoring.js";
 import { buildFlat } from "./screenRow.js";
@@ -315,6 +316,7 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
       }
       const f = funds.get(sec.id);
       const fm = f ? fundamentalMetrics(f, b.close[b.time.length - 1] / sec.currencyDivisor, fxToReported(fx, sec, f, T)) : null;
+      if (fm) { const rate = fm.currency ? fx(fm.currency).rate[T - 1] : null; Object.assign(fm, healthNumbers(f, { lender: isLender(sec), marketCap: capNow && rate > 0 ? capNow / rate : null })); }
       const wws = stockWW.get(sec.id);
       const wwT = wws ? { ...wwTrend(wws.weights), parentKey: wws.parentKey } : null;
       const turn = turnoverUsd(usd.map((u) => u / (sec.currencyDivisor || 1)), b.volume);

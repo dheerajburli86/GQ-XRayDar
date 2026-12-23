@@ -1,5 +1,6 @@
 // PMS backend service (Institutional PMS Backend Blueprint v1.0). Ledger is the source of truth; everything else is derived or workflow.
 // Pure maths lives in engine/pmsbe/*; this file is orchestration, access control, idempotency and persistence.
+import { istDate } from "../../engine/deriv/kiteLive.js";
 import { HttpError } from "./http.mjs";
 import { D, ZERO, sum, money } from "../../engine/pmsbe/dec.js";
 import { POLICY, POLICY_VERSION, DECISIONS, CHART } from "../../engine/pmsbe/defaults.js";
@@ -31,7 +32,7 @@ const asHttp = (e) => {
 };
 
 export function createPms({ store, now = () => new Date(), policy = POLICY, market = null } = {}) {
-  const today = () => now().toISOString().slice(0, 10);
+  const today = () => istDate(now().getTime()); // India's date: UTC is still yesterday until 05:30
   const stamp = () => now().toISOString();
   const calendarFor = (p) => makeCalendar({ id: p?.calendar_id || "DEFAULT", holidays: p?.meta?.holidays || [] });
 

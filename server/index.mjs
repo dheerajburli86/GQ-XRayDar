@@ -71,6 +71,7 @@ import { createAi, importPortfolio, importWatchlist } from "./lib/importer.mjs";
 import { createHistoryImport } from "./lib/historyImport.mjs";
 import { chainLevels } from "../engine/groupSeries.js";
 import { RSGL_STRATEGIES, layer1Report } from "../engine/rsGloLoc.js";
+import { glocomDailyFile, createGlocomDaily } from "./lib/glocomDaily.mjs";
 import { glocomHistoryRows, toCsv, scopeParts, GLOCOM_EXPORT_COLUMNS, GLOCOM_WEEKLY_COLUMNS } from "../engine/glocomExport.js";
 
 const log = (m) => console.log(`${new Date().toISOString().slice(0, 19)} ${m}`);
@@ -90,6 +91,17 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
   // an idle connection dropped by the database must not take the process down
   if (!deps.pool) pool.on("error", (e) => log(`[db] idle connection error: ${e.message}`));
+  // the shared pooler has 15 places: while the engine runs or a deploy overlaps, a new connection can be refused for a moment.
+  // Nothing was sent in that case, so waiting and asking again is always safe.
+  if (!deps.pool) for (const k of ["query", "connect"]) {
+    const real = pool[k].bind(pool);
+    pool[k] = async (...args) => {
+      for (let i = 0; ; i++) {
+        try { return await real(...args); }
+        catch (e) { if (i >= 4 || !/max clients reached|EMAXCONNSESSION/i.test(String(e?.message))) throw e; await new Promise((r) => setTimeout(r, 400 * 2 ** i)); }
+      }
+    };
+  }
   const fetchImpl = deps.fetch || fetch;
   const auth = createAuth(cfg, pool, fetchImpl);
   const telegram = createTelegram(cfg, fetchImpl, log);
@@ -107,6 +119,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const channels = createChannels(cfg, fetchImpl, log);
   const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log, alertBots, liveQuotes: (ids) => live.getQuotes(ids).quotes }); // live is created below; only called during a tick
   const digests = createDigests({ cfg, pool, data, analysis, telegram, log });
+  const glocomDaily = createGlocomDaily({ pool, data, shareBot, log });
   const tasks = createTasks({ pool, analysis, userdata, telegram, log });
   const scorecard = createScorecard({ data });
   const agentProxy = createAgentProxy({ cfg, data, fetchImpl, log });
@@ -162,7 +175,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       fo: { enabled: f.enabled, running: f.running, last: f.last && { at: f.last.at, done: (f.last.done || []).map((x) => `${x.date}:${x.status}`) } } };
   });
   r.get("/api/me", async (req) => {
-    const u = await auth.web(req);
+    const u = await auth.fresh(req);
     return { ...u, telegramBot: cfg.telegramBotUsername, shareBot: shareBot.enabled ? cfg.shareBotUsername : null, pushKey: push.publicKey, agentConnected: agentProxy.connected(), emailChannel: channels.email.enabled, webhookSigned: !!cfg.webhookSecret };
   });
   r.get("/api/meta", async () => ({
@@ -230,10 +243,12 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.patch("/api/settings", async (req) => {
     const u = await auth.web(req);
     const b = await readJson(req);
-    const allowed = ["morningSummary", "weeklySummary", "alertsPaused", "emailAlerts"];
+    const allowed = ["morningSummary", "weeklySummary", "alertsPaused", "emailAlerts", "glocomDaily"];
     const patch = Object.fromEntries(Object.entries(b).filter(([k]) => allowed.includes(k)).map(([k, v]) => [k, !!v]));
     if ("webhookUrl" in b) { const w = String(b.webhookUrl || "").trim(); if (w && !webhookAllowed(w)) throw new HttpError(400, "webhook URL must be a public https address"); patch.webhookUrl = w || null; }
-    return userdata.updateSettings(u.id, patch);
+    const out = await userdata.updateSettings(u.id, patch);
+    auth.forgetUser(u.id); // the login is cached for five minutes: without this the switch showed its old state
+    return out;
   });
 
   // ------------------------------------------------------------- telegram link
@@ -386,7 +401,6 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/alerts/rules", async (req) => {
     const u = await needUser(req);
     const b = await readJson(req);
-    const rules = await ruleList(u);
     const wls = await userdata.getDoc(u.id, "watchlists", {});
     let rule;
     if (b.rule) {
@@ -424,29 +438,31 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       const base = { kind: "weinstein", event: b.weinstein, toStage };
       rule = { id: `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...base, target, enabled: true, name: `${target.symbol || target.watchlistName || target.country || "All stocks"}: ${describeWeinRule(base)}`, createdAt: new Date().toISOString(), source: b.source || "web" };
     } else throw new HttpError(400, "give either rule (+ instrument or watchlist), template, or weinstein");
-    await userdata.putDoc(u.id, "alerts.rules", [...rules, rule]);
+    await userdata.updateDoc(u.id, "alerts.rules", (cur) => [...(cur || []), rule], []);
     return rule;
   });
   r.patch("/api/alerts/rules/:id", async (req, { id }) => {
     const u = await needUser(req);
     const b = await readJson(req);
-    const rules = await ruleList(u);
-    const i = rules.findIndex((x) => x.id === id || x.name?.toLowerCase() === id.toLowerCase());
-    if (i < 0) throw new HttpError(404, "no such alert");
-    if ("enabled" in b) rules[i].enabled = !!b.enabled;
-    if (b.name) rules[i].name = String(b.name).slice(0, 120);
-    await userdata.putDoc(u.id, "alerts.rules", rules);
-    return rules[i];
+    let out;
+    await userdata.updateDoc(u.id, "alerts.rules", (cur) => {
+      const rules = [...(cur || [])], i = rules.findIndex((x) => x.id === id || x.name?.toLowerCase() === id.toLowerCase());
+      if (i < 0) throw new HttpError(404, "no such alert");
+      out = rules[i] = { ...rules[i], ...("enabled" in b ? { enabled: !!b.enabled } : {}), ...(b.name ? { name: String(b.name).slice(0, 120) } : {}) };
+      return rules;
+    }, []);
+    return out;
   });
   r.delete("/api/alerts/rules/:id", async (req, { id }) => {
     const u = await needUser(req);
-    const rules = await ruleList(u);
-    const next = rules.filter((x) => x.id !== id);
-    if (next.length === rules.length) throw new HttpError(404, "no such alert");
-    await userdata.putDoc(u.id, "alerts.rules", next);
+    await userdata.updateDoc(u.id, "alerts.rules", (cur) => {
+      const next = (cur || []).filter((x) => x.id !== id);
+      if (next.length === (cur || []).length) throw new HttpError(404, "no such alert");
+      return next;
+    }, []);
     return { ok: true };
   });
-  r.post("/api/alerts/pause", async (req) => { const u = await needUser(req); const b = await readJson(req); return userdata.updateSettings(u.id, { alertsPaused: b.paused !== false }); });
+  r.post("/api/alerts/pause", async (req) => { const u = await needUser(req); const b = await readJson(req); const out = await userdata.updateSettings(u.id, { alertsPaused: b.paused !== false }); auth.forgetUser(u.id); return out; });
   r.get("/api/alerts/events", async (req, _, url) => {
     const u = await needUser(req);
     const search = q(url, "q") ? `%${String(q(url, "q")).slice(0, 80)}%` : null;
@@ -466,7 +482,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.get("/api/alerts/scorecard", async (req, _, url) => {
     await auth.any(req);
     const ids = q(url, "ids") ? q(url, "ids").split(",") : null;
-    return scorecard.card({ rule: q(url, "rule"), params: JSON.parse(q(url, "params", "{}")), tf: q(url, "tf", "D"), ids, sample: Math.min(+q(url, "sample", 150) || 150, 500) });
+    return scorecard.card({ rule: q(url, "rule"), params: (() => { try { return JSON.parse(q(url, "params", "{}")); } catch { throw new HttpError(400, "params must be JSON"); } })(), tf: q(url, "tf", "D"), ids, sample: Math.min(+q(url, "sample", 150) || 150, 500) });
   });
 
   // ------------------------------------------------------------- watchlists (agent)
@@ -479,26 +495,33 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/watchlists", async (req) => {
     const u = await needUser(req);
     const b = await readJson(req);
-    const wls = await userdata.getDoc(u.id, "watchlists", {});
-    let wl = findWatchlist(wls, b.watchlist);
-    if (b.action === "create") {
-      if (wl) throw new HttpError(409, `a list called "${wl.name}" already exists`);
-      const id = `w${Date.now().toString(36)}`;
-      wls[id] = { name: String(b.watchlist).slice(0, 60), ids: [], weights: {} };
-      wl = { id, ...wls[id] };
-    }
-    if (!wl) throw new HttpError(404, `watchlist "${b.watchlist}" not found; existing: ${Object.values(wls).map((x) => x.name).join(", ") || "none"}`);
-    const changed = [], unknown = [], ambiguous = [];
+    const found = [], unknown = [], ambiguous = [];
     for (const s of b.symbols || []) {
       const c = await data.resolve(s);
       if (!c.length) { unknown.push(s); continue; }
       if (c.length > 1 && !c.every((x) => x.symbol === c[0].symbol)) { ambiguous.push({ query: s, candidates: c.slice(0, 5).map((x) => `${x.symbol} (${x.country}, ${x.name})`) }); continue; }
-      const id = c[0].id, list = wls[wl.id].ids;
-      if (b.action === "remove") { if (list.includes(id)) { wls[wl.id].ids = list.filter((x) => x !== id); changed.push(c[0].symbol); } }
-      else if (!list.includes(id)) { list.push(id); changed.push(c[0].symbol); }
+      found.push(c[0]);
     }
-    if (b.action === "delete") delete wls[wl.id];
-    await userdata.putDoc(u.id, "watchlists", wls);
+    let wl, wls, changed;
+    await userdata.updateDoc(u.id, "watchlists", (cur) => {
+      wls = { ...(cur || {}) }; changed = [];
+      wl = findWatchlist(wls, b.watchlist);
+      if (b.action === "create") {
+        if (wl) throw new HttpError(409, `a list called "${wl.name}" already exists`);
+        const id = `w${Date.now().toString(36)}`;
+        wls[id] = { name: String(b.watchlist).slice(0, 60), ids: [], weights: {} };
+        wl = { id, ...wls[id] };
+      }
+      if (!wl) throw new HttpError(404, `watchlist "${b.watchlist}" not found; existing: ${Object.values(wls).map((x) => x.name).join(", ") || "none"}`);
+      if (b.action === "delete") { delete wls[wl.id]; return wls; }
+      let ids = [...(wls[wl.id].ids || [])];
+      for (const c of found) {
+        if (b.action === "remove") { if (ids.includes(c.id)) { ids = ids.filter((x) => x !== c.id); changed.push(c.symbol); } }
+        else if (!ids.includes(c.id)) { ids.push(c.id); changed.push(c.symbol); }
+      }
+      wls[wl.id] = { ...wls[wl.id], ids };
+      return wls;
+    }, {});
     return { watchlist: wl.name, action: b.action, changed, unknown, ambiguous, size: wls[wl.id]?.ids.length ?? 0 };
   });
 
@@ -525,6 +548,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const u = await auth.web(req);
     const b = await readJson(req);
     if (!b.endpoint || !b.keys) throw new HttpError(400, "endpoint and keys required");
+    if (!webhookAllowed(String(b.endpoint))) throw new HttpError(400, "endpoint must be a public https address"); // the server posts to it
     await pool.query(`insert into tas_push_sub (user_id, endpoint, keys) values ($1,$2,$3) on conflict (endpoint) do update set user_id = excluded.user_id, keys = excluded.keys`, [u.id, b.endpoint, JSON.stringify(b.keys)]);
     return { ok: true };
   });
@@ -845,11 +869,14 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.get("/api/finxray/alerts", async (req, _p, url) => finxray.alerts((await auth.web(req)).id, { n: qn(url, "n", 20), page: qn(url, "page", 1), pageSize: qn(url, "page_size", 20), start: q(url, "start", ""), end: q(url, "end", "") }));
 
   // ------------------------------------------------------------- accounts (open signup, owner 2026-11-24)
-  const clientIp = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+  // x-real-ip is set by the platform's edge; the first x-forwarded-for entry can be typed in by the caller
+  const clientIp = (req) => String(req.headers["x-real-ip"] || req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
   r.post("/api/auth/signup", async (req) => {
     if (!cfg.openSignup) throw new HttpError(403, "New accounts are closed. Ask an admin for an invitation.");
     signupLimiter.check(`signup:${clientIp(req)}`);
     const b = await readJson(req, 10_000);
+    // accounts are made already confirmed, so an address on the admin list may not be claimed by whoever types it first
+    if (cfg.adminEmails.includes(String(b.email || "").trim().toLowerCase())) throw new HttpError(403, "This address is reserved. Ask an administrator to set up the account.");
     return community.signup({ email: b.email, password: b.password, name: b.name, phone: b.phone });
   });
   // sign in with phone + password (no code); 10 tries per 15 minutes per address and per number
@@ -970,6 +997,15 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const name = weekly ? "glocom_locom_weekly_history.csv" : "glocom_locom_band_history.csv";
     return { __raw: { status: 200, body, headers: { "content-type": "text/csv; charset=utf-8", "content-length": body.length, "cache-control": "no-store", "content-disposition": `attachment; filename="${name}"` } } };
   });
+  // the daily GLOCOM / LOCOM workbook (server/lib/glocomDaily.mjs); ?date= gives an earlier stored session
+  r.get("/api/glocom-daily", async (req, _, url) => {
+    const who = await auth.any(req);
+    if (who?.user?.audience === "outside" || outside(req)) throw new HttpError(403, "GLOCOM files are available to in-house members only");
+    const date = q(url, "date");
+    if (date && !/^\d{4}-\d\d-\d\d$/.test(date)) throw new HttpError(400, "date must be YYYY-MM-DD");
+    const st = await data.get(), f = await glocomDailyFile((s) => data.api.glocomGroups(s), { date: date || null, run: st.info?.runId });
+    return { __raw: { status: 200, body: f.body, headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-length": f.body.length, "cache-control": "no-store", "content-disposition": `attachment; filename="${f.name}"` } } };
+  });
   // RSGloLoc V1, Layer 1 strategies (engine/rsGloLoc.js) on the stored weekly history; in-house only. ?s=india|us|global|country|india_ind|global_ind
   const rsgl = new Map();
   r.get("/api/rsgloloc", async (req, _, url) => {
@@ -1035,7 +1071,9 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
         // outside members (and the GQ Agent answering one) never receive GLOCOM / LOCOM (engine/audienceFilter.js)
         else send(res, 200, outside(req) ? stripGlocom(out ?? { ok: true }) : out ?? { ok: true }, req);
       } catch (e) { st.n++; st.errors++; throw e; }
-    } catch (e) {
+    } catch (e0) {
+      // a date, number or id the database cannot read is the caller's mistake, not a server fault
+      const e = ["22P02", "22007", "22008"].includes(e0?.code) && !e0.status ? new HttpError(400, "a date, number or id in this request is not valid") : e0;
       const status = Number.isInteger(e?.status) && e.status >= 400 && e.status < 600 ? e.status : 500;
       if (status >= 500) log(`[http] ${req.method} ${url?.pathname || req.url}: ${e?.stack || e?.message || e}`);
       try { send(res, status, { error: status >= 500 && !e?.status ? "internal error" : String(e?.message || "error"), ...(status < 500 && e?.body ? e.body : {}) }, req); } catch { try { res.destroy(); } catch { /* gone */ } }
@@ -1062,6 +1100,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     timers.push(setInterval(guard("alerts", () => alerts.tick()), cfg.alertPollMinutes * 60_000));
     timers.push(setInterval(guard("minute", async () => { await tasks.tick(); await digests.tick(); }), 60_000));
     setTimeout(guard("alerts", () => alerts.tick()), 20_000);
+    timers.push(setInterval(guard("glocom-daily", () => glocomDaily.tick()), 10 * 60_000));
     // hourly news edition for the home page widget (made on the first check after each clock hour starts)
     timers.push(setInterval(guard("news", () => news.ensureEdition()), 5 * 60_000));
     setTimeout(guard("news", () => news.ensureEdition()), 45_000);
@@ -1072,15 +1111,17 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       await runXasset(pool, { log, fetchImpl });
     };
     // chart-only extra instruments (more indices, yields, commodity futures, currency pairs)
+    // (the index sets and group series write into the same table several times a day, so they must not count as "fresh": they kept this job
+    //  from running from 14 to 23 Dec 2026 and every FMP commodity, yield and index stood still)
     const extra = async () => {
-      const { rows } = await pool.query(`select max(updated_at) t from tas_extra_series`).catch(() => ({ rows: [] }));
+      const { rows } = await pool.query(`select max(updated_at) t from tas_extra_series where symbol not like 'GQ%'`).catch(() => ({ rows: [] }));
       if (rows[0]?.t && Date.now() - new Date(rows[0].t).getTime() < 20 * 3600_000) return;
       await runExtra(pool, { log, fetchImpl });
     };
     // the workbook index sets (item 21): built from series already stored, so they follow the extras job without waiting 20 hours,
     // and are rebuilt when an engine run finishes (the US tech / non-tech house indices they use only exist after one)
     const indexSets = async () => {
-      const { rows } = await pool.query(`select (select max(updated_at) from tas_index_set) s, (select max(updated_at) from tas_index) i, (select max(updated_at) from tas_extra_series) x`).catch(() => ({ rows: [] }));
+      const { rows } = await pool.query(`select (select max(updated_at) from tas_index_set) s, (select max(updated_at) from tas_index) i, (select max(updated_at) from tas_extra_series where symbol not like 'GQ%') x`).catch(() => ({ rows: [] }));
       const r = rows[0] || {};
       const stale = !r.s || Date.now() - new Date(r.s).getTime() > 20 * 3600_000 || (r.i && new Date(r.i) > new Date(r.s)) || (r.x && new Date(r.x) > new Date(r.s));
       if (stale) await runIndexSets(pool, { log });

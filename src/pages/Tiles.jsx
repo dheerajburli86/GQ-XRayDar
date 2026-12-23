@@ -37,6 +37,7 @@ import { buildAnalystColumn, analystDate } from "../../engine/analyst.js";
 import { tfLabel } from "../../engine/calendar.js";
 import { fmtCapOf } from "../lib/format.js";
 import { useIndSettings } from "../lib/indSettings.js";
+import { localToday } from "../lib/today.js";
 
 const TFS = ["D", "W", "M", "Q", "H", "Y"];
 const EXAMPLE = "Show us the Semiconductor sector in US, top 8 market cap companies relative to the semiconductor sector index, daily charts in MMA format";
@@ -235,11 +236,11 @@ export default function Tiles({ route }) {
     if (add.length) setNote({ kind: "", text: `${add.length} more chart${add.length > 1 ? "s" : ""} added to fill ${rows} rows. Your own charts are unchanged; remove any with ✕.` });
   };
 
-  const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: s.title || "Multi-tile screen", subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` }).toBlob(res, "image/png"); });
+  const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: s.title || "Multi-tile screen", subtitle: `GQ XRayDar · ${localToday()}` }).toBlob(res, "image/png"); });
   const savePicture = async (kind) => {
     if (!gridRef.current) return;
     const title = `${s.title || "Multi-tile screen"} · ${tfLabel(s.tf)} · ${s.relative ? `relative to ${benchRef?.label || "comparison"}` : "absolute"} · ${fmt}`;
-    const c = captureStack(gridRef.current, { title, subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` });
+    const c = captureStack(gridRef.current, { title, subtitle: `GQ XRayDar · ${localToday()}` });
     const name = `tiles_${(s.title || "screen").replace(/[^\w]+/g, "_").slice(0, 40)}_${s.tf}`;
     if (kind === "png") await savePng(c, `${name}.png`); else await savePdf(c, `${name}.pdf`, { footer: title });
   };

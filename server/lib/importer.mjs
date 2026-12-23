@@ -11,6 +11,7 @@
 // parser and the same symbol / ISIN resolver as the Portfolio page, so nothing it reads is booked unchecked. Preview is
 // the default: nothing is saved unless the call says apply: true. A trade already in the portfolio (same date, side,
 // instrument, quantity and price) is skipped, so a retried upload cannot book twice.
+import { istDate } from "../../engine/deriv/kiteLive.js";
 import { parseTradesCsv, cleanTxs, parseDate } from "../../engine/portfolio.js";
 import { normaliseList, addToList, setMeta } from "../../engine/watchlist.js";
 import { tradeResolver } from "./tradeResolve.mjs";
@@ -19,7 +20,7 @@ import { findWatchlist } from "./userdata.mjs";
 
 const MAX_FILE = 15 * 1024 * 1024;
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => istDate(); // India's date: UTC is still yesterday until 05:30
 const TRADE_HEAD = "date,type,symbol,isin,exchange,qty,price,fees,note";
 const LIST_HEAD = "symbol,isin,exchange,target,stop,note";
 

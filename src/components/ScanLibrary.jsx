@@ -9,6 +9,7 @@ import { glocomHidden } from "../lib/audience.js";
 import { rowRankCmp } from "../../engine/turnover.js";
 import { buildLibrary, combineScans, runCombined, rewindScan, rewindable, proveScans, RANK_MIN_CASES } from "../../engine/scanLibrary.js";
 import { PROOF_HORIZONS } from "../../engine/forwardProof.js";
+import { localToday } from "../lib/today.js";
 
 const MAX_REWIND = 200, MAX_RANK = 60;
 const nap = () => new Promise((r) => setTimeout(r, 0));
@@ -90,7 +91,7 @@ export function ScanLibrary({ scans, onLoad }) {
             <button className="btn sm ghost" onClick={() => setPicked([])}>Clear</button></div>
           {comboRows && <div className="small"><b>{comboRows.length}</b> stocks match now: {list(comboRows.map((r) => r.id)).slice(0, 15).map((s) => <span key={s.id} style={{ marginRight: 6 }}><StockLink sec={s} /></span>)}{comboRows.length > 15 ? "…" : ""}</div>}
           {combo && combo.match === "all" && onLoad && <div><button className="btn sm primary" onClick={() => onLoad(combo.conditions)}>Open this combination in the screener</button></div>}
-          {picked.length === 1 && <div className="row wrap" style={{ gap: 8, alignItems: "center" }}><label className="lbl-ctl">Rewind to <input type="date" value={date} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} /></label>
+          {picked.length === 1 && <div className="row wrap" style={{ gap: 8, alignItems: "center" }}><label className="lbl-ctl">Rewind to <input type="date" value={date} max={localToday()} onChange={(e) => setDate(e.target.value)} /></label>
             <span className="small muted">Checks the {MAX_REWIND} largest stocks on stored prices only.</span></div>}
           {date && picked.length === 1 && (rewound.loading ? <div className="small muted">Replaying…</div> : rewound.data?.error ? <div className="small">{rewound.data.error}</div> : rewound.data ? <div className="small"><b>{rewound.data.matched.length}</b> of {rewound.data.checked} stocks matched on {date} ({rewound.data.short} had too little history). {list(rewound.data.matched).slice(0, 15).map((s) => <span key={s.id} style={{ marginRight: 6 }}><StockLink sec={s} /></span>)}</div> : <Empty>Nothing to show.</Empty>)}
         </div>}

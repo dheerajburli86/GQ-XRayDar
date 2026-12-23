@@ -10,7 +10,8 @@ import { peInputs } from "./FundCharts.jsx";
 import { Empty, Badge } from "./ui.jsx";
 import { LineChart } from "./FundSvg.jsx";
 import * as F from "../../engine/fundCharts.js";
-import { splitScores } from "../../engine/scoring.js";
+import { splitScores, scoreFromFlat } from "../../engine/scoring.js";
+import { HealthScores, OwnershipTrend } from "./HealthScores.jsx";
 import { redFlags, redFlagSummary } from "../../engine/redFlags.js";
 import { verdictCards } from "../../engine/verdict.js";
 import { deliverySummary } from "../../engine/delivery.js";
@@ -49,10 +50,10 @@ export function StockChecks({ sec }) {
     if (!data) return null;
     const { fs, holding, bars, extras, divs } = data;
     const pe = fs && bars && !(fs.currency && bars.currency && fs.currency !== bars.currency) ? F.peSeries(bars.time, bars.close, peInputs(fs, sec)) : null;
-    const split = row?.score ? splitScores(row.score) : null;
+    const split = row?.flat ? splitScores(scoreFromFlat(row.flat)) : null;
     return {
       flags: fs ? redFlags({ fs, holding }) : null,
-      cards: verdictCards({ fs, pe, split, rets: { ret3M: row?.ret3M, ret1M: row?.ret1M } }),
+      cards: verdictCards({ fs, pe, split, rets: { ret3M: row?.flat?.ret3M, ret1M: row?.flat?.ret1M } }),
       delivery: extras?.delivery?.length ? deliverySummary(extras.delivery) : null,
       totalReturn: india && bars?.time?.length ? returnComparison(bars.time, bars.close, dividendsFromProwess(divs)) : null,
     };
@@ -73,6 +74,8 @@ export function StockChecks({ sec }) {
             <tr key={f.key}><td style={{ width: 28, color: col, fontWeight: 700 }} title={word}>{ic}</td><td><b>{f.label}</b><div className="small muted">{f.rule}</div></td><td className="small">{f.detail}</td></tr>); })}</tbody></table>
           <div className="small muted" style={{ marginTop: 4 }}>A cross means "worth a closer look", never "avoid". A dash means the numbers needed are not in the data held. {india ? "India figures are the standalone CMIE Prowess statements." : ""}</div></>}
       </div>
+      <HealthScores sec={sec} />
+      {india && <OwnershipTrend sec={sec} holding={data?.holding} />}
       {out.totalReturn && <div className="card"><h4 style={{ margin: "0 0 4px" }}>Price Return Vs Total Return (Dividends Reinvested)</h4>
         {!out.totalReturn.rows.length ? <Empty>Not enough price history for a 1-year window.</Empty> : <table className="tbl"><thead><tr><th>Period</th><th className="num">Price only</th><th className="num">With dividends</th><th className="num">Difference</th></tr></thead>
           <tbody>{out.totalReturn.rows.map((r) => <tr key={r.label}><td>{r.label}{r.years > 1 ? " (per year)" : ""}</td><td className="num">{(r.priceAnn * 100).toFixed(2)}%</td><td className="num">{(r.totalAnn * 100).toFixed(2)}%</td><td className="num">{((r.totalAnn - r.priceAnn) * 100).toFixed(2)}%</td></tr>)}</tbody></table>}

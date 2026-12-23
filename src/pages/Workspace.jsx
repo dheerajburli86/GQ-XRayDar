@@ -22,6 +22,7 @@ import { StudySets } from "../components/StudySets.jsx";
 import { useChartKeys } from "../lib/chartKeys.js";
 import { rowRankCmp } from "../../engine/turnover.js";
 import { ShareButton } from "../components/Share.jsx";
+import { localToday } from "../lib/today.js";
 
 const newPanel = (inst) => ({ id: uid(), inst, tf: "D", base: "price", adds: [], bench: { kind: "index", key: "CW|USD|G", label: "Global CW (USD)" } });
 
@@ -53,7 +54,7 @@ export default function Workspace() {
     setLoaded(null);
   };
   const gridRef = useRef(null);
-  const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: loaded || "Multi-chart workspace", subtitle: `GQ XRayDar · ${new Date().toISOString().slice(0, 10)}` }).toBlob(res, "image/png"); });
+  const sendBlob = () => new Promise((res) => { if (!gridRef.current) return res(null); captureStack(gridRef.current, { title: loaded || "Multi-chart workspace", subtitle: `GQ XRayDar · ${localToday()}` }).toBlob(res, "image/png"); });
   // D W M Q H Y set every panel's period
   useChartKeys({ onTf: (tf) => update({ panels: panels.map((p) => ({ ...p, tf })) }) });
 

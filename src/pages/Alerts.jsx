@@ -13,7 +13,7 @@ import { useData } from "../data/store.jsx";
 import { PageHead, Badge, Select, StockLink, Check, Tabs, Seg } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { InstrumentPicker } from "../components/pickers.jsx";
-import { ALERT_TEMPLATES, evaluateAlerts, templateById } from "../../engine/alerts.js";
+import { ALERT_TEMPLATES, evaluateAlerts, newMatches, templateById } from "../../engine/alerts.js";
 import { RULES, describeRule, evaluateRule, normalizeParams } from "../../engine/rules.js";
 import { usePersistent, uid, load } from "../lib/storage.js";
 import { playSound, DEFAULT_SOUNDS, inQuietHours } from "../lib/sound.js";
@@ -39,6 +39,7 @@ export default function Alerts({ route }) {
   const [rules, setRules] = usePersistent("alerts.rules", ALERT_TEMPLATES.map((t) => ({ id: t.id, name: t.name, template: t.id, universe: {}, enabled: true })));
   const [inbox, setInbox] = usePersistent("alerts.inbox", []);
   const [wls] = usePersistent("watchlists", {});
+  const [matchState, setMatchState] = usePersistent("alerts.matched", {});
   const [sectorCtx, setSectorCtx] = useState(null);
   const needSector = rules.some((r) => r.enabled && r.template === "sector_rsc_ewcw");
 
@@ -60,7 +61,7 @@ export default function Alerts({ route }) {
     if (!route.query.fromScreen) return;
     try {
       const s = JSON.parse(route.query.fromScreen);
-      setRules((rs) => [...rs, { id: uid(), name: `Screen: ${s.conditions.map((c) => c.field).join(" + ")}`, template: "custom", conditions: s.conditions, universe: s.scope || {}, enabled: true }]);
+      setRules((rs) => [...rs, { id: uid(), name: s.name ? `Screen: ${s.name}` : `Screen: ${s.conditions.map((c) => c.field).join(" + ")}`, template: "custom", conditions: s.conditions, match: s.match === "any" ? "any" : undefined, universe: s.scope || {}, enabled: true }]);
     } catch { /* malformed link */ }
     window.location.hash = "#/alerts";
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,7 +81,16 @@ export default function Alerts({ route }) {
   }, [rules, d.rows, wls, sectorCtx, d.info.asOf]);
   useEffect(() => {
     const seen = new Set(inbox.map((x) => x.key));
-    const fresh = matches.filter((m) => !seen.has(m.key)).map((m) => ({ ...m, firstSeen: new Date().toISOString(), read: false }));
+    // combination rules: only stocks that started to match since the last look (the same rule as the server)
+    const next = { ...(matchState || {}) }, isNew = new Set();
+    for (const r of rules.filter((x) => x.template && x.enabled !== false && (x.template !== "sector_rsc_ewcw" || sectorCtx))) {
+      const res = newMatches(r, next[r.id] || null, matches.filter((m) => m.ruleId === r.id), d.info.asOf);
+      next[r.id] = res.state; res.fresh.forEach((m) => isNew.add(m.key));
+    }
+    for (const k of Object.keys(next)) if (!rules.some((r) => r.id === k)) delete next[k];
+    if (JSON.stringify(next) !== JSON.stringify(matchState || {})) setMatchState(next);
+    const byId = new Map(rules.map((r) => [r.id, r]));
+    const fresh = matches.filter((m) => !seen.has(m.key) && (!byId.get(m.ruleId)?.template || isNew.has(m.key))).map((m) => ({ ...m, firstSeen: new Date().toISOString(), read: false }));
     if (fresh.length) {
       setInbox([...fresh, ...inbox].slice(0, 2000));
       const snd = { ...DEFAULT_SOUNDS, ...(load("ui.sounds", DEFAULT_SOUNDS) || {}) };
@@ -97,7 +107,7 @@ export default function Alerts({ route }) {
   const [tab, setTab] = useState(route.query.tab || "indicator");
   const acct = useAccount();
   const indicatorRules = rules.filter((r) => r.kind === "indicator");
-  const comboRules = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "watchlist");
+  const comboRules = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "watchlist" && r.kind !== "deals");
   const wlRules = rules.filter((r) => r.kind === "watchlist" && r.enabled !== false);
   return (
     <div className="stack">

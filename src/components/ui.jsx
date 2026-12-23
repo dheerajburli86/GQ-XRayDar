@@ -25,7 +25,7 @@ export function Select({ value, options, onChange, label, style, allowEmpty }) {
       {label}
       <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} style={style}>
         {allowEmpty && <option value="">{allowEmpty === true ? "All" : allowEmpty}</option>}
-        {!allowEmpty && (value == null || value === "") && <option value="" disabled>Choose…</option>}
+        {!allowEmpty && (value == null || value === "") && !vals.includes("") && <option value="" disabled>Choose…</option>}
         {missing && <option value={value}>{String(value).replace(/^[A-Z]:/, "")}</option>}
         {options.map((o) => {
           const v = typeof o === "object" ? o.value : o, l = typeof o === "object" ? o.label : o;
@@ -73,7 +73,7 @@ export function MarketBar({ value, options, onChange, extra }) {
 
 export const Empty = ({ children }) => <div className="empty">{children}</div>;
 export const Loading = ({ what }) => <div className="empty">Loading{what ? ` ${what}` : ""}…</div>;
-export const ErrorBox = ({ error }) => <div className="note warn">Could not load: {String(error?.message || error)}</div>;
+export const ErrorBox = ({ error, children }) => <div className="note warn">{children || <>Could not load: {String(error?.message || error)}</>}</div>;
 
 export function PageHead({ title, sub, children }) {
   return (

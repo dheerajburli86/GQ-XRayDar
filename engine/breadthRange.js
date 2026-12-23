@@ -17,9 +17,12 @@
 //   RRMK the wrong-way group's start cap as a share of the parent (cap-weighted RRM)
 //   TR   RRM x 50 + CCR x 2 + (1 / OUP) x 3        TRMK  the same with RRMK
 // A figure whose denominator is zero is null (the workbook shows #DIV/0!).
+// When the constituents' ups and downs cancel (the parent's net move is under 2% of all the movement inside it), every share of
+// that near-zero total explodes (CCR 16,331 was once shown): the row is marked `thin` and pages show "n/m" for CCR, TR and TRMK.
 // Pinned against the workbook's own numbers in tests/breadthRange.test.mjs.
 
 const sum = (a) => a.reduce((s, x) => s + x, 0);
+export const THIN = 0.02;
 const div = (a, b) => (b === 0 || !Number.isFinite(a) || !Number.isFinite(b) ? null : a / b);
 
 /**
@@ -34,6 +37,7 @@ export function breadthStats(rows) {
   const D = items.map((x) => (x.w / total) * 100);           // weight, %
   const F = items.map((x, i) => D[i] * x.r);                 // contribution
   const F16 = sum(F);
+  const gross = sum(F.map(Math.abs)), thin = gross > 0 && Math.abs(F16) < THIN * gross;
   const change = F16 / 100;                                  // the parent's own change
   const H = items.map((_, i) => (F16 === 0 ? 0 : F[i] / F16)); // share of the total contribution
   const up = change > 0;
@@ -57,7 +61,7 @@ export function breadthStats(rows) {
   const rrmk = against / total;
   const tr = (k) => (ccr == null || oup == null || oup === 0 ? null : k * 50 + ccr * 2 + (1 / oup) * 3);
   return {
-    change, up, n, ccr, oup, rr, rrm, rrmk, tr: tr(rrm), trmk: tr(rrmk),
+    change, up, n, thin, ccr, oup, rr, rrm, rrmk, tr: tr(rrm), trmk: tr(rrmk),
     groups: { pos, op, up: up_, neg },
     rows: items.map((x, i) => ({ name: x.name, weight: D[i], change: x.r, contribution: F[i], share: H[i] })),
   };

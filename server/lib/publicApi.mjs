@@ -26,7 +26,7 @@ const dateQ = (v) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 export const API_ENDPOINTS = [
   ["GET", "/v1/deriv/underlyings", "deriv", "Latest session summary per F&O underlying"],
-  ["GET", "/v1/deriv/stats/:und?from=&to=", "deriv", "Daily summary history (PCR, IV, IV rank, OI, build-up, walls, GEX...)"],
+  ["GET", "/v1/deriv/stats/:und?from=&to=", "deriv", "Daily summary history (PCR, IV, IV rank, OI, price and OI reading, walls, GEX...)"],
   ["GET", "/v1/deriv/chain/:und?date=", "deriv", "Full chain with IV, Greeks and quote-quality flags (Black-76 on the same-expiry future)"],
   ["GET", "/v1/deriv/surface/:und?date=", "deriv", "IV surface grid by moneyness, term structure and SVI fits"],
   ["GET", "/v1/deriv/screen?preset=&conds=", "deriv", "Run a preset or JSON conditions on the latest session"],
@@ -59,7 +59,7 @@ export function registerPublicApi({ r, pool, tokens, audit, analysis, newsTv, ru
 
   r.get("/v1", async () => ({ app: "GQ XRayDar", engineVersion: ENGINE_VERSION, models: MODEL_VERSIONS, auth: "Authorization: Token xr_... (create tokens in the app: Account -> API tokens)", scopes: API_SCOPES,
     endpoints: API_ENDPOINTS.map(([method, path, scope, desc]) => ({ method, path, scope, desc })), units: "fractions everywhere (0.052 = 5.2%); dates ISO YYYY-MM-DD; prices in the instrument's currency",
-    labels: "exchange-published values (prices, OI, participant OI, ban) are facts; IV, Greeks, build-up, GEX and margin are calculations with the stated assumptions" }));
+    labels: "exchange-published values (prices, OI, participant OI, ban) are facts; IV, Greeks, the price and OI reading, GEX and margin are calculations with the stated assumptions" }));
 
   if (runImport) {
     r.post("/v1/import/portfolio", call("portfolio", async ({ req, who }) => runImport("portfolio", who.userId, await readJson(req, 25_000_000), `api:${who.prefix}`)));

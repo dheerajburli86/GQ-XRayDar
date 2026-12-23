@@ -26,7 +26,7 @@ export default function DerivHome() {
         <LiveFeedLine />
         {liveOk && <LiveIndexStrip />}
         <IndexCards rows={rows} />
-        <Tabs value={tab} onChange={setTab} tabs={(liveOk ? [{ value: "live", label: "Live: every underlying" }] : []).concat([{ value: "rank", label: "Build-up rankings" }, { value: "sector", label: "Sector OI" }, { value: "ban", label: "Ban list & MWPL" }, { value: "part", label: "Participant OI" }, { value: "src", label: "Data sources" }])} />
+        <Tabs value={tab} onChange={setTab} tabs={(liveOk ? [{ value: "live", label: "Live: every underlying" }] : []).concat([{ value: "rank", label: "Price & OI rankings" }, { value: "sector", label: "Sector OI" }, { value: "ban", label: "Ban list & MWPL" }, { value: "part", label: "Participant OI" }, { value: "src", label: "Data sources" }])} />
         {tab === "live" && <LiveUnderlyingsTable />}
         {tab === "rank" && <Rankings rows={rows} />}
         {tab === "sector" && <SectorOi rows={rows} />}
@@ -65,7 +65,7 @@ function Rankings({ rows }) {
   return (
     <div className="card">
       <Seg value={k} onChange={setK} options={Object.entries(BUILDUP).map(([key, v]) => ({ value: key, label: `${v.label} (${counts[key] || 0})`, title: v.read }))} />
-      <p className="small muted">{BUILDUP[k].read} Each label is an interpretation of price and open interest, with a confidence score; open interest does not show who opened a position.</p>
+      <p className="small muted">{BUILDUP[k].read} Open interest does not show who opened a position.</p>
       <DataTable rows={list} exportName={`fo-${k}`} pageSize={30} columns={[
         { key: "und", label: "Underlying", value: (r) => r.und, render: (r) => undLink(r) },
         { key: "sec", label: "Sector", value: (r) => r.sec?.sector || (r.kind === "index" ? "Index" : "—") },
@@ -96,13 +96,13 @@ function SectorOi({ rows }) {
   }, [rows]);
   return (
     <div className="card">
-      <p className="small muted">Stock futures aggregated by sector. Tilt = (long build-up + short covering − short build-up − long unwinding) ÷ stocks.</p>
+      <p className="small muted">Stock futures aggregated by sector. Tilt = (stocks with price up − stocks with price down, where open interest also changed) ÷ stocks.</p>
       <DataTable rows={data} exportName="fo-sector-oi" initialSort={{ key: "chgPct", dir: "desc" }} columns={[
         { key: "sector", label: "Sector", value: (r) => r.sector }, { key: "n", label: "F&O stocks", num: true, value: (r) => r.n },
         { key: "chgPct", label: "Futures OI change", num: true, value: (r) => r.chgPct, render: (r) => <FP v={r.chgPct} /> },
         { key: "tilt", label: "Positioning tilt", num: true, value: (r) => r.tilt, render: (r) => <FP v={r.tilt} d={0} /> },
-        { key: "long", label: "Long build-up", num: true, value: (r) => r.long }, { key: "short", label: "Short build-up", num: true, value: (r) => r.short },
-        { key: "cover", label: "Short covering", num: true, value: (r) => r.cover }, { key: "unwind", label: "Long unwinding", num: true, value: (r) => r.unwind },
+        { key: "long", label: "Price up, OI up", num: true, value: (r) => r.long }, { key: "short", label: "Price down, OI up", num: true, value: (r) => r.short },
+        { key: "cover", label: "Price up, OI down", num: true, value: (r) => r.cover }, { key: "unwind", label: "Price down, OI down", num: true, value: (r) => r.unwind },
       ]} />
     </div>
   );

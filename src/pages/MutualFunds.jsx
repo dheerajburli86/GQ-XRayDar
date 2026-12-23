@@ -9,11 +9,11 @@ import { DataTable } from "../components/DataTable.jsx";
 import { TvChart } from "../components/TvChart.jsx";
 import DataSoon from "./DataSoon.jsx";
 import { MF_PERIODS, prepareFunds, categoryRanks, categoryTable, houseTable, adjustNav, compareGrowth, sipResult } from "../../engine/mutualFunds.js";
+import { localToday as today } from "../lib/today.js";
 
 const cr = (v) => (v == null ? "—" : `₹${Math.round(v).toLocaleString("en-IN")} Cr`);
 const COLORS = ["#16a34a", "#2563eb", "#d97706", "#9333ea", "#dc2626", "#0891b2"];
 const GROUPS = ["Equity", "Debt", "Hybrid", "Index", "ETF", "Fund of Funds", "Goal Based", "Other"];
-const today = () => new Date().toISOString().slice(0, 10);
 const label = (r) => `${r.title}${r.plan && !r.title.includes(r.plan) ? ` (${r.plan})` : ""}`;
 
 export default function MutualFunds({ route }) {

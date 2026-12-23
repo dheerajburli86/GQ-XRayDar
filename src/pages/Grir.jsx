@@ -8,6 +8,7 @@ import { PageHead, Tabs, Empty, Kpi } from "../components/ui.jsx";
 import { SERVER_ON, api, postDownload, postLong } from "../lib/server.js";
 import { templateCsv } from "../../engine/grirIngest.js";
 import { downloadBlob } from "../lib/exporters.js";
+import { localToday } from "../lib/today.js";
 
 const SAMPLE = {
   output: "pdf", preset: "GRIR", as_of: "2026-12-08",
@@ -160,7 +161,7 @@ function Builder() {
           <strong className="small">Add a company</strong>
           <InstrumentPicker secOnly value={pick} onChange={addCompany} placeholder="Search a stock to add…" width={280} />
           {adding && <span className="small muted">Adding…</span>}
-          <button className="btn ghost" onClick={() => setText(JSON.stringify({ output: "pdf", preset: "GRIR", as_of: new Date().toISOString().slice(0, 10), stocks: [] }, null, 2))}>Start fresh (empty list)</button>
+          <button className="btn ghost" onClick={() => setText(JSON.stringify({ output: "pdf", preset: "GRIR", as_of: localToday(), stocks: [] }, null, 2))}>Start fresh (empty list)</button>
         </div>
         <p className="small muted" style={{ margin: "0 0 8px" }}>
           Picking a company fills its ISIN, symbol, name and latest stored close. Then type its THE IPT block, IPOTS and PFRF numbers in the box below

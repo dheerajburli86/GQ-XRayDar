@@ -12,8 +12,8 @@ const add = (key, label, group, type, value, extra = {}) => F.push({ key, label,
 add("kind", "Type", "Identity", "cat", (r) => (r.kind === "index" ? "Index" : "Stock"), { values: ["Index", "Stock"] });
 add("sector", "Sector", "Identity", "cat", (r) => r.sec?.sector ?? null);
 add("spotChg", "Underlying 1D %", "Price", "pct", (r) => r.s.spotChg);
-add("buildup", "Futures positioning", "OI & MWPL", "cat", (r) => r.s.buildup, { values: Object.keys(BUILDUP), labels: Object.fromEntries(Object.entries(BUILDUP).map(([k, v]) => [k, v.label])) });
-add("buildupConf", "Positioning confidence", "OI & MWPL", "num", (r) => r.s.buildupConf);
+add("buildup", "Futures price and OI", "OI & MWPL", "cat", (r) => r.s.buildup, { values: Object.keys(BUILDUP), labels: Object.fromEntries(Object.entries(BUILDUP).map(([k, v]) => [k, v.label])) });
+add("buildupConf", "Price and OI confidence", "OI & MWPL", "num", (r) => r.s.buildupConf);
 add("futOiChgPct", "Futures OI change %", "OI & MWPL", "pct", (r) => r.s.futOiChgPct);
 add("oiPercentile", "Futures OI percentile (1y)", "OI & MWPL", "pct", (r) => r.s.oiPercentile);
 add("mwplPct", "MWPL used %", "OI & MWPL", "pct", (r) => r.mw?.pct ?? null);
@@ -75,10 +75,10 @@ export function matches(row, conds) {
 const c = (field, op, value) => ({ field, op, value });
 /** Preset scanners (the groups of the feature list), each a list of conditions and a ranking field. */
 export const DERIV_PRESETS = [
-  { group: "OI & MWPL", name: "Long build-up", conds: [c("buildup", "=", "long_buildup")], rank: "futOiChgPct" },
-  { group: "OI & MWPL", name: "Short build-up", conds: [c("buildup", "=", "short_buildup")], rank: "futOiChgPct" },
-  { group: "OI & MWPL", name: "Short covering", conds: [c("buildup", "=", "short_covering")], rank: "spotChg" },
-  { group: "OI & MWPL", name: "Long unwinding", conds: [c("buildup", "=", "long_unwinding")], rank: "futOiChgPct", asc: true },
+  { group: "OI & MWPL", name: "Price up, OI up", conds: [c("buildup", "=", "long_buildup")], rank: "futOiChgPct" },
+  { group: "OI & MWPL", name: "Price down, OI up", conds: [c("buildup", "=", "short_buildup")], rank: "futOiChgPct" },
+  { group: "OI & MWPL", name: "Price up, OI down", conds: [c("buildup", "=", "short_covering")], rank: "spotChg" },
+  { group: "OI & MWPL", name: "Price down, OI down", conds: [c("buildup", "=", "long_unwinding")], rank: "futOiChgPct", asc: true },
   { group: "OI & MWPL", name: "Near F&O ban (MWPL 80%+)", conds: [c("mwplPct", ">=", 0.8)], rank: "mwplPct" },
   { group: "OI & MWPL", name: "Biggest OI change", conds: [c("futOiChgPct", ">=", 0.05)], rank: "futOiChgPct" },
   { group: "Volume & flow", name: "Unusual option volume", conds: [c("optVolZ", ">=", 2.5)], rank: "optVolZ" },
@@ -96,8 +96,8 @@ export const DERIV_PRESETS = [
   { group: "Options positioning", name: "PCR extreme", conds: [c("pcrZ", ">=", 2)], rank: "pcrZ" },
   { group: "Options positioning", name: "OI wall moved", conds: [c("wallShift", "true")], rank: "optTurnover" },
   { group: "Technical + derivatives", name: "MMA compression + OI surge", conds: [c("compressionD", "true"), c("futOiChgPct", ">=", 0.05)], rank: "futOiChgPct" },
-  { group: "Technical + derivatives", name: "Breakout backed by long build-up", conds: [c("breakoutD", "true"), c("buildup", "=", "long_buildup")], rank: "confluence" },
-  { group: "Technical + derivatives", name: "Rising RSC + long build-up", conds: [c("rscRising", "true"), c("buildup", "=", "long_buildup")], rank: "confluence" },
+  { group: "Technical + derivatives", name: "Breakout with price up, OI up", conds: [c("breakoutD", "true"), c("buildup", "=", "long_buildup")], rank: "confluence" },
+  { group: "Technical + derivatives", name: "Rising RSC + price up, OI up", conds: [c("rscRising", "true"), c("buildup", "=", "long_buildup")], rank: "confluence" },
   { group: "Technical + derivatives", name: "High confluence", conds: [c("confluence", ">=", 60)], rank: "confluence" },
   { group: "Expiry & gamma", name: "Far from max pain near expiry", conds: [c("nearDte", "<=", 3)], rank: "maxPainDistPct" },
   { group: "Expiry & gamma", name: "Close to the gamma flip", conds: [c("flipDistPct", ">=", -0.01), c("flipDistPct", "<=", 0.01)], rank: "flipDistPct" },
@@ -136,10 +136,10 @@ export function parseDerivQuery(text) {
   const conds = [], read = [];
   const num = (re) => { const m = q.match(re); return m ? parseFloat(m[1]) : null; };
   const pick = (re, cond, label) => { if (re.test(q)) { conds.push(cond); read.push(label); } };
-  pick(/long build ?-?up/, c("buildup", "=", "long_buildup"), "long build-up");
-  pick(/short build ?-?up/, c("buildup", "=", "short_buildup"), "short build-up");
-  pick(/short covering/, c("buildup", "=", "short_covering"), "short covering");
-  pick(/long unwinding/, c("buildup", "=", "long_unwinding"), "long unwinding");
+  pick(/long build ?-?up|price up,? (?:and |with )?oi up/, c("buildup", "=", "long_buildup"), "price up, OI up");
+  pick(/short build ?-?up|price down,? (?:and |with )?oi up/, c("buildup", "=", "short_buildup"), "price down, OI up");
+  pick(/short covering|price up,? (?:and |with )?oi down/, c("buildup", "=", "short_covering"), "price up, OI down");
+  pick(/long unwinding|price down,? (?:and |with )?oi down/, c("buildup", "=", "long_unwinding"), "price down, OI down");
   pick(/\bindex|indices\b/, c("kind", "=", "Index"), "indices only");
   pick(/\bstocks?\b/, c("kind", "=", "Stock"), "stocks only");
   pick(/put writing/, c("putWriting", ">", 0), "fresh put writing");

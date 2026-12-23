@@ -4,6 +4,8 @@
 //   indicator  {kind:"indicator", rule, params, tf, target:{instrumentId|watchlistId}}
 //              the 17 single-indicator rules; fires on an EDGE of its candle
 //   template   {template:"rsc_mma"|...|"custom", conditions?, universe}
+//              fires for a stock when it STARTS to match (tas_screen_state holds the last list); the first look is silent
+//   deals      {kind:"deals"}  a name on the person's followed list (doc deals.follow) shows up in a bulk or block deal
 //   weinstein  {kind:"weinstein", event, toStage?, target:{ids|watchlistId|country}}  once a week per event
 //   watchlist  {kind:"watchlist", watchlistId, events:{move?,target?,stop?,high52?,low52?}}  every stock on a list (server/lib/watchlistAlerts.mjs)
 //   pmslimit   {kind:"pmslimit", portfolioId}  a PMS limit (largest holding / top 5 / largest sector / number of holdings) moved into breach (engine/pmsAlerts.js)
@@ -16,7 +18,9 @@
 // A template rule's first evaluation is a silent seed: conditions that already
 // hold when the rule is created are recorded, not announced.
 import { evaluateRule, describeRule, RULES } from "../../engine/rules.js";
-import { evaluateAlerts } from "../../engine/alerts.js";
+import { evaluateAlerts, newMatches, ruleSignature } from "../../engine/alerts.js";
+import { followedDeals } from "../../engine/deals.js";
+import { resultText } from "../../engine/results.js";
 import { esc } from "./telegram.mjs";
 import { DERIV_ALERT_RULES, evaluateDerivRule, marketView, positionView, PRIORITY_CHANNELS } from "../../engine/deriv/alerts.js";
 import { decodeDay } from "../../engine/deriv/codec.js";
@@ -25,7 +29,7 @@ import { ETI_BY_KEY, etiAnswer } from "../../engine/eti.js";
 import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
 import { runLedger } from "../../engine/portfolio.js";
 import { trailingStop, effectiveTsl, holdingStart, describeTsl } from "../../engine/trailingStop.js";
-import { watchEvents, filingEvents, FILING_ALERT_CATS, WL_EVENTS } from "./watchlistAlerts.mjs";
+import { watchEvents, filingEvents, exchangeEventsFor, FILING_ALERT_CATS, WL_EVENTS } from "./watchlistAlerts.mjs";
 import { evaluateLimits, limitTransitions } from "../../engine/pmsAlerts.js";
 import { botForKind } from "./alertBots.mjs";
 
@@ -36,11 +40,13 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
     const { rows } = await pool.query(
       `select u.*, r.value as rules, w.value as watchlists,
               case when r.value::text ~ '"kind": ?"(tsl|pmslimit)"' then p.value end as portfolios,
-              case when r.value::text ~ '"kind": ?"pmslimit"' then l.value end as "pmsLimits"
+              case when r.value::text ~ '"kind": ?"pmslimit"' then l.value end as "pmsLimits",
+              case when r.value::text ~ '"kind": ?"deals"' then f.value end as follows
          from tas_user u join tas_user_doc r on r.user_id = u.id and r.key = 'alerts.rules'
          left join tas_user_doc w on w.user_id = u.id and w.key = 'watchlists'
          left join tas_user_doc p on p.user_id = u.id and p.key = 'portfolios'
-         left join tas_user_doc l on l.user_id = u.id and l.key = 'pms.limits'`);
+         left join tas_user_doc l on l.user_id = u.id and l.key = 'pms.limits'
+         left join tas_user_doc f on f.user_id = u.id and f.key = 'deals.follow'`);
     return rows;
   }
 
@@ -76,7 +82,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
       try { await channels.email.send(user.email, `GQ XRayDar: ${mailItems.length} alert${mailItems.length > 1 ? "s" : ""}`, mailItems.map((f) => `• ${f.symbol}: ${f.text}${f.value != null ? ` (${f.value})` : ""}${f.asOf ? ` · ${f.asOf}` : ""}`).join("\n") + "\n\nSignals from stored data, not recommendations."); status.email = new Date().toISOString(); }
       catch (e) { status.email = `error: ${e.message}`; stats.errors.email = (stats.errors.email || 0) + 1; }
     }
-    if (!fired.length) { await pool.query(`update tas_alert_event set delivered = delivered || $2::jsonb where id = any($1)`, [firedAll.map((f) => f.eventId), JSON.stringify({ ...status, app: "only (low priority)" })]); return; }
+    if (!fired.length) { await pool.query(`update tas_alert_event set delivered = delivered || $2::jsonb where id = any($1)`, [firedAll.flatMap((f) => f.eventIds || [f.eventId]), JSON.stringify({ ...status, app: "only (low priority)" })]); return; }
     // watchlist / portfolio alerts go to their own bots when the person linked them; the rest to the agent's chat
     let links = [];
     try { links = (await pool.query(`select bot, chat_id from tas_alert_bot_link where user_id = $1`, [user.id])).rows; } catch { links = []; }
@@ -102,7 +108,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
       try { const r = await push.notify(user.id, { title: `${fired.length} new alert${fired.length > 1 ? "s" : ""}`, body: fired.slice(0, 4).map((f) => `${f.symbol}: ${f.text}`).join("\n"), url: "/#/alerts" }); status.push = r.sent ? new Date().toISOString() : "no device"; }
       catch (e) { status.push = `error: ${e.message}`; }
     }
-    await pool.query(`update tas_alert_event set delivered = delivered || $2::jsonb where id = any($1)`, [firedAll.map((f) => f.eventId), JSON.stringify(status)]);
+    await pool.query(`update tas_alert_event set delivered = delivered || $2::jsonb where id = any($1)`, [firedAll.flatMap((f) => f.eventIds || [f.eventId]), JSON.stringify(status)]);
   }
 
   // ---------------------------------------------------------------- derivatives
@@ -167,6 +173,22 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
     stats.lastDeriv = { at: new Date().toISOString(), session: ctx.dates[0], fired: total };
     if (total) log(`[alerts] ${total} derivatives alert(s) delivered for session ${ctx.dates[0]}`);
     return { users: list.length, fired: total, session: ctx.dates[0] };
+  }
+
+  // the exchange's own files, read once a tick however many people follow them
+  let dealsAt = 0, dealsRows = [];
+  async function recentDeals() {
+    if (Date.now() - dealsAt < 60_000) return dealsRows;
+    dealsRows = (await pool.query(`select id, d::text, kind, symbol, client, side, qty, price, value_cr, instrument_id::text iid from tas_deal where d > (now() at time zone 'Asia/Kolkata')::date - 4 order by d`).catch(() => ({ rows: [] }))).rows;
+    dealsAt = Date.now(); return dealsRows;
+  }
+  async function exchangeRows(ids, events) {
+    const real = new Set(ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x))), out = { results: [], deals: [], pledges: [] };
+    if (!real.size) return out;
+    if (events.result) { const { rows } = await pool.query(`select tas_results_since((now() at time zone 'Asia/Kolkata')::date - 2) x`).catch(() => ({ rows: [] })); out.results = (rows[0]?.x || []).filter((x) => real.has(x.id)).map((x) => ({ ...x, text: resultText(x) })); }
+    if (events.deal) out.deals = (await recentDeals()).filter((x) => real.has(x.iid));
+    if (events.pledge) out.pledges = (await pool.query(`select iid, seen, now_pct, was_pct from (select instrument_id::text iid, seen::text, pct_promoter now_pct, lag(pct_promoter) over (partition by instrument_id order by seen) was_pct from tas_pledge where instrument_id = any($1::uuid[])) q where seen::date > current_date - 5 and was_pct is not null and now_pct >= was_pct + 1`, [[...real]]).catch(() => ({ rows: [] }))).rows;
+    return out;
   }
 
   async function tick() {
@@ -297,9 +319,18 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           // switched on later than the rule itself: what is already filed is recorded, not sent
           if (!silent && (await record(u.id, r.id, "__filing__", "seed", { seededAt: new Date().toISOString() }, true))) for (const [iid, l] of filed) for (const ev of filingEvents(l)) await record(u.id, r.id, iid, ev.key, { kind: "watchlist", event: "filing", text: ev.text }, true);
         }
+        // results, bulk / block deals and promoter pledges of the last days (India): each kind has its own silent first look
+        const exch = await exchangeRows(ids, r.events || {});
+        const quiet = {};
+        for (const k of ["result", "deal", "pledge"]) if (r.events?.[k]) quiet[k] = silent || !!(await record(u.id, r.id, `__${k}__`, "seed", { seededAt: new Date().toISOString() }, true));
         for (const id of ids) {
           const row = st.rowById.get(id);
           if (!row) continue;
+          for (const ev of exchangeEventsFor(exch, id)) {
+            const text = `${WL_EVENTS[ev.event]} (${wl.name}): ${ev.text}`;
+            const eventId = await record(u.id, r.id, id, ev.key, { kind: "watchlist", event: ev.event, watchlistId: r.watchlistId, text, asOf: ev.asOf }, quiet[ev.event]);
+            if (eventId && !quiet[ev.event]) fired.push({ eventId, symbol: row.sec.symbol, text, asOf: ev.asOf, priority: r.priority || "normal", kind: "watchlist" });
+          }
           for (const ev of filingEvents(filed.get(id) || [])) {
             const text = `${WL_EVENTS.filing} (${wl.name}): ${ev.text}`;
             const eventId = await record(u.id, r.id, id, ev.key, { kind: "watchlist", event: "filing", watchlistId: r.watchlistId, text, asOf: ev.asOf }, silent);
@@ -312,7 +343,19 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           }
         }
       }
-      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "watchlist");
+      // ---- a followed investor or fund in the bulk / block deals of the last three days ----
+      for (const r of rules.filter((x) => x.kind === "deals")) {
+        const names = Array.isArray(u.follows) ? u.follows : [];
+        if (!names.length) continue;
+        const first = !(await seeded(u.id, r.id));
+        if (first) await record(u.id, r.id, "__seed__", "seed", { seededAt: new Date().toISOString() }, true);
+        for (const x of followedDeals(await recentDeals(), names)) {
+          const text = `${x.client} ${x.side === "BUY" ? "bought" : "sold"} ${Math.round(x.qty).toLocaleString("en-IN")} shares at ₹${x.price} (₹${x.value_cr.toFixed(1)} Cr, ${x.kind} deal)`;
+          const eventId = await record(u.id, r.id, x.iid || x.symbol, `deal:${x.id}`, { kind: "deals", text, asOf: x.d }, first);
+          if (eventId && !first) fired.push({ eventId, symbol: x.symbol, text, asOf: x.d, priority: r.priority || "normal", kind: "watchlist" });
+        }
+      }
+      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "watchlist" && r.kind !== "deals");
       if (tmpl.length) {
         let sectorCtx = null;
         if (tmpl.some((r) => r.template === "sector_rsc_ewcw")) {
@@ -321,12 +364,21 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
         }
         for (const r of tmpl) {
           const matches = evaluateAlerts([r], st.rows, wls, sectorCtx, st.info.asOf);
-          const silent = !(await seeded(u.id, r.id));
-          if (silent) await record(u.id, r.id, "__seed__", "seed", { seededAt: new Date().toISOString(), matches: matches.length }, true);
-          for (const m of matches) {
-            const eventId = await record(u.id, r.id, m.id || m.symbol, m.once ? "once" : m.asOf || st.info.asOf, { template: r.template, text: m.detail, name: m.name }, silent);
-            if (eventId && !silent) fired.push({ eventId, symbol: m.symbol, text: r.name || m.detail, asOf: m.asOf, priority: r.priority || "normal" });
+          // what is new since the last look (tas_screen_state); before 23 Dec 2026 a stock that kept matching was sent again every session
+          const { rows: sr } = await pool.query(`select as_of, ids from tas_screen_state where user_id = $1 and rule_id = $2`, [u.id, r.id]);
+          const [pAsOf, ...pSig] = String(sr[0]?.as_of || "").split("\n");
+          const res = newMatches(r, sr[0] ? { asOf: pAsOf, sig: pSig.join("\n"), ids: sr[0].ids || [] } : null, matches, st.info.asOf);
+          const names = [];
+          for (const m of res.fresh.slice(0, 500)) {
+            const eventId = await record(u.id, r.id, m.id || m.symbol, m.once ? "once" : m.asOf || st.info.asOf, { template: r.template, text: m.detail, name: m.name }, false);
+            if (eventId) names.push({ eventId, m });
           }
+          // the state is saved after the events: a crash in between finds the same matches again and the unique key swallows them
+          await pool.query(`insert into tas_screen_state (user_id, rule_id, as_of, ids, updated_at) values ($1, $2, $3, $4, now()) on conflict (user_id, rule_id) do update set as_of = excluded.as_of, ids = excluded.ids, updated_at = now()`,
+            [u.id, r.id, `${res.state.asOf}\n${ruleSignature(r)}`, res.state.ids]);
+          if (res.seeded) await record(u.id, r.id, "__seed__", "seed", { seededAt: new Date().toISOString(), matches: matches.length }, true);
+          if (names.length > 8) fired.push({ eventId: names[0].eventId, eventIds: names.map((x) => x.eventId), symbol: r.name || "Screen", text: `${names.length} new matches: ${names.slice(0, 25).map((x) => x.m.symbol).join(", ")}${names.length > 25 ? ` and ${names.length - 25} more` : ""}`, asOf: st.info.asOf, priority: r.priority || "normal" });
+          else for (const { eventId, m } of names) fired.push({ eventId, symbol: m.symbol, text: r.name || m.detail, asOf: m.asOf, priority: r.priority || "normal" });
         }
       }
       if (fired.length) { await deliver(u, fired); total += fired.length; }

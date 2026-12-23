@@ -7,8 +7,9 @@
 //             account sync of watchlists / alerts / notes / layouts.
 // Without VITE_TA_SERVER_URL the app still works; those features say so.
 import { createClient } from "@supabase/supabase-js";
-import { load, save, setSyncHook, localKeys, clearAccountData } from "./storage.js";
+import { load, save, setSyncHook, setBeforeSave, localKeys, clearAccountData } from "./storage.js";
 import { merge3, same } from "../../server/lib/merge3.mjs";
+import { markDirty, clearDirty, isDirty, dirtyBase } from "./syncDirty.js";
 
 const env = import.meta.env;
 export const SERVER_URL = (env.VITE_TA_SERVER_URL || "").replace(/\/$/, "");
@@ -19,7 +20,7 @@ const AUTH_URL = env.VITE_AUTH_SUPABASE_URL || env.VITE_SUPABASE_URL;
 const AUTH_KEY = env.VITE_AUTH_SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
 export const LOGIN_REQUIRED = SB_ON && (env.VITE_REQUIRE_LOGIN !== "false" || (typeof window !== "undefined" && window.__GQ_CHAT_ONLY === true)); // GQ Chat always needs a login
 export const ALLOWED_DOMAINS = String(env.VITE_ALLOWED_EMAIL_DOMAINS || "gquants.com").split(/[\s,]+/).filter(Boolean).map((x) => x.toLowerCase());
-export const SYNC_KEYS = /^(watchlists|alerts\.rules|alerts\.inbox|notes|screens|workspaces|workspace\.current|layout\.[A-Za-z]+|paper|settings|assistant\.history|agent\.history|agent\.convos|research\.reports|tickers|navCollapsed|drawings|chartlab|chartlab\.templates|scanners|customIndices|deriv\.positions|deriv\.journal|deriv\.screens|deriv\.events|deriv\.alerts|deriv\.risk|deriv\.coach|customIndicators|projections|indSettings|tiles\.shortcuts|analyst\.studies|events|gp\.configs|brp\.baskets|portfolios|watchlists\.prefs|home\.layout|backtest\.patterns|indicatorSets|tiles\.studies|stock\.studies|portfolio\.cols|tiles\.current|stock\.tab|menu\.prefs|ui\.sounds|ui\.features|home\.launch|home\.cols|heatmaps\.order(\.v2)?|heatmaps\.hidden|navWidth(\.v2)?|analysis\.tiles|analysis\.tilesCols|intraday\.studies|whatif\.prices|chart\.paneOrder|chart\.overlayAll|chart\.panelMode|chart\.notes|chart\.notes|exchange\.pref|intraday\.ma|paper\.deriv|pms\.limits|pms\.compare|orb\.list|stocks\.recent|newstv\.wall|mf\.[A-Za-z]+|deals\.follow|screens\.tracked|tables\.[A-Za-z0-9_]+)$/;
+export const SYNC_KEYS = /^(watchlists|alerts\.rules|alerts\.inbox|notes|screens|workspaces|workspace\.current|layout\.[A-Za-z]+|paper|settings|assistant\.history|agent\.history|agent\.convos|research\.reports|tickers|navCollapsed|drawings|chartlab|chartlab\.templates|scanners|customIndices|deriv\.positions|deriv\.journal|deriv\.screens|deriv\.events|deriv\.alerts|deriv\.risk|deriv\.coach|customIndicators|projections|indSettings|tiles\.shortcuts|analyst\.studies|events|gp\.configs|brp\.baskets|portfolios|watchlists\.prefs|home\.layout|backtest\.patterns|indicatorSets|tiles\.studies|stock\.studies|portfolio\.cols|tiles\.current|stock\.tab|menu\.prefs|ui\.sounds|ui\.features|home\.launch|home\.cols|heatmaps\.order(\.v2)?|heatmaps\.hidden|navWidth(\.v2)?|analysis\.tiles|analysis\.tilesCols|intraday\.studies|whatif\.prices|chart\.paneOrder|chart\.overlayAll|chart\.panelMode|chart\.notes|exchange\.pref|intraday\.ma|paper\.deriv|pms\.limits|pms\.compare|orb\.list|stocks\.recent|newstv\.wall|mf\.[A-Za-z]+|deals\.follow|screens\.tracked|dcf\.inputs|results\.view|tables\.[A-Za-z0-9_]+)$/;
 
 export const auth = SB_ON ? createClient(AUTH_URL, AUTH_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "gqta-auth", detectSessionInUrl: true } }).auth : null;
 
@@ -64,6 +65,8 @@ const timers = new Map();
 const versions = new Map(); // key -> server version (null = not on the server)
 const bases = new Map();    // key -> the server copy that version belongs to
 let syncing = false;
+let synced = false; // the account's documents have been read; until then a change made here is only marked, with the copy it started from
+if (SERVER_ON) setBeforeSave((key) => { if (!synced && SYNC_KEYS.test(key)) markDirty(key, load(key, undefined)); });
 async function putDoc(key, value) {
   const t = await token();
   const body = { value, ...(versions.has(key) ? { base: versions.get(key) } : {}) };
@@ -76,8 +79,8 @@ async function putDoc(key, value) {
 async function pushNow(key, value) {
   for (let i = 0; i < 4; i++) {
     const { status, j } = await putDoc(key, value);
-    if (status === 200) { versions.set(key, j?.version ?? null); bases.set(key, value); return; }
-    if (status !== 409 || !j?.conflict) throw new Error(j?.error || `server answered HTTP ${status}`);
+    if (status === 200) { versions.set(key, j?.version ?? null); bases.set(key, value); clearDirty(key); if (timers.has(key) || !same(load(key, value), value)) markDirty(key, value); return; }
+    if (status !== 409 || !j?.conflict) throw Object.assign(new Error(j?.error || `server answered HTTP ${status}`), { status });
     // someone else saved first: merge their copy with ours and show the result here
     const merged = merge3(bases.get(key), load(key, value), j.value);
     versions.set(key, j.version ?? null); bases.set(key, j.value);
@@ -86,10 +89,25 @@ async function pushNow(key, value) {
   }
   throw new Error("kept changing elsewhere");
 }
-function push(key, value) {
+function push(key, value, wait = 800, tries = 0) {
   if (!SYNC_KEYS.test(key)) return;
+  markDirty(key, bases.get(key));
   clearTimeout(timers.get(key));
-  timers.set(key, setTimeout(() => { timers.delete(key); pushNow(key, load(key, value)).catch((e) => console.warn(`[sync] ${key}: ${e.message}`)); }, 800));
+  timers.set(key, setTimeout(() => {
+    timers.delete(key);
+    pushNow(key, load(key, value)).catch((e) => {
+      console.warn(`[sync] ${key}: ${e.message}`);
+      // no answer, a restarting server or a busy one: try again (5 s, 10 s, 20 s ... at most 2 minutes apart). A refused document is not retried.
+      if (timers.has(key) || (e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status))) return;
+      push(key, value, Math.min(120_000, 5000 * 2 ** tries), tries + 1);
+    });
+  }, wait));
+}
+/** Send what is still waiting now (before signing out, when the page is hidden). Never throws. */
+export async function flushSync() {
+  const keys = [...timers.keys()];
+  for (const k of keys) { clearTimeout(timers.get(k)); timers.delete(k); }
+  await Promise.all(keys.map((k) => pushNow(k, load(k, null)).catch(() => push(k, load(k, null), 5000))));
 }
 /** Save a document to the account right now (sharing reads the saved copy). */
 export async function flushDocNow(key) {
@@ -119,7 +137,7 @@ export async function pullDocs({ force = false } = {}) {
 }
 
 /** After sign-in: the account's copy wins; keys only this browser has are uploaded. */
-export async function startSync(owner) {
+export async function startSync(owner, tries = 0) {
   if (!SERVER_ON || syncing) return;
   syncing = true;
   // Lists kept in this browser belong to whoever was signed in when they were saved. After a switch to another account
@@ -128,15 +146,27 @@ export async function startSync(owner) {
   let prev = null; try { prev = localStorage.getItem("gq.syncOwner"); } catch { /* blocked */ }
   if (who && prev && prev !== who) clearAccountData();
   if (who) { try { localStorage.setItem("gq.syncOwner", who); } catch { /* blocked */ } }
-  const remote = await api("GET", "/api/docs?v=2");
+  let remote;
+  try { remote = await api("GET", "/api/docs?v=2"); }
+  catch (e) { // a restarting server: without another try nothing changed in this visit would ever reach the account
+    syncing = false;
+    setTimeout(() => startSync(owner, Math.min(tries + 1, 6)).catch(() => {}), 5000 * 2 ** tries);
+    throw e;
+  }
   const docs = remote.docs || remote; // an older server answers the plain map
-  for (const [k, v] of Object.entries(docs)) if (SYNC_KEYS.test(k)) { save(k, v, { fromServer: true }); bases.set(k, v); versions.set(k, remote.versions?.[k] ?? undefined); if (!remote.versions) versions.delete(k); }
+  for (const [k, v] of Object.entries(docs)) if (SYNC_KEYS.test(k)) {
+    const mine = isDirty(k) ? load(k, undefined) : undefined; // a change made here that never reached the server
+    const merged = mine === undefined ? v : merge3(dirtyBase(k), mine, v);
+    save(k, merged, { fromServer: true }); bases.set(k, v); versions.set(k, remote.versions?.[k] ?? undefined); if (!remote.versions) versions.delete(k);
+    if (same(merged, v)) clearDirty(k); else push(k, merged);
+  }
   for (const k of localKeys()) if (SYNC_KEYS.test(k) && !(k in docs)) { const v = load(k, undefined); if (v !== undefined) { if (remote.versions) versions.set(k, null); push(k, v); } }
-  setSyncHook(push);
+  setSyncHook(push); synced = true;
   lastPull = Date.now();
   if (typeof window !== "undefined") {
     window.addEventListener("focus", () => pullDocs());
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pullDocs(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pullDocs(); else flushSync(); });
+    window.addEventListener("online", () => flushSync());
     setInterval(() => { if (document.visibilityState === "visible") pullDocs(); }, 60_000);
   }
 }

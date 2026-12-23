@@ -13,15 +13,16 @@ const f2 = (v) => (v == null ? "—" : v.toFixed(2));
 const fp = (v) => (v == null ? "—" : `${(v * 100).toFixed(2)}%`);
 const fpc = (v) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
 
+const NM = <span title="Not meaningful: the rises and falls inside the parent almost cancel out, so a share of that near-zero total has no meaning">n/m</span>;
 const COLS = [
   { label: "% Change", value: (r) => (r.change * 100), fmt: (r) => `${(r.change * 100).toFixed(2)}%` },
-  { label: "CCR", value: (r) => r.ccr, fmt: (r) => f2(r.ccr), bold: true },
+  { label: "CCR", value: (r) => (r.thin ? null : r.ccr), fmt: (r) => (r.thin ? NM : f2(r.ccr)), bold: true },
   { label: "OUP", value: (r) => r.oup, fmt: (r) => f2(r.oup) },
   { label: "RR", value: (r) => r.rr, fmt: (r) => fp(r.rr) },
   { label: "RRM", value: (r) => r.rrm, fmt: (r) => fp(r.rrm) },
   { label: "RRMK", value: (r) => r.rrmk, fmt: (r) => fpc(r.rrmk) },
-  { label: "TR", value: (r) => r.tr, fmt: (r) => f2(r.tr) },
-  { label: "TRMK", value: (r) => r.trmk, fmt: (r) => f2(r.trmk), hi: true },
+  { label: "TR", value: (r) => (r.thin ? null : r.tr), fmt: (r) => (r.thin ? NM : f2(r.tr)) },
+  { label: "TRMK", value: (r) => (r.thin ? null : r.trmk), fmt: (r) => (r.thin ? NM : f2(r.trmk)), hi: true },
 ];
 
 /** Parent options and the constituent kinds each offers, read from the stored index list. */
@@ -148,7 +149,7 @@ export default function BreadthAnalyser() {
         <>
           <div className="note" style={{ margin: "6px 0 10px" }}>
             <b>CCR here is computed across {series.length} {kinds.find((k) => k.value === kindNow)?.label.toLowerCase() || "constituents"}</b> of {parents.find((p) => p.value === parent)?.label || parent} ({famUsed === "EW" ? "equal-weighted indices" : "cap-weighted indices"}): each one's change comes from its index level, its weight from its cap on the start date. Switch "Constituents" to compute it across countries or across sectors instead.
-            {equalW && " No cap history for these indices, so every constituent carries the same weight."}
+            {equalW && " No cap history for these indices, so every constituent carries the same weight."} "n/m" = not meaningful: the rises and falls inside the parent almost cancel out.
           </div>
           <div className="row" style={{ gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
             <b>Periods</b>

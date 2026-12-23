@@ -19,7 +19,8 @@ export function breadthIndicators(rec) {
   const hl = nh.map((h, i) => (h + nl[i] > 0 ? (100 * h) / (h + nl[i]) : null)), highLow = sma(hl.map((x) => (num(x) ? x : 50)), 10);
   const nhnl = nh.map((h, i) => h - nl[i]);
   const udRatio = hasVol ? rec.upVol.map((u, i) => (rec.dnVol[i] > 0 ? u / rec.dnVol[i] : null)) : null;
-  let cv = 0; const cvi = hasVol ? rec.upVol.map((u, i) => (cv += u - rec.dnVol[i])) : null;
+  // each day's net up volume as a % of that day's volume, added up. Raw volumes add rupiah penny stocks to US mega caps and once read 6.43e14.
+  let cv = 0; const cvi = hasVol ? rec.upVol.map((u, i) => { const t = u + rec.dnVol[i]; return t > 0 ? (cv += (100 * (u - rec.dnVol[i])) / t) : cv; }) : null;
   const trin = hasVol ? adv.map((a, i) => (dec[i] > 0 && rec.dnVol[i] > 0 && rec.upVol[i] > 0 ? (a / dec[i]) / (rec.upVol[i] / rec.dnVol[i]) : null)) : null;
   return { dates: rec.dates, adLine: rec.adLine, adRatio, mcclellan, summation, zweig: z, zweigThrust: thrust, highLow, nhnl, bpi: rec.bpi || null, trin, udRatio, cvi, participation: rec.pct50, hasVol };
 }

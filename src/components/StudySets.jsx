@@ -1,6 +1,7 @@
 // Saved indicator sets: name the indicators (and their settings) currently on a chart / tile screen, load them later.
 import { useState } from "react";
 import { usePersistent } from "../lib/storage.js";
+import { localToday } from "../lib/today.js";
 
 /** `kind` keeps the two shapes apart: "studies" (a studies map) and "adds" (a list of picked indicators). */
 export function StudySets({ kind, value, onLoad }) {
@@ -11,7 +12,7 @@ export function StudySets({ kind, value, onLoad }) {
   const save = () => {
     const n = name.trim().slice(0, 40);
     if (!n || empty) return;
-    setSets({ ...(sets || {}), [n]: { kind, value: JSON.parse(JSON.stringify(value)), saved: new Date().toISOString().slice(0, 10) } });
+    setSets({ ...(sets || {}), [n]: { kind, value: JSON.parse(JSON.stringify(value)), saved: localToday() } });
     setName("");
   };
   return (

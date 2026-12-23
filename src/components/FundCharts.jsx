@@ -11,6 +11,9 @@ import { useExtras } from "../lib/instruments.js";
 import { Seg, Select } from "./ui.jsx";
 import { BarChart, BubbleMap, HeatGrid, LineChart, Pie, Radar, Waterfall, Legend, fmtN, COLORS } from "./FundSvg.jsx";
 import * as F from "../../engine/fundCharts.js";
+import { DcfPanel } from "./Dcf.jsx";
+import { scoreFromFlat } from "../../engine/scoring.js";
+import { localToday } from "../lib/today.js";
 
 const isIndia = (sec) => sec.country === "India";
 const loadFs = loadStatements;
@@ -140,6 +143,7 @@ function Valuation({ fs, sec }) {
         <HeatGrid title="The same answer under other assumptions (rows: long-run growth, columns: discount rate)" rows={grid.terminals.map((t, ti) => ({ label: `${(t * 100).toFixed(0)}% long-run`, cells: grid.cells[ti].map((c) => ({ v: c, text: c == null ? "—" : `${(c * 100).toFixed(1)}%` })) }))} cols={grid.discounts.map((x) => `${(x * 100).toFixed(0)}%`)} max={0.3} signed />
         <Note>A simple 10-year model on reported free cash flow: it shows what the price implies, it is not a forecast or a fair value.</Note>
       </>}
+      <DcfPanel fs={fs} sec={sec} value={value} price={bars?.close?.at(-1) ?? null} />
     </div>
   );
 }
@@ -147,11 +151,11 @@ function Valuation({ fs, sec }) {
 function RadarTab({ sec }) {
   const d = useData();
   const row = d.rowById?.get(sec.id);
-  const axes = F.radarAxes(row?.score);
+  const axes = F.radarAxes(scoreFromFlat(row?.flat));
   const peers = useMemo(() => d.rows.filter((r) => r.sec.assetClass === "Stock" && r.sec.country === sec.country && r.sec.industryGroup === sec.industryGroup && r.id !== sec.id), [d.rows, sec]);
   const [cmp, setCmp] = useState(false);
   if (!axes) return <Empty>No score components for this stock yet.</Empty>;
-  const med = (k) => { const v = peers.map((r) => r.score?.components?.[k]?.score).filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+  const med = (k) => { const v = peers.map((r) => r.flat?.[`score_${k}`]).filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
   const compare = cmp && peers.length ? axes.map((a) => ({ ...a, value: med(a.key) })) : null;
   return (<div><label className="small"><input type="checkbox" checked={cmp} onChange={(e) => setCmp(e.target.checked)} /> Compare with the median of {peers.length} peers in the same industry group</label>
     <Radar axes={axes} compare={compare} title="Score components (0 to 100)" note="The same five components behind the stock's AI score. A component with no data shows a dash and is left out, never scored as zero." /></div>);
@@ -245,7 +249,7 @@ function Link({ sec }) {
 }
 
 function Density() {
-  const [[from, to]] = useState(() => [new Date().toISOString().slice(0, 10), new Date(Date.now() + 55 * 864e5).toISOString().slice(0, 10)]);
+  const [[from, to]] = useState(() => [localToday(), new Date(Date.now() + 55 * 864e5).toISOString().slice(0, 10)]);
   const { data, error } = useAsync(() => (SERVER_ON ? api("GET", `/api/fmp/earnings-calendar?from=${from}&to=${to}`) : null), []);
   if (!SERVER_ON) return null;
   if (error || data?.error) return <Empty>Results calendar not available: {String(error?.message || data?.error)}</Empty>;

@@ -5,11 +5,12 @@
 // and against it and a confidence score. Open interest says how many contracts
 // are open, not who opened them or why, so nothing is presented as certain.
 
+// Labels state what happened (price and open interest), not a reading of who did it (Alok Sir, 17 Dec 2026: no "build-up" label). The keys stay.
 export const BUILDUP = {
-  long_buildup: { label: "Long build-up", dir: 1, read: "Price up with rising open interest: new positions are being added on the way up." },
-  short_buildup: { label: "Short build-up", dir: -1, read: "Price down with rising open interest: new positions are being added on the way down." },
-  short_covering: { label: "Short covering", dir: 1, read: "Price up with falling open interest: existing short positions are being closed." },
-  long_unwinding: { label: "Long unwinding", dir: -1, read: "Price down with falling open interest: existing long positions are being closed." },
+  long_buildup: { label: "Price up, OI up", dir: 1, read: "Price up with rising open interest: new positions are being added on the way up." },
+  short_buildup: { label: "Price down, OI up", dir: -1, read: "Price down with rising open interest: new positions are being added on the way down." },
+  short_covering: { label: "Price up, OI down", dir: 1, read: "Price up with falling open interest: existing short positions are being closed." },
+  long_unwinding: { label: "Price down, OI down", dir: -1, read: "Price down with falling open interest: existing long positions are being closed." },
   neutral: { label: "No clear change", dir: 0, read: "Price and open interest moved too little to read." },
 };
 
@@ -84,8 +85,8 @@ export function squeezeRisk({ buildupHistory = [], pxChg5, oiPercentile }) {
   const recent = buildupHistory.slice(-5);
   const shorts = recent.filter((k) => k === "short_buildup").length, longs = recent.filter((k) => k === "long_buildup").length;
   const out = [];
-  if (shorts >= 3 && pxChg5 > 0 && (oiPercentile ?? 0) >= 0.7) out.push({ key: "short_squeeze_risk", label: "Short-squeeze risk", why: `${shorts} short build-up sessions of the last 5, open interest in its top 30%, and price has turned up` });
-  if (longs >= 3 && pxChg5 < 0 && (oiPercentile ?? 0) >= 0.7) out.push({ key: "long_liquidation_risk", label: "Long-liquidation risk", why: `${longs} long build-up sessions of the last 5, open interest in its top 30%, and price has turned down` });
+  if (shorts >= 3 && pxChg5 > 0 && (oiPercentile ?? 0) >= 0.7) out.push({ key: "short_squeeze_risk", label: "Short-squeeze risk", why: `${shorts} "price down, OI up" sessions of the last 5, open interest in its top 30%, and price has turned up` });
+  if (longs >= 3 && pxChg5 < 0 && (oiPercentile ?? 0) >= 0.7) out.push({ key: "long_liquidation_risk", label: "Long-liquidation risk", why: `${longs} "price up, OI up" sessions of the last 5, open interest in its top 30%, and price has turned down` });
   return out;
 }
 

@@ -6,9 +6,11 @@ import { isGlocomRestricted } from "./audience.js";
 const F = (keys) => new Set(keys);
 const FUND = {
   Valuation: F(["pe", "capUsd", "capInrCr", "capInrMn"]),
-  Growth: F(["revenueGrowthYoY", "revenueGrowthAccel", "epsGrowthYoY", "operatingMarginChange", "fundImproving"]),
+  Growth: F(["revenueGrowthYoY", "revenueGrowthAccel", "epsGrowthYoY", "operatingMarginChange", "fundImproving", "resSalesYoY", "resProfitYoY", "resQuarter", "resDate", "resDays"]),
   Profitability: F(["grossMargin", "operatingMargin", "netMargin", "roe", "roa", "fcfMargin"]),
   "Balance sheet & size": F(["debtToEquity", "currentRatio", "totalDebt", "equityBook", "cashHeld", "revenueTTM", "netIncomeTTM", "operatingIncomeTTM", "fcfTTM", "epsTTM", "fundAsOf"]),
+  "Statement scores": F(["piotroski", "altmanZ", "beneishM"]),
+  "Promoter holding & pledge": F(["promoterPct", "promoterChgQ", "promoterChgY", "pledgePct", "pledgeChg"]),
 };
 /** [category, kind, test(field)] in menu order. */
 export const SCREEN_CATEGORIES = [
@@ -16,6 +18,8 @@ export const SCREEN_CATEGORIES = [
   ["Growth", "fa", (f) => FUND.Growth.has(f.key)],
   ["Profitability", "fa", (f) => FUND.Profitability.has(f.key)],
   ["Balance sheet & size", "fa", (f) => FUND["Balance sheet & size"].has(f.key)],
+  ["Statement scores", "fa", (f) => FUND["Statement scores"].has(f.key)],
+  ["Promoter holding & pledge", "fa", (f) => FUND["Promoter holding & pledge"].has(f.key)],
   ["Research flags (IMB / ETI, Weight Watcher)", "fa", (f) => f.group === "IMB / ETI" || f.group === "Weight Watcher"],
   ["Momentum & oscillators", "ta", (f) => f.group === "Momentum" || f.group === "Technical rating"],
   ["Price levels & trends", "ta", (f) => f.group === "Price levels" || f.group === "Trend & MMA" || f.group === "Patterns"],

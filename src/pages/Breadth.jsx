@@ -65,7 +65,7 @@ export default function Breadth({ route }) {
       ...(full.hasVol ? [
         ["TRIN / Arms Index (below 1 = volume favours advancers)", ln(full.trin, "#f472b6", "TRIN", 1, [{ price: 1, color: "#6b7280" }])],
         ["Up volume / down volume", ln(full.udRatio, "#22d3ee", "Up / Down vol", 1, [{ price: 1, color: "#6b7280" }])],
-        ["Cumulative Volume Index", ln(full.cvi, "#a78bfa", "CVI")],
+        ["Cumulative Volume Index (each day's up minus down volume, as % of the day's volume, added up)", ln(full.cvi, "#a78bfa", "CVI")],
       ] : []),
     ].filter(([, sp]) => sp.length) : [];
     return {

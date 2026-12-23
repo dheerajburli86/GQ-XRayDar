@@ -10,10 +10,10 @@ import { XYChart } from "../../components/XYChart.jsx";
 import { derivCalibration, ivForecastAudit, psi, psiLabel } from "../../../engine/validation.js";
 
 const SIGNALS = {
-  long_buildup: { label: "Long build-up", test: (s) => s.buildup === "long_buildup", dir: 1 },
-  short_buildup: { label: "Short build-up", test: (s) => s.buildup === "short_buildup", dir: -1 },
-  short_covering: { label: "Short covering", test: (s) => s.buildup === "short_covering", dir: 1 },
-  long_unwinding: { label: "Long unwinding", test: (s) => s.buildup === "long_unwinding", dir: -1 },
+  long_buildup: { label: "Price up, OI up", test: (s) => s.buildup === "long_buildup", dir: 1 },
+  short_buildup: { label: "Price down, OI up", test: (s) => s.buildup === "short_buildup", dir: -1 },
+  short_covering: { label: "Price up, OI down", test: (s) => s.buildup === "short_covering", dir: 1 },
+  long_unwinding: { label: "Price down, OI down", test: (s) => s.buildup === "long_unwinding", dir: -1 },
   pcr_high: { label: "PCR 2 sd above norm", test: (s) => s.pcrZ >= 2, dir: 1 },
   pcr_low: { label: "PCR 2 sd below norm", test: (s) => s.pcrZ <= -2, dir: -1 },
   ivr_high: { label: "IV rank ≥ 80", test: (s) => s.ivRank >= 0.8, dir: 0 },
@@ -80,7 +80,7 @@ function Backtest({ api, rows }) {
             { key: "x", label: "vs all sessions", num: true, value: (r) => (r.mean != null ? r.mean - bm : null), render: (r) => fp(r.mean != null ? r.mean - bm : null, 2) },
             { key: "h", label: "Hit rate", num: true, value: (r) => r.hit, render: (r) => (r.dir === 0 ? `|move| avg ${fp(r.absMean, 2)}` : pc(r.hit)) },
           ]} />
-          <p className="legend-note">Hit rate = share of occurrences where the underlying moved in the direction the signal reads (up for long build-up, down for short build-up, ...). Volatility signals have no direction, so their average absolute move is shown. Small samples are noisy: read the occurrence count first.</p>
+          <p className="legend-note">Hit rate = share of occurrences where the underlying moved in the direction the signal reads (up after "price up, OI up", down after "price down, OI up", ...). Volatility signals have no direction, so their average absolute move is shown. Small samples are noisy: read the occurrence count first.</p>
         </>
       )}
     </div>

@@ -10,8 +10,8 @@ import { peInputs } from "../components/FundCharts.jsx";
 import { PageHead, Select, Kpi, Empty, Pct } from "../components/ui.jsx";
 import * as F from "../../engine/fundCharts.js";
 import { marketAt, afterwards, stockAt, peAt } from "../../engine/timeMachine.js";
+import { localToday as today } from "../lib/today.js";
 
-const today = () => new Date().toISOString().slice(0, 10);
 const fmt = (v, d = 1) => (v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d }));
 const MARKETS = (keys) => ["G", ...[...new Set((keys || []).map((k) => k.key).filter((k) => /^C:[^|]+$/.test(k)))].sort()];
 const name = (k) => (k === "G" ? "Global" : k.slice(2));

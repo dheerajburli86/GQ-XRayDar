@@ -4,9 +4,11 @@ import { clearAccountData } from "../lib/storage.js";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { CHAT_ONLY } from "../lib/chatOnly.js";
 import { readRecoveryLink, resetErrorText } from "../lib/authLink.js";
-import { auth, LOGIN_REQUIRED, SERVER_ON, api, startSync } from "../lib/server.js";
+import { auth, LOGIN_REQUIRED, SERVER_ON, api, startSync, flushSync } from "../lib/server.js";
 import { rememberSession, savedAccounts, switchTo, addAnotherAccount, forgetAccount, takePrefillEmail, setAccountName } from "../lib/accounts.js";
 
+/** Changes of the last seconds go to the account before it is left; never waits more than 4 seconds. */
+const sendWaiting = () => Promise.race([flushSync(), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
 const Ctx = createContext({ session: null, me: null, serverOn: false });
 
 // How this page was opened, read ONCE at import, before supabase-js (detectSessionInUrl) cleans the address:
@@ -44,10 +46,13 @@ export function AccountProvider({ children }) {
   useEffect(() => {
     if (!SERVER_ON) return;
     if (LOGIN_REQUIRED && !session) { setMe(null); return; }
-    refreshMe().then((m) => { if (m) { if (m.email && m.displayName) setAccountName(m.email, m.displayName); startSync(m.email || session?.user?.email).catch((e) => console.warn(`[sync] ${e.message}`)); } });
+    let live = true, timer = null;
+    const start = (tries) => refreshMe().then((m) => { if (!live) return; if (!m) { timer = setTimeout(() => start(Math.min(tries + 1, 4)), 5000 * 2 ** tries); } else { if (m.email && m.displayName) setAccountName(m.email, m.displayName); startSync(m.email || session?.user?.email).catch((e) => console.warn(`[sync] ${e.message}`)); } });
+    start(0);
+    return () => { live = false; clearTimeout(timer); };
   }, [session, refreshMe]);
 
-  const signOut = async () => { forgetAccount(session?.user?.email); await auth?.signOut(); setMe(null); clearAccountData(); window.location.reload(); };
+  const signOut = async () => { forgetAccount(session?.user?.email); await sendWaiting(); await auth?.signOut({ scope: "local" }); setMe(null); clearAccountData(); window.location.reload(); };
   const value = { session, me, meError, serverOn: SERVER_ON, refreshMe, signOut, email: session?.user?.email || me?.email || null };
 
   if (LOGIN_REQUIRED) {
@@ -109,7 +114,7 @@ function NewPassword({ onDone }) {
       <label className="stack" style={{ gap: 4 }}><span className="small muted">New password again</span><input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></label>
       <button className="btn primary" type="submit" disabled={busy}>{busy ? "Please wait…" : "Save new password"}</button>
       {err && <div className="note warn" role="alert">{err}</div>}
-      <a className="small" href="#" onClick={async (e) => { e.preventDefault(); await auth.signOut(); onDone(); }}>Cancel and sign out</a>
+      <a className="small" href="#" onClick={async (e) => { e.preventDefault(); await auth.signOut({ scope: "local" }); onDone(); }}>Cancel and sign out</a>
     </form></div>
   );
 }
@@ -282,9 +287,9 @@ function SwitchAccounts({ current }) {
       <span className="small muted">Switch account</span>
       {others.map((a) => (
         <button key={a.email} className="btn sm" style={{ justifyContent: "flex-start" }} disabled={!!busy}
-          onClick={async () => { setBusy(a.email); setMsg(null); const ok = await switchTo(auth, a.email); if (!ok) { setBusy(null); setMsg(`${a.email} needs its password again.`); addAnotherAccount(a.email); } }}>
+          onClick={async () => { setBusy(a.email); setMsg(null); await sendWaiting(); const ok = await switchTo(auth, a.email); if (!ok) { setBusy(null); setMsg(`${a.email} needs its password again.`); addAnotherAccount(a.email); } }}>
           {busy === a.email ? "Switching…" : <>👤 {a.name || a.email.split("@")[0]} <span className="small muted">{a.email}</span></>}</button>))}
-      <button className="btn sm ghost" style={{ justifyContent: "flex-start" }} onClick={() => addAnotherAccount("")}>＋ Add another account</button>
+      <button className="btn sm ghost" style={{ justifyContent: "flex-start" }} onClick={async () => { await sendWaiting(); addAnotherAccount(""); }}>＋ Add another account</button>
       {msg && <div className="small">{msg}</div>}
     </div>
   );

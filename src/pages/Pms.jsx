@@ -17,6 +17,7 @@ import { capOf } from "../../engine/turnover.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { allocation, concentration, rollingReturns, historyNeeded, monthlyTable } from "../../engine/portfolio.js";
 import { periodTable, calendarYears, monthStats, drawdownEpisodes, riskSuite, rollingRisk, returnHistogram, varTable, stressTable, liquidityProfile, checkPmsLimits, DEFAULT_LIMITS, pnlContribution, brinsonVsUniverse, PMS_VERSION } from "../../engine/pms.js";
+import { localToday as today } from "../lib/today.js";
 
 const ALL = "__all__";
 const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
@@ -24,7 +25,6 @@ const pc = (v, d = 2) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? 
 const pu = (v, d = 1) => (v == null || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(d)}%`);
 const P = ({ v, d = 2 }) => <span className={signClass(v)}>{pc(v, d)}</span>;
 const x2 = (v) => (v == null || !Number.isFinite(v) ? "—" : v.toFixed(2));
-const today = () => new Date().toISOString().slice(0, 10);
 const sectorOf = (r) => r.sec?.sector || (r.sec?.assetClass === "Currency" ? "ETF" : "—");
 
 const TABS = [["dash", "Dashboard"], ["perf", "Performance"], ["risk", "Risk"], ["hold", "Holdings"], ["expo", "Exposure & Liquidity"], ["attr", "Attribution"], ["limits", "Limits & Alerts"], ["report", "Factsheet"], ["cmp", "Compare"]];

@@ -47,6 +47,16 @@ export const PRESETS = [
   { name: "Post-consolidation MMA break (W)", conditions: [{ field: "postConsBreakW", op: "is true" }] },
   { name: "Bullish weekly alignment, daily just turned", conditions: [{ field: "mmaBullW", op: "is true" }, { field: "mmaNewBullD", op: "is true" }] },
   { name: "Volume-supported breakouts", conditions: [{ field: "breakoutVolume", op: "is true" }] },
+  { name: "High delivery day (India)", conditions: [{ field: "delivHigh", op: "is true" }] },
+  { name: "High delivery on a rising price (India)", conditions: [{ field: "delivHigh", op: "is true" }, { field: "ret1D", op: ">", value: 1 }] },
+  { name: "High delivery on a falling price (India)", conditions: [{ field: "delivHigh", op: "is true" }, { field: "ret1D", op: "<", value: -1 }] },
+  { name: "Mostly delivered, near a 52-week high (India)", conditions: [{ field: "delivPct", op: ">=", value: 60 }, { field: "pctFromHigh52", op: ">=", value: -5 }] },
+  { name: "Delivered shares 3x the usual (India)", conditions: [{ field: "delivX", op: ">=", value: 3 }] },
+  { name: "Strong latest result (India)", conditions: [{ field: "resSalesYoY", op: ">=", value: 10 }, { field: "resProfitYoY", op: ">=", value: 15 }, { field: "resDays", op: "<=", value: 100 }] },
+  { name: "Promoters bought in the year, nothing pledged (India)", conditions: [{ field: "promoterChgY", op: ">=", value: 1 }, { field: "pledgePct", op: "<=", value: 0 }] },
+  { name: "High promoter pledge (India)", conditions: [{ field: "pledgePct", op: ">=", value: 25 }] },
+  { name: "Piotroski 8 or 9", conditions: [{ field: "piotroski", op: ">=", value: 8 }] },
+  { name: "Altman distress zone", conditions: [{ field: "altmanZ", op: "<", value: 1.81 }] },
   { name: "Accumulation with rising RSC", conditions: [{ field: "accumulation", op: "is true" }, { field: "rscRising_country_W", op: "is true" }] },
   { name: "Rally on falling volume (caution)", conditions: [{ field: "pvDivergence", op: "is", value: "rally_on_falling_volume" }] },
   { name: "Oversold in a long-term uptrend", conditions: [{ field: "rsiD", op: "<", value: 35 }, { field: "above200", op: "is true" }] },  // a full weekly MMA bull alignment and a daily RSI < 35 almost never coexist (1 stock in 30,000 on 2026-12-03)
@@ -108,7 +118,7 @@ export default function Screener({ route }) {
       </PageHead>
       {saved.length > 0 && (
         <div className="row wrap small" style={{ gap: 6 }}><span className="muted">My saved screens:</span>
-          {saved.map((s) => <span key={s.id} className="chip"><a style={{ cursor: "pointer" }} onClick={() => load(s)}>{s.name}</a><ShareButton sourceKey="screens" item={s.id} title={s.name} label="" /><button className="btn sm ghost" title="Delete" onClick={() => confirm(`Delete "${s.name}"?`) && setSaved(saved.filter((x) => x.id !== s.id))}>✕</button></span>)}
+          {saved.map((s) => <span key={s.id} className="chip"><a style={{ cursor: "pointer" }} onClick={() => load(s)}>{s.name}</a><button className="btn sm ghost" title="Alert me when a new stock starts to match this screen" onClick={() => navigate("alerts", { fromScreen: JSON.stringify({ name: s.name, conditions: s.conditions, match: s.match, scope: s.scope || {} }) })}>🔔</button><ShareButton sourceKey="screens" item={s.id} title={s.name} label="" /><button className="btn sm ghost" title="Delete" onClick={() => confirm(`Delete "${s.name}"?`) && setSaved(saved.filter((x) => x.id !== s.id))}>✕</button></span>)}
         </div>
       )}
       <ScanLibrary scans={PRESETS} onLoad={(cs) => { setConds(cs); setMatch("all"); setUnderstood(null); }} />
@@ -130,7 +140,7 @@ export default function Screener({ route }) {
           <span className="grow" style={{ flex: 1 }} />
           <input placeholder="Screen name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 160 }} />
           <button className="btn sm primary" disabled={!name} onClick={() => { setSaved([...saved, { id: uid(), name, conditions: conds, scope, match, sort, limit }]); setName(""); }}>Save screen</button>
-          <button className="btn sm" onClick={() => navigate("alerts", { fromScreen: JSON.stringify({ conditions: conds, scope }) })} disabled={!conds.length}>Make alert</button>
+          <button className="btn sm" onClick={() => navigate("alerts", { fromScreen: JSON.stringify({ name, conditions: conds, match, scope }) })} disabled={!conds.length} title="Send me a message when a new stock starts to match this screen">Alert me on new matches</button>
         </div>
       </div>
       {conds.length > 0 && <ForwardProof conds={conds} match={match} matched={rows} scoped={applyScope(d.rows, scope)} />}

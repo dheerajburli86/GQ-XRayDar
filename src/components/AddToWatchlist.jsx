@@ -4,8 +4,8 @@ import { usePersistent, uid } from "../lib/storage.js";
 import { addToList, normaliseList } from "../../engine/watchlist.js";
 import { useData } from "../data/store.jsx";
 import { fieldValue } from "../../engine/fields.js";
+import { localToday as today } from "../lib/today.js";
 
-const today = () => new Date().toISOString().slice(0, 10);
 
 export function AddToWatchlist({ sec, row }) {
   const d = useData();
