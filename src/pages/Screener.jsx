@@ -14,6 +14,7 @@ import { navigate, href } from "../lib/router.js";
 import { ShareButton } from "../components/Share.jsx";
 import { LIST_PRESETS } from "../../engine/indicatorCatalog.js";
 import { MORE_SCANS, packScreen, unpackScreen } from "../../engine/scanMore.js";
+import { WhyThese } from "../components/PeerTags.jsx";
 import { ScreenTracker } from "../components/ScreenTracker.jsx";
 import { ForwardProof } from "../components/ForwardProof.jsx";
 import { ScanLibrary } from "../components/ScanLibrary.jsx";
@@ -156,6 +157,7 @@ export default function Screener({ route }) {
         </div>
       </div>
       {conds.length > 0 && <ForwardProof conds={conds} match={match} matched={rows} scoped={applyScope(d.rows, scope)} />}
+      <WhyThese rows={rows} conds={conds} match={match} />
       <ScreenTracker name={name || saved.find((s) => JSON.stringify(s.conditions) === JSON.stringify(conds))?.name || ""} rows={rows} asOf={d.info?.asOf} ready={conds.length > 0} />
       <DataTable exportName="screen" tableId="screener" addable={addable} makeColumn={fieldColumn} rows={rows} columns={columns} initialSort={sort ? null : { key: "score", dir: "desc" }} />
     </div>

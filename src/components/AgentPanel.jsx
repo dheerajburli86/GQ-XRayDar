@@ -243,6 +243,8 @@ export function AgentPanel() {
   useEffect(() => { save("agent.voice", voice); }, [voice]);
   const voiceRef = useRef({});
   const listenerRef = useRef(null);
+  const [usage, setUsage] = useState(null), settled = hist.filter((m) => !m.pending).length;
+  useEffect(() => { if (open && acct.me) api("GET", "/api/agent/usage").then(setUsage).catch(() => {}); }, [open, acct.me, settled]);
   useEffect(() => { save("agent.speak", speakOn); save("agent.talk", talk); save("agent.voiceLang", vlang); }, [speakOn, talk, vlang]);
   const textOf = (m) => m.text || (m.blocks || []).map((b) => b.text || (b.items || []).join(". ") || "").filter(Boolean).join(". ");
   const stopVoice = () => { listenerRef.current?.stop(); listenerRef.current = null; setListening(false); stopSpeaking(); setSpeaking(false); };
@@ -367,6 +369,7 @@ export function AgentPanel() {
         <div className="note">The GQ Agent is not switched on for your account yet. An XRayDar admin can enable it and choose what it may read for you.</div>
       ) : <div className="stack" style={{ gap: 6 }}>
         <div className="row wrap small agent-voice" style={{ gap: 10 }}>
+          {usage?.limit && <span className="muted" title="Questions you can ask the GQ Agent each day; starts again at midnight India time">{usage.used} of {usage.limit} today</span>}
           {viaAgent && <label className="row" style={{ gap: 4 }} title="Answers come only from the data inside XRayDar: no web search and no other project"><input type="checkbox" checked={onlyData} onChange={(e) => setOnlyData(e.target.checked)} /> Only XRayDar data</label>}
           {ttsSupported() && <label className="row" style={{ gap: 4 }} title="Read every answer aloud"><input type="checkbox" checked={speakOn || talk} disabled={talk} onChange={(e) => setSpeakOn(e.target.checked)} /><Ic n="sound" /> Speak answers</label>}
           {sttSupported() && ttsSupported() && <label className="row" style={{ gap: 4 }} title="Hands-free: after each spoken answer the microphone opens again for your next question"><input type="checkbox" checked={talk} onChange={(e) => { setTalk(e.target.checked); if (e.target.checked) { setSpeakOn(true); if (!busy && !listening) startListening(); } else stopVoice(); }} />🗣 Conversation</label>}

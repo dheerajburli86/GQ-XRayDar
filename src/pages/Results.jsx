@@ -14,9 +14,11 @@ import { resultCard, QTR } from "../../engine/results.js";
 import { actionInfo } from "../../engine/corpActions.js";
 import { sectorResults, sectorReactions, quartersOf } from "../../engine/sectorResults.js";
 import { earningsDensity } from "../../engine/fundCharts.js";
+import { IpoCalendar } from "../components/MarketFlows.jsx";
+import { MyResults } from "../components/MyResults.jsx";
 import { HeatGrid } from "../components/FundSvg.jsx";
 
-const TABS = [{ value: "day", label: "Results filed" }, { value: "sector", label: "By sector" }, { value: "cal", label: "Results calendar" }, { value: "actions", label: "Dividends, bonus, splits" }];
+const TABS = [{ value: "day", label: "Results filed" }, { value: "mine", label: "My companies" }, { value: "sector", label: "By sector" }, { value: "cal", label: "Results calendar" }, { value: "actions", label: "Dividends, bonus, splits" }, { value: "ipo", label: "IPOs" }];
 const ist = (n = 0) => new Date(Date.now() + 5.5 * 3600_000 + n * 86400_000).toISOString().slice(0, 10);
 const longWindow = async (d, days) => (SERVER_ON ? (await api("GET", `/api/results-window?days=${days}`)).rows : d.api.results ? d.api.results({ since: ist(-days) }) : []); // more than a month is too slow for a direct read
 const SIZES = [["", "Any size"], ["1000", "₹1,000 Cr and above"], ["5000", "₹5,000 Cr and above"], ["20000", "₹20,000 Cr and above"], ["100000", "₹1 lakh Cr and above"]];
@@ -28,7 +30,7 @@ export default function Results({ route }) {
     <div className="page">
       <PageHead title="India Results & Events" sub="Quarterly results as they are filed, what is due next, and dividends, bonus issues, splits and rights." />
       <Tabs value={tab} onChange={(v) => navigate("results", { tab: v })} tabs={TABS} />
-      <div style={{ marginTop: 10 }}>{tab === "cal" ? <Calendar /> : tab === "sector" ? <BySector /> : tab === "actions" ? <Actions /> : <Filed />}</div>
+      <div style={{ marginTop: 10 }}>{tab === "mine" ? <MyResults /> : tab === "cal" ? <Calendar /> : tab === "sector" ? <BySector /> : tab === "ipo" ? <IpoCalendar /> : tab === "actions" ? <Actions /> : <Filed />}</div>
       <p className="legend-note">Source: NSE (main board and SME). Companies listed only on BSE are not covered. Labels such as &quot;Strong growth&quot; follow fixed rules on the filed numbers (sales up 10% or more and profit up 15% or more on the year) and are not advice.</p>
     </div>
   );

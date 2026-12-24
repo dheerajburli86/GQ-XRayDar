@@ -7,6 +7,8 @@ import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { PageHead, Seg, Select, Kpi, Loading, Empty, Tabs } from "../components/ui.jsx";
 import { navigate } from "../lib/router.js";
+import { InstitutionFlows } from "../components/MarketFlows.jsx";
+import { RawHeat } from "../components/RawHeat.jsx";
 import { MarketPicture } from "../components/MarketPicture.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { SendChartButton } from "../components/SendToChat.jsx";
@@ -79,10 +81,12 @@ function Exhibit({ rows, cmpIdx, onPick, title, indexName, maLabel, source }) {
   );
 }
 
-const TABS = [{ value: "index", label: "Index against breadth" }, { value: "map", label: "Industry map" }, { value: "mood", label: "Market mood" }, { value: "picture", label: "One picture" }];
+const TABS = [{ value: "index", label: "Index against breadth" }, { value: "map", label: "Industry map" }, { value: "mood", label: "Market mood" }, { value: "picture", label: "One picture" }, { value: "flows", label: "FII and DII flows" }, { value: "raw", label: "Raw materials" }];
 export default function MarketMacro({ route }) {
   const tab = TABS.some((t) => t.value === route?.query?.tab) ? route.query.tab : "index";
   const tabs = <Tabs value={tab} onChange={(v) => navigate("mktmacro", { tab: v })} tabs={TABS} />;
+  if (tab === "flows") return <div className="page"><PageHead title="Market Macro Analytics" sub="How much foreign and Indian institutions bought or sold on the Indian share market each day." />{tabs}<InstitutionFlows /></div>;
+  if (tab === "raw") return <div className="page"><PageHead title="Market Macro Analytics" sub="How raw-material prices moved, and the listed companies that buy or sell each one." />{tabs}<RawHeat /></div>;
   return tab === "index" ? <IndexBreadth tabs={tabs} /> : <MarketPicture mode={tab} tabs={tabs} />;
 }
 

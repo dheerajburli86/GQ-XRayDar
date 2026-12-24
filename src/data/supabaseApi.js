@@ -260,6 +260,8 @@ export function createSupabaseApi(url, key) {
       const parts = []; for (let i = 0; i < ids.length; i += 100) parts.push(get((q) => q.in("instrument_id", ids.slice(i, i + 100))));
       return (await Promise.all(parts)).flat();
     },
+    async fiiDii() { return all("tas_fii_dii", "d,who,buy,sell,net", undefined, ["d", "who"]); },
+    async ipos() { return all("tas_ipo", "symbol,start_d,end_d,name,board,issue_type,price,size,status,listing_d,issue_price,times", undefined, ["start_d", "symbol"]); },
     async deals(since) { return all("tas_deal", "id,d,kind,symbol,name,client,side,qty,price,value_cr,instrument_id", (q) => q.gte("d", since), "id"); },
     // shareholders above 1% from the quarterly filings (tas_holder): what changed since the filing before, and every line of a company or of names
     async holderChanges() { return (await one(sb.rpc("tas_holder_changes", { p_min: 0.25 }))) || { rows: [], companies: 0, waiting: 0 }; },

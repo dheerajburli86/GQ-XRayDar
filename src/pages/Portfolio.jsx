@@ -15,6 +15,7 @@ import { DataTable } from "../components/DataTable.jsx";
 import { InstrumentPicker, fieldColumn, useFieldAdder } from "../components/pickers.jsx";
 import { TvChart, PALETTE } from "../components/TvChart.jsx";
 import { ShareButton } from "../components/Share.jsx";
+import { MomentumMap } from "../components/MomentumMap.jsx";
 import { AllocationCharts } from "../components/AllocationCharts.jsx";
 import { PortfolioReview, DecisionJournal } from "../components/PortfolioReview.jsx";
 import { REASONS } from "../../engine/tradeJournal.js";
@@ -283,6 +284,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       {tab === "perf" && hist?.dates.length > 0 && <Performance hist={hist} bench={bench} base={base} rows={rows} split={fxSplit} />}
       {tab === "risk" && hist?.dates.length > 0 && <Risk hist={hist} bench={bench} base={base} value={t.value} openRows={openRows} series={px?.series} />}
       {tab === "alloc" && txs.length > 0 && <Allocation openRows={openRows} base={base} />}
+      {tab === "alloc" && txs.length > 0 && <MomentumMap openRows={openRows} />}
       {tab === "income" && txs.length > 0 && <Income txs={txs} ledger={ledger} base={base} ccyOf={ccyOf} fxAt={fxAt} cost={t.cost} labelOf={labelOf} />}
       {tab === "rebal" && txs.length > 0 && <Rebalance pf={pf} put={put} rows={rows} base={base} fxNow={(c) => fxAt(c, today())} quote={quote} labelOf={labelOf} />}
       {tab === "review" && txs.length > 0 && <PortfolioReview openRows={openRows} onAsk={(q) => openAgent(q, { page: "portfolio" })} />}

@@ -85,7 +85,7 @@ function CashFlow({ fs }) {
   const cx = m.capex && m.revenue ? m.capex.map((v, i) => (v != null && m.revenue[i] ? (v / m.revenue[i]) * 100 : null)) : null;
   return (
     <div>
-      <div className="row wrap" style={{ gap: 10 }}><span className="small muted">Period:</span><Seg value={span} onChange={setSpan} options={[{ value: "1", label: "Last year" }, { value: "3", label: "Last 3 years" }, { value: "5", label: "Last 5 years" }, { value: "all", label: "All years" }]} /></div>
+      <div className="row wrap" style={{ gap: 10 }}><span className="small muted">Period:</span><Seg value={span} onChange={setSpan} options={[{ value: "1", label: "Last year" }, { value: "3", label: "Last 3 years" }, { value: "5", label: "Last 5 years" }, ...(n >= 10 ? [{ value: "10", label: "Last 10 years" }] : []), { value: "all", label: "All years" }]} /></div>
       {w ? <Waterfall steps={w.steps} unit="" title={`Where the cash came from and went: ${yr(w.from)} to ${yr(w.to)} (${unit})`} note={fs.source === "prowess" ? "Cash from financing is not in the CMIE export, so everything it does not break out (borrowings, share changes, unlisted items) sits in the 'Other' bar and the last bar is the reported change in cash." : "Other investing and other financing are what the statement reports beyond capital spending and dividends."} /> : <Empty>No cash-flow statement for this company.</Empty>}
       {w && F.sankeyFlows(w) && <Sankey flows={F.sankeyFlows(w)} title={`The same cash as one flow: sources on the left, uses on the right (${unit})`} />}
       {cap.length > 0 && <BarChart labels={labels} series={cap.map((s, i) => ({ ...s, color: ["#ea580c", "#2563eb", "#9333ea"][i] }))} title={`Capital spending against cash made (${unit})`} />}

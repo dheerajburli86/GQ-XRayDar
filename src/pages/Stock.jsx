@@ -1,3 +1,4 @@
+import { IndustryTags } from "../components/PeerTags.jsx";
 import { SixPillars, MomentumRead } from "../components/ScoreReads.jsx";
 import { Concalls } from "../components/Interviews.jsx";
 import { StatementsCard } from "../components/HoldingPanel.jsx";
@@ -276,6 +277,7 @@ export default function Stock({ route }) {
               <div className="small">Avg traded value (20d): {fmtMoney(sn.day.tradedValue20Usd)}</div>
             </div>
           </div>}
+          {curTab === "score" && isStock && <IndustryTags sec={sec} />}
           {curTab === "score" && isStock && <SixPillars sec={sec} />}
           {curTab === "score" && curView !== "fa" && <MomentumRead flat={d.rowById.get(id)?.flat} />}
           {curTab === "calls" && <Concalls sec={sec} />}

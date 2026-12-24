@@ -82,6 +82,7 @@ export default function Admin() {
         </div>
       )}
       <p className="legend-note">The agent has no access to anyone's personal email or other personal accounts. It reads only the sources ticked here (admins: everything). A Telegram account linked to an XRayDar account follows the same switches.</p>
+      <Problems />
       {pw && (
         <Modal title={`Temporary password for ${pw.user.display_name || pw.user.email}`} onClose={() => setPw(null)}>
           <div className="small muted">Give it to the person; they can change it from their account menu after signing in.</div>
@@ -93,4 +94,16 @@ export default function Admin() {
       )}
     </>
   );
+}
+
+/** What people reported with "Report a problem on this page". */
+function Problems() {
+  const [rows, setRows] = useState(null), [err, setErr] = useState(null);
+  const load = () => api("GET", "/api/admin/problems").then(setRows).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, []);
+  const mark = async (id, status) => { try { await api("PUT", `/api/admin/problems/${id}`, { status }); load(); } catch (e) { setErr(e.message); } };
+  return <div className="card" style={{ marginTop: 12 }}><h3>Reported Problems</h3>{err && <div className="note warn">{err}</div>}
+    {!rows ? <Empty>Loading…</Empty> : !rows.length ? <Empty>Nothing reported yet.</Empty> : <div className="tbl-wrap"><table className="tbl"><thead><tr><th>When</th><th>Who</th><th>Page</th><th>What</th><th>Status</th></tr></thead><tbody>
+      {rows.map((r) => <tr key={r.id}><td className="small">{new Date(r.created_at).toLocaleString("en-IN")}</td><td className="small">{r.who || "—"}</td><td className="small">{r.page?.startsWith("#/") ? <a href={r.page}>{r.page.slice(2, 60)}</a> : r.page}</td><td style={{ whiteSpace: "normal" }}>{r.text}</td>
+        <td><select value={r.status} onChange={(e) => mark(r.id, e.target.value)}>{["open", "fixed", "not a problem"].map((x) => <option key={x}>{x}</option>)}</select></td></tr>)}</tbody></table></div>}</div>;
 }

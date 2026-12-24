@@ -602,6 +602,13 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const aiReads = new RateLimiter(30, 24 * 3600_000), mapReads = new RateLimiter(12, 24 * 3600_000); // per person a day: each one costs money
   r.post("/api/interviews", async (req) => { await auth.web(req); const b = await readJson(req, 50_000); return interviews.list({ days: b.days, ids: Array.isArray(b.ids) ? b.ids.map(String) : null }); });
   r.post("/api/interviews/read", async (req) => { const u = await auth.web(req); const b = await readJson(req, 2_000); aiReads.check(`iv:${u.id}`); return interviews.read(String(b.id || "")); });
+  // ---- "Report a problem" (every page) and the admins' list
+  const problemRate = new RateLimiter(20, 24 * 3600_000);
+  r.post("/api/problems", async (req) => { const u = await auth.web(req), b = await readJson(req, 10_000), text = String(b.text || "").trim().slice(0, 2000); if (text.length < 5) throw new HttpError(400, "Please write what is wrong."); problemRate.check(`pr:${u.id}`);
+    const { rows } = await pool.query("insert into tas_problem (user_id, page, text) values ($1, $2, $3) returning id::int", [u.id, String(b.page || "").slice(0, 300), text]); return { id: rows[0].id }; });
+  r.get("/api/admin/problems", async (req) => { const u = await auth.web(req); if (!u.isAdmin && u.role !== "admin") throw new HttpError(403, "admins only"); return (await pool.query("select p.id::int, p.page, p.text, p.status, p.reply, p.created_at, coalesce(u.display_name, u.email) who from tas_problem p left join tas_user u on u.id = p.user_id order by p.id desc limit 300")).rows; });
+  r.put("/api/admin/problems/:id", async (req, { id }) => { const u = await auth.web(req); if (!u.isAdmin && u.role !== "admin") throw new HttpError(403, "admins only"); const b = await readJson(req, 5_000); if (!["open", "fixed", "not a problem"].includes(b.status)) throw new HttpError(400, "unknown status");
+    await pool.query("update tas_problem set status = $2, updated_at = now() where id = $1", [+id || 0, b.status]); return { ok: true }; });
   // ---- questions on filed documents, order values, business lines, plain-word results, corrections
   const docAsk = createDocAsk({ pool, ai: aiJson, fetchImpl }), orders = createOrders({ pool, log, fetchImpl }), UUID = /^[0-9a-f-]{36}$/i;
   r.post("/api/ask-filings", async (req) => { const u = await auth.any(req), b = await readJson(req, 5_000); let id = b.instrumentId; if (!UUID.test(String(id || "")) && b.ref) { const c = await data.resolve(String(b.ref)); id = c?.[0]?.id; if (!id) throw new HttpError(404, `no company found for "${b.ref}"`); } aiReads.check(`iv:${u?.id || "agent"}`); return docAsk.ask({ instrumentId: id, docId: b.docId || null, question: b.question }); });
@@ -840,6 +847,9 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const a = await auth.agent(req);
     return { linked: !!a.user, access: a.user ? a.user.agentAccess : null, audience: a.user ? a.user.audience : null };
   });
+  const agentDaily = Math.max(0, Number(process.env.AGENT_DAILY_LIMIT ?? 100) || 0); // questions a person a day; 0 = no limit; admins have none
+  const agentUsage = async (u) => { const { rows } = await pool.query("select count(*)::int n from tas_ai_audit where user_id = $1 and kind = 'agent_chat' and at >= (date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')", [u.id]); return { used: rows[0]?.n || 0, limit: u.isAdmin ? null : agentDaily || null }; };
+  r.get("/api/agent/usage", async (req) => agentUsage(await auth.web(req)));
   r.post("/api/agent/chat", async (req) => {
     // No login needed when agentPublic is on and no token was sent; a token that IS sent must still be valid.
     const guest = cfg.agentPublic && !req.headers.authorization;
@@ -849,6 +859,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     // per person: an admin decides whether this account has the agent and which sources it may read
     if (!u.guest && !u.agentAccess?.enabled) throw new HttpError(403, "The GQ Agent is not switched on for your account yet. Ask an admin to enable it.");
     if (!u.guest && !u.agentAccess.sources.length) throw new HttpError(403, "Your GQ Agent has no data sources switched on yet. Ask an admin to choose what it may read.");
+    const used = u.guest ? null : await agentUsage(u); // per person a day (tracker 9.1-04)
+    if (used && used.limit && used.used >= used.limit) throw new HttpError(429, `You have used today's ${used.limit} agent questions. The count starts again at midnight India time.`);
     const b = await readJson(req, 200_000);
     if (!b.message) throw new HttpError(400, "message required");
     const t0 = Date.now();
