@@ -1219,3 +1219,5 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
   and then post one summary with `tas_feature_post`). Set `Work in progress` when starting a feature and `Live` once it is deployed and checked.
   A deploy posts nothing by itself. `progress` is 0 to 1.
 - Six groups (`engine/featureGroups.js`). "In review" is not used: built and confident = Live.
+- **Every feature worked on gets a post in the group** (owner, 24 Dec 2026). A status change posts by itself; if the status does not change, post
+  what was done with `select tas_feature_post('Work update, <date>\n\n• <feature>: <what changed>')`.
