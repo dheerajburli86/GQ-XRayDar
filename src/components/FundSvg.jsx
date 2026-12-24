@@ -167,3 +167,13 @@ export function BubbleMap({ rows, title, note }) {
     </div>
   );
 }
+
+/** flows: {ins: [{label, value}], outs: [...], total} (engine/fundCharts.js sankeyFlows): sources on the left, uses on the right, one shared bar between. */
+export function Sankey({ flows, title, note }) {
+  const gap = 10, H2 = 230, mid = W / 2, L = 190, R = W - 190, bar = 14;
+  const lay = (list) => { const room = H2 - gap * (list.length - 1); let y = 10, m = 10 + (H2 - H2 * 0.86) / 2; return list.map((x) => { const h = Math.max(2, (x.value / flows.total) * room), mh = (x.value / flows.total) * H2 * 0.86, o = { ...x, y, h, m, mh }; y += h + gap; m += mh; return o; }); };
+  const side = (list, x0, x1, c, left) => lay(list).map((s) => { const xa = left ? x0 + bar : mid + bar / 2, xb = left ? mid - bar / 2 : x1, [ya, ha, yb, hb] = left ? [s.y, s.h, s.m, s.mh] : [s.m, s.mh, s.y, s.h], cx = (xa + xb) / 2; return (
+    <g key={s.label}><path d={`M${xa},${ya} C${cx},${ya} ${cx},${yb} ${xb},${yb} L${xb},${yb + hb} C${cx},${yb + hb} ${cx},${ya + ha} ${xa},${ya + ha} Z`} fill={c} opacity=".28"><title>{`${s.label}: ${nf(s.value, 1)}`}</title></path>
+      <rect x={left ? x0 : x1} y={s.y} width={bar} height={s.h} fill={c} /><text x={left ? x0 - 8 : x1 + bar + 8} y={s.y + s.h / 2 + 4} textAnchor={left ? "end" : "start"} fontSize="11" fill="currentColor">{s.label.length > 25 ? `${s.label.slice(0, 24)}…` : s.label} <tspan fontWeight="700">{nf(s.value, 0)}</tspan></text></g>); });
+  return <Frame title={title} note={note} height={H2 + 20}>{side(flows.ins, L, mid, "#0891b2", true)}{side(flows.outs, mid, R - bar, "#ea580c", false)}<rect x={mid - bar / 2} y={10 + (H2 - H2 * 0.86) / 2} width={bar} height={H2 * 0.86} fill="#4f46e5" /></Frame>;
+}

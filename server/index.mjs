@@ -622,6 +622,22 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     return p;
   });
 
+  // the first session that could react to each filed result of a quarter against the close before it (30-minute memory; ~2 s to work out)
+  const reactions = new Map();
+  r.get("/api/results-reaction", async (req, _, url) => {
+    await auth.any(req);
+    const qe = String(url.searchParams.get("qe") || ""); if (!/^20\d\d-(03-31|06-30|09-30|12-31)$/.test(qe)) return { moves: [] };
+    const hit = reactions.get(qe); if (hit && Date.now() - hit.at < 30 * 60_000) return hit.p;
+    const p = pool.query(`select r.instrument_id id, round((b.close / a.close - 1)::numeric, 4)::float8 m
+      from (select distinct on (instrument_id) instrument_id, (case when at::time < time '15:30' then at::date else at::date + 1 end) dy from tas_result where qe = $1 and status = 'ok' and instrument_id is not null order by instrument_id, at) r
+      cross join lateral (select close, date from price_history where instrument_id = r.instrument_id and date < r.dy and close > 0 order by date desc limit 1) a
+      cross join lateral (select close, date from price_history where instrument_id = r.instrument_id and date >= r.dy and close > 0 order by date limit 1) b
+      where b.date <= r.dy + 6 and a.date >= r.dy - 8`, [qe]).then(({ rows }) => ({ moves: rows.map((x) => [x.id, x.m]) }));
+    if (reactions.size > 12) reactions.clear();
+    reactions.set(qe, { at: Date.now(), p }); p.catch(() => reactions.delete(qe));
+    return p;
+  });
+
   // ------------------------------------------------------------- live quotes and intraday bars (web + agent)
   r.get("/api/live/status", async (req) => { await auth.any(req); return { ...live.status(), indices: liveIdx?.status() || null }; });
   r.get("/api/live/quotes", async (req, _, url) => {

@@ -45,6 +45,7 @@ export const PATTERN_INFO = {
   bull_flag: { label: "Bull flag", dir: 1 }, bear_flag: { label: "Bear flag", dir: -1 },
 };
 
+const failOf = (key, dir, pts, x) => { const p = pts.map((q) => q.price); return dir === 0 ? null : REVERSAL.has(key) ? (dir < 0 ? Math.max(...p) : Math.min(...p)) : x.upper != null ? (dir > 0 ? x.lower : x.upper) : p.at(-1); };
 /**
  * Patterns that end within the last `recent` bars. opts.pct: zig-zag size
  * (default from the series' own volatility), tol: equality tolerance for peaks.
@@ -67,8 +68,9 @@ export function chartPatterns(b, { pct = null, tol = 0.02, recent = 15, lookback
     let status = "forming";
     if (level != null) { if (dir > 0 && close > level) status = "confirmed"; else if (dir < 0 && close < level) status = "confirmed"; else if (dir === 0 && extra.upper != null && (close > extra.upper || close < extra.lower)) status = close > extra.upper ? "broke up" : "broke down"; }
     if (status === "forming" && last - end > recent) return;
-    out.push({ key, label: info.label, dir, status, points: pts.map(T), level, target, start: b.time[pts[0].i], end: b.time[end], ...extra });
+    out.push({ key, label: info.label, dir, status, points: pts.map(T), level, target, fail: failOf(key, dir, pts, extra), start: b.time[pts[0].i], end: b.time[end], ...extra });
   };
+  // the price that would undo the pattern: the far extreme of a reversal shape, the opposite edge of a triangle or wedge, the far side of a flag
   const L = pv.length;
   // ---- five-pivot reversal shapes
   for (let k = Math.max(0, L - 7); k + 4 < L; k++) {

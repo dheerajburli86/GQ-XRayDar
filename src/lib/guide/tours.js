@@ -205,9 +205,9 @@ h:3 | - | Step 3 | Then sectors, then industries. Click a row to choose your own
 h:5 || h:4 | - | The shortlist | The stocks left at the end of the funnel.
 btn:Reset | point | Start again | Returns to the automatic path.
 
-@macro | macro?m=India
+@macro | macro?m=Global
 .mb-seg | - | India or the world | Two views of rates, currencies and commodities.
-.coming-soon || kpis | - | Coming soon | This page is being prepared.
+.macro-tile || .coming-soon | - | The latest figures | Each box shows the latest level and how much it changed.
 
 @mktmacro | mktmacro
 tab:Industry map | click | Industry by industry | Bigger tiles have more companies. Green is stronger.

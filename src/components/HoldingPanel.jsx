@@ -53,6 +53,13 @@ export function HoldingPanel({ sec, tab: first = "fin", price, onClose }) {
   );
 }
 
+/** The reported statements on the stock page (US and Global), with the last twelve months beside the years. */
+export function StatementsCard({ sec }) {
+  const d = useData();
+  const { data: f, loading } = useAsync(() => (d.api.fundamentals ? d.api.fundamentals(sec.id).catch(() => null) : null), [sec.id]);
+  return <div style={{ marginTop: 12 }}><h3>Statements</h3>{loading ? <div className="small muted">Loading statements…</div> : <Financials f={f} />}</div>;
+}
+
 function Financials({ f }) {
   const [kind, setKind] = useState("income");
   const [period, setPeriod] = useState("annual");
@@ -64,8 +71,8 @@ function Financials({ f }) {
         <Seg value={period} onChange={setPeriod} options={[{ value: "annual", label: "Annual" }, { value: "quarter", label: "Quarterly" }]} />
         <span className="small muted">{t.currency || ""} · reported figures{f.updated_at ? ` · stored ${String(f.updated_at).slice(0, 10)}` : ""}</span></div>
       {!t.lines.length ? <div className="note">Nothing stored for this statement and period.</div> : (
-        <div className="scroll-x"><table className="tbl"><thead><tr><th></th>{t.periods.map((p) => <th key={p} className="num">{p}</th>)}</tr></thead>
-          <tbody>{t.lines.map((l) => <tr key={l.key}><td>{l.label}</td>{l.values.map((v, i) => <td key={i} className="num">{l.key.startsWith("eps") ? fmtNum(v) : big(v)}</td>)}</tr>)}</tbody></table></div>)}
+        <div className="scroll-x"><table className="tbl"><thead><tr><th></th>{t.ttm && <th className="num" title={`The last four quarters added up, to ${t.ttm}`}>TTM</th>}{t.periods.map((p) => <th key={p} className="num">{p}</th>)}</tr></thead>
+          <tbody>{t.lines.map((l) => <tr key={l.key}><td>{l.label}</td>{t.ttm && <td className="num"><b>{l.ttm == null ? "—" : l.key.startsWith("eps") ? fmtNum(l.ttm) : big(l.ttm)}</b></td>}{l.values.map((v, i) => <td key={i} className="num">{l.key.startsWith("eps") ? fmtNum(v) : big(v)}</td>)}</tr>)}</tbody></table></div>)}
     </div>
   );
 }

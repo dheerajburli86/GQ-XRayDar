@@ -8,6 +8,11 @@ import { href } from "../../lib/router.js";
 import { usePersistent, uid } from "../../lib/storage.js";
 import { useDerivRows, DerivGate, DataNote, fp, fn, pc, BUILD_BADGE } from "./common.jsx";
 import { DERIV_FIELDS, DERIV_FIELD, DERIV_GROUPS, DERIV_PRESETS, matches, parseDerivQuery } from "../../../engine/deriv/screen.js";
+import { getDerivApi } from "../../data/derivApi.js";
+import { useAsync } from "../../lib/useAsync.js";
+import { Select, Loading, Empty } from "../../components/ui.jsx";
+import { enrichChain } from "../../../engine/deriv/chain.js";
+import { strikeRows, runStrikeScan, STRIKE_SCANS } from "../../../engine/deriv/strikeScan.js";
 import { BUILDUP } from "../../../engine/deriv/positioning.js";
 
 const UNSIGNED = new Set(["oiPercentile", "mwplPct", "atmIv", "ivRank", "ivPct", "rolloverPct", "expMovePct", "buildupConf"]);
@@ -21,8 +26,9 @@ export default function DerivScreener() {
       <PageHead title="Derivatives & confluence screener" sub="Scan every F&O underlying on positioning, volatility, futures and options data, alone or together with the technical signals." />
       <DerivGate status={status} loading={loading} error={error}>
         <DataNote status={status} />
-        <Tabs value={tab} onChange={setTab} tabs={[{ value: "presets", label: "Preset scans" }, { value: "custom", label: "Build a scan" }, { value: "saved", label: "Saved scans & alerts" }, { value: "conf", label: "Confluence & conflicts" }]} />
+        <Tabs value={tab} onChange={setTab} tabs={[{ value: "presets", label: "Preset scans" }, { value: "strike", label: "Scans by strike" }, { value: "custom", label: "Build a scan" }, { value: "saved", label: "Saved scans & alerts" }, { value: "conf", label: "Confluence & conflicts" }]} />
         {tab === "presets" && <Presets rows={rows} />}
+        {tab === "strike" && <Strikes />}
         {tab === "custom" && <Custom rows={rows} />}
         {tab === "saved" && <Saved rows={rows} date={status?.latest} />}
         {tab === "conf" && <Confluence rows={rows} />}
@@ -147,6 +153,34 @@ function Confluence({ rows }) {
         { key: "c", label: "Conflicts", value: (r) => r.conf.conflicts.join("; "), render: (r) => <span className="neg small">{r.conf.conflicts.join("; ")}</span> },
       ]} />
       <p className="legend-note">Each technical signal (MMA, RSI, RSI of RSI, RSC, Weight Watcher, price patterns) is checked against what futures and options positioning implies. A rising index weight is a relative market-cap change, not evidence of buying.</p>
+    </div>
+  );
+}
+
+/** One row per option contract: which strikes saw the money, the new positions and the big price moves. */
+function Strikes() {
+  const { data, loading, error } = useAsync(async () => {
+    const days = await getDerivApi().allChains(), out = [];
+    for (let i = 0; i < days.length; i++) { try { out.push(...strikeRows(enrichChain(days[i]))); } catch { /* a chain without a usable price is left out */ } if (i % 12 === 11) await new Promise((r) => setTimeout(r, 0)); }
+    return { rows: out, date: days[0]?.date, n: days.length };
+  }, []);
+  const [k, setK] = useState("oiadd"), [type, setType] = useState(""), [kind, setKind] = useState("stock"), [und, setUnd] = useState("");
+  const hits = useMemo(() => (data ? runStrikeScan(data.rows, k, { type, kind, und }) : []), [data, k, type, kind, und]);
+  const unds = useMemo(() => [...new Set((data?.rows || []).map((r) => r.und))].sort(), [data]);
+  if (error) return <Empty>The option chains could not be loaded. Please try again.</Empty>;
+  if (loading || !data) return <Loading what="option chains" />;
+  const s = STRIKE_SCANS.find((x) => x.key === k);
+  return (
+    <div className="card stack">
+      <div className="row wrap" style={{ gap: 6 }}>{STRIKE_SCANS.map((x) => <button key={x.key} className={`btn sm ${x.key === k ? "primary" : ""}`} onClick={() => setK(x.key)}>{x.name}</button>)}</div>
+      <div className="row wrap" style={{ gap: 12 }}><Seg value={kind} onChange={setKind} options={[{ value: "stock", label: "Stocks" }, { value: "index", label: "Indices" }, { value: "", label: "Both" }]} /><Seg value={type} onChange={setType} options={[{ value: "", label: "Calls and puts" }, { value: "Call", label: "Calls" }, { value: "Put", label: "Puts" }]} /><Select label="Underlying" value={und} allowEmpty="All" options={unds} onChange={(v) => setUnd(v || "")} /></div>
+      <p className="small muted" style={{ margin: 0 }}>{s.why} {hits.length.toLocaleString("en-IN")} contracts, session of {data.date}, the two nearest expiries of {data.n} underlyings.</p>
+      <DataTable key={k} title={s.name} tableId="strike-scan" exportName={`strike_scan_${k}`} rows={hits.slice(0, 1000)} pageSize={50} columns={[
+        { key: "und", label: "Underlying", value: (r) => r.und, render: (r) => <a href={href("dchain", { und: r.und })}>{r.und}</a> }, { key: "x", label: "Expiry", value: (r) => r.expiry }, { key: "k", label: "Strike", num: true, value: (r) => r.strike }, { key: "t", label: "Type", value: (r) => r.type, render: (r) => <Badge>{r.type}</Badge> },
+        { key: "d", label: "Away from price", num: true, value: (r) => r.dist, render: (r) => fp(r.dist) }, { key: "p", label: "Premium", num: true, value: (r) => r.px, render: (r) => (r.px == null ? "—" : r.px.toFixed(2)) }, { key: "pc", label: "Premium change", num: true, value: (r) => r.pxChg, render: (r) => (r.pxChg == null ? "—" : fp(r.pxChg)) },
+        { key: "oi", label: "Open interest", num: true, value: (r) => r.oi, render: (r) => r.oi.toLocaleString("en-IN") }, { key: "co", label: "OI change", num: true, value: (r) => r.chgOi, render: (r) => (r.chgOi == null ? "—" : r.chgOi.toLocaleString("en-IN")) }, { key: "cp", label: "OI change %", num: true, value: (r) => r.oiChgPct, render: (r) => (r.oiChgPct == null ? "—" : fp(r.oiChgPct)) },
+        { key: "v", label: "Contracts traded", num: true, value: (r) => r.vol, render: (r) => r.vol.toLocaleString("en-IN") }, { key: "val", label: "Premium traded (₹ Cr)", num: true, value: (r) => r.value / 1e7, render: (r) => (r.value / 1e7).toFixed(2) }, { key: "iv", label: "Implied volatility", num: true, value: (r) => r.iv, render: (r) => (r.iv == null ? "—" : pc(r.iv, 1)) }]} />
+      <div className="small muted">Prices, open interest and volume are the exchange&apos;s end-of-day figures. Implied volatility is a model value. Every open contract has a buyer and a seller, so these lists say where activity was, not who is right.</div>
     </div>
   );
 }

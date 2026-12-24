@@ -8,7 +8,7 @@ import { esc } from "./telegram.mjs";
 
 export const ALERT_BOTS = {
   watch: { title: "XRD Watchlist Alerts", kinds: ["watchlist"], env: "TELEGRAM_WATCH_BOT_TOKEN", userEnv: "TELEGRAM_WATCH_BOT_USERNAME", defaultUser: "XRDwatchlistalerts_bot" },
-  portfolio: { title: "XRD Portfolio Alerts", kinds: ["tsl", "portfolio", "pmslimit"], env: "TELEGRAM_PORTFOLIO_BOT_TOKEN", userEnv: "TELEGRAM_PORTFOLIO_BOT_USERNAME", defaultUser: "XRDportfolioalerts_bot" },
+  portfolio: { title: "XRD Portfolio Alerts", kinds: ["tsl", "portfolio", "pmslimit", "drift"], env: "TELEGRAM_PORTFOLIO_BOT_TOKEN", userEnv: "TELEGRAM_PORTFOLIO_BOT_USERNAME", defaultUser: "XRDportfolioalerts_bot" },
 };
 export const botForKind = (kind) => Object.keys(ALERT_BOTS).find((b) => ALERT_BOTS[b].kinds.includes(kind)) || null;
 

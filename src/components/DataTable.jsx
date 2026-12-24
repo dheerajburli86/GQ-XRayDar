@@ -36,10 +36,15 @@ function hasHeadingAbove(el) {
   return false;
 }
 
-export function DataTable({ title, columns: columnsIn, rows, pageSize = 50, initialSort = null, exportName = "export", onRowClick, selectedId, rowKey = (r) => r.id, maxHeight = 620, compact, toolbar, tableId, addable = null, makeColumn = null }) {
+// components/pickers.jsx registers the screen fields here, so every table of stocks can add any of them (tracker 2.6-04)
+let stockFields = null;
+export const registerStockFields = (f) => { stockFields = f; };
+
+export function DataTable({ title, columns: columnsIn, rows, pageSize = 50, initialSort = null, exportName = "export", onRowClick, selectedId, rowKey = (r) => r.id, maxHeight = 620, compact, toolbar, tableId, addable: addableIn = null, makeColumn: makeColumnIn = null }) {
   // GLOCOM / LOCOM columns are in-house only: they disappear for outside members (src/lib/audience.js)
   const columns = (columnsIn || []).filter((c) => c && !isGlocomRestricted(c.key));
-  if (addable) addable = addable.filter((f) => !isGlocomRestricted(f));
+  const auto = !addableIn && stockFields && columns.some((c) => c.stockTable) ? stockFields() : null;
+  const makeColumn = auto ? auto.makeColumn : makeColumnIn, addable = (auto ? auto.addable : addableIn)?.filter((f) => !isGlocomRestricted(f)) || null;
   const id = String(tableId || exportName || "table").replace(/[^A-Za-z0-9_]+/g, "_").slice(0, 60);
   const [cfg0, setCfg] = usePersistent(`tables.${id}`, EMPTY);
   const cfg = { ...EMPTY, ...(cfg0 || {}) };

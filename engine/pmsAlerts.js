@@ -46,10 +46,18 @@ export function limitTransitions(results, last = {}, asOf = "") {
   for (const r of results || []) {
     const prev = last[r.key] || null;
     if (prev === r.state) continue;
-    const text = r.kind === "min"
+    const text = r.kind === "drift" ? `${r.label} is ${pc(r.value)} of the portfolio against your target of ${pc(r.target)} (band ${(r.limit * 100).toFixed(1)} points).` : r.kind === "min"
       ? `${r.label}: ${show(r, r.value)}, below your minimum of ${show(r, r.limit)}.`
       : `${r.label}: ${show(r, r.value)}, over your limit of ${show(r, r.limit)}.`;
     out.push({ key: r.key, label: r.label, state: r.state, prev, fire: r.state === "breach" && prev !== null, text, barKey: `${r.state}:${asOf}` });
   }
   return out;
+}
+
+/** Weights against the targets set on the Rebalance tab (tracker 4.7-03). band = points of weight, 0.05 = 5. Rows: [{ref, usd, name}]. */
+export function evaluateDrift(rows, targets = {}, band = 0.05) {
+  const t = Object.fromEntries(Object.entries(targets || {}).map(([k, v]) => [k, Math.max(0, +v || 0)])), sum = Object.values(t).reduce((a, b) => a + b, 0), rs = (rows || []).filter((r) => r.usd > 0), total = rs.reduce((s, r) => s + r.usd, 0);
+  if (!(sum > 0) || !(total > 0) || !(band > 0)) return [];
+  const by = new Map(rs.map((r) => [r.ref, r]));
+  return [...new Set([...by.keys(), ...Object.keys(t).filter((k) => t[k] > 0)])].map((ref) => { const value = (by.get(ref)?.usd || 0) / total, target = (t[ref] || 0) / sum; return { key: `drift:${ref}`, label: by.get(ref)?.name || ref, value, target, limit: band, kind: "drift", state: Math.abs(value - target) > band + 1e-9 ? "breach" : "ok" }; });
 }

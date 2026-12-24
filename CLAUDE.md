@@ -1201,3 +1201,14 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - `engine/scanMore.js`: ready-made scans (110+ with the older ones) and `packScreen` / `unpackScreen` for `#/screener?c=` links; a link can only carry known fields and operators, and GLOCOM conditions are dropped for outside members.
 - Payoff chart: open interest behind it (`XYChart` bar width now follows the bars' own spacing).
 - `supabase/migrations/20261224001300_tas_market_feeds.sql` (FII / DII, IPOs, problem reports) is written but NOT applied yet; NSE answers all three feeds from the database. NSDL, FRED and RBI do not.
+
+## The thirty partly built rows (added 2026-12-24, night, owner)
+
+- `engine/pillars.js`: six fundamental pillars and the momentum score (0-100, fields `momentum`, `momentumBand`). Both are worked out from held figures in the browser / server, so no engine run is needed; a pillar without numbers is left out, never zero. `scoreSentence` is the one line under a score.
+- `engine/redFlags.js` v3: sixteen rules in four groups (`flagScorecard`). Auditor changes, related-party and contingent liabilities are not rules yet.
+- `engine/deriv/strikeScan.js` (Derivatives Screener > Scans by strike) reads every stored chain of the latest session at once (`allChains`, about 1 MB).
+- Portfolio: Review (`engine/portfolioReview.js`, limits in `REVIEW_RULES`), Decision journal (`engine/tradeJournal.js`, the reason is `tag` on the transaction), drift alert rule `{kind: "drift", portfolioId, points}` (same path as `pmslimit`; a new kind must also be left out in alerts.mjs `tmpl` and Alerts.jsx `comboRules`).
+- Every table built on `idColumns` can add any screen field by itself (`registerStockFields`); for a table with its own rows spread `useFieldAdder((row) => id)`.
+- `CloneScan` = "Clone To My Screener"; `SCORE_SCANS` = the named score scans (first tab of the Pre-Built Screener, home widget).
+- Results by sector also shows the price move after the result: `/api/results-reaction?qe=` (about 2 s of SQL, so on the server, kept 30 minutes).
+- Macro: Global is open; India stays "coming soon" (`MACRO_READY`). `engine/studyNotes.js` holds the caveat shown beside an indicator.

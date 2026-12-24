@@ -108,7 +108,7 @@ export default function Alerts({ route }) {
   const [tab, setTab] = useState(route.query.tab || "indicator");
   const acct = useAccount();
   const indicatorRules = rules.filter((r) => r.kind === "indicator");
-  const comboRules = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "watchlist" && r.kind !== "deals");
+  const comboRules = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "drift" && r.kind !== "watchlist" && r.kind !== "deals");
   const wlRules = rules.filter((r) => r.kind === "watchlist" && r.enabled !== false);
   return (
     <div className="stack">

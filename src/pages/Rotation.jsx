@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { PageHead, Select, Badge, QUAD_COLOR, Loading, Empty } from "../components/ui.jsx";
+import { momentumCross, rotationFilter } from "../../engine/rotationBoard.js";
+import { Check } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { PALETTE } from "../components/TvChart.jsx";
 
@@ -14,7 +16,9 @@ export default function Rotation({ route }) {
   const [tail, setTail] = useState(8);
   const { data, loading } = useAsync(() => d.api.rotation(scope), [scope]);
   const [hide, setHide] = useState(new Set());
-  const items = useMemo(() => (data || []).map((s, i) => ({ ...s, color: PALETTE[i % PALETTE.length], id: s.key })), [data]);
+  const [quads, setQuads] = useState([]), [cross, setCross] = useState(""), [weeks, setWeeks] = useState(4);
+  const every = useMemo(() => (data || []).map((s, i) => ({ ...s, color: PALETTE[i % PALETTE.length], id: s.key, cross: momentumCross(s.tail) })), [data]);
+  const items = useMemo(() => rotationFilter(every, { quads, cross, weeks }), [every, quads, cross, weeks]);
   const label = (k) => (k === "G" ? "Global (vs global CW, USD)" : k.startsWith("R:") ? `${k.slice(2)} (vs region CW, USD)` : `${k.slice(2)} (vs country CW, local)`);
   return (
     <div className="stack">
@@ -22,7 +26,13 @@ export default function Rotation({ route }) {
         <Select label="Market" value={scope} options={(scopes || ["G"]).map((k) => ({ value: k, label: label(k) }))} onChange={setScope} />
         <Select label="Tail" value={String(tail)} options={["4", "8", "12", "26"].map((v) => ({ value: v, label: `${v} weeks` }))} onChange={(v) => setTail(+v)} />
       </PageHead>
-      {loading ? <Loading /> : !items.length ? <Empty>No rotation data for this market (needs at least two sector indices).</Empty> : (
+      <div className="card row wrap" style={{ gap: 14 }}>
+        <b className="small">Show</b>{["Leading", "Improving", "Weakening", "Lagging"].map((q) => { const k = every.find((s) => s.quadrant?.toLowerCase() === q.toLowerCase())?.quadrant || q; return <Check key={q} checked={quads.includes(k)} onChange={(on) => setQuads(on ? [...quads, k] : quads.filter((x) => x !== k))}>{q} ({every.filter((s) => s.quadrant === k).length})</Check>; })}
+        <Select label="Momentum crossed 100" value={cross} allowEmpty="Any" options={[{ value: "up", label: "Upwards" }, { value: "down", label: "Downwards" }]} onChange={(v) => setCross(v || "")} />
+        {cross && <Select label="Within" value={String(weeks)} options={["1", "2", "4", "8", "13"].map((v) => ({ value: v, label: `${v} week${v === "1" ? "" : "s"}` }))} onChange={(v) => setWeeks(+v)} />}
+        <span className="small muted">{items.length} of {every.length} sectors</span>
+      </div>
+      {loading ? <Loading /> : every.length > 0 && !items.length ? <Empty>No sector passes these filters.</Empty> : !items.length ? <Empty>No rotation data for this market (needs at least two sector indices).</Empty> : (
         <div className="grid" style={{ gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr)" }}>
           <div className="card"><RRG items={items.filter((s) => !hide.has(s.key))} tail={tail} /></div>
           <div className="stack">
@@ -30,6 +40,7 @@ export default function Rotation({ route }) {
               columns={[{ key: "name", label: "Sector", value: (s) => s.name, render: (s) => <span className="row" style={{ gap: 5, flexWrap: "nowrap" }}><input type="checkbox" checked={!hide.has(s.key)} onChange={(e) => { const n = new Set(hide); if (e.target.checked) n.delete(s.key); else n.add(s.key); setHide(n); }} /><span className="swatch" style={{ background: s.color }} />{s.name}</span> },
                 { key: "q", label: "Quadrant", value: (s) => s.quadrant, render: (s) => <Badge><span style={{ color: QUAD_COLOR[s.quadrant] }}>{s.quadrant}</span></Badge> },
                 { key: "ratio", label: "RS-Ratio", num: true, value: (s) => s.ratio }, { key: "mom", label: "RS-Mom", num: true, value: (s) => s.mom },
+                { key: "cx", label: "Momentum crossed 100", value: (s) => (s.cross ? s.cross.date : null), render: (s) => (s.cross ? <span className={s.cross.dir > 0 ? "pos small" : "neg small"}>{s.cross.dir > 0 ? "▲ up" : "▼ down"} {s.cross.weeks ? `${s.cross.weeks} weeks ago` : "this week"}</span> : "—") },
                 { key: "tr", label: "Last change", value: (s) => s.transitions.at(-1)?.date, render: (s) => { const t = s.transitions.at(-1); return t ? <span className="small">{t.from} → {t.to} <span className="muted">{t.date}</span></span> : "—"; } }]} />
             <div className="card"><h3>Movement across categories (last {d.info.methodology.rotation.tailWeeks} weeks)</h3>
               {items.map((s) => (

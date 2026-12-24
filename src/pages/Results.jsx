@@ -12,7 +12,7 @@ import { api, SERVER_ON } from "../lib/server.js";
 import { fmtInrUnit } from "../../engine/format.js";
 import { resultCard, QTR } from "../../engine/results.js";
 import { actionInfo } from "../../engine/corpActions.js";
-import { sectorResults, quartersOf } from "../../engine/sectorResults.js";
+import { sectorResults, sectorReactions, quartersOf } from "../../engine/sectorResults.js";
 import { earningsDensity } from "../../engine/fundCharts.js";
 import { HeatGrid } from "../components/FundSvg.jsx";
 
@@ -94,6 +94,7 @@ function Filed() {
   );
 }
 
+const heat = (k, label) => ({ key: k, label, num: true, value: (r) => r[k].v, render: (r) => { const { v, n } = r[k]; return v == null ? <span className="muted">—</span> : <span title={`${n} companies`} style={{ display: "inline-block", minWidth: 64, padding: "2px 8px", borderRadius: 4, background: `rgba(${v >= 0 ? "22,163,74" : "220,38,38"},${Math.min(0.75, 0.12 + Math.abs(v) * 12).toFixed(2)})` }}>{v > 0 ? "+" : ""}{(v * 100).toFixed(1)}%</span>; } });
 /** The season so far: every sector's filed results added up against the same companies a year ago. */
 function BySector() {
   const d = useData();
@@ -104,6 +105,8 @@ function BySector() {
   const qs = useMemo(() => quartersOf(all).filter((x) => x.n >= 20).slice(0, 4), [all]);
   const cur = qe || qs[0]?.qe, sectorOf = (r) => d.secById.get(r.id)?.sector;
   const rows = useMemo(() => sectorResults(all, cur, sectorOf), [all, cur, d.secById]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: mv, loading: mvL, error: mvE } = useAsync(() => (SERVER_ON && cur ? api("GET", `/api/results-reaction?qe=${cur}`) : null), [cur]);
+  const react = useMemo(() => (mv?.moves ? sectorReactions(all, cur, sectorOf, new Map(mv.moves)) : null), [mv, all, cur, d.secById]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <Empty>Results could not be loaded. Please try again.</Empty>;
   if (loading && !data) return <Loading what="results" />;
   if (!rows.length) return <Empty>No quarter has enough filed results yet.</Empty>;
@@ -118,6 +121,10 @@ function BySector() {
         { key: "pat", label: "Profit, on the year", num: true, value: (r) => (r.pat < 0 || r.patY < 0 ? null : r.patYoY), render: (r) => (r.pat < 0 ? "Loss" : r.patY < 0 ? "Was a loss" : <Chg v={r.patYoY} />) }, { key: "tot", label: "Profit now (₹ Cr)", num: true, value: (r) => Math.round(r.pat), render: (r) => Math.round(r.pat).toLocaleString("en-IN") },
         { key: "up", label: "Companies with higher profit", num: true, value: (r) => r.upPct, render: (r) => (r.upPct == null ? "—" : `${r.upPct}% (${r.up} of ${r.compared})`) },
         { key: "best", label: "Added most", value: (r) => r.best?.r.symbol || "", render: (r) => <Co x={r.best} /> }, { key: "worst", label: "Took away most", value: (r) => r.worst?.r.symbol || "", render: (r) => <Co x={r.worst} /> }]} />
+      {mvL && !react ? <div className="small muted">Working out how prices moved after each result…</div> : mvE ? <div className="small muted">Price moves after results could not be loaded.</div> : react?.length > 0 && <DataTable title="How Prices Moved After The Result" tableId="sector-reaction" exportName="sector_reaction" rows={react} rowKey={(r) => r.sector} pageSize={50} initialSort={{ key: "n", dir: "desc" }} columns={[
+        { key: "sector", label: "Sector", value: (r) => r.sector }, { key: "n", label: "Results", num: true, value: (r) => r.n }, heat("all", "All results"), heat("better", "Better results"), heat("mixed", "Mixed results"), heat("worse", "Weaker results"),
+        { key: "rose", label: "Prices that rose", num: true, value: (r) => r.rose, render: (r) => (r.rose == null ? "—" : `${Math.round(r.rose * 100)}%`) }]} />}
+      {react?.length > 0 && <div className="small muted">The middle company&apos;s price change on the first trading day after its result (the same day when filed before 15:30). Needs three companies; the market&apos;s own move that day is included. Better, mixed and weaker follow the label on each result card.</div>}
       {open && <DataTable title={`${open}: ${QTR(cur)}`} tableId="sector-results-co" exportName="sector_results_companies" rows={list} rowKey={(r) => r.symbol} pageSize={50} initialSort={{ key: "pat", dir: "desc" }} columns={[
         { key: "s", label: "Stock", value: (r) => r.symbol, render: (r) => <Stock id={r.id} symbol={r.symbol} /> }, { key: "name", label: "Company", value: (r) => r.name }, { key: "read", label: "Reading", value: (r) => r.card.verdict.label, render: (r) => <Badge kind={TONE[r.card.verdict.tone]}>{r.card.verdict.label}</Badge> },
         { key: "rev", label: "Sales (₹ Cr)", num: true, value: (r) => r.card.revenue }, { key: "ry", label: "Sales, on the year", num: true, value: (r) => r.card.revYoY, render: (r) => <Chg v={r.card.revYoY} /> }, { key: "pat", label: "Net profit (₹ Cr)", num: true, value: (r) => r.card.pat }, { key: "py", label: "Profit, on the year", num: true, value: (r) => (r.card.pat < 0 || r.card.patY < 0 ? null : r.card.patYoY), render: (r) => <PatChg c={r.card} /> }]} />}

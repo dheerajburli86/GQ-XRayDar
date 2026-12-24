@@ -11,7 +11,7 @@ import { useData } from "../data/store.jsx";
 import { navigate } from "../lib/router.js";
 import { PageHead, Select, Badge, Pct, Tabs, Check, Empty } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
-import { InstrumentPicker, fieldColumn, symbolColumn, nameColumn } from "../components/pickers.jsx";
+import { InstrumentPicker, fieldColumn, symbolColumn, nameColumn, useFieldAdder } from "../components/pickers.jsx";
 import { usePersistent, uid } from "../lib/storage.js";
 import { ShareButton } from "../components/Share.jsx";
 import { WatchlistAlertPanel } from "../components/WatchlistAlerts.jsx";
@@ -38,6 +38,7 @@ function Cell({ value, onSave, width = 70, type = "number", placeholder = "" }) 
 }
 
 export default function Watchlists() {
+  const adder = useFieldAdder((r) => r.id);
   const d = useData();
   const [wls, setWls] = usePersistent("watchlists", {});
   const [prefs, setPrefs] = usePersistent("watchlists.prefs", {});
@@ -226,7 +227,7 @@ export default function Watchlists() {
           {tab === "list" && (rows.length === 0 ? <Empty>This list is empty. Add stocks above.</Empty> : grouped.map((g) => (
             <div key={g.name || "all"} className="stack" style={{ gap: 4 }}>
               {g.name && <div className="row between"><b>{g.name} <span className="muted small">({g.rows.length})</span></b>{group === "section" && wl.sections.length > 1 && g.name !== wl.sections[0] && <button className="btn sm ghost" onClick={() => removeSection(g.name)}>Remove section</button>}</div>}
-              {g.rows.length ? <div className="mincols"><DataTable exportName={`watchlist_${wl.name}${g.name ? `_${g.name}` : ""}`} rows={g.rows} columns={columns} initialSort={{ key: "order", dir: "asc" }} pageSize={100} /></div> : <div className="small muted">No stocks in this section yet.</div>}
+              {g.rows.length ? <div className="mincols"><DataTable {...adder} exportName={`watchlist_${wl.name}${g.name ? `_${g.name}` : ""}`} rows={g.rows} columns={columns} initialSort={{ key: "order", dir: "asc" }} pageSize={100} /></div> : <div className="small muted">No stocks in this section yet.</div>}
             </div>)))}
 
           {tab === "tiles" && (rows.length === 0 ? <Empty>This list is empty.</Empty> : (

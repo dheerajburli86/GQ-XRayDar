@@ -62,10 +62,10 @@ export function HeroFundamentals({ sec }) {
         </table>
       ) : !t?.periods?.length ? <div className="small muted">No financial statements are stored for {sec.symbol}.</div> : (
         <table className="hero-fin-tbl">
-          <thead><tr><th>{unit}</th>{t.periods.map((p) => <th key={p} className="num">{per === "quarter" ? p.slice(0, 7) : `FY${p.slice(2, 4)}`}</th>)}{per === "annual" && <th className="num" title="Change on the year before">YoY</th>}</tr></thead>
+          <thead><tr><th>{unit}</th>{t.ttm && <th className="num" title={`The last four quarters added up, to ${t.ttm}`}>TTM</th>}{t.periods.map((p) => <th key={p} className="num">{per === "quarter" ? p.slice(0, 7) : `FY${p.slice(2, 4)}`}</th>)}{per === "annual" && <th className="num" title="Change on the year before">YoY</th>}</tr></thead>
           <tbody>{t.lines.map((l) => {
             const g = per === "annual" ? yoy(l.values) : null;
-            return <tr key={l.key}><td>{l.label}</td>{l.values.map((v, i) => <td key={i} className={`num ${ok(v) && v < 0 ? "neg" : ""}`}>{fmt(v, l.key)}</td>)}{per === "annual" && <td className={`num ${g > 0 ? "pos" : g < 0 ? "neg" : "muted"}`}>{g == null ? "—" : `${g > 0 ? "+" : ""}${g.toFixed(0)}%`}</td>}</tr>;
+            return <tr key={l.key}><td>{l.label}</td>{t.ttm && <td className="num"><b>{fmt(l.ttm, l.key)}</b></td>}{l.values.map((v, i) => <td key={i} className={`num ${ok(v) && v < 0 ? "neg" : ""}`}>{fmt(v, l.key)}</td>)}{per === "annual" && <td className={`num ${g > 0 ? "pos" : g < 0 ? "neg" : "muted"}`}>{g == null ? "—" : `${g > 0 ? "+" : ""}${g.toFixed(0)}%`}</td>}</tr>;
           })}</tbody>
         </table>
       )}

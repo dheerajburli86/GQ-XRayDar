@@ -20,7 +20,7 @@ const memo = () => { const m = new Map(); return (k, f) => { if (!m.has(k)) m.se
 function supabaseDeriv(sb) {
   const cache = memo();
   const one = async (q) => { const { data, error } = await q; if (error) throw new Error(error.message); return data; };
-  const all = async (build) => { const out = []; for (let f = 0; ; f += 1000) { const d = await one(build().range(f, f + 999)); out.push(...d); if (d.length < 1000) break; } return out; };
+  const all = async (build, size = 1000) => { const out = []; for (let f = 0; ; f += size) { const d = await one(build().range(f, f + size - 1)); out.push(...d); if (d.length < size) break; } return out; };
   const api = {
     mode: "supabase",
     status: () => cache("status", async () => {
@@ -42,6 +42,8 @@ function supabaseDeriv(sb) {
       const rows = await one(q);
       return rows[0] ? decodeDay(rows[0]) : null;
     }),
+    /** Every underlying's stored chain of the latest session (about 1 MB), for the scans by strike. */
+    allChains: () => cache("chains:latest", async () => { const st = await api.status(); return st.latest ? (await all(() => sb.from("tas_fo_chain").select("date,und,kind,spot,lot,data").eq("date", st.latest).order("und"), 60)).map(decodeDay) : []; }),
     market: () => cache("market", async () => (await all(() => sb.from("tas_fo_market").select("date,participants,ban,mwpl").order("date"))).map((r) => ({ date: r.date, participants: r.participants, ban: r.ban || [], mwpl: r.mwpl || [] }))),
     clear: () => { inst = null; },
   };
@@ -64,6 +66,7 @@ function demoDeriv() {
     async statsOn(date) { const { stats } = await load(); return [...stats.entries()].map(([und, h]) => { const s = h.find((x) => x.date === date); return s ? { und, kind: s.kind, s } : null; }).filter(Boolean); },
     async history(und) { const { stats } = await load(); return stats.get(und) || []; },
     async chainDates(und) { const { gen } = await load(); return (gen.days.get(und) || []).map((d) => d.date); },
+    async allChains() { const { gen } = await load(); return [...gen.days.values()].map((x) => x.at(-1)).filter(Boolean); },
     async chain(und, date) { const { gen } = await load(); const ds = gen.days.get(und) || []; return (date ? ds.find((d) => d.date === date) : ds.at(-1)) || null; },
     async market() {
       const { gen } = await load();

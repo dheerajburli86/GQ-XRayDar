@@ -1,7 +1,8 @@
 import { inScope } from "../../engine/scope.js";
 import { useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
-import { FIELD, fieldValue } from "../../engine/fields.js";
+import { registerStockFields } from "./DataTable.jsx";
+import { FIELD, FIELDS, fieldValue } from "../../engine/fields.js";
 import { fmtField, signClass } from "../lib/format.js";
 import { Select, StockLink } from "./ui.jsx";
 import { CAPS } from "../../engine/indexEngine.js";
@@ -32,8 +33,17 @@ export const symbolColumn = { key: "symbol", label: "Symbol", w: 104, value: (r)
 export const nameColumn = { key: "name", label: "Name", value: (r) => r.sec.name, render: (r) => <span title={r.sec.name}>{(r.sec.name || "").slice(0, 32)}</span> };
 // the size column (market cap, or AUM for an ETF) is always part of the identity columns (owner, 2026-12-04)
 // "＋" puts the row on a watchlist without opening the security (owner, 2026-12-04)
-export const watchColumn = { key: "wl", label: "", sortable: false, export: false, value: () => 0, render: (r) => <AddToWatchlist sec={r.sec} row={r} /> };
+export const watchColumn = { key: "wl", stockTable: true, label: "", sortable: false, export: false, value: () => 0, render: (r) => <AddToWatchlist sec={r.sec} row={r} /> };
 export const idColumns = (keys = ["country", "sector", "cap"]) => [watchColumn, symbolColumn, nameColumn, ...(keys.includes("capUsd") ? keys : [...keys, "capUsd"]).map((k) => fieldColumn(k))];
+
+let fieldList = null;
+const addableFields = () => (fieldList ||= FIELDS.filter((f) => !["symbol", "name"].includes(f.key)).map((f) => ({ key: f.key, label: f.label, group: f.group })));
+registerStockFields(() => ({ addable: addableFields(), makeColumn: fieldColumn }));
+/** For a table whose rows are not screen rows: idOf(row) = the stock's id. Spread the result on DataTable and every screen field can be added. */
+export function useFieldAdder(idOf) {
+  const d = useData();
+  return { addable: addableFields(), makeColumn: (key) => { const c = fieldColumn(key), at = (r) => d.rowById.get(idOf(r)); return { ...c, value: (r) => { const x = at(r); return x ? c.value(x) : null; }, render: (r) => { const x = at(r); return x ? (c.render ? c.render(x) : c.value(x)) : "—"; } }; } };
+}
 
 /** Region / country / sector / cap filter controls bound to a scope object. */
 export function ScopeFilter({ scope, onChange, show = ["region", "country", "sector", "cap", "asset"] }) {

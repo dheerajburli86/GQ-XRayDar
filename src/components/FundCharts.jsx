@@ -9,7 +9,7 @@ import { loadStatements } from "../lib/fundLoad.js";
 import { loadInstrument } from "../lib/series.js";
 import { useExtras } from "../lib/instruments.js";
 import { Seg, Select } from "./ui.jsx";
-import { BarChart, BubbleMap, HeatGrid, LineChart, Pie, Radar, Waterfall, Legend, fmtN, COLORS } from "./FundSvg.jsx";
+import { BarChart, BubbleMap, HeatGrid, LineChart, Pie, Radar, Sankey, Waterfall, Legend, fmtN, COLORS } from "./FundSvg.jsx";
 import * as F from "../../engine/fundCharts.js";
 import { DcfPanel } from "./Dcf.jsx";
 import { scoreFromFlat } from "../../engine/scoring.js";
@@ -84,6 +84,7 @@ function CashFlow({ fs }) {
     <div>
       <div className="row wrap" style={{ gap: 10 }}><span className="small muted">Period:</span><Seg value={span} onChange={setSpan} options={[{ value: "1", label: "Last year" }, { value: "3", label: "Last 3 years" }, { value: "5", label: "Last 5 years" }, { value: "all", label: "All years" }]} /></div>
       {w ? <Waterfall steps={w.steps} unit="" title={`Where the cash came from and went: ${yr(w.from)} to ${yr(w.to)} (${fs.unit})`} note={fs.source === "prowess" ? "Cash from financing is not in the CMIE export, so everything it does not break out (borrowings, share changes, unlisted items) sits in the 'Other' bar and the last bar is the reported change in cash." : "Other investing and other financing are what the statement reports beyond capital spending and dividends."} /> : <Empty>No cash-flow statement for this company.</Empty>}
+      {w && F.sankeyFlows(w) && <Sankey flows={F.sankeyFlows(w)} title={`The same cash as one flow: sources on the left, uses on the right (${fs.unit})`} />}
       {cap.length > 0 && <BarChart labels={labels} series={cap.map((s, i) => ({ ...s, color: ["#ea580c", "#2563eb", "#9333ea"][i] }))} title={`Capital spending against cash made (${fs.unit})`} />}
       {cx && <LineChart labels={labels} series={[{ name: "Capital spending as % of revenue", values: cx, color: "#ea580c" }]} unit="%" title="How capital-hungry the business is" note="History only: no company guidance on future capital plans is held." />}
     </div>

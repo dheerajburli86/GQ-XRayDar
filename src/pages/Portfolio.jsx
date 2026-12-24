@@ -12,10 +12,13 @@ import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { PageHead, Select, Badge, Tabs, Check, Seg, Kpi, Empty, Loading, ErrorBox, StockLink } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
-import { InstrumentPicker, fieldColumn } from "../components/pickers.jsx";
+import { InstrumentPicker, fieldColumn, useFieldAdder } from "../components/pickers.jsx";
 import { TvChart, PALETTE } from "../components/TvChart.jsx";
 import { ShareButton } from "../components/Share.jsx";
 import { AllocationCharts } from "../components/AllocationCharts.jsx";
+import { PortfolioReview, DecisionJournal } from "../components/PortfolioReview.jsx";
+import { REASONS } from "../../engine/tradeJournal.js";
+import { openAgent } from "../components/AgentPanel.jsx";
 import { PortfolioFundamentals } from "../components/PortfolioFundamentals.jsx";
 import { usePersistent, uid, load as loadLocal, save as saveLocal } from "../lib/storage.js";
 import { exportCsv } from "../lib/exporters.js";
@@ -268,7 +271,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       )}
 
       {openRows.length > 0 && <PortfolioAsk pf={pf} base={base} openRows={openRows} totals={t} perf={perf} hist={hist} bench={bench} />}
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "charts", label: "Charts" }, { value: "compare", label: "Compare" }, { value: "everything", label: "All assets" }, { value: "talk", label: "Interviews" }, { value: "tm", label: "Time machine" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "review", label: "Review" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "journal", label: "Decision journal" }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "charts", label: "Charts" }, { value: "compare", label: "Compare" }, { value: "everything", label: "All assets" }, { value: "talk", label: "Interviews" }, { value: "tm", label: "Time machine" }]} />
 
       {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} fxAt={fxAt} />}
       {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
@@ -282,6 +285,8 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       {tab === "alloc" && txs.length > 0 && <Allocation openRows={openRows} base={base} />}
       {tab === "income" && txs.length > 0 && <Income txs={txs} ledger={ledger} base={base} ccyOf={ccyOf} fxAt={fxAt} cost={t.cost} labelOf={labelOf} />}
       {tab === "rebal" && txs.length > 0 && <Rebalance pf={pf} put={put} rows={rows} base={base} fxNow={(c) => fxAt(c, today())} quote={quote} labelOf={labelOf} />}
+      {tab === "review" && txs.length > 0 && <PortfolioReview openRows={openRows} onAsk={(q) => openAgent(q, { page: "portfolio" })} />}
+      {tab === "journal" && txs.length > 0 && <DecisionJournal pf={pf} put={put} quote={quote} labelOf={labelOf} />}
       {tab === "xray" && txs.length > 0 && <XRay openRows={openRows} />}
       {tab === "quality" && txs.length > 0 && <PortfolioFundamentals openRows={openRows} />}
       {tab === "charts" && txs.length > 0 && <PortfolioCharts openRows={openRows} hist={hist} name={pf.name} />}
@@ -476,6 +481,7 @@ function CurrencyView({ rows, base, realised }) {
 }
 
 function Holdings({ rows, base, stops }) {
+  const adder = useFieldAdder((r) => r.sec?.id);
   const [showClosed, setShowClosed] = usePersistent("portfolio.showSold", true);   // squared-off positions stay visible, tagged Sold
   const [charts, setCharts] = usePersistent("portfolio.showCharts", false);
   const [panel, setPanel] = useState(null);
@@ -491,7 +497,7 @@ function Holdings({ rows, base, stops }) {
     <div className="stack" style={{ gap: 6 }}>
       <div className="row wrap"><ColumnPicker all={all} shown={shown} onChange={setSaved} /><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><Check checked={charts} onChange={setCharts}><Ic n="pie" /> Show as charts</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>
       {charts && <AllocationCharts openRows={rows.filter((r) => r.open)} base={base} money={money} />}
-      <div className="mincols"><DataTable exportName="portfolio_holdings" rows={list} initialSort={{ key: "sl", dir: "asc" }} pageSize={100} columns={columns} /></div>
+      <div className="mincols"><DataTable {...adder} exportName="portfolio_holdings" rows={list} initialSort={{ key: "sl", dir: "asc" }} pageSize={100} columns={columns} /></div>
       {panel && <HoldingPanel key={`${panel.sec.id}|${panel.tab}`} sec={panel.sec} tab={panel.tab} price={panel.price} onClose={() => setPanel(null)} />}
     </div>
   );
@@ -737,7 +743,7 @@ function Income({ txs, ledger, base, ccyOf, fxAt, cost, labelOf }) {
   );
 }
 
-const BLANK = { type: "buy", date: today(), qty: "", price: "", fees: "", amount: "", ratio: "", note: "", ccy: "", rate: "" };
+const BLANK = { type: "buy", date: today(), qty: "", price: "", fees: "", amount: "", ratio: "", note: "", tag: "", ccy: "", rate: "" };
 function Transactions({ pf, put, ledger, labelOf, fxAt }) {
   const d = useData();
   const [f, setF] = useState(BLANK);
@@ -750,7 +756,7 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
   const autoRate = isCashType && cashCcy !== pfBase ? fxAt?.(cashCcy, f.date) : null;
   const cashRate = f.rate !== "" ? f.rate : autoRate ? String(+autoRate.toFixed(6)) : "";
   const submit = () => {
-    const tx = { id: editId || uid(), date: f.date, type: f.type, note: f.note || undefined };
+    const tx = { id: editId || uid(), date: f.date, type: f.type, note: f.note || undefined, ...((f.type === "buy" || f.type === "sell") && f.tag ? { tag: f.tag } : {}) };
     if (needsRef) { if (!inst) return alert("Pick the stock or ETF first."); tx.ref = encodeRef(inst); }
     if (f.type === "buy" || f.type === "sell") Object.assign(tx, { qty: +f.qty, price: +f.price, fees: +f.fees || 0 });
     else if (f.type === "split") tx.ratio = +f.ratio;
@@ -764,7 +770,7 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
     put((p) => ({ txs: editId ? p.txs.map((x) => (x.id === editId ? tx : x)) : [...(p.txs || []), tx] }));
     setF({ ...BLANK, type: f.type, date: f.date }); setEditId(null);
   };
-  const edit = (t) => { setEditId(t.id); setF({ ...BLANK, ...t, qty: t.qty ?? "", price: t.price ?? "", fees: t.fees ?? "", amount: (t.ccy ? t.orig : t.amount) ?? "", ccy: t.ccy || "", rate: t.rate ?? "", ratio: t.ratio ?? "", note: t.note || "" }); setInst(t.ref ? decodeRef(t.ref, d) : null); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const edit = (t) => { setEditId(t.id); setF({ ...BLANK, ...t, qty: t.qty ?? "", price: t.price ?? "", fees: t.fees ?? "", amount: (t.ccy ? t.orig : t.amount) ?? "", ccy: t.ccy || "", rate: t.rate ?? "", ratio: t.ratio ?? "", note: t.note || "", tag: t.tag || "" }); setInst(t.ref ? decodeRef(t.ref, d) : null); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const remove = (id) => { if (confirmTwice("Delete this transaction?")) put((p) => ({ txs: p.txs.filter((x) => x.id !== id) })); };
   const resolve = useMemo(() => tradeResolver(d), [d]);
   const parseAll = (files, text, dayFirst, date) => {
@@ -830,6 +836,7 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
           {["div", "fee", "cash_in", "cash_out"].includes(f.type) && <label className="lbl-ctl">Amount{f.type === "div" ? " (in the stock's currency)" : ` (${isCashType ? cashCcy : pfBase})`}<input type="number" min="0" step="any" value={f.amount} onChange={(e) => set("amount", e.target.value)} style={{ width: 110 }} /></label>}
           {isCashType && <label className="lbl-ctl">Currency<select value={cashCcy} onChange={(e) => setF((x) => ({ ...x, ccy: e.target.value, rate: "" }))}>{[...new Set([pfBase, ...CASH_CURRENCIES])].map((c) => <option key={c}>{c}</option>)}</select></label>}
           {isCashType && cashCcy !== pfBase && <label className="lbl-ctl" title={`${pfBase} for 1 ${cashCcy} on that date; change it if your bank gave another`}>Rate ({pfBase} per {cashCcy})<input type="number" min="0" step="any" value={cashRate} onChange={(e) => set("rate", e.target.value)} style={{ width: 110 }} /></label>}
+          {(f.type === "buy" || f.type === "sell") && <Select label="Reason" value={f.tag} allowEmpty="Pick a reason" options={REASONS} onChange={(v) => set("tag", v || "")} />}
           <input placeholder="Note (why, source…)" value={f.note} onChange={(e) => set("note", e.target.value)} style={{ width: 180 }} />
           <button className="btn sm primary" onClick={submit}>{editId ? "Save" : "Add"}</button>
           {editId && <button className="btn sm ghost" onClick={() => { setEditId(null); setF(BLANK); setInst(null); }}>Cancel</button>}
@@ -899,6 +906,9 @@ function Rebalance({ pf, put, rows, base, fxNow, quote, labelOf }) {
   const res = rebalance(lines, targets, { cash: +cash || 0, mode, wholeShares: whole });
   const tSum = Object.values(targets).reduce((a, b) => a + (+b || 0), 0);
   const setT = (k, v) => put({ targets: { ...targets, [k]: v === "" ? undefined : +v } });
+  const [rules, setRules] = usePersistent("alerts.rules", []);
+  const drift = (Array.isArray(rules) ? rules : []).find((r) => r.kind === "drift" && r.portfolioId === pf.id);
+  const setDrift = (points) => setRules((cur) => { const rest = (Array.isArray(cur) ? cur : []).filter((r) => !(r.kind === "drift" && r.portfolioId === pf.id)); return points ? [...rest, { id: `drift-${pf.id}`, kind: "drift", portfolioId: pf.id, points, enabled: true, priority: "normal", name: `Weight drift: ${pf.name}` }] : rest; });
   const equal = () => put({ targets: Object.fromEntries(open.map((r) => [r.ref, +(100 / open.length).toFixed(2)])) });
   const current = () => put({ targets: Object.fromEntries(open.map((r) => [r.ref, +((r.weight || 0) * 100).toFixed(2)])) });
   const record = () => {
@@ -919,6 +929,9 @@ function Rebalance({ pf, put, rows, base, fxNow, quote, labelOf }) {
         <InstrumentPicker secOnly value={extra} onChange={(r) => { setExtra(null); put({ targets: { ...targets, [encodeRef(r)]: 0 } }); }} placeholder="Add a stock to the targets…" width={200} />
         <span className={`small ${Math.abs(tSum - 100) > 0.01 && tSum > 0 ? "neg" : "muted"}`}>Targets add up to {tSum.toFixed(1)}%{Math.abs(tSum - 100) > 0.01 && tSum > 0 ? " (they are scaled to 100%)" : ""}</span>
       </div>
+      <div className="card row wrap" style={{ gap: 10 }}><Check checked={!!drift} onChange={(on) => setDrift(on ? 5 : 0)}>Alert me when a holding drifts from its target</Check>
+        {drift && <Select label="By more than" value={String(drift.points)} options={["2", "3", "5", "10"].map((v) => ({ value: v, label: `${v} points` }))} onChange={(v) => setDrift(+v)} />}
+        <span className="small muted">{tSum > 0 ? "Checked after each day's closing prices; one message each time a holding moves outside the band. 5 points: a 20% target alerts below 15% or above 25%." : "Set target weights below first."}</span></div>
       {res.note && <div className="note small">{res.note}</div>}
       <DataTable exportName="rebalance" rows={res.lines.map((l) => ({ ...l, id: l.ref, sec: l.ref.startsWith("s:") ? d.secById.get(l.ref.slice(2)) : null }))} initialSort={{ key: "tw", dir: "desc" }} pageSize={100}
         columns={[

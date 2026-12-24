@@ -4,7 +4,7 @@
 // (fromProwess / fromFmp) and the CMIE shareholding table (engine/prowessFinancials.js `holding`).
 import { parseCell } from "./fundCharts.js";
 
-export const RED_FLAGS_VERSION = 2;
+export const RED_FLAGS_VERSION = 3;
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 
 /** Thresholds, in one place so the page can print them next to each rule. */
@@ -16,6 +16,9 @@ export const RED_FLAG_RULES = {
   debtEquityMax: 1.5,
   interestCoverMin: 2,      // operating profit / interest
   debtJumpPct: 50,          // rise in borrowings in one year
+  issuePct: 10,             // money raised by new shares in the latest year, % of shareholders' funds
+  receivableRise: 25,       // days customers take to pay, rise in one year
+  receivableDays: 180,
   marginFallPts: 5,         // operating margin below its average of the three years before (points)
 };
 
@@ -26,11 +29,15 @@ function holdingRow(table, label) {
   return r ? r.values.map(parseCell) : null;
 }
 
+const FLAG_GROUP = { cash: "Accounting", cfoPos: "Accounting", other: "Accounting", fcf3: "Accounting", recv: "Accounting", debt: "Debt", cover: "Debt", debtJump: "Debt", networth: "Debt", pledge: "Shareholding", promoter: "Shareholding", dilution: "Shareholding", sales: "Business", margin: "Business", profitNow: "Business", divCover: "Business" };
+/** The scorecard: how many checks of each group are fine, out of those that could be run (tracker 19.TJ-10). */
+export const flagScorecard = (list) => [...new Set(Object.values(FLAG_GROUP))].map((group) => { const l = list.filter((x) => x.group === group && x.status !== "na"); return { group, ok: l.filter((x) => x.status === "ok").length, of: l.length, flags: l.filter((x) => x.status === "flag").map((x) => x.label) }; });
+
 /** The checklist. `fs` may be null (no statements held): every rule then reads "not available". */
 export function redFlags({ fs, holding } = {}) {
   const R = RED_FLAG_RULES, a = fs?.annual?.m, P = fs?.annual?.periods || [];
   const out = [];
-  const add = (key, label, status, detail, rule) => out.push({ key, label, status, detail, rule });
+  const add = (key, label, status, detail, rule) => out.push({ key, group: FLAG_GROUP[key], label, status, detail, rule });
   const na = (key, label, why, rule) => add(key, label, "na", why, rule);
 
   // 1. cash conversion: three-year cash from operations against net profit
@@ -96,6 +103,20 @@ export function redFlags({ fs, holding } = {}) {
   const mg = (i) => { const o = val("opProfit", i), s = val("revenue", i); return o != null && s > 0 ? (o / s) * 100 : null; }, before = [n - 1, n - 2, n - 3].map(mg), now = mg(n);
   if (lender || now == null || before.some((x) => x == null)) na("margin", t10, lender ? "Not used for banks and lenders" : "Four years of margins not held", u10);
   else { const avg = before.reduce((x, y) => x + y, 0) / 3; add("margin", t10, avg - now > R.marginFallPts ? "flag" : "ok", `Operating margin is ${now.toFixed(1)}%, against ${avg.toFixed(1)}% on average in the three years before`, u10); }
+  // 11-16
+  const y3 = (key) => { const x = [n, n - 1, n - 2].map((i) => val(key, i)); return x.every((v) => v != null) ? x[0] + x[1] + x[2] : null; };
+  const np1 = val("netProfit", n), t11 = "The latest year was profitable", u11 = "Check when the year was a loss";
+  if (np1 == null) na("profitNow", t11, "Latest profit not held", u11); else add("profitNow", t11, np1 > 0 ? "ok" : "flag", np1 > 0 ? "Net profit was positive" : "The company made a loss", u11);
+  const f3 = y3("fcf"), t12 = "Cash is left after investment", u12 = "Check when three years of free cash flow add up below zero";
+  if (lender || f3 == null) na("fcf3", t12, lender ? "Not used for banks and lenders" : "Three years of cash flow not held", u12); else add("fcf3", t12, f3 >= 0 ? "ok" : "flag", f3 >= 0 ? "Three years of free cash flow add up above zero" : "It spent more than it made over three years; fast growers often do", u12);
+  const di3 = y3("dividends"), np3 = y3("netProfit"), t13 = "Dividends are covered by profit", u13 = "Check when three years of dividends are above three years of profit";
+  if (di3 == null || np3 == null) na("divCover", t13, "Three years of dividends not held", u13); else add("divCover", t13, di3 === 0 || di3 <= np3 ? "ok" : "flag", di3 === 0 ? "No dividends paid" : np3 > 0 ? `Dividends were ${((di3 / np3) * 100).toFixed(0)}% of profit over three years` : "Dividends were paid while losing money", u13);
+  const is1 = val("shareIssue", n), t14 = "No large issue of new shares", u14 = `Check when new shares raised more than ${R.issuePct}% of shareholders' funds in the year`;
+  if (is1 == null || !(eq > 0)) na("dilution", t14, "Money raised from new shares not held", u14); else add("dilution", t14, (is1 / eq) * 100 <= R.issuePct ? "ok" : "flag", is1 > 0 ? `New shares raised ${((is1 / eq) * 100).toFixed(0)}% of shareholders' funds` : "None in the latest year", u14);
+  const rd = (i) => { const r = val("receivables", i), s = val("revenue", i); return r != null && s > 0 ? (r / s) * 365 : null; }, r1 = rd(n), r0 = rd(n - 1), t15 = "Customers pay on time", u15 = `Check when payment takes over ${R.receivableDays} days, or ${R.receivableRise} days longer than the year before`;
+  if (lender || r1 == null) na("recv", t15, lender ? "Not used for banks and lenders" : "Receivables not held", u15); else add("recv", t15, r1 > R.receivableDays || (r0 != null && r1 - r0 > R.receivableRise) ? "flag" : "ok", `Customers take about ${Math.round(r1)} days to pay${r0 != null ? `, against ${Math.round(r0)} the year before` : ""}`, u15);
+  const t16 = "Owners' money is intact", u16 = "Check when past losses have used up shareholders' funds";
+  if (eq == null) na("networth", t16, "No balance sheet held", u16); else add("networth", t16, eq > 0 ? "ok" : "flag", eq > 0 ? "Shareholders' funds are positive" : "Shareholders' funds are below zero", u16);
   return out;
 }
 

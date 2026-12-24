@@ -1,6 +1,7 @@
 // The chart lab's tool panels (owner's additional feature list): indicators, own formulas,
 // drawings (with alerts), conditional projections, bar replay with practice orders,
 // seasonality and market profile. They only edit settings; every number comes from engine/.
+import { STUDY_NOTE } from "../../engine/studyNotes.js";
 import { useMemo, useState } from "react";
 import { Check, Badge, Seg } from "./ui.jsx";
 import { STUDIES, MA_KINDS, SOURCE_STUDIES, SOURCES, DERIVED_SOURCES, SOURCE_LABEL, CUSTOM_MA_KINDS } from "../../engine/studies.js";
@@ -148,6 +149,7 @@ export function StudiesPanel({ studies = {}, onChange }) {
       </div>
       <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
         <div className="small" style={{ marginBottom: 6 }}><b>Indicator settings · {isOn ? labelOf(selK) : s.label}</b> <span className="muted">{s.pane === "price" ? "(drawn on the price chart)" : "(drawn in its own panel)"}{isOn ? "" : " · not on the chart yet"}</span></div>
+        {STUDY_NOTE[base] && <div className="note small" style={{ marginBottom: 6 }}>{STUDY_NOTE[base]}</div>}
         <StudySettings s={s} st={st} set={(_k, patch) => set(selK, patch)} studies={studies} selfKey={selK} panes={panePicks} />
       </div>
       {activeKeys.length > 0 && <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>

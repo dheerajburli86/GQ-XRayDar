@@ -8,7 +8,7 @@ import { usePersistent } from "../lib/storage.js";
 import { navigate, href } from "../lib/router.js";
 import { PageHead, Seg, Select, Tabs, Badge, Kpi } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
-import { InstrumentPicker, sizeColumn, watchColumn, symbolColumn, nameColumn } from "../components/pickers.jsx";
+import { InstrumentPicker, sizeColumn, watchColumn, symbolColumn, nameColumn, useFieldAdder } from "../components/pickers.jsx";
 import { WeinAlerts } from "../components/WeinAlerts.jsx";
 import { WeinsteinPanel, StageBadge, RegimeBadge, sectorIndexRef, STAGE_COLOR } from "../components/WeinsteinPanel.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -61,6 +61,7 @@ export default function Weinstein({ route }) {
 }
 
 function Screen() {
+  const adder = useFieldAdder((r) => r.id);
   const d = useData();
   const [market, setMarket] = usePersistent("wein.screen.market", "India");
   const [gate, setGate] = usePersistent("wein.gate", WEINSTEIN_DEFAULTS.marketGate);
@@ -174,7 +175,7 @@ function Screen() {
           {[1, 2, 3, 4].map((s) => <Kpi key={s} label={`${STAGE_INFO[s].label} stocks`} value={<b style={{ color: STAGE_COLOR[s] }}>{counts[s]}</b>} sub={`${all.length ? Math.round((counts[s] / all.length) * 100) : 0}% · ${STAGE_INFO[s].name}`} />)}
           <Kpi label="Top-down aligned" value={all.filter((x) => x.w.ok).length} sub={`${all.filter((x) => x.w.ok && trig(x.w)).length} with a trigger`} />
         </div>
-        <DataTable title="Stocks" exportName={`weinstein_${market}`} rows={rows} columns={columns} onRowClick={(r) => navigate(`stock/${r.id}`, { view: "ta", tab: "weinstein" })} />
+        <DataTable {...adder} title="Stocks" exportName={`weinstein_${market}`} rows={rows} columns={columns} onRowClick={(r) => navigate(`stock/${r.id}`, { view: "ta", tab: "weinstein" })} />
         <DataTable title="Sector Tier" exportName={`weinstein_sectors_${market}`} rows={sectorRows} initialSort={{ key: "mrs", dir: "desc" }} onRowClick={(r) => { setSector(r.sector === "—" ? null : r.sector); setView("all"); }}
           columns={[{ key: "sector", label: "Sector", value: (r) => r.sector }, { key: "stage", label: "Sector index stage", value: (r) => r.stage, render: (r) => <StageBadge stage={r.stage} short /> },
             { key: "mrs", label: "Sector RS vs market", num: true, value: (r) => r.mrs, render: (r) => <>{sgn(r.mrs)} {r.up > 0 ? "↑" : r.up < 0 ? "↓" : ""}</> },

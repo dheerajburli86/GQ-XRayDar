@@ -57,7 +57,7 @@ export function fromProwess(tables) {
     capex: abs(pick(ca, ["Purchase of fixed assets"])), capexSale: pick(ca, ["Sale of fixed assets"]),
     buyInv: abs(pick(ca, ["Purchase of investments"])), sellInv: pick(ca, ["Sale of investments"]),
     interest: abs(pick(ca, ["Interest paid"])), dividends: abs(pick(ca, ["Dividend paid"])), shareIssue: pick(ca, ["Proceeds from share issues"]),
-    cash: pick(ba, ["Cash & bank balance"]), dCash: pick(ca, ["Change in cash"]),
+    receivables: pick(ba, ["Receivables"]), cash: pick(ba, ["Cash & bank balance"]), dCash: pick(ca, ["Change in cash"]),
   };
   a.fcf = annualCols.map((_, i) => (a.cfo[i] != null ? a.cfo[i] - (a.capex[i] ?? 0) : null));
   const qCols = cols(pq);
@@ -75,7 +75,7 @@ export function fromFmp(f) {
   const by = (rows, k, neg) => dates.map((d) => { const r = rows.find((x) => x.date === d); const v = r ? nn(r[k]) : null; return v == null ? null : neg ? Math.abs(v) : v; });
   const a = {
     revenue: by(I, "revenue"), grossProfit: by(I, "grossProfit"), ebitda: by(I, "ebitda"), opProfit: by(I, "operatingIncome"), netProfit: by(I, "netIncome"), pbt: by(I, "incomeBeforeTax"), otherIncome: by(I, "totalOtherIncomeExpensesNet"), eps: by(I, "epsDiluted"),
-    equity: by(B, "totalStockholdersEquity"), debt: by(B, "totalDebt"), assets: by(B, "totalAssets"), cash: by(B, "cashAndShortTermInvestments"),
+    equity: by(B, "totalStockholdersEquity"), debt: by(B, "totalDebt"), assets: by(B, "totalAssets"), receivables: by(B, "netReceivables"), interest: by(I, "interestExpense", true), cash: by(B, "cashAndShortTermInvestments"),
     cfo: by(C, "operatingCashFlow"), cfi: by(C, "netCashProvidedByInvestingActivities"), cff: by(C, "netCashProvidedByFinancingActivities"),
     capex: by(C, "capitalExpenditure", true), dividends: by(C, "commonDividendsPaid", true), fcf: by(C, "freeCashFlow"),
   };
@@ -166,6 +166,16 @@ export function waterfall(fs, from = 0, to = null) {
     steps.push({ label: "Change in cash", value: net, kind: "total" });
   } else steps.push({ label: "Net so far", value: run, kind: "total" });
   return { steps, from: a.periods[from], to: a.periods[hi], unit: fs.unit };
+}
+
+/** The same steps as two sides of one flow (tracker 1.1-08): where cash came from, where it went. A rise in cash is a use, a fall is a source. */
+export function sankeyFlows(w) {
+  if (!w) return null;
+  const last = w.steps.at(-1), ins = [], outs = [];
+  for (const s of w.steps.slice(0, -1)) if (Math.abs(s.value) > 0) (s.value > 0 ? ins : outs).push({ label: s.label, value: Math.abs(s.value) });
+  if (last.value > 0) outs.push({ label: "Added to cash", value: last.value }); else if (last.value < 0) ins.push({ label: "Taken from cash held", value: -last.value });
+  const total = ins.reduce((s, x) => s + x.value, 0), out = outs.reduce((s, x) => s + x.value, 0);
+  return total > 0 && Math.abs(total - out) <= 0.02 * total ? { ins: ins.sort((a, b) => b.value - a.value), outs: outs.sort((a, b) => b.value - a.value), total } : null;
 }
 
 /** the five score components as radar axes (0-100). score = engine score {components:{technical,...}}. */

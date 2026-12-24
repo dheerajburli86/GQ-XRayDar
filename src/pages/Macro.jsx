@@ -52,13 +52,13 @@ async function loadOne(d, src, xa) {
   return s ? { time: s.time, close: s.close, id: sec.id } : null;
 }
 
-// Macro is shown as "coming soon" for now (owner, Dec 2026): the India and Global pages below are built but held back
+// Global is open since 24 Dec 2026. India is still shown as "coming soon" (owner, Dec 2026): its page below is built but held back
 // until the macro data set (India G-sec yields, inflation, GDP ...) is loaded. Set MACRO_READY to true to open them.
 const MACRO_READY = false;
 
 export default function Macro({ route }) {
-  const m = route.query.m === "Global" ? "Global" : "India";
-  if (!MACRO_READY) return <MacroSoon m={m} />;
+  const m = route.query.m === "India" ? "India" : "Global";
+  if (!MACRO_READY && m === "India") return <MacroSoon m={m} />;
   return <MacroLive route={route} />;
 }
 
@@ -77,7 +77,7 @@ function MacroSoon({ m }) {
 
 function MacroLive({ route }) {
   const d = useData();
-  const m = route.query.m === "Global" ? "Global" : "India";
+  const m = route.query.m === "India" ? "India" : "Global";
   const [days, setDays] = useState(30);
   const [chartSec, setChartSec] = useState("Equity indices");
   const { data, loading } = useAsync(async () => {

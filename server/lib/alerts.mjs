@@ -8,6 +8,7 @@
 //   deals      {kind:"deals"}  a name on the person's followed list (doc deals.follow) shows up in a bulk or block deal
 //   weinstein  {kind:"weinstein", event, toStage?, target:{ids|watchlistId|country}}  once a week per event
 //   watchlist  {kind:"watchlist", watchlistId, events:{move?,target?,stop?,high52?,low52?}}  every stock on a list (server/lib/watchlistAlerts.mjs)
+//   drift      {kind:"drift", portfolioId, points}  a holding moved more than `points` from its Rebalance target
 //   pmslimit   {kind:"pmslimit", portfolioId}  a PMS limit (largest holding / top 5 / largest sector / number of holdings) moved into breach (engine/pmsAlerts.js)
 //   tsl        {kind:"tsl", portfolioId}  a trailing stop of an open holding of that portfolio was hit (engine/trailingStop.js)
 //              multi-condition screens on the stored snapshot
@@ -30,7 +31,7 @@ import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
 import { runLedger } from "../../engine/portfolio.js";
 import { trailingStop, effectiveTsl, holdingStart, describeTsl } from "../../engine/trailingStop.js";
 import { watchEvents, filingEvents, exchangeEventsFor, FILING_ALERT_CATS, WL_EVENTS } from "./watchlistAlerts.mjs";
-import { evaluateLimits, limitTransitions } from "../../engine/pmsAlerts.js";
+import { evaluateDrift, evaluateLimits, limitTransitions } from "../../engine/pmsAlerts.js";
 import { botForKind } from "./alertBots.mjs";
 
 const TF = { D: "daily", W: "weekly", M: "monthly" };
@@ -39,7 +40,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
   async function users() {
     const { rows } = await pool.query(
       `select u.*, r.value as rules, w.value as watchlists,
-              case when r.value::text ~ '"kind": ?"(tsl|pmslimit)"' then p.value end as portfolios,
+              case when r.value::text ~ '"kind": ?"(tsl|pmslimit|drift)"' then p.value end as portfolios,
               case when r.value::text ~ '"kind": ?"pmslimit"' then l.value end as "pmsLimits",
               case when r.value::text ~ '"kind": ?"deals"' then f.value end as follows
          from tas_user u join tas_user_doc r on r.user_id = u.id and r.key = 'alerts.rules'
@@ -283,23 +284,24 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
         }
       }
       // ---- PMS limits: a limit set on the PMS page moved into breach (edge only; first sight is recorded silently) ----
-      for (const r of rules.filter((x) => x.kind === "pmslimit" && x.portfolioId)) {
+      for (const r of rules.filter((x) => (x.kind === "pmslimit" || x.kind === "drift") && x.portfolioId)) {
         const pf = (Array.isArray(u.portfolios) ? u.portfolios : []).find((p) => p.id === r.portfolioId);
         if (!pf) continue;
         const prows = [];
         for (const p of runLedger(pf.txs || []).positions.values()) {
           if (!(p.qty > 0) || !String(p.ref).startsWith("s:")) continue;
           const row = st.rowById.get(p.ref.slice(2)), px = row?.flat?.closeUsd;
-          if (px > 0) prows.push({ ref: p.ref, usd: p.qty * px, sector: row.sec?.sector });
+          if (px > 0) prows.push({ ref: p.ref, usd: p.qty * px, sector: row.sec?.sector, name: row.sec?.symbol });
         }
-        const results = evaluateLimits(prows, u.pmsLimits && typeof u.pmsLimits === "object" ? u.pmsLimits : {});
+        const drift = r.kind === "drift";
+        const results = drift ? evaluateDrift(prows, pf.targets, (+r.points || 5) / 100) : evaluateLimits(prows, u.pmsLimits && typeof u.pmsLimits === "object" ? u.pmsLimits : {});
         if (!results.length) continue;
         const { rows: seen } = await pool.query(`select distinct on (instrument_id) instrument_id, payload->>'state' as state from tas_alert_event where user_id = $1 and rule_id = $2 and instrument_id like 'pms:%' order by instrument_id, fired_at desc, id desc`, [u.id, r.id]);
         const last = Object.fromEntries(seen.map((x) => [x.instrument_id.slice(4), x.state]));
         for (const t of limitTransitions(results, last, st.info.asOf)) {
-          const text = `Limit breached (${pf.name}): ${t.text} Review the portfolio; nothing was changed.`;
-          const eventId = await record(u.id, r.id, `pms:${t.key}`, t.barKey, { kind: "pmslimit", portfolioId: pf.id, state: t.state, text, asOf: st.info.asOf }, !t.fire);
-          if (eventId && t.fire) fired.push({ eventId, symbol: pf.name, text, asOf: st.info.asOf, priority: r.priority || "high", kind: "pmslimit" });
+          const text = drift ? `Weight drifted (${pf.name}): ${t.text} Nothing was changed.` : `Limit breached (${pf.name}): ${t.text} Review the portfolio; nothing was changed.`;
+          const eventId = await record(u.id, r.id, `pms:${t.key}`, t.barKey, { kind: r.kind, portfolioId: pf.id, state: t.state, text, asOf: st.info.asOf }, !t.fire);
+          if (eventId && t.fire) fired.push({ eventId, symbol: pf.name, text, asOf: st.info.asOf, priority: r.priority || "high", kind: r.kind });
         }
       }
       // ---- watchlist rules: big move, target, stop, 52-week high / low for every stock on the list ----
@@ -355,7 +357,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           if (eventId && !first) fired.push({ eventId, symbol: x.symbol, text, asOf: x.d, priority: r.priority || "normal", kind: "watchlist" });
         }
       }
-      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "watchlist" && r.kind !== "deals");
+      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "drift" && r.kind !== "watchlist" && r.kind !== "deals");
       if (tmpl.length) {
         let sectorCtx = null;
         if (tmpl.some((r) => r.template === "sector_rsc_ewcw")) {

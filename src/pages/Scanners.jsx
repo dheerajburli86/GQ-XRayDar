@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { PageHead, Seg, Select, Badge, Kpi, Pct } from "../components/ui.jsx";
+import { CloneScan, ScoreScans } from "../components/ScoreScans.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { ScopeFilter, ScopeNote, applyScope, idColumns, fieldColumn } from "../components/pickers.jsx";
 import { FIELD, testCondition } from "../../engine/fields.js";
@@ -17,6 +18,7 @@ import { ConditionRow } from "./Screener.jsx";
 const C = (field, op = "is true", value) => ({ field, op, ...(value !== undefined ? { value } : {}) });
 
 export const SCANNERS = [
+  { id: "scores", n: "2.15", label: "Score scans", desc: "Ready-made lists built on the technical, fundamental and momentum scores. Open one to change or save it.", scores: true },
   { id: "rsi", n: "2.1", label: "RSI", desc: "Stocks that rose too fast (RSI high: may cool off) or fell too fast (RSI low: may bounce), and divergences where price rises but the strength behind it fades.",
     modes: [
       { value: "ob", label: "Overbought (RSI ≥ 70)", conds: (tf) => [C(`rsi${tf}`, ">=", 70)], sort: (tf) => `rsi${tf}`, cols: (tf) => [`rsi${tf}`, `rsi2${tf}`, `mma${tf}`, "ret1M"] },
@@ -100,7 +102,7 @@ const inMarket = (sec, m) => m === "all" || (m === "India" ? sec.country === "In
 
 export default function Scanners({ route }) {
   const d = useData();
-  const [state, setState] = usePersistent("scanners", { id: "rsi", mode: {}, tf: "D", market: "all", scope: { assetClass: "Stock" }, wl: null, custom: [C("rsiD", "<", 35), C("above200"), C("pctFromLow52", "<=", 10)] });
+  const [state, setState] = usePersistent("scanners", { id: "scores", mode: {}, tf: "D", market: "all", scope: { assetClass: "Stock" }, wl: null, custom: [C("rsiD", "<", 35), C("above200"), C("pctFromLow52", "<=", 10)] });
   const s = { ...state, ...(route.args[0] ? { id: route.args[0] } : {}) };
   const set = (p) => setState({ ...s, ...p });
   const [wls] = usePersistent("watchlists", {});
@@ -136,18 +138,19 @@ export default function Scanners({ route }) {
         <ScopeNote scope={s.scope || {}} market={s.market} extra={s.wl && wls[s.wl] ? [`Watchlist: ${wls[s.wl].name}`] : []} count={universe.length}
           onClear={() => set({ scope: { assetClass: s.scope?.assetClass || "Stock" }, wl: null })} />
       </div>
-      {sc.movers ? <Movers rows={universe} /> : sc.sectors ? <SectorRank rows={universe} /> : sc.custom ? <Custom rows={universe} conds={s.custom || []} onChange={(custom) => set({ custom })} />
-        : <Results rows={universe} conds={mode.conds(tf)} sort={mode.sort(tf)} asc={mode.asc} cols={mode.cols(tf)} name={`${sc.label}_${mode.label}_${tf}`} />}
+      {sc.scores ? <ScoreScans market={s.market === "India" ? "India" : s.market === "US" ? "United States" : null} /> : sc.movers ? <Movers rows={universe} /> : sc.sectors ? <SectorRank rows={universe} /> : sc.custom ? <Custom rows={universe} conds={s.custom || []} onChange={(custom) => set({ custom })} />
+        : <Results scope={{ ...(s.scope || {}), ...(s.market === "India" ? { country: "India" } : s.market === "US" ? { country: "United States" } : {}) }} rows={universe} conds={mode.conds(tf)} sort={mode.sort(tf)} asc={mode.asc} cols={mode.cols(tf)} name={`${sc.label}_${mode.label}_${tf}`} />}
     </div>
   );
 }
 
-function Results({ rows, conds, sort, asc, cols, name }) {
+const SHORT = { momentum: "Momentum", ratingD: "Rating", weinStage: "Weinstein stage", delivPct: "Delivery %" };
+function Results({ rows, conds, sort, asc, cols, name, scope }) {
   const hits = useMemo(() => rows.filter((r) => conds.every((c) => (c.fn ? c.fn(r) : testCondition(r, c)))), [rows, conds]);
-  const columns = [...idColumns(["country", "sector", "assetClass"]), ...cols.filter((k) => FIELD[k]).map((k) => fieldColumn(k)), fieldColumn("score")];
+  const columns = [...idColumns(["country", "sector", "assetClass"]), ...[...new Set([...cols, "momentum", "ratingD", "weinStage", "delivPct", "ret1W"])].filter((k) => FIELD[k]).map((k) => fieldColumn(k, SHORT[k] ? { label: SHORT[k] } : {})), fieldColumn("score")];
   return (
     <div className="card">
-      <div className="row" style={{ marginBottom: 6 }}><b>{hits.length.toLocaleString()} match{hits.length === 1 ? "" : "es"}</b>{conds.map((c, i) => <Badge key={i}>{FIELD[c.field]?.label || c.field} {c.op}{c.value != null ? ` ${c.value}` : ""}</Badge>)}</div>
+      <div className="row" style={{ marginBottom: 6 }}><b>{hits.length.toLocaleString()} match{hits.length === 1 ? "" : "es"}</b>{conds.map((c, i) => <Badge key={i}>{FIELD[c.field]?.label || c.field} {c.op}{c.value != null ? ` ${c.value}` : ""}</Badge>)}<CloneScan conds={conds} scope={scope} name={name} /></div>
       <DataTable rows={hits} columns={columns} initialSort={{ key: FIELD[sort] ? sort : "score", dir: asc ? "asc" : "desc" }} exportName={name.replace(/[^\w]+/g, "_")} onRowClick={(r) => navigate(`chart/${r.id}`)} />
     </div>
   );
@@ -160,7 +163,7 @@ function Custom({ rows, conds, onChange }) {
         {conds.map((c, i) => <ConditionRow key={i} c={c} onChange={(nc) => onChange(conds.map((x, k) => (k === i ? nc : x)))} onRemove={() => onChange(conds.filter((_, k) => k !== i))} />)}
         <div className="row"><button className="btn sm" onClick={() => onChange([...conds, C("mmaBullW")])}>+ Condition</button><span className="small muted">All conditions must hold. Saved automatically; use the Screener for saved named screens.</span></div>
       </div>
-      <Results rows={rows} conds={conds} sort="score" cols={[...new Set(conds.map((c) => c.field))]} name="custom_scan" />
+      <Results rows={rows} conds={conds} scope={{}} sort="score" cols={[...new Set(conds.map((c) => c.field))]} name="custom_scan" />
     </div>
   );
 }

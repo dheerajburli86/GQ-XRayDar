@@ -378,7 +378,7 @@ export default function ChartLab({ route }) {
               : <Badge kind="r" title={quality.issues.slice(0, 12).map((x) => `${x.date}: ${x.text}`).join("\n")}>Data check: {Object.entries(quality.counts).map(([k, n]) => `${n} ${k}`).join(", ")}</Badge>)}
             {lastPatterns.filter((p) => p.dir !== 0).map((p) => <Badge key={p.label} kind={p.dir > 0 ? "g" : "r"}>{p.label}</Badge>)}
             {levels.map((l) => <Badge key={l.kind + l.price} kind={l.kind === "support" ? "g" : "r"}>{l.kind} {l.price.toFixed(2)} · {l.touches}×</Badge>)}
-            {patterns.map((p) => <Badge key={p.key} kind={p.dir > 0 ? "g" : p.dir < 0 ? "r" : ""} title={`${p.start} → ${p.end}${p.level ? ` · level ${p.level.toFixed(2)}` : ""}${p.target ? ` · measured move ${p.target.toFixed(2)}` : ""}`}>{p.label} · {p.status}</Badge>)}
+            {patterns.map((p) => <Badge key={p.key} kind={p.dir > 0 ? "g" : p.dir < 0 ? "r" : ""} title={`${p.start} → ${p.end}${p.level ? ` · level ${p.level.toFixed(2)}` : ""}${p.target ? ` · measured move ${p.target.toFixed(2)}` : ""}${p.fail ? ` · fails at ${p.fail.toFixed(2)}` : ""}`}>{p.label} · {p.status}{p.level ? ` · breaks at ${p.level.toFixed(2)}` : ""}{p.fail ? ` · fails at ${p.fail.toFixed(2)}` : ""}</Badge>)}
             {foLevels.length > 0 && <span className="muted">F&O levels from the {foLevels[0].asOf} session (OI walls and max pain are exchange OI; gamma flip is a model estimate)</span>}
             {fib && <span className="muted">Fibonacci: {fib.note}</span>}
             {cmpSel && <span className="muted">Compare line rebased to {sec.symbol}'s first close in view</span>}

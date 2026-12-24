@@ -8,11 +8,12 @@ import { loadStatements, loadHolding, loadDividends } from "../lib/fundLoad.js";
 import { loadInstrument } from "../lib/series.js";
 import { peInputs } from "./FundCharts.jsx";
 import { Empty, Badge } from "./ui.jsx";
+import { SixPillars } from "./ScoreReads.jsx";
 import { LineChart } from "./FundSvg.jsx";
 import * as F from "../../engine/fundCharts.js";
 import { splitScores, scoreFromFlat } from "../../engine/scoring.js";
 import { HealthScores, OwnershipTrend } from "./HealthScores.jsx";
-import { redFlags, redFlagSummary, healthSummary } from "../../engine/redFlags.js";
+import { redFlags, redFlagSummary, healthSummary, flagScorecard } from "../../engine/redFlags.js";
 import { verdictCards } from "../../engine/verdict.js";
 import { deliverySummary } from "../../engine/delivery.js";
 import { dividendsFromProwess, returnComparison } from "../../engine/totalReturn.js";
@@ -76,10 +77,12 @@ export function StockChecks({ sec }) {
       <div className="card"><h4 style={{ margin: "0 0 4px" }}>Red-flag checklist</h4>
         {!out.flags ? <Empty>No statements held for this company.</Empty> : <>
           <div className="small" style={{ marginBottom: 6 }}>{sum.line}</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,170px),1fr))", gap: 10, marginBottom: 10 }}>{flagScorecard(out.flags).map((g) => <div key={g.group} className="card tight" style={{ margin: 0 }}><div className="small muted">{g.group}</div><b className={g.flags.length ? "neg" : g.of ? "pos" : "muted"} style={{ fontSize: "calc(20px * var(--fs, 1))" }}>{g.of ? `${g.ok} of ${g.of} fine` : "Not known"}</b></div>)}</div>
           <table className="tbl"><tbody>{out.flags.map((f) => { const [ic, col, word] = ICON[f.status]; return (
             <tr key={f.key}><td style={{ width: 28, color: col, fontWeight: 700 }} title={word}>{ic}</td><td><b>{f.label}</b><div className="small muted">{f.rule}</div></td><td className="small">{f.detail}</td></tr>); })}</tbody></table>
           <div className="small muted" style={{ marginTop: 4 }}>A cross means "worth a closer look", never "avoid". A dash means the numbers needed are not in the data held. {india ? "India figures are the standalone CMIE Prowess statements." : ""}</div></>}
       </div>
+      <SixPillars sec={sec} fs={data?.fs ?? null} />
       <HealthScores sec={sec} />
       {india && <OwnershipTrend sec={sec} holding={data?.holding} />}
       {out.totalReturn && <div className="card"><h4 style={{ margin: "0 0 4px" }}>Price Return Vs Total Return (Dividends Reinvested)</h4>

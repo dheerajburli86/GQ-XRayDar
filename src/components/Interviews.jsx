@@ -9,6 +9,8 @@ import { Select, Seg, Loading, Empty, StockLink, Pct } from "./ui.jsx";
 import { TvChart, candleData } from "./TvChart.jsx";
 import { loadInstrument } from "../lib/series.js";
 import { capOf } from "../../engine/turnover.js";
+import { resultCard, QTR } from "../../engine/results.js";
+import { Kpi } from "./ui.jsx";
 import { lookFirst } from "../../engine/interviews.js";
 
 const KIND = { tv: "TV clip", transcript: "Call transcript", recording: "Call recording" };
@@ -107,4 +109,30 @@ export function InterviewsWidget() {
   const seen = new Set(), list = [...data.items].filter((x) => x.kind !== "recording").sort((a, b) => b.at.slice(0, 10).localeCompare(a.at.slice(0, 10)) || cap(b) - cap(a)).filter((x) => !seen.has(x.symbol) && seen.add(x.symbol)).slice(0, 8);
   if (!list.length) return <div className="small muted">No interviews in the last 7 days.</div>;
   return <div className="iv-list">{list.map((x) => <a key={x.id} className="iv-head" href={href("interviews", { q: x.symbol })}><span className="iv-title"><span><b>{x.symbol}</b> {x.title}</span><span className="small muted">{KIND[x.kind]} · {when(x.at)}</span></span>{x.tone && <Tone t={x.tone} />}</a>)}</div>;
+}
+
+/** The stock page's "Concall summary" tab: this company's newest call opened at once, the older ones below; lenders get their own key figures. */
+export function Concalls({ sec }) {
+  const d = useData(), { data, loading, error, reload } = useInterviews({ days: 365, ids: [sec.id] });
+  const { data: res } = useAsync(() => (d.api.results ? d.api.results({ id: sec.id }).catch(() => []) : []), [sec.id]);
+  if (!SERVER_ON) return <Empty>Call summaries need the TA server.</Empty>;
+  if (error) return <Empty>Calls could not be loaded. Please try again.</Empty>;
+  if (loading && !data) return <Loading what="calls" />;
+  const items = [...(data?.items || [])].sort((a, b) => b.at.localeCompare(a.at)), first = items.find((x) => x.kind === "transcript") || items[0];
+  const bank = [...(res || [])].filter((r) => /^(BANKING|NBFC)/.test(r.kind || "")).sort((a, b) => (a.qe < b.qe ? 1 : -1))[0];
+  return (
+    <div className="stack">
+      {bank && <BankStrip r={bank} />}
+      {!first ? <Empty>No call transcript, recording or TV interview of this company in the last year. Not every company files one with NSE.</Empty> : <>
+        <div className="card"><h3>Latest Call</h3><InterviewCard item={first} onRead={() => reload()} /></div>
+        {items.length > 1 && <InterviewList ids={[sec.id]} title="All Calls And Interviews" days={365} />}</>}
+    </div>
+  );
+}
+/** What a lender earns between borrowing and lending, and what it set aside, from its latest filed quarter. */
+function BankStrip({ r }) {
+  const c = resultCard(r), n = (q) => (q && q.rev != null && q.int != null ? q.rev - q.int : null), g = (a, b) => (a != null && b > 0 ? (a / b - 1) * 100 : null), cr = (v) => (v == null ? "—" : `₹${Math.round(v).toLocaleString("en-IN")} Cr`);
+  const now = r.q || {}, was = r.y || null, ni = n(now), rows = [["Net interest income", ni, n(was), "Interest earned minus interest paid"], ["Other income", now.oi ?? null, was?.oi ?? null, "Fees, trading and other income"], ["Profit before provisions", now.opb ?? null, was?.opb ?? null, "Before money set aside for bad loans"], ["Provisions", now.prov ?? null, was?.prov ?? null, "Money set aside for bad loans"], ["Net profit", c.pat, c.patY, "After tax"]].filter((x) => x[1] != null);
+  if (!rows.length) return null;
+  return <div className="card"><h3>Lender Key Figures, {QTR(r.qe)}</h3><div className="kpis">{rows.map(([l, v, y, t]) => <Kpi key={l} label={l} value={cr(v)} sub={y != null ? <>{g(v, y) == null ? "" : <span>{g(v, y) >= 0 ? "+" : ""}{g(v, y).toFixed(1)}% on the year</span>}</> : t} />)}</div><div className="small muted">From the filed result ({r.cons ? "consolidated" : "standalone"}). Bad-loan ratios and deposit figures are not in this filing; the call summary below covers them when management spoke of them.</div></div>;
 }

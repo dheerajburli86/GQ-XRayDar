@@ -1,4 +1,5 @@
 // One registry of every screenable / displayable field. Screens, tables,
+import { momentumScore, MOMENTUM_BANDS } from "./pillars.js";
 import { ETI_CHARACTERISTICS } from "./eti.js";
 import { confluence } from "./confluence.js";
 import { RATING_LABELS, ratingOf } from "./technicalRating.js";
@@ -362,6 +363,11 @@ for (const k of ["technical", "relative", "participation", "fundamentals", "time
 add("scoreTech", "Technical score", "Scores", "num", (r) => splitScores(r.score).technical);
 add("scoreFund", "Fundamental score", "Scores", "num", (r) => splitScores(r.score).fundamental);
 add("scoreCombined", "Combined score (60% technical + 40% fundamental)", "Scores", "num", (r) => splitScores(r.score).combined);
+
+// momentum 0-100 (engine/pillars.js), worked out from the fields above, so it needs no engine run
+const viaFields = (r) => (k) => F.find((f) => f.key === k)?.get(r);
+F.push({ key: "momentum", label: "Momentum score (0-100)", group: "Scores", type: "num", get: (r) => momentumScore(r.flat ? (k) => r.flat[k] : viaFields(r)).score });
+F.push({ key: "momentumBand", label: "Momentum band", group: "Scores", type: "cat", values: MOMENTUM_BANDS, get: (r) => momentumScore(r.flat ? (k) => r.flat[k] : viaFields(r)).band });
 
 // GLOCOM / LOCOM (engine/glocom.js; a stock's GLOCOM is the heatmap's own where it has one)
 // codes: 1 dark green (US/LTS 80), 2 light green (US/LTS 60), 3 neutral, 4 light red (UW/LTW 40), 5 dark red (UW/LTW 30)
