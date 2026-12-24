@@ -1,6 +1,7 @@
 // Fundamentals charts for the stock page (list of 20 Dec 2026). Pure maths lives in engine/fundCharts.js; this file loads the
 // data (CMIE Prowess for India, the heatmap's FMP statements elsewhere) and draws it. Every chart says what it rests on.
 // Nothing here is advice: zones read "low / high against its own history", the reverse DCF shows what the price already assumes.
+import { Calculators } from "./Calculators.jsx";
 import { SegmentMix } from "./SegmentMix.jsx";
 import { RawMaterials } from "./RawMaterials.jsx";
 import { useMemo, useState } from "react";
@@ -263,7 +264,7 @@ function Density() {
   return <HeatGrid title="How many US / global companies report results, next 8 weeks" cols={["Mon", "Tue", "Wed", "Thu", "Fri"]} rows={den.grid.map((g) => ({ label: `Week of ${g.week.slice(5)}`, cells: g.days.map((v, i) => ({ v, text: v || "", title: `${g.dates[i]}: ${v} companies` })) }))} max={den.max} note={`${den.total} reports in the window (source: FMP calendar). Darker = busier day.`} />;
 }
 
-const SECTIONS = [["trends", "Trends & growth"], ["cash", "Cash flow"], ["val", "Valuation"], ["radar", "Strength radar"], ["peers", "Peers"], ["events", "Events & revenue mix"], ["link", "Commodity link"], ["cal", "Results calendar"]];
+const SECTIONS = [["trends", "Trends & growth"], ["cash", "Cash flow"], ["val", "Valuation"], ["radar", "Strength radar"], ["peers", "Peers"], ["events", "Events & revenue mix"], ["link", "Commodity link"], ["cal", "Results calendar"], ["calc", "Calculators"]];
 export function FundCharts({ sec }) {
   const d = useData();
   const [sec2, setSec2] = useState("trends");
@@ -284,6 +285,7 @@ export function FundCharts({ sec }) {
       {sec2 === "events" && <Events sec={sec} />}
       {sec2 === "link" && <Link sec={sec} />}
       {sec2 === "cal" && <Density />}
+      {sec2 === "calc" && <Calculators key={sec.id} fs={fs} />}
     </div>
   );
 }

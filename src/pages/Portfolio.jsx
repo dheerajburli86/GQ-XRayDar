@@ -16,6 +16,7 @@ import { InstrumentPicker, fieldColumn, useFieldAdder } from "../components/pick
 import { TvChart, PALETTE } from "../components/TvChart.jsx";
 import { ShareButton } from "../components/Share.jsx";
 import { MissingSplits } from "../components/MissingSplits.jsx";
+import { FactorView } from "../components/FactorView.jsx";
 import { MomentumMap } from "../components/MomentumMap.jsx";
 import { AllocationCharts } from "../components/AllocationCharts.jsx";
 import { PortfolioReview, DecisionJournal } from "../components/PortfolioReview.jsx";
@@ -273,7 +274,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       )}
 
       {openRows.length > 0 && <PortfolioAsk pf={pf} base={base} openRows={openRows} totals={t} perf={perf} hist={hist} bench={bench} />}
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "review", label: "Review" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "journal", label: "Decision journal" }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "charts", label: "Charts" }, { value: "compare", label: "Compare" }, { value: "everything", label: "All assets" }, { value: "talk", label: "Interviews" }, { value: "tm", label: "Time machine" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "review", label: "Review" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "factors", label: "Factors" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "journal", label: "Decision journal" }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "charts", label: "Charts" }, { value: "compare", label: "Compare" }, { value: "everything", label: "All assets" }, { value: "talk", label: "Interviews" }, { value: "tm", label: "Time machine" }]} />
 
       {["tx", "holdings"].includes(tab) && <MissingSplits pf={pf} put={put} labelOf={labelOf} />}
       {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} fxAt={fxAt} />}
@@ -285,6 +286,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       {(tab === "perf" || tab === "risk") && hist && !hist.dates.length && <Empty>No daily prices to work from yet. A portfolio whose first trade is newer than the last stored close shows figures after the next close.</Empty>}
       {tab === "perf" && hist?.dates.length > 0 && <Performance hist={hist} bench={bench} base={base} rows={rows} split={fxSplit} />}
       {tab === "risk" && hist?.dates.length > 0 && <Risk hist={hist} bench={bench} base={base} value={t.value} openRows={openRows} series={px?.series} />}
+      {tab === "factors" && txs.length > 0 && <FactorView openRows={openRows} />}
       {tab === "alloc" && txs.length > 0 && <Allocation openRows={openRows} base={base} />}
       {tab === "alloc" && txs.length > 0 && <MomentumMap openRows={openRows} />}
       {tab === "income" && txs.length > 0 && <Income txs={txs} ledger={ledger} base={base} ccyOf={ccyOf} fxAt={fxAt} cost={t.cost} labelOf={labelOf} />}

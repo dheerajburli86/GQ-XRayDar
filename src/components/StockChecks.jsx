@@ -12,6 +12,7 @@ import { SixPillars } from "./ScoreReads.jsx";
 import { LineChart } from "./FundSvg.jsx";
 import * as F from "../../engine/fundCharts.js";
 import { splitScores, scoreFromFlat } from "../../engine/scoring.js";
+import { Governance } from "./Governance.jsx";
 import { HealthScores, OwnershipTrend } from "./HealthScores.jsx";
 import { redFlags, redFlagSummary, healthSummary, flagScorecard } from "../../engine/redFlags.js";
 import { verdictCards } from "../../engine/verdict.js";
@@ -84,6 +85,7 @@ export function StockChecks({ sec }) {
           <div className="small muted" style={{ marginTop: 4 }}>A cross means "worth a closer look", never "avoid". A dash means the numbers needed are not in the data held. {india ? "India figures are the standalone CMIE Prowess statements." : ""}</div></>}
       </div>
       <SixPillars sec={sec} fs={data?.fs ?? null} />
+      {india && <Governance sec={sec} fs={data?.fs ?? null} filings={data?.filings ?? null} />}
       <HealthScores sec={sec} />
       {india && <OwnershipTrend sec={sec} holding={data?.holding} />}
       {out.totalReturn && <div className="card"><h4 style={{ margin: "0 0 4px" }}>Price Return Vs Total Return (Dividends Reinvested)</h4>
