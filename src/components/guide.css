@@ -52,12 +52,12 @@
 .g-hand.solo { position: fixed; z-index: 1600; pointer-events: none; } .g-hand-p { fill: #fff; stroke: #000; stroke-width: 1.6; stroke-linejoin: round; }
 .g-hand.tap svg { transform: scale(.82); transition: transform .12s; }
 .g-ripple { position: absolute; left: -15px; top: -15px; width: 36px; height: 36px; border-radius: 50%; border: 2px solid #22b35a; animation: g-ripple .6s ease-out forwards; } @keyframes g-ripple { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
-.g-card { position: absolute; width: min(calc(330px + 60px * var(--fs, 1)), calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; pointer-events: auto; background: #000; color: #fff; border: 1px solid #45454b; border-radius: 18px; padding: 14px 16px 14px; box-shadow: 0 24px 70px rgba(0, 0, 0, .55); transition: left .42s cubic-bezier(.3, .9, .3, 1), top .42s cubic-bezier(.3, .9, .3, 1); font-size: calc(14px * var(--fs, 1)); }
+.g-card { position: absolute; width: min(calc(260px + 140px * var(--fs, 1)), calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; pointer-events: auto; background: #000; color: #fff; border: 1px solid #45454b; border-radius: 18px; padding: 14px 16px 14px; box-shadow: 0 24px 70px rgba(0, 0, 0, .55); transition: left .42s cubic-bezier(.3, .9, .3, 1), top .42s cubic-bezier(.3, .9, .3, 1); font-size: calc(14px * var(--fs, 1)); }
 .g-card-top { display: flex; align-items: center; gap: 10px; } .g-card-name { flex: 1; min-width: 0; color: #a6a6ae; font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .g-count { color: #8d8d95; font-size: .9em; white-space: nowrap; }
 .g-bar { height: 3px; background: #2a2a2e; border-radius: 3px; margin: 11px 0 13px; overflow: hidden; } .g-bar i { display: block; height: 100%; background: #fff; transition: width .35s; }
 .g-title { display: block; font-family: var(--font-head); font-stretch: 114%; font-weight: 720; font-size: 1.28em; letter-spacing: -.02em; line-height: 1.18; }
 .g-card p { margin: 7px 0 0; line-height: 1.5; color: #d6d6db; } .g-card .g-miss { color: #f0a63a; font-size: .93em; }
-.g-btns { display: flex; align-items: center; gap: 8px; margin-top: 15px; } .g-btns.wrap { flex-wrap: wrap; }
+.g-btns { display: flex; align-items: center; gap: 8px; margin-top: 15px; flex-wrap: wrap; } .g-btns.wrap { flex-wrap: wrap; }
 .g-card .btn { background: transparent; color: #fff; border-color: #45454b; display: inline-flex; align-items: center; gap: 6px; } .g-card .btn:hover:not(:disabled) { border-color: #fff; }
 .g-card .g-next { background: #fff; color: #000; border-color: #fff; font-weight: 680; }
 .g-ico { background: none; border: 0; color: #8d8d95; cursor: pointer; padding: 6px; border-radius: 7px; display: inline-grid; place-items: center; } .g-ico:hover { color: #fff; background: #1d1d20; } .g-ico[aria-pressed="true"] { color: #fff; }
