@@ -139,3 +139,14 @@ test("Kite F&O OI in units is turned into contracts; prevClose after the close c
   // no previous OI at all: the change is unknown, not 0
   assert.equal(liveSummary(liveDay(u, quotes, new Map(), at)).ceChgOi, null);
 });
+
+test("a changed lot size still reads as units, and a session stored in units comes back in contracts", async () => {
+  const { oiUnitFactor, inContracts } = await import("../engine/deriv/kiteLive.js");
+  const mk = (f) => Array.from({ length: 100 }, (_, i) => ({ strike: i, oi: f(i), vol: 40, chgOi: -20 }));
+  const sensex = mk((i) => (i % 5 === 0 ? 10 * (2 * i + 1) : 20 * (i + 1))); // a fifth still in steps of the old lot of 10
+  assert.equal(oiUnitFactor(sensex, (o) => o.oi, 20), 20);
+  assert.equal(oiUnitFactor(mk((i) => i * 7 + 3), (o) => o.oi, 20), 1);
+  const d = inContracts({ lot: 20, futures: [], options: sensex });
+  assert.equal(d.options[1].oi, 2); assert.equal(d.options[1].vol, 2); assert.equal(d.options[1].chgOi, -1);
+  const same = { lot: 20, futures: [], options: mk((i) => i * 7 + 3) }; assert.equal(inContracts(same), same);
+});

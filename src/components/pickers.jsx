@@ -1,5 +1,5 @@
 import { inScope } from "../../engine/scope.js";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { FIELD, fieldValue } from "../../engine/fields.js";
 import { fmtField, signClass } from "../lib/format.js";
@@ -85,6 +85,7 @@ export function InstrumentPicker({ value, onChange, placeholder = "Search stock 
   const extras = useExtras(d.api);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const closing = useRef(0); // the list closes a moment after the box is left; coming straight back must keep it (and what is typed)
   const [cat, setCat] = usePersistent("ticker.category", "All");
   const results = useMemo(() => (q.trim() ? searchInstruments(d, extras, q, cat, { allowIndex: allowIndex && !secOnly, allowExtra: !secOnly, limit: q.trim().length <= 2 ? 60 : 25 }).filter((r) => !market || !r.country || r.country === market) : []), [q, d, extras, cat, allowIndex, secOnly, market]);
   return (
@@ -94,7 +95,7 @@ export function InstrumentPicker({ value, onChange, placeholder = "Search stock 
       </select>}
       <div className="cmd" style={{ maxWidth: width, minWidth: width }}>
         <span className="ico">⌕</span>
-        <input value={open ? q : value?.label || ""} placeholder={placeholder} onFocus={() => { setOpen(true); setQ(""); }} onBlur={() => setTimeout(() => setOpen(false), 150)} onChange={(e) => setQ(e.target.value)} style={{ paddingRight: 10 }}
+        <input value={open ? q : value?.label || ""} placeholder={placeholder} onFocus={() => { clearTimeout(closing.current); setOpen(true); setQ(""); }} onClick={() => { if (!open) { setQ(""); setOpen(true); } }} onBlur={() => { closing.current = setTimeout(() => setOpen(false), 150); }} onChange={(e) => { setOpen(true); setQ(e.target.value); }} style={{ paddingRight: 10 }}
           onKeyDown={(e) => { if (e.key === "Enter" && results[0]) { onChange(results[0]); setOpen(false); e.currentTarget.blur(); } }} />
         {open && results.length > 0 && (
           <div className="dropdown">

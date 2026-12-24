@@ -16,6 +16,7 @@ import WebSocket from "ws";
 import {
   KITE_DERIV_EXCHANGES, parseInstruments, groupUnderlyings, planStream, chunkTokens, parseTicks, quoteToTick, mergeQuote,
   tradeBetween, isBlock, findSweeps, liveDay, liveSummary, seriesPoint, unusualLive, istDate, istMinutes, splitUndKey,
+  inContracts,
 } from "../../engine/deriv/kiteLive.js";
 import { encodeDay, decodeDay } from "../../engine/deriv/codec.js";
 
@@ -126,7 +127,7 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
       for (const o of d.options || []) { const t = byKey.get(key(und, o.expiry, o.strike, o.cp)); if (!t) continue; if (o.oi != null && !prevOi.has(t)) prevOi.set(t, o.oi); if (px(o) && !prevPx.has(t)) prevPx.set(t, px(o)); }
     };
     const { rows } = await pool.query(`select distinct on (und) und, date::text date, kind, spot, lot, data from tas_deriv_snapshot where date < $1 order by und, date desc`, [today]);
-    for (const r of rows) take(r.und, decodeDay(r));
+    for (const r of rows) take(r.und, inContracts(decodeDay(r)));
     const nse = await pool.query(`select distinct on (und) und, date::text date, kind, spot, lot, data from tas_fo_chain where date < $1 order by und, date desc`, [today]).catch(() => ({ rows: [] }));
     for (const r of nse.rows) take(r.und, decodeDay(r));
     log(`[kite-deriv] previous-session OI for ${prevOi.size} contracts`);
@@ -474,7 +475,7 @@ export function createKiteDeriv({ pool, log = console.log, fetchImpl = fetch, cf
   async function snapshot(und, date) {
     const { rows } = await pool.query(`select und, date::text date, kind, spot, lot, data from tas_deriv_snapshot where und = $1 and date = $2`, [und, date]);
     if (!rows[0]) throw Object.assign(new Error("no stored session"), { status: 404 });
-    const d = decodeDay(rows[0]); const { exch } = splitUndKey(und);
+    const d = inContracts(decodeDay(rows[0])); const { exch } = splitUndKey(und);
     return { ...d, exch };
   }
   async function snapshotUnderlyings() { const { rows } = await pool.query(`select und, exch, kind, max(date)::text latest, count(*)::int sessions from tas_deriv_snapshot group by und, exch, kind order by und`); return rows; }

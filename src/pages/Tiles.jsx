@@ -344,7 +344,7 @@ export default function Tiles({ route }) {
           ))}
         </div>
       )}
-      <div className="small muted">Keys: D W M Q H Y change every tile's period · C adds a tile. ⤢ maximises a tile with all its RSI panes; Shift + ⤢ marks a tile, then ⤢ on another opens the two side by side (or use “Add beside” when one is open). {s.relative ? "Relative = the instrument divided by the comparison series, in one currency." : ""}</div>
+      <div className="small muted">Keys: D W M Q H Y change every tile's period · C adds a tile. The two-arrow button maximises a tile with all its RSI panes; Shift + that button marks a tile, then ⤢ on another opens the two side by side (or use “Add beside” when one is open). {s.relative ? "Relative = the instrument divided by the comparison series, in one currency." : ""}</div>
     </div>
   );
 }
@@ -450,7 +450,7 @@ function Tile({ r, i, relative: rel, benchChoice, mode, tf, onTf, studies, ownSt
           <TfPicker dark value={tf} onChange={onTf} />
           <a title={ownStudies ? "This tile has its own indicators: edit them" : "Add indicators to this tile only"} onClick={onStudies} style={ownStudies ? { color: "#22c55e", fontWeight: 700 } : undefined}>ƒ</a>
           <a title="Change instrument" onClick={onChange}><Ic n="pen" /></a>
-          <a title={maximised ? "Back to all tiles" : marked ? "Marked: click ⤢ on another tile to open both" : "Maximise (Shift + click marks it to open with another)"} onClick={onMax}>{maximised ? "⤡" : "⤢"}</a>
+          <a title={maximised ? "Back to all tiles" : marked ? "Marked: press this button on another tile to open both" : "Maximise (Shift + click marks it to open with another)"} onClick={onMax}>{maximised ? "⤡" : "⤢"}</a>
           <a title="Remove" onClick={onRemove}>✕</a>
         </span>
       </div>

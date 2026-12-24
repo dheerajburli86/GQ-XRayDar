@@ -65,7 +65,7 @@ seg:Side by side | - | Your layout | Put the halves side by side or one under th
 seg:1 chart | - | More than one chart | Two, three or four charts of the same stock side by side, each with its own candles.
 btn:Indicators | toggle | Add an indicator | Opens the list. Choose one, set it up, press Add to chart.
 chart | - | The chart | Scroll to zoom, drag to look back. The button at the top right saves it as a picture.
-.returns-strip || .stock-hero | - | How it has done | Returns over every period in one row.
+.returns-strip || .stock-hero || .page-head h1 | - | How it has done | Returns over every period in one row.
 tab:Financial analysis | click | The accounts | Profit and loss, balance sheet and cash flow.
 tab:Relative valuation | click | Its peers | Ratios of similar companies side by side.
 tab:Technical rating | click | The technical count | How many indicators lean up, down or neither.
@@ -448,7 +448,7 @@ seg:RSIMMA | - | Four screens in one | Switch between price strength and strengt
 seg:Daily | - | Change both candles | Pairs such as daily with weekly, or monthly with quarterly.
 btn:Averages only | toggle | Clear the clutter | Hides the price line and leaves the averages.
 btn:What-if price | toggle | Test a price | Type a price for tomorrow and see how every line would change. Nothing is saved to the data.
-btn:⤢ | - | Use the whole screen | Press Escape to come back.
+btn:Full screen | - | Use the whole screen | Press Escape to come back.
 @screens/RSCACC | screens/RSCACC/s:{id}
 in:Instrument | - | Pick the instrument | Or press C and type.
 .anl | point | Strength against a benchmark | Rising means the stock is beating it. Falling means it is lagging.

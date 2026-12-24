@@ -234,14 +234,23 @@ export function liveYearFrac(exch, expiry, nowMs = Date.now()) {
  */
 /**
  * Kite quotes F&O open interest and volume in UNITS (shares) on NSE / BSE F&O, while NSE's end-of-day chain and
- * the rest of engine/deriv work in CONTRACTS. Same rule as the bhavcopy parser: when >= 90% of an underlying's
- * non-zero values divide by the lot, they are units and are divided by the lot. Returns the divisor (lot or 1).
+ * the rest of engine/deriv work in CONTRACTS. When most of an underlying's non-zero
+ * values divide by the lot they are units. "Most" = half: a count of contracts divides by a lot of 20 one time in twenty, while
+ * after a change of lot size many contracts still hold OI in steps of the OLD lot (SENSEX, 24 Dec 2026: 81% divided by 20, so
+ * the former 90% rule left it in shares and showed changes of 9 crore). Small lots keep 90%. Returns the divisor (lot or 1).
  */
 export function oiUnitFactor(contracts, valueOf, lot) {
   if (!(lot > 1)) return 1;
   let n = 0, div = 0;
   for (const c of contracts) { const v = valueOf(c); if (v > 0) { n++; if (v % lot === 0) div++; } }
-  return n >= 5 && div / n >= 0.9 ? lot : 1;
+  return n >= 5 && div / n >= (lot >= 10 ? 0.5 : 0.9) ? lot : 1;
+}
+/** A stored session whose OI and volume were saved in units, in contracts. */
+export function inContracts(day) {
+  const all = [...(day.futures || []), ...(day.options || [])], f = oiUnitFactor(all, (o) => o.oi, day.lot);
+  if (f === 1) return day;
+  const d = (o) => ({ ...o, ...Object.fromEntries(["oi", "vol", "chgOi", "oiH", "oiL"].filter((k) => o[k] != null).map((k) => [k, o[k] / f])) });
+  return { ...day, futures: (day.futures || []).map(d), options: (day.options || []).map(d) };
 }
 
 /**

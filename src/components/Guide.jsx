@@ -347,6 +347,8 @@ function Player({ d, route, tour, prefs, setPrefs, onClose }) {
     }
     if (!mode) return undefined;
     touched.current = true;
+    // choosing "2 charts" opens another page, and "1 chart" there does not lead back to where we were: go back ourselves
+    if (/^seg:1 chart/.test(steps[i - 1]?.target || "") && !navMatches(startPage.split("?")[0], parseHash())) navigate(startPage);
     const opt = { act: s.act ? fill(s.act) : null, show: prefs.demo !== false || again > 0, solo, calm: calm(), sample: /name|title/i.test(s.target || "") ? "My first one" : stock?.symbol || "RELIANCE" };
     const on = { onBox: setBox, onHand: (h) => { setHand(h); if (h.tap) setTap((t) => t + 1); }, onState: (x, info) => setSt({ s: x, ...info }) };
     if (s.target?.startsWith("hm:")) return runInFrame({ ...opt, target: fill(s.target.slice(3)) }, on);

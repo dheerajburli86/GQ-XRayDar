@@ -132,7 +132,7 @@ export const PAGE_HELP = {
   workspace: P("Multi-chart workspace",
     "Several charts on one screen that move together.",
     "Useful when you want to watch a few related things at the same time, for example a stock, its sector and the market.",
-    "Add panels, choose what each shows and its time size. Zooming one moves the others. ⤢ makes one panel full screen."),
+    "Add panels, choose what each shows and its time size. Zooming one moves the others. The two-arrow button makes one panel full screen."),
   brp: P("Basket relative performance (BRP)",
     "Puts up to 30 stocks, ETFs or indices on one chart, all starting at 0% on the same day, so you see who went up most since then.",
     "Prices of different stocks are very different (₹50 vs ₹5,000). Starting everyone at 0% makes them fair to compare.",

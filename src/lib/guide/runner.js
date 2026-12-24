@@ -187,7 +187,12 @@ export function runStep({ el: el0 = null, find, act = null, show = true, solo = 
     if (on && state !== "done") set("you");
   })();
 
-  return () => { on = false; cancelAnimationFrame(raf); clearTimeout(hover); clearTimeout(typed); for (const [n, f] of L) document.removeEventListener(n, f, { capture: true }); void busy; };
+  return () => {
+    on = false; cancelAnimationFrame(raf); clearTimeout(hover); clearTimeout(typed);
+    const a = document.activeElement; if (kind === "type" && a && cur()?.contains(a)) a.blur(); // its list would lie over the next step
+    for (const [n, f] of L) document.removeEventListener(n, f, { capture: true });
+    void busy;
+  };
 }
 /** What the person is asked to do, in words. */
 export function askFor(kind, label, words, part) {
