@@ -168,6 +168,8 @@ export function createSupabaseApi(url, key) {
       return out;
     },
     async bars(id) {
+      // a house index has no price rows: its level series stands in, as a close-only line
+      if (String(id).startsWith("h:")) { const s = await api.indexSeries(String(id).slice(2)); const l = s ? s.level.map(Number) : []; return { time: s ? s.dates : [], open: l, high: l, low: l, close: l, volume: l.map(() => 0) }; }
       const rows = await all("price_history", "date,open,high,low,close,volume", (q) => q.eq("instrument_id", id).not("close", "is", null), "date");
       const b = { time: [], open: [], high: [], low: [], close: [], volume: [] };
       for (const r of rows) {

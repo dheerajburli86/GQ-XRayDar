@@ -50,6 +50,8 @@ export const MODEL_VERSIONS = {
   scanLibrary: "1.0 categories from field groups, live counts, combine ALL / ANY, rewind of replayable scans",
   strategies: "1.0 eight fixed entry / exit rules, next-close fills, costs both sides",
   subIndustryCommon: "1.0 one list of names over the three sources' labels",
+  filingLine: "1 label and value both have to match",
+  sectorKpis: "2 total assets from the file; raw material share for companies",
   orderAmount: "1.0 amount beside order-value words in the filed document",
   pillars: "1.0 six pillars from statements on fixed scales; momentum 0-100 from five equal parts",
   strikeScan: "1.0 end-of-day single-contract scans, nearest two expiries",

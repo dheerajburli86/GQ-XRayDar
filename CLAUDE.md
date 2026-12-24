@@ -1230,3 +1230,16 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - Alert kinds `intraday`, `raw`, `theme` are handled in their own blocks of `alerts.mjs` and left out of the template filter there and in `Alerts.jsx`; `settings.alertsHindi` translates the fixed wording (`engine/alertHindi.js`).
 - `engine/macroCalendar.js` holds official release dates by hand: add the next year's when RBI / MoSPI publish them.
 - Statement column labels come as "Sep 23" / "FY26": read them with `periodEnd` (engine/statementMoney.js).
+
+## Free sources and what stands on them (added 2026-12-25, unattended night run)
+
+- **`tas_free_job` / `tas_free_tick()`** (pg_cron `tas-free`, each minute) reads MoSPI (CPI, GDP, IIP), the OECD 10-year yield, NSE SAST Reg 29, insider trades and two Yahoo futures. The RBI repo list is by hand in `engine/indiaMacro.js`: add a line after each policy meeting.
+- **NSE insider trades moved in May 2026** (circular NSE/CML/2026/12): `corporates-pit` ends on 28 Apr 2026, `corporates-pit-gg` is the live list (one XML a filing). The loader is `20261225000400_tas_insider_xbrl.sql`, NOT APPLIED until the owner says yes; until then the insider tables stop in April and the page says so. Names of people are never stored, only their role.
+- **Calls**: `server/lib/callText.mjs` turns filed transcripts into text without AI (`tas_call_text`); companies file a PDF that links to the recording, so audio rarely plays in the page.
+- **Click a figure, see its line**: `engine/filingLine.js` needs label AND value to match in NSE's own web document; nothing is marked otherwise. India quarterly results only.
+- **Big banks' bad loans and capital are only in the STANDALONE filing**, which the result loader marks `skip`; `/api/results-kpis` reads it anyway. A filed 0 for a ratio means "left out".
+- `tas_revenue_mix` (US companies, FMP segments) feeds the look-through map and the sales-by-place fields. A company that gives no split is counted at home and named as such.
+- Options backtest: stored end-of-day chains, kept 250 sessions. Theme and material indices: `GQTHEME:*`, `GQMAT:*` in `tas_extra_series`; today's members, so the past looks better than it was.
+- Excel add-in: `public/excel/`, figures through `POST /v1/values`. Not yet opened in a real Excel.
+- **A new `cli/` file must be committed with the server change that imports it** (`git status` before pushing): on 25 Dec a missing one kept a deploy from starting.
+- Local end-to-end check: Postgres + PostgREST (GitHub release) + `AUTH_MODE=dev` + `VITE_DEV_EMAIL`, with samples copied from the live tables; stub the `cron` and `net` schemas first.

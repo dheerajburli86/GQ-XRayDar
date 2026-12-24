@@ -1,3 +1,4 @@
+import { filingLines, filingRows } from "../engine/filingLine.js";
 import { createCmots } from "./lib/cmots.mjs";
 import { createFeatures, seedFeatures } from "./lib/features.mjs";
 import { homeIndices } from "./lib/homeIndices.mjs";
@@ -648,13 +649,22 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const kpiCache = new Map();
   r.get("/api/results-kpis/:id", async (req, { id }) => {
     await auth.any(req); if (!UUID.test(id)) throw new HttpError(400, "not a company id");
-    const { rows } = await pool.query(`select qe::text qe, cons, kind, xbrl, (d->'b'->>'assets')::float8 assets from tas_result where instrument_id = $1 and (status = 'ok' and months = 3 or status = 'skip' and kind = 'BANKING' and not cons) and kind = any($2) and xbrl is not null order by cons, qe desc limit 40`, [id, KPI_KINDS]);
+    const { rows } = await pool.query(`select qe::text qe, cons, kind, xbrl, (d->'b'->>'assets')::float8 assets from tas_result where instrument_id = $1 and (status = 'ok' and months = 3 or status = 'skip' and kind = 'BANKING' and not cons) and kind = any($2) and xbrl is not null order by (cons = (kind = 'BANKING')), qe desc limit 40`, [id, KPI_KINDS]);
     // bad loans and capital are filed for the bank alone, so the standalone result is read when there is one
     const same = [...new Map(rows.filter((x) => x.cons === rows[0]?.cons).map((x) => [x.qe, x])).values()].slice(0, 9), out = [];
     let assets = null; for (const x of [...same].reverse()) { assets = x.assets || assets; x.useAssets = assets; } // the balance sheet comes twice a year; the quarter between uses the last one
     for (const x of same) { try { if (!kpiCache.has(x.xbrl)) { const p = filedBytes(x.xbrl, { fetchImpl, kind: "xml", maxBytes: 5e6 }).then((b) => b.toString("utf8")).then((t) => sectorKpis(t, x.kind, { assets: x.useAssets })); kpiCache.set(x.xbrl, p); p.catch(() => kpiCache.delete(x.xbrl)); if (kpiCache.size > 800) kpiCache.delete(kpiCache.keys().next().value); } out.push({ qe: x.qe, cons: x.cons, kind: x.kind, rows: await kpiCache.get(x.xbrl) }); } catch (e) { log(`[kpis] ${x.xbrl}: ${e.message}`); } }
     if (same.length && !out.length) throw new HttpError(502, "The exchange did not hand over the result files just now.");
     return { quarters: out };
+  });
+  const docCache = new Map();
+  r.get("/api/filing-lines/:id", async (req, { id }, url) => {
+    await auth.any(req); const qe = q(url, "qe", ""); if (!UUID.test(id) || !/^\d{4}-\d\d-\d\d$/.test(qe)) throw new HttpError(400, "not a result");
+    const { rows: [x] } = await pool.query("select doc, d->'q' q from tas_result where instrument_id = $1 and qe = $2 and cons = $3 and status = 'ok' order by at desc limit 1", [id, qe, q(url, "cons", "0") === "1"]);
+    if (!x?.doc || !/\.html?$/i.test(x.doc)) throw new HttpError(404, "This result was filed as a scan, so its lines cannot be marked.");
+    if (!docCache.has(x.doc)) { const p = filedBytes(x.doc, { fetchImpl, kind: "html", maxBytes: 8e6 }).then((b) => filingRows(b.toString("utf8"))); docCache.set(x.doc, p); p.catch(() => docCache.delete(x.doc)); if (docCache.size > 60) docCache.delete(docCache.keys().next().value); }
+    const doc = await docCache.get(x.doc).catch((e) => { log(`[filing-lines] ${x.doc}: ${e.message}`); throw new HttpError(502, "The exchange did not hand over the document just now."); });
+    return { unit: doc.unit, rows: doc.rows, lines: filingLines(doc, x.q || {}) };
   });
   // two funds side by side, and the funds that hold a stock. Indian baskets come without weights, so those are estimated from company size
   const fundHoldings = async (sym) => {

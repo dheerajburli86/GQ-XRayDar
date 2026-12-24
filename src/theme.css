@@ -300,3 +300,5 @@ body.g-touring .help-pop { display: none; }
   .lbl-ctl select, select { max-width: 100%; min-width: 0; }
   .cl-tools.shut > :not(.m-only) { display: none !important; }
 }
+.src-num { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.src-num:hover, .src-num:focus-visible { text-decoration-style: solid; }
