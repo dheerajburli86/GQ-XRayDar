@@ -46,7 +46,7 @@ export function fromProwess(tables) {
   if (!tables) return null;
   const pa = tables.pnl_annual, ba = tables.balance_sheet, ca = tables.cash_flow, pq = tables.pnl_quarterly;
   const cols = (t) => (t?.columns || []).map((c) => labelToDate(c) || c);
-  const annualCols = [...new Set([...cols(pa), ...cols(ba), ...cols(ca)])].sort();
+  const annualCols = [...new Set([...cols(pa), ...cols(ba), ...cols(ca)])].filter((c) => /^\d{4}-/.test(c)).sort(); // full years only: the "TTM" column sorted last and emptied every "latest year" figure of Indian stocks
   const pick = (t, names) => { const r = rowOf(t, names); if (!r) return annualCols.map(() => null); const c = cols(t); return annualCols.map((d) => { const i = c.indexOf(d); return i < 0 ? null : r[i]; }); };
   const abs = (a) => a.map((v) => (v == null ? null : Math.abs(v)));
   const a = {

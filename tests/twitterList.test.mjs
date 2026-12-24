@@ -7,7 +7,7 @@ import { marketMood, industryMap } from "../engine/marketPicture.js";
 import { holderGroup, stakeChange, latestStakes } from "../engine/holders.js";
 import { cleanAsset, valueAssets, byClass } from "../engine/otherAssets.js";
 import { compareLines, commonWindow } from "../engine/compareLines.js";
-import { cagrOver } from "../engine/fundCharts.js";
+import { cagrOver, fromProwess, qualityGrade } from "../engine/fundCharts.js";
 import { createInterviews } from "../server/lib/interviews.mjs";
 import { createSupplyChain } from "../server/lib/supplyChain.mjs";
 import { filedText, isFiledUrl } from "../server/lib/filedDoc.mjs";
@@ -101,4 +101,10 @@ test("a supply map stores what the filing names, links listed companies, and is 
   assert.deepEqual(await sc.build("a"), { started: true }); await fin; await new Promise((r) => setTimeout(r, 5));
   assert.equal(ins.length, 1); assert.equal(ins[0][4], "b"); assert.equal(ins[0][5], "confirmed"); assert.equal(run.status, "ok"); assert.deepEqual(await sc.build("a"), { started: false, fresh: true });
   await assert.rejects(sc.build("zz"), /no such stock/);
+});
+
+test("Indian statements: the TTM column is not taken for the latest year", () => {
+  const columns = ["FY21", "FY22", "FY23", "FY24", "FY25", "FY26"], row = (label, v) => ({ label, values: v });
+  const fs = fromProwess({ pnl_annual: { columns: [...columns, "TTM"], rows: [row("Sales", ["100", "110", "120", "140", "150", "1,610", "2,000"]), row("Net Profit", ["10", "11", "12", "14", "15", "20", "25"])] }, balance_sheet: { columns, rows: [row("Shareholders' funds", ["50", "55", "60", "70", "80", "100"]), row("Borrowings", ["0", "0", "0", "0", "0", "10"])] } });
+  assert.equal(fs.annual.periods.at(-1), "2026-03-31"); assert.ok(Math.abs(cagrOver(fs, "revenue", 5) - 74.3) < 0.1); assert.equal(qualityGrade(fs).parts[0].raw, 20);
 });

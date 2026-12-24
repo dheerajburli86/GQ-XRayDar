@@ -50,8 +50,8 @@ end $$;
 
 -- the newest filing of each company against the one before it: new above 1%, raised, cut, gone (below 1% or sold)
 create or replace function public.tas_holder_changes(p_min float8 default 0.25) returns json language sql stable security definer set search_path = public as $$
-  with f as (select symbol, d, instrument_id, name cname, row_number() over (partition by symbol order by d desc) rn from tas_shp_file where status = 'ok'),
-  a as (select n.symbol, n.d, p.d pd, n.instrument_id, n.cname from f n join f p on p.symbol = n.symbol and p.rn = 2 where n.rn = 1),
+  with f as (select symbol, d, instrument_id, name cname, status, row_number() over (partition by symbol order by d desc) rn from tas_shp_file),
+  a as (select n.symbol, n.d, p.d pd, n.instrument_id, n.cname from f n join f p on p.symbol = n.symbol and p.rn = 2 and p.status = 'ok' where n.rn = 1 and n.status = 'ok'),
   j as (select a.symbol, a.cname, a.instrument_id, a.d, a.pd, coalesce(x.name, y.name) h, coalesce(x.kind, y.kind) kind, x.pct, y.pct prev
     from a join lateral (select nk from tas_holder where symbol = a.symbol and d in (a.d, a.pd) and not promoter group by nk) k on true
     left join tas_holder x on x.symbol = a.symbol and x.d = a.d and x.nk = k.nk and not x.promoter left join tas_holder y on y.symbol = a.symbol and y.d = a.pd and y.nk = k.nk and not y.promoter)
