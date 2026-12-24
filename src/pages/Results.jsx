@@ -144,9 +144,9 @@ function Calendar() {
   if (error) return <Empty>The calendar could not be loaded. Please try again.</Empty>;
   if (loading && !data) return <Loading what="calendar" />;
   const list = rows.filter((r) => flt.pass(r, r.id) && (kind === "all" || (kind === "Results" ? r.cat === "Results" : kind === "ex" ? !r.board : r.board && r.cat !== "Results")));
-  const den = earningsDensity(rows.filter((r) => r.cat === "Results" && flt.pass(r, r.id)).map((r) => r.d), ist(), 8);
+  const den = earningsDensity(rows.filter((r) => r.cat === "Results" && flt.pass(r, r.id)).map((r) => r.d), ist(), 8, 7);
   return (<div className="stack">
-    <div className="card"><HeatGrid title="How many Indian companies report, next 8 weeks" cols={["Mon", "Tue", "Wed", "Thu", "Fri"]} rows={den.grid.map((g) => ({ label: `Week of ${g.week.slice(8)}/${g.week.slice(5, 7)}`, cells: g.days.map((v, i) => ({ v, text: v || "", title: `${g.dates[i]}: ${v} companies` })) }))} note="Announced dates, plus our own estimates from last year's date where a company has not announced one yet. Follows the filters below." /></div>
+    <div className="card"><HeatGrid title="How many Indian companies report, next 8 weeks" cols={["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]} rows={den.grid.map((g) => ({ label: `Week of ${g.week.slice(8)}/${g.week.slice(5, 7)}`, cells: g.days.map((v, i) => ({ v, text: v || "", title: `${g.dates[i]}: ${v} companies` })) }))} note="Announced dates, plus our own estimates from last year's date where a company has not announced one yet. Follows the filters below." /></div>
     <DataTable title="What Is Coming" exportName="india_calendar" tableId="results-cal" rows={list} rowKey={(r) => r.key} pageSize={100} initialSort={{ key: "d", dir: "asc" }}
       toolbar={<><Seg value={kind} onChange={setKind} options={[{ value: "Results", label: "Results" }, { value: "board", label: "Other board meetings" }, { value: "ex", label: "Ex-dates" }, { value: "all", label: "All" }]} />{flt.bar}</>}
       columns={[

@@ -44,7 +44,7 @@ function FilingList({ mode }) {
   const cats = mode === "special" ? SPECIAL : [...SPECIAL, ...OTHER];
   const { data, loading, error } = useAsync(() => (d.api.filings ? d.api.filings({ since: ago(days), cats: cat ? [cat] : mode === "special" ? SPECIAL : mode === "capex" ? ["Business update", "Acquisition", "Investor meet / press", "Other"] : null, ids: mode === "mine" ? ids : null }) : []), [d.api, days, cat, mode, mode === "mine" ? ids.join() : ""]);
   const t = q.trim().toLowerCase();
-  const read = useMemo(() => (data || []).filter((r) => mode !== "capex" || isCapex(`${r.topic || ""} ${r.text}`)).map((r) => { const cap = d.secById.get(r.instrument_id)?.capLocal; const x = impactOf(r, cap ? cap / 1e7 : null); return { ...r, cat: x.cat, imp: x }; }), [data, mode, d.secById]);
+  const read = useMemo(() => (data || []).filter((r) => mode !== "capex" || isCapex(r.text)).map((r) => { const cap = d.secById.get(r.instrument_id)?.capLocal; const x = impactOf(r, cap ? cap / 1e7 : null); return { ...r, cat: x.cat, imp: x }; }), [data, mode, d.secById]);
   const rows = read.filter((r) => (!imp || r.imp.level === imp) && (!t || `${r.symbol} ${r.name} ${r.text}`.toLowerCase().includes(t)));
   if (mode === "mine" && !ids.length) return <Empty>No Indian stocks on your watchlists yet. Add some on the Watchlists page and their filings will show here.</Empty>;
   if (error) return <Empty>Filings could not be loaded. Please try again.</Empty>;

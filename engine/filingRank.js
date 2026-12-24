@@ -13,7 +13,7 @@ export function rupeesIn(text = "") {
   }
   return best == null ? null : Math.round(best * 100) / 100;
 }
-export const isCapex = (text = "") => /\bcapex\b|capital expenditure|capacity (?:addition|expansion|enhancement)|(?:expansion|addition|enhancement) of (?:\w+ ){0,3}capacity|green.?field|brown.?field|new (?:manufacturing )?(?:plant|factory|facility|unit)\b|commencement of (?:commercial )?(?:production|operations)|commercial production/i.test(text);
+export const isCapex = (text = "") => /\bcapex\b|capital expenditure|additional (?:\w+ ){0,2}capacity|commissioning of|capacity (?:addition|expansion|enhancement)|(?:expansion|addition|enhancement) of (?:\w+ ){0,3}capacity|green.?field|brown.?field|new (?:manufacturing )?(?:plant|factory|facility|unit)\b|commencement of (?:commercial )?(?:production|operations)|commercial production/i.test(text);
 const AUTHORITY = /adjudicat|(?:assessment|demand|penalty|tax|gst) order|show.?cause|order[^.]{0,50}\b(?:tribunal|high court|supreme court|commissioner)\b/i;
 /** An "order" from a tax office or a court is not an order won. */
 export const kindOfFiling = (r) => (r.cat === "Order won" && AUTHORITY.test(r.text || "") && !/letter of (?:award|acceptance|intent)|purchase order|work order|bagg/i.test(r.text || "") ? "Risk / legal" : r.cat);

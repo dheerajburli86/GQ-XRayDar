@@ -312,12 +312,12 @@ export function weeklyCorr(timeA, closeA, timeB, closeB, weeks = 156) {
 }
 
 /** earnings dates -> rows of weeks, columns Mon..Fri (counts), for an 8-week density heatmap starting at `from`. */
-export function earningsDensity(dates, from, weeks = 8) {
+export function earningsDensity(dates, from, weeks = 8, week = 5) { // week = 7 keeps weekends (Indian boards meet on Saturdays too)
   const start = new Date(from + "T00:00:00Z"); start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
-  const grid = Array.from({ length: weeks }, (_, w) => ({ week: new Date(start.getTime() + w * 7 * 864e5).toISOString().slice(0, 10), days: [0, 0, 0, 0, 0], dates: [null, null, null, null, null] }));
+  const grid = Array.from({ length: weeks }, (_, w) => ({ week: new Date(start.getTime() + w * 7 * 864e5).toISOString().slice(0, 10), days: Array(week).fill(0), dates: Array(week).fill(null) }));
   let total = 0;
   for (const s of dates) {
-    const d = new Date(String(s).slice(0, 10) + "T00:00:00Z"); const dow = (d.getUTCDay() + 6) % 7; if (dow > 4) continue;
+    const d = new Date(String(s).slice(0, 10) + "T00:00:00Z"); const dow = (d.getUTCDay() + 6) % 7; if (dow >= week) continue;
     const w = Math.floor((d.getTime() - start.getTime()) / (7 * 864e5)); if (w < 0 || w >= weeks) continue;
     grid[w].days[dow]++; total++;
   }

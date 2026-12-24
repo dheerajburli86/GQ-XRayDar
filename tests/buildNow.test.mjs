@@ -8,6 +8,7 @@ import { MORE_SCANS, packScreen, unpackScreen } from "../engine/scanMore.js";
 import { LIST_PRESETS } from "../engine/indicatorCatalog.js";
 import { FIELD, OPS } from "../engine/fields.js";
 import { rollingReturns, goalPlan } from "../engine/mutualFunds.js";
+import { earningsDensity } from "../engine/fundCharts.js";
 import { redFlags, healthSummary } from "../engine/redFlags.js";
 
 const t = { columns: ["FY24", "FY25", "TTM"], rows: [{ label: "Sales", values: ["1,000", "1,200", "1,300"] }, { label: "Expenses", values: ["800", "900", null] }, { label: "OPM %", values: ["20%", "25%", "26%"] }, { label: "Net Profit", values: ["-50", "50", "60"] }] };
@@ -30,7 +31,7 @@ test("impact is about size and rarity; a tax order is not an order won", () => {
   assert.equal(kindOfFiling({ cat: "Order won", text: "SHREE CEMENT LIMITED has informed the Exchange about Company has received GST Demand Order from the Deputy Commissioner" }), "Risk / legal");
   assert.equal(kindOfFiling({ cat: "Order won", text: "Letter of Award from Ministry of External Affairs" }), "Order won");
   assert.equal(impactOf({ cat: "Other", text: "there is no default on interest" }).level, "Low"); assert.equal(impactOf({ cat: "Other", text: "Company defaulted on its loan" }).level, "High");
-  assert.ok(isCapex("about Capacity addition")); assert.ok(isCapex("setting up a greenfield plant")); assert.ok(!isCapex("Intimation of board meeting"));
+  assert.ok(isCapex("about commissioning of additional capacity")); assert.ok(!isCapex("achievement of CMMI Maturity Level 3 (ML3) Appraisal")); assert.ok(isCapex("about Capacity addition")); assert.ok(isCapex("setting up a greenfield plant")); assert.ok(!isCapex("Intimation of board meeting"));
 });
 test("a sector adds up the same companies this year and last", () => {
   const row = (symbol, s, pat, patY, revenue, revY, qe = "2026-09-30") => ({ symbol, s, qe, card: { pat, patY, revenue, revY } });
@@ -65,4 +66,7 @@ test("the added checks, and the two plain lists", () => {
   for (const k of ["cover", "debtJump", "sales", "margin"]) assert.equal(of(l, k), "flag", k);
   const b = redFlags({ fs: { lender: true, annual: { periods: P, m } } }); for (const k of ["cover", "debtJump", "margin"]) assert.equal(of(b, k), "na", k);
   assert.equal(l.length, 10); const h = healthSummary(l); assert.equal(h.good.length + h.look.length, l.filter((x) => x.status !== "na").length);
+});
+test("the results grid can keep Saturdays", () => {
+  const d = ["2026-12-26", "2026-12-28"]; assert.equal(earningsDensity(d, "2026-12-24").total, 1); const g = earningsDensity(d, "2026-12-24", 8, 7); assert.equal(g.total, 2); assert.equal(g.grid[0].days[5], 1); assert.equal(g.grid[0].dates[6], "2026-12-27");
 });
