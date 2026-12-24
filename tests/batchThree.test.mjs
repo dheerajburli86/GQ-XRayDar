@@ -31,3 +31,7 @@ test("auditor, board and manager changes are read from the filing's topic", () =
   assert.equal(peopleSummary([{ symbol: "A", move: "Left", kind: "Director", at: "1" }, { symbol: "B", move: "Changed", kind: "Auditor", at: "1" }]).length, 1);
   assert.ok(THEMES.length > 15 && GROUPS.every((g) => g.symbols.length > 1));
 });
+test("statement column labels of every shape give the period's last day", () => {
+  assert.equal(periodEnd("Sep 23"), "2023-09-30"); assert.equal(periodEnd("FY26"), "2026-03-31"); assert.equal(periodEnd("Mar 2026 (15m)"), "2026-03-31");
+  assert.equal(periodEnd("Jun 26†"), "2026-06-30"); assert.equal(periodEnd("TTM"), null);
+});

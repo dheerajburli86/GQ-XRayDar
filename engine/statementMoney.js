@@ -1,7 +1,13 @@
 // India statements shown in dollars, and a person's own choice of lines. Cells are the formatted strings of engine/prowessFinancials.js. Pure.
 const MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
-/** "Mar 2026", "Mar 2026 (15m)", "Sep 2026†" -> 2026-03-31 (month end), else null. */
-export function periodEnd(label) { const m = String(label).match(/([A-Z][a-z]{2})[a-z]*[\s-]+(\d{4})/); if (!m || !MON[m[1]]) return null; return new Date(Date.UTC(+m[2], MON[m[1]], 0)).toISOString().slice(0, 10); }
+/** "Mar 2026", "Sep 23", "Mar 2026 (15m)", "FY26" (year ending March) -> the period's last day, else null ("TTM" has no single day). */
+export function periodEnd(label) {
+  const t = String(label), fy = t.match(/^FY\s?(\d{2}|\d{4})(?!\d)/), m = t.match(/([A-Z][a-z]{2})[a-z]*[\s'-]+(\d{4}|\d{2})(?!\d)/);
+  const y = (v) => (v.length === 2 ? 2000 + +v : +v);
+  if (fy) return `${y(fy[1])}-03-31`;
+  if (!m || !MON[m[1]]) return null;
+  return new Date(Date.UTC(y(m[2]), MON[m[1]], 0)).toISOString().slice(0, 10);
+}
 const toNum = (s) => { if (s == null || s === "") return null; const t = String(s).replace(/,/g, "").replace(/[*†‡]/g, "").trim(); return /^-?\d+(\.\d+)?$/.test(t) ? +t : null; };
 /** Rate on or before a date from {dates, rate} (USD for one rupee). */
 export function rateOn(fx, date) { if (!fx?.dates?.length || !date) return null; let lo = 0, hi = fx.dates.length - 1, at = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (fx.dates[m] <= date) { at = m; lo = m + 1; } else hi = m - 1; } return at >= 0 ? fx.rate[at] : null; }
