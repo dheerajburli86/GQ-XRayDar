@@ -4,10 +4,12 @@ export const INTERVIEWS_VERSION = "1.0";
 export const TONES = ["Positive", "Mixed", "Negative"];
 
 const ROLE = /\b(MD|CEO|CFO|COO|CMD|Jt\.? ?MD|chair(?:man|person|woman)|(?:co-?)?founders?|promoters?|managing director|whole[- ]time director|executive director|(?:top )?management|president)\b/;
-const TALK = /\b(interview|exclusive|in conversation|one[- ]on[- ]one|speaks? (?:to|with|exclusively)|talks? to|tells|explains?|on (?:its |the )?(?:Q[1-4]|FY\d\d|growth|outlook|guidance|order ?book|margins?|expansion|demerger|results|capex|demand|earnings))\b/i;
+// Hindi: "... se" (with), "ne bataya" (told), "baatcheet" (conversation), "kya bole" (what he said)
+const HINDI = /(से\s|से$|बताय|बातचीत|बोले|साथ|जानें|जानिए)/;
+const TALK = /\b(interview|exclusive|in conversation|one[- ]on[- ]one|speaks? (?:to|with|exclusively)|talks? to|tells|explains?|says|said|reveals|outlines|discusses|on (?:its |the )?(?:Q[1-4]|FY\d\d|growth|outlook|guidance|order ?book|margins?|expansion|demerger|results|capex|demand|earnings))\b/i;
 const NOT = /\b(live|breaking|headlines|bulletin|stocks? to (?:buy|watch)|top \d+|brokerage|target price|technical (?:view|call))\b/i;
 /** Does a clip's title read like management talking? */
-export const isInterviewTitle = (t) => { const s = String(t || ""); return !NOT.test(s) && (ROLE.test(s) || /\b(chairman|founder|managing director|management)\b/i.test(s) || /\b(interview|exclusive|in conversation)\b/i.test(s)) && (ROLE.test(s) || TALK.test(s)); };
+export const isInterviewTitle = (t) => { const s = String(t || ""); return !NOT.test(s) && (ROLE.test(s) || /\b(chairman|founder|managing director|management)\b/i.test(s) || /\b(interview|exclusive|in conversation)\b/i.test(s)) && (TALK.test(s) || HINDI.test(s)); };
 
 const TAIL = new Set(["LIMITED", "LTD", "INC", "INCORPORATED", "CORP", "CORPORATION", "COMPANY", "CO", "PLC", "THE", "HOLDINGS", "HOLDING", "GROUP", "INDIA", "SA", "NV", "AG", "CLASS", "COMMON", "STOCK", "SHARES", "ORDINARY", "A", "B"]);
 // one-word names that are ordinary words, or words shared by many companies: never enough by themselves
@@ -22,11 +24,12 @@ export function coreName(name) {
 }
 /** secs -> (title) => matched securities. Two or more name words must appear in order; a one-word name must be capitalised, unique and not an ordinary word. */
 export function companyMatcher(secs) {
-  const byFirst = new Map(), n1 = new Map();
+  const byFirst = new Map(), n1 = new Map(), first = new Map(); // first: the only company whose name starts with that word
   for (const s of secs) {
     const c = coreName(s.name); if (!c.length || c.join("").length < 3) continue;
     if (c.length === 1) { if (c[0].length < 4 || COMMON.has(c[0]) || /^\d+$/.test(c[0])) continue; n1.set(c[0], (n1.get(c[0]) || 0) + 1); }
     else if (c.every((x) => COMMON.has(x))) continue;
+    if (c.length > 1) first.set(c[0], first.has(c[0]) ? null : s); else first.set(c[0], null);
     if (!byFirst.has(c[0])) byFirst.set(c[0], []); byFirst.get(c[0]).push({ s, c });
   }
   return (title) => {
@@ -36,6 +39,8 @@ export function companyMatcher(secs) {
       if (c.length === 1 && (n1.get(c[0]) > 1 || !/^[A-Z]/.test(raw[i]))) continue;
       hits.push({ s, i, len: c.length });
     }
+    // "Robinhood CEO ..." for Robinhood Markets: the first word alone, only when no other company starts with it and a job title follows
+    up.forEach((x, i) => { const s = first.get(x); if (s && x.length >= 5 && !COMMON.has(x) && /^[A-Z]/.test(raw[i]) && /^(CEO|CFO|COO|MD|CMD|Chairman|Chairperson|Founder|Management|Promoter)s?$/i.test(raw[i + 1] || "")) hits.push({ s, i, len: 1 }); });
     // "Tata Consumer Products" must not also match a shorter name inside it
     const keep = hits.filter((h) => !hits.some((o) => o !== h && o.len > h.len && o.i <= h.i && o.i + o.len >= h.i + h.len));
     return [...new Map(keep.map((h) => [h.s.id, h.s])).values()];

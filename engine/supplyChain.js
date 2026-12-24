@@ -2,7 +2,8 @@
 // the exchange, and the name was found in that document's text. "Possible" = named by a web page. Pure helpers.
 export const SUPPLY_VERSION = "1.0";
 const tidy = (s, n = 120) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-const key = (s) => tidy(s, 200).toUpperCase().replace(/&/g, " AND ").replace(/\b(PRIVATE|PVT|LIMITED|LTD|LLP|INC|CORP|CORPORATION|COMPANY|CO|PLC|M\/S|MESSRS|THE)\b\.?/g, " ").replace(/[^A-Z0-9]+/g, " ").trim();
+const bare = (s) => tidy(s, 200).replace(/\s*\([^)]*\)\s*/g, " "); // "Hindustan Aeronautics Limited (HAL)" is Hindustan Aeronautics
+const key = (s) => (bare(s).trim() || tidy(s, 200)).toUpperCase().replace(/&/g, " AND ").replace(/\b(PRIVATE|PVT|LIMITED|LTD|LLP|INC|CORP|CORPORATION|COMPANY|CO|PLC|M\/S|MESSRS|THE)\b\.?/g, " ").replace(/[^A-Z0-9]+/g, " ").trim();
 export const partyKey = key;
 const VAGUE = /^(a|an|one of|our|its|the|leading|major|reputed|various|existing|certain|undisclosed|confidential|domestic|international|overseas|private|public|government)\b.*\b(customers?|clients?|company|companies|entity|entities|enterprise|player|manufacturer|suppliers?|vendors?|oem|oems|firm)\b/i;
 const NAME = String.raw`((?:M\/s\.? ?)?(?:[A-Z][\w&.'’()-]*|of|and|for|the|&)(?: (?:[A-Z][\w&.'’()-]*|of|and|for|&)){0,9})`;
@@ -21,6 +22,10 @@ export function orderParties(text) {
 /** Is the name really in the document? At least the first two words of it (or its only word), in order. */
 export function namedIn(other, text) { const k = key(other).split(" ").filter(Boolean); if (!k.length) return false; const need = k.slice(0, Math.min(k.length, 3)).join(" "); return need.length >= 3 && ` ${key2(text)} `.includes(` ${need} `); }
 const key2 = (s) => String(s || "").toUpperCase().replace(/&/g, " AND ").replace(/[^A-Z0-9]+/g, " ");
+// talks, bids and hopes are not a customer yet
+const NOT_YET = /\b(in touch|in talks|discuss\w*|negotiat\w*|hop(?:e|ing)|expect\w*|bidd?(?:ing|s)?|likely|pipeline|target\w*|prospect\w*|exploring|approach(?:ed|ing)|would like|plan(?:s|ning)? to)\b/i;
+/** The quoted words must really be in the document (its first six words, in order). */
+const quoted = (q, text) => { const w = key2(q).trim().split(" ").slice(0, 6).join(" "); return w.length < 8 || ` ${key2(text)} `.includes(` ${w} `); };
 /** AI rows -> usable links. With `text` (a filed document) a link is Confirmed only when the name is in it; without it every link is Possible and needs its own web address. */
 export function cleanLinks(rows, { self = "", text = null, source = null, url = null, date = null } = {}) {
   const me = key(self), out = new Map();
@@ -28,7 +33,7 @@ export function cleanLinks(rows, { self = "", text = null, source = null, url = 
     const other = tidy(r?.other, 100), k = key(other), side = /^supp/i.test(r?.side) ? "supplier" : /^cust/i.test(r?.side) ? "customer" : null;
     if (!side || k.length < 3 || VAGUE.test(other) || (me && (k === me || me.startsWith(`${k} `) || k.startsWith(`${me} `)))) continue;
     let l;
-    if (text != null) { if (!namedIn(other, text)) continue; l = { status: "confirmed", source: tidy(source, 160), url, date }; }
+    if (text != null) { if (!namedIn(other, text) || (r.quote && (NOT_YET.test(r.quote) || !quoted(r.quote, text)))) continue; l = { status: "confirmed", source: tidy(source, 160), url, date }; }
     else { const u = String(r?.url || ""); if (!/^https:\/\/[^\s"'<>]+$/.test(u) || u.length > 600) continue; l = { status: "possible", source: tidy(r?.source, 160) || new URL(u).hostname, url: u, date: /^\d{4}-\d{2}-\d{2}$/.test(r?.date || "") ? r.date : null }; }
     const id = `${side}|${k}`; if (!out.has(id)) out.set(id, { side, other, what: tidy(r?.what, 200) || null, quote: tidy(r?.quote, 240) || null, ...l });
   }
@@ -36,8 +41,11 @@ export function cleanLinks(rows, { self = "", text = null, source = null, url = 
 }
 /** One line per other company and side: a confirmed link beats a possible one, the newest document first. */
 export function mergeLinks(links) {
+  // a short name used alone ("GRSE") joins the full name that carries it in brackets
+  const short = new Map(); for (const l of links) for (const m of String(l.other).matchAll(/\(([A-Z][A-Za-z&]{1,9})\)/g)) short.set(m[1].toUpperCase(), key(l.other));
+  const ids = new Map(); for (const l of links) if (l.otherId) ids.set(key(l.other), l.otherId);
   const by = new Map();
-  for (const l of links) { const k = `${l.side}|${l.otherId || key(l.other)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
+  for (const l of links) { const n = short.get(key(l.other)) || key(l.other), k = `${l.side}|${ids.get(n) || l.otherId || n}`; if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
   const rank = (l) => (l.status === "confirmed" ? 0 : 1);
   return [...by.values()].map((a) => { a.sort((x, y) => rank(x) - rank(y) || String(y.date || "").localeCompare(String(x.date || ""))); return { ...a[0], more: a.slice(1) }; }).sort((x, y) => rank(x) - rank(y) || String(y.date || "").localeCompare(String(x.date || "")));
 }

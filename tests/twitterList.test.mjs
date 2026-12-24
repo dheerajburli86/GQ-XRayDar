@@ -13,13 +13,14 @@ import { createSupplyChain } from "../server/lib/supplyChain.mjs";
 import { filedText, isFiledUrl } from "../server/lib/filedDoc.mjs";
 
 test("a clip is an interview only when management is talking", () => {
-  for (const t of ["Titan MD on Q3 outlook and demand", "Exclusive: Dixon Technologies management on new plant", "In conversation with Zomato CEO", "BEL Chairman explains order book"]) assert.ok(isInterviewTitle(t), t);
-  for (const t of ["Stocks to buy today: Titan, BEL", "Nifty falls 200 points", "LIVE: Markets open | CEO panel", "Titan shares jump 5%"]) assert.ok(!isInterviewTitle(t), t);
+  for (const t of ["Titan MD on Q3 outlook and demand", "Exclusive: Dixon Technologies management on new plant", "In conversation with Zomato CEO", "BEL Chairman explains order book", "Robinhood CEO Vlad Tenev says accounts are growing", "Hotel Polo Towers का ग्रोथ प्लान क्या है? CEO Deval Tibrewalla से जानें"]) assert.ok(isInterviewTitle(t), t);
+  for (const t of ["Stocks to buy today: Titan, BEL", "Nifty falls 200 points", "LIVE: Markets open | CEO panel", "Titan shares jump 5%", "Air India CEO resigns"]) assert.ok(!isInterviewTitle(t), t);
 });
 test("company names are matched as people say them, never on ordinary or shared words", () => {
-  const S = (id, name) => ({ id, name }), m = companyMatcher([S(1, "Titan Company Limited"), S(2, "Tata Consumer Products Limited"), S(3, "Tata Motors Limited"), S(4, "Page Industries Limited"), S(5, "Global Limited"), S(6, "Apollo Tyres Limited"), S(7, "Larsen & Toubro Limited")]);
+  const S = (id, name) => ({ id, name }), m = companyMatcher([S(1, "Titan Company Limited"), S(2, "Tata Consumer Products Limited"), S(3, "Tata Motors Limited"), S(4, "Page Industries Limited"), S(5, "Global Limited"), S(6, "Apollo Tyres Limited"), S(7, "Larsen & Toubro Limited"), S(8, "Robinhood Markets, Inc."), S(9, "Apollo Hospitals Enterprise Limited")]);
   const ids = (t) => m(t).map((x) => x.id);
   assert.deepEqual(ids("Titan MD on demand"), [1]); assert.deepEqual(ids("Tata Consumer Products CEO speaks"), [2]); assert.deepEqual(ids("Tata group chairman speaks"), []);
+  assert.deepEqual(ids("Robinhood CEO says so"), [8]); assert.deepEqual(ids("Robinhood app is down"), []); assert.deepEqual(ids("Tata CEO speaks"), []);
   assert.deepEqual(ids("titanic loss, says CEO"), []); assert.deepEqual(ids("Global CEO interview"), []); assert.deepEqual(ids("Apollo CEO interview"), []); assert.deepEqual(ids("Larsen & Toubro CFO on orders"), [7]);
 });
 test("call filings: transcript, recording or neither", () => {
@@ -39,6 +40,9 @@ test("supply links: Confirmed only when the filed document names the company", (
   assert.ok(namedIn("Bharat Electronics Ltd", doc)); assert.ok(!namedIn("Bharat Forge Ltd", doc));
   const c = cleanLinks([{ side: "customer", other: "Bharat Electronics Limited" }, { side: "customer", other: "Tesla Inc" }, { side: "customer", other: "a leading customer" }, { side: "supplier", other: "Acme Radars Limited" }], { self: "Acme Radars Limited", text: doc, source: "Order filing", url: "https://nsearchives.nseindia.com/a.pdf", date: "2026-12-01" });
   assert.deepEqual(c.map((x) => [x.other, x.status]), [["Bharat Electronics Limited", "confirmed"]]);
+  const talk = "We are in touch with Goa Shipyard for the next ship. We supplied radars to Cochin Shipyard Limited last year.";
+  assert.deepEqual(cleanLinks([{ side: "customer", other: "Goa Shipyard", quote: "We are in touch with Goa Shipyard" }, { side: "customer", other: "Cochin Shipyard Limited", quote: "We supplied radars to Cochin Shipyard" }, { side: "customer", other: "Cochin Shipyard", quote: "Cochin ordered ten more radars today" }], { text: talk, source: "s", url: "u" }).map((x) => x.other), ["Cochin Shipyard Limited"], "talks and invented quotes are not Confirmed");
+  assert.equal(mergeLinks([{ side: "customer", other: "GRSE", status: "confirmed" }, { side: "customer", other: "Garden Reach Shipbuilders & Engineers (GRSE)", status: "possible" }]).length, 1);
   const w = cleanLinks([{ side: "customer", other: "Bharat Electronics Ltd", url: "https://example.com/x" }, { side: "customer", other: "Tesla", url: "javascript:alert(1)" }, { side: "supplier", other: "Foo Metals" }]);
   assert.deepEqual(w.map((x) => x.status), ["possible"]);
   const m = mergeLinks([...w, ...c]); assert.equal(m.length, 1); assert.equal(m[0].status, "confirmed"); assert.equal(m[0].more.length, 1);
