@@ -54,6 +54,7 @@ import { createTts } from "./lib/tts.mjs";
 import { capGapReason } from "../engine/capGaps.js";
 import { buildFinancials } from "../engine/prowessFinancials.js";
 import { createBusinessText } from "./lib/businessText.mjs";
+import { createScoreHistory } from "./lib/scoreHistory.mjs";
 import { createComments } from "./lib/comments.mjs";
 import { createExtBots } from "./lib/extBots.mjs";
 import { runXasset } from "../cli/xassetJob.mjs";
@@ -605,6 +606,13 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/interviews", async (req) => { await auth.web(req); const b = await readJson(req, 50_000); return interviews.list({ days: b.days, ids: Array.isArray(b.ids) ? b.ids.map(String) : null }); });
   r.post("/api/interviews/read", async (req) => { const u = await auth.web(req); const b = await readJson(req, 2_000); aiReads.check(`iv:${u.id}`); return interviews.read(String(b.id || "")); });
   // ---- company search by business description, comments, own-stock corporate actions
+  const scoreHistory = createScoreHistory({ pool, data, log });
+  r.get("/api/score-history/:id", async (req, { id }) => { await auth.any(req); if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "not a company id"); return scoreHistory.get(id); });
+  r.get("/api/index-members", async (req, _p, url) => {
+    await auth.any(req); const file = url.searchParams.get("file");
+    if (!file) return { files: (await pool.query("select file, count(*)::int n, max(fetched_at)::date::text at from niftyindices_constituents group by 1 order by 1")).rows };
+    return { rows: (await pool.query("select symbol, isin, company, industry from niftyindices_constituents where file = $1 order by company", [file])).rows };
+  });
   const business = createBusinessText({ pool, log }), comments = createComments({ pool, community });
   r.post("/api/business-search", async (req) => { await auth.any(req); const b = await readJson(req, 5_000), words = (Array.isArray(b.words) ? b.words : [b.q]).map((x) => String(x || "").slice(0, 120)).filter(Boolean); if (!words.length) return { rows: [], searched: 0 }; return business.search(words, { market: ["India", "US"].includes(b.market) ? b.market : "", limit: Math.min(200, +b.limit || 60) }); });
   r.get("/api/comments", async (req, _, url) => comments.list(await auth.web(req), q(url, "topic", "")));
@@ -1259,6 +1267,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     timers.push(setInterval(guard("glocom-daily", () => glocomDaily.tick()), 10 * 60_000));
     // hourly news edition for the home page widget (made on the first check after each clock hour starts)
     timers.push(setInterval(guard("interviews", () => interviews.tick()), 10 * 60_000)); // a filed call shows within about ten minutes
+    timers.push(setInterval(guard("score-history", () => scoreHistory.tick()), 3600_000));
+    setTimeout(guard("score-history", () => scoreHistory.tick()), 200_000);
     timers.push(setInterval(guard("orders", () => orders.tick()), 5 * 60_000));
     setTimeout(guard("interviews", () => interviews.tick()), 180_000);
     timers.push(setInterval(guard("news", () => news.ensureEdition()), 5 * 60_000));

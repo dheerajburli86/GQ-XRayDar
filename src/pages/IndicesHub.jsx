@@ -2,6 +2,7 @@
 // level, returns, a chart, and how each is built (ⓘ). Weights of a GQ index open in the CW / EW hierarchy page, which
 // holds its point-in-time constituents. Exchange-index weights and rulebooks belong to their providers and are not
 // held here; the info card says so rather than inventing them.
+import { IndexMembers } from "../components/IndexMembers.jsx";
 import { useMemo, useState } from "react";
 import { isHidden } from "../lib/features.js";
 import { useData } from "../data/store.jsx";
@@ -29,12 +30,12 @@ const exInfo = (sec) => `${sec.name} is published by ${provider(sec)}. The level
 export default function IndicesHub({ route }) {
   const d = useData();
   const q = route.query;
-  const t = q.t === "gq" ? "gq" : "ex";
+  const t = q.t === "gq" ? "gq" : q.t === "members" ? "members" : "ex";
   return (
     <div className="stack">
       <PageHead title="Indices" sub="Exchange indices are published by the exchanges and index providers. GQ indices are our own, built from the stocks in this app by a stated method." />
-      <Tabs value={t} onChange={(v) => navigate("idx", { t: v })} tabs={[{ value: "ex", label: "Exchange indices" }, { value: "gq", label: "GQ indices" }]} />
-      {t === "ex" ? <ExchangeIndices d={d} q={q} /> : <GqIndices d={d} q={q} />}
+      <Tabs value={t} onChange={(v) => navigate("idx", { t: v })} tabs={[{ value: "ex", label: "Exchange indices" }, { value: "gq", label: "GQ indices" }, { value: "members", label: "Who is in an index" }]} />
+      {t === "members" ? <IndexMembers /> : t === "ex" ? <ExchangeIndices d={d} q={q} /> : <GqIndices d={d} q={q} />}
     </div>
   );
 }

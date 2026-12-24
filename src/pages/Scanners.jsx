@@ -11,6 +11,7 @@ import { ScopeFilter, ScopeNote, applyScope, idColumns, fieldColumn } from "../c
 import { FIELD, testCondition } from "../../engine/fields.js";
 import { CANDLE_PATTERNS } from "../../engine/candles.js";
 import { WW_TREND_LABEL } from "../../engine/weightWatcher.js";
+import { ActiveBreakouts } from "../components/ActiveBreakouts.jsx";
 import { usePersistent } from "../lib/storage.js";
 import { navigate } from "../lib/router.js";
 import { ConditionRow } from "./Screener.jsx";
@@ -140,6 +141,7 @@ export default function Scanners({ route }) {
       </div>
       {sc.scores ? <ScoreScans market={s.market === "India" ? "India" : s.market === "US" ? "United States" : null} /> : sc.movers ? <Movers rows={universe} /> : sc.sectors ? <SectorRank rows={universe} /> : sc.custom ? <Custom rows={universe} conds={s.custom || []} onChange={(custom) => set({ custom })} />
         : <Results scope={{ ...(s.scope || {}), ...(s.market === "India" ? { country: "India" } : s.market === "US" ? { country: "United States" } : {}) }} rows={universe} conds={mode.conds(tf)} sort={mode.sort(tf)} asc={mode.asc} cols={mode.cols(tf)} name={`${sc.label}_${mode.label}_${tf}`} />}
+      {!sc.scores && <ActiveBreakouts rows={universe} />}
     </div>
   );
 }
