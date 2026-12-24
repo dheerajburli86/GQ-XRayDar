@@ -1161,7 +1161,7 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - OAuth keeps nothing in the database: client id, request and code are HMAC-signed notes (key derived from `TA_API_SECRET`); the result is an ordinary `tas_api_token` row. Changing `TA_API_SECRET` makes AI apps register again; live connections keep working.
 - Outside members are refused unless `MCP_OUTSIDE=1` (broker / exchange / CMIE licence questions are open). No live-price tool, for the same reason. No write tools.
 - A local end-to-end run needs only Postgres 16 (`initdb`), `scripts/local-integration.mjs`, the later migrations and `node cli/run.mjs` (about 70 s); then call the tools over HTTP.
-- **Fixed 24 Dec 2026**: option / futures VOLUME was divided by the lot although NSE publishes it in contracts. `parseFoBhavcopy` now settles the unit from the futures' value traded; `FO_VERSION` 4 makes ta-server read the stored sessions again. The MCP tools still leave volume out: add it once the re-read has finished.
+- **Fixed 24 Dec 2026**: option / futures VOLUME was divided by the lot although NSE publishes it in contracts. `parseFoBhavcopy` now settles the unit from the futures' value traded; `FO_VERSION` 4 makes ta-server read the stored sessions again. The MCP option chain gives volume only for sessions read with version 4 or later.
 
 ## Guide by doing, resizable sections, opening page, feature list (added 2026-12-24, afternoon, owner)
 

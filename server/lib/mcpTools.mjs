@@ -190,11 +190,11 @@ export function createMcpTools({ pool, data, analysis, userdata, digests, news, 
     });
 
   // ------------------------------------------------------------------ futures and options (India)
-  tool("get_option_chain", "deriv", "Option chain (India)", "The option chain of an NSE stock or index at the last stored close: open interest, change in open interest, implied volatility and delta by strike, with put-call ratio, max pain and the strikes with the most open interest. End of day, not live.",
+  tool("get_option_chain", "deriv", "Option chain (India)", "The option chain of an NSE stock or index at the last stored close: volume, open interest, change in open interest, implied volatility and delta by strike, with put-call ratio, max pain and the strikes with the most open interest. End of day, not live.",
     obj({ underlying: S("NIFTY, BANKNIFTY or an F&O stock symbol"), expiry: S("Expiry date; default the nearest"), strikes: N("How many strikes around the price, at most 60", { default: 20 }) }, ["underlying"]),
     async ({ underlying, expiry, strikes }) => {
       const und = String(underlying).trim().toUpperCase();
-      const { rows } = await pool.query(`select *, date::text as day from tas_fo_chain where und = $1 order by date desc limit 1`, [und]);
+      const { rows } = await pool.query(`select c.*, c.date::text as day, (select (d.files->>'v')::int from tas_fo_day d where d.date = c.date) as v from tas_fo_chain c where c.und = $1 order by c.date desc limit 1`, [und]);
       if (!rows[0]) throw new HttpError(404, `no stored option chain for ${und}; it must be an NSE F&O symbol`);
       const ch = enrichChain(decodeDay({ ...rows[0], date: rows[0].day }));
       const live = ch.expiries.filter((e) => e.rows.length), ex = expiry ? live.find((e) => e.expiry === expiry) : live[0];
@@ -202,8 +202,9 @@ export function createMcpTools({ pool, data, analysis, userdata, digests, news, 
       const sum = (await pool.query(`select s from tas_fo_stats where und = $1 order by date desc limit 1`, [und])).rows[0]?.s || {};
       const k = clamp(strikes, 20, 2, 60), at = ex.rows.reduce((b, x, i) => (Math.abs(x.strike - ch.spot) < Math.abs(ex.rows[b].strike - ch.spot) ? i : b), 0), lo = Math.max(0, at - Math.floor(k / 2));
       const walls = oiWalls(ex, ch.spot);
-      const leg = (l) => (l ? { price: l.px, oi: l.oi, oi_change: l.chgOi, iv_pct: pctOf(l.iv), delta: r2(l.g?.delta) } : null);
-      return { underlying: und, date: ch.date, price: ch.spot, lot: ch.lot, expiry: ex.expiry, other_expiries: live.map((e) => e.expiry).filter((e) => e !== ex.expiry), put_call_ratio: r2(sum.pcrOi), max_pain: sum.maxPain ?? null, most_call_oi_above_price: walls.resistance, most_put_oi_below_price: walls.support, oi_unit: "contracts", rows: ex.rows.slice(lo, lo + k).map((x) => ({ strike: x.strike, call: leg(x.ce), put: leg(x.pe) })), note: "Prices and open interest are published by the exchange. Implied volatility and delta are calculated (Black-76)." };
+      const hasVol = rows[0].v >= 4; // sessions read before version 4 held volume divided by the lot
+      const leg = (l) => (l ? { price: l.px, ...(hasVol ? { volume: l.vol ?? null } : {}), oi: l.oi, oi_change: l.chgOi, iv_pct: pctOf(l.iv), delta: r2(l.g?.delta) } : null);
+      return { underlying: und, date: ch.date, price: ch.spot, lot: ch.lot, expiry: ex.expiry, other_expiries: live.map((e) => e.expiry).filter((e) => e !== ex.expiry), put_call_ratio: r2(sum.pcrOi), max_pain: sum.maxPain ?? null, most_call_oi_above_price: walls.resistance, most_put_oi_below_price: walls.support, unit: "volume and open interest in contracts", rows: ex.rows.slice(lo, lo + k).map((x) => ({ strike: x.strike, call: leg(x.ce), put: leg(x.pe) })), note: "Prices, volume and open interest are published by the exchange. Implied volatility and delta are calculated (Black-76)." };
     });
   tool("list_fo_underlyings", "deriv", "F&O summary (India)", "Every NSE futures and options underlying at the last close: put-call ratio, implied volatility and its rank, open interest and its change.",
     obj({ symbols: { type: "array", items: { type: "string" }, description: "Only these; leave out for all" } }),
