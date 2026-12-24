@@ -35,6 +35,7 @@ import { useExtras, searchInstruments } from "./lib/instruments.js";
 import { titleCase } from "./lib/titleCase.js";
 import { AgentPanel, openAgent } from "./components/AgentPanel.jsx";
 import { resolveTheme, watchSystemTheme } from "./lib/theme.js";
+import { PageFaq } from "./components/PageFaq.jsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { downloadPage } from "./lib/pagePicture.js";
 import { Ic } from "./components/Ic.jsx";
@@ -591,6 +592,7 @@ function Shell() {
               {route.page === "heatmap" ? null : waiting ? <Arriving d={d} /> : <Page route={route} key={route.page + (route.args[0] || "") + retryKey} />}
             </Suspense>
           </ErrorBoundary>
+          {ready && !["home", "heatmap", "screens", "tiles", "workspace", "chart", "learn"].includes(route.page) && <ErrorBoundary silent><PageFaq key={route.page} route={route} /></ErrorBoundary>}
         </div>
       </div>
       {ready && feat.agentTab && <ErrorBoundary silent><AgentPanel /></ErrorBoundary>}
