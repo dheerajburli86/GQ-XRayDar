@@ -26,3 +26,15 @@ test("sum of parts, IRR and a three-statement model that balances", () => {
   const m = threeStatement({ sales: 1000, cash: 100, debt: 200, assets: 500, wc: 150, equity: 500 }, { growth: 0.1, margin: 0.2, dep: 0.1, rate: 0.09, tax: 0.25, capex: 0.08, wcPct: 0.15, payout: 0.3, repay: 50 });
   assert.equal(m.length, 5); for (const y of m) assert.ok(Math.abs(y.check - m[0].check) < 1e-9 && Math.abs(y.check) < 1e-9);
 });
+import { intradayEvents, weekMove, touched, materialText } from "../engine/eventAlerts.js";
+import { hindiAlert } from "../engine/alertHindi.js";
+test("intraday, raw-material and Hindi alert wording", () => {
+  const bar = (c, h = c, l = c) => ({ open: c, high: h, low: l, close: c, volume: 100 });
+  const e = intradayEvents([bar(10, 11, 9), bar(10, 11, 9), bar(10, 11, 9), bar(10), bar(12)], { orbUp: true, vwapUp: true });
+  assert.deepEqual(e.map((x) => x.event), ["vwapUp", "orbUp"]);
+  assert.equal(intradayEvents([bar(1)], { orbUp: true }).length, 0);
+  const m = weekMove({ dates: ["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22"], close: [100, 1, 1, 1, 1, 110] }, "2026-12-23");
+  assert.ok(Math.abs(m.pct - 10) < 1e-9);
+  assert.match(materialText("Gold", m, touched([{ symbol: "TITAN", buys: ["GCUSD"], sells: [] }], "GCUSD")), /Gold rose 10.0% in a week. It is a cost for TITAN./);
+  assert.equal(hindiAlert("Stop hit (My list): Hit its stop 90: now 89 (live). Review it; nothing was sold."), "स्टॉप लगा (My list): स्टॉप 90 तक गिरा: अभी 89 (अभी का भाव). इसे देख लें; कुछ बेचा नहीं गया है।");
+});

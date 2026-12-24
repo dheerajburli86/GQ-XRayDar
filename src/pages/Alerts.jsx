@@ -31,6 +31,7 @@ import { useAsync } from "../lib/useAsync.js";
 import { ShareButton } from "../components/Share.jsx";
 import { WeinAlerts } from "../components/WeinAlerts.jsx";
 import { weinAlertCheck, weinRuleRows } from "../../engine/weinsteinAlerts.js";
+import { EventAlerts } from "../components/EventAlerts.jsx";
 import { WatchlistAlertsTab } from "../components/WatchlistAlerts.jsx";
 import { AlertBotsPanel } from "../components/AlertBots.jsx";
 import { RULE_HELP, TEMPLATE_HELP, DERIV_HELP, ALERT_TAB_HELP } from "../lib/help/alertHelp.js";
@@ -111,7 +112,7 @@ export default function Alerts({ route }) {
   const [tab, setTab] = useState(route.query.tab || "indicator");
   const acct = useAccount();
   const indicatorRules = rules.filter((r) => r.kind === "indicator");
-  const comboRules = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "drift" && r.kind !== "watchlist" && r.kind !== "deals");
+  const comboRules = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "drift" && r.kind !== "watchlist" && r.kind !== "deals" && !["intraday", "raw", "theme"].includes(r.kind));
   const wlRules = rules.filter((r) => r.kind === "watchlist" && r.enabled !== false);
   return (
     <div className="stack">
@@ -119,11 +120,12 @@ export default function Alerts({ route }) {
         {acct.serverOn && acct.me && <button className="btn sm" onClick={async () => { const paused = !acct.me.settings?.alertsPaused; await api("PATCH", "/api/settings", { alertsPaused: paused }); acct.refreshMe(); }}>{acct.me.settings?.alertsPaused ? "▶ Resume all alerts" : "⏸ Pause all alerts"}</button>}
         {tab === "combo" && <button className="btn sm" onClick={() => setRules([...rules, { id: uid(), name: "Custom rule", template: "custom", conditions: [{ field: "rscTurnUp_country_W", op: "is true" }], universe: {}, enabled: true }])}>+ Custom rule</button>}
       </PageHead>
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "indicator", label: `Indicator alerts (${indicatorRules.length})` }, { value: "combo", label: `Combination alerts (${comboRules.length})` }, { value: "watchlist", label: `Watchlist alerts (${wlRules.length})` }, { value: "deriv", label: "Derivatives alerts" }, { value: "inbox", label: `Inbox${unread ? ` (${unread})` : ""}` }, { value: "telegram", label: "Telegram & summaries" }, { value: "card", label: "Report card" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "indicator", label: `Indicator alerts (${indicatorRules.length})` }, { value: "events", label: "Intraday, materials and themes" }, { value: "combo", label: `Combination alerts (${comboRules.length})` }, { value: "watchlist", label: `Watchlist alerts (${wlRules.length})` }, { value: "deriv", label: "Derivatives alerts" }, { value: "inbox", label: `Inbox${unread ? ` (${unread})` : ""}` }, { value: "telegram", label: "Telegram & summaries" }, { value: "card", label: "Report card" }]} />
       {ALERT_TAB_HELP[tab] && <div className="note alert-tab-help" role="note">ⓘ {ALERT_TAB_HELP[tab]} <span className="muted">Hover any alert to see what it means.</span></div>}
       {tab === "indicator" && <IndicatorAlerts rules={indicatorRules} all={rules} setRules={setRules} wls={wls} />}
       {tab === "telegram" && <><TelegramPanel /><AlertBotsPanel /></>}
       {tab === "watchlist" && <><AlertBotsPanel only="watch" /><WatchlistAlertsTab wls={wls} /></>}
+      {tab === "events" && <EventAlerts rules={rules} setRules={setRules} wls={wls} />}
       {tab === "deriv" && <DerivAlerts />}
       {tab === "card" && <CardTab wls={wls} rules={indicatorRules} />}
       {tab === "combo" && <div className="grid g2">
@@ -307,6 +309,7 @@ function TelegramPanel() {
             : <div className="small muted">This browser cannot show push notifications.</div>
         ) : <div className="small muted">Push is not configured on the server (VAPID keys); Telegram still works.</div>}
         <h3 style={{ margin: "8px 0 0" }}>Email and webhook</h3>
+        <Check checked={!!me.settings?.alertsHindi} onChange={(v) => setting("alertsHindi", v)}><b>हिन्दी</b> send my Telegram, push and email alerts in Hindi</Check>
         <Check checked={!!me.settings?.emailAlerts} onChange={(v) => setting("emailAlerts", v)}><b>Email</b> high-priority alerts to {me.email}{!me.emailChannel && <span className="muted"> (email is not configured on the server yet: RESEND_API_KEY)</span>}</Check>
         <WebhookField value={me.settings?.webhookUrl || ""} signed={me.webhookSigned} onSave={(v) => act(async () => { await api("PATCH", "/api/settings", { webhookUrl: v }); return v ? "Webhook saved." : "Webhook removed."; })} />
       </div>

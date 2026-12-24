@@ -137,7 +137,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const audit = createAudit(pool, log);
   const tokens = createTokens(pool);
   const channels = createChannels(cfg, fetchImpl, log);
-  const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log, alertBots, liveQuotes: (ids) => live.getQuotes(ids).quotes }); // live is created below; only called during a tick
+  const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log, alertBots, liveBars: (id) => live.bars(id, { tf: 5, days: 1 }), business: { search: (w, o) => business.search(w, o) }, liveQuotes: (ids) => live.getQuotes(ids).quotes }); // live and business are created below; only called during a tick
   const digests = createDigests({ cfg, pool, data, analysis, telegram, log });
   const glocomDaily = createGlocomDaily({ pool, data, shareBot, log });
   const tasks = createTasks({ pool, analysis, userdata, telegram, log });
@@ -263,7 +263,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.patch("/api/settings", async (req) => {
     const u = await auth.web(req);
     const b = await readJson(req);
-    const allowed = ["morningSummary", "weeklySummary", "alertsPaused", "emailAlerts", "glocomDaily"];
+    const allowed = ["morningSummary", "weeklySummary", "alertsPaused", "emailAlerts", "glocomDaily", "alertsHindi"];
     const patch = Object.fromEntries(Object.entries(b).filter(([k]) => allowed.includes(k)).map(([k, v]) => [k, !!v]));
     if ("webhookUrl" in b) { const w = String(b.webhookUrl || "").trim(); if (w && !webhookAllowed(w)) throw new HttpError(400, "webhook URL must be a public https address"); patch.webhookUrl = w || null; }
     const out = await userdata.updateSettings(u.id, patch);

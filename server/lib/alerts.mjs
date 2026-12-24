@@ -32,11 +32,16 @@ import { runLedger } from "../../engine/portfolio.js";
 import { trailingStop, effectiveTsl, holdingStart, describeTsl } from "../../engine/trailingStop.js";
 import { watchEvents, filingEvents, exchangeEventsFor, FILING_ALERT_CATS, WL_EVENTS } from "./watchlistAlerts.mjs";
 import { evaluateDrift, evaluateLimits, limitTransitions } from "../../engine/pmsAlerts.js";
+import { intradayEvents, INTRADAY_EVENTS, weekMove, touched, materialText } from "../../engine/eventAlerts.js";
+import { hindiAlert } from "../../engine/alertHindi.js";
+import { rawMaterialsOf, NAMES } from "../../engine/rawMaterials.js";
+import { commonSubIndustry } from "../../engine/subIndustryCommon.js";
+import { THEMES } from "../../engine/themes.js";
 import { botForKind } from "./alertBots.mjs";
 
 const TF = { D: "daily", W: "weekly", M: "monthly" };
 
-export function createAlertEngine({ cfg, pool, data, telegram, push, channels = null, liveQuotes = null, alertBots = {}, log = console.log }) {
+export function createAlertEngine({ cfg, pool, data, telegram, push, channels = null, liveQuotes = null, liveBars = null, business = null, alertBots = {}, log = console.log }) {
   async function users() {
     const { rows } = await pool.query(
       `select u.*, r.value as rules, w.value as watchlists,
@@ -69,6 +74,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
   const allowed = (f, ch) => (PRIORITY_CHANNELS[f.priority || "normal"] || PRIORITY_CHANNELS.normal).includes(ch);
   async function deliver(user, firedAll) {
     if (!firedAll.length) return;
+    if (user.settings?.alertsHindi) firedAll.forEach((f) => { f.text = hindiAlert(f.text); });
     try { hooks.onFired?.(user, firedAll); } catch { /* stream is best-effort */ }
     const fired = firedAll.filter((f) => allowed(f, "telegram") || allowed(f, "push"));
     const status = {};
@@ -357,7 +363,50 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           if (eventId && !first) fired.push({ eventId, symbol: x.symbol, text, asOf: x.d, priority: r.priority || "normal", kind: "watchlist" });
         }
       }
-      const tmpl = rules.filter((r) => r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "drift" && r.kind !== "watchlist" && r.kind !== "deals");
+      // ---- intraday readings from today's 5-minute bars (India and US) ----
+      for (const r of rules.filter((x) => x.kind === "intraday" && x.watchlistId && liveBars)) {
+        const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+        for (const id of (wls[r.watchlistId]?.ids || []).map(String).slice(0, 60)) {
+          const x = await liveBars(id).catch(() => null), day = x?.sessions?.at(-1);
+          if (!x?.state?.open || !day) continue;
+          const bars = x.bars.slice(-90);
+          for (const ev of intradayEvents(bars, r.events || {})) {
+            const sym = st.secById.get(id)?.symbol || id, text = `${INTRADAY_EVENTS[ev.event]} (${ev.value})`;
+            const eventId = await record(u.id, r.id, id, `intra:${day}:${ev.event}`, { kind: "intraday", event: ev.event, text, asOf: today });
+            if (eventId) fired.push({ eventId, symbol: sym, text, asOf: day, priority: r.priority || "normal", kind: "watchlist" });
+          }
+        }
+      }
+      // ---- a raw material moved sharply in a week: which listed companies of the watchlist it touches ----
+      for (const r of rules.filter((x) => x.kind === "raw" && x.watchlistId)) {
+        const items = (wls[r.watchlistId]?.ids || []).map((id) => st.secById.get(String(id))).filter(Boolean).map((s) => ({ symbol: s.symbol, ...rawMaterialsOf(commonSubIndustry(s.subIndustry)) }));
+        const keys = [...new Set(items.flatMap((x) => [...(x.buys || []), ...(x.sells || [])]))];
+        if (!keys.length) continue;
+        const { rows: series } = await pool.query(`select symbol, dates, close from tas_extra_series where symbol = any($1)`, [keys]);
+        for (const q of series) {
+          const move = weekMove(q, st.info.asOf > new Date().toISOString().slice(0, 10) ? st.info.asOf : new Date().toISOString().slice(0, 10));
+          if (!move || Math.abs(move.pct) < (+r.pct || 5)) continue;
+          const text = materialText(NAMES[q.symbol] || q.symbol, move, touched(items, q.symbol));
+          const eventId = await record(u.id, r.id, `raw:${q.symbol}`, `raw:${Math.floor(Date.parse(move.date) / 6048e5)}:${move.pct > 0 ? "up" : "down"}`, { kind: "raw", text, asOf: move.date });
+          if (eventId) fired.push({ eventId, symbol: NAMES[q.symbol] || q.symbol, text, asOf: move.date, priority: r.priority || "normal", kind: "watchlist" });
+        }
+      }
+      // ---- an important filing from any company in a theme, whether or not it is on a list ----
+      for (const r of rules.filter((x) => x.kind === "theme" && business)) {
+        const th = THEMES.find((t) => t[0] === r.theme || t.name === r.theme);
+        if (!th) continue;
+        const silent = !(await seeded(u.id, r.id));
+        if (silent) await record(u.id, r.id, "__seed__", "seed", { seededAt: new Date().toISOString() }, true);
+        const found = await business.search(th.words || th[1], { market: "India", limit: 400 });
+        const ids = found.rows.map((x) => x.id).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+        const { rows } = await pool.query(`select id::text, instrument_id::text iid, symbol, at::text, cat, text from tas_filing where instrument_id = any($1::uuid[]) and cat = any($2) and at > now() - interval '2 days' order by at desc limit 100`, [ids, ["Order won", "Acquisition", "New shares / fund raising", "Merger / demerger", "Buyback", "Open offer"]]);
+        for (const f of rows) {
+          const text = `${r.theme}: ${f.cat}. ${String(f.text || "").replace(/\s+/g, " ").slice(0, 250)}`;
+          const eventId = await record(u.id, r.id, f.iid, `theme:${f.id}`, { kind: "theme", text, asOf: f.at.slice(0, 10) }, silent);
+          if (eventId && !silent) fired.push({ eventId, symbol: f.symbol, text, asOf: f.at.slice(0, 10), priority: r.priority || "normal", kind: "watchlist" });
+        }
+      }
+      const tmpl = rules.filter((r) => !["intraday", "raw", "theme"].includes(r.kind) && r.kind !== "indicator" && r.kind !== "eti" && r.kind !== "weinstein" && r.kind !== "tsl" && r.kind !== "pmslimit" && r.kind !== "drift" && r.kind !== "watchlist" && r.kind !== "deals");
       if (tmpl.length) {
         let sectorCtx = null;
         if (tmpl.some((r) => r.template === "sector_rsc_ewcw")) {

@@ -1,0 +1,7 @@
+// Alert messages in Hindi. The fixed wording is translated by rule; names, numbers, dates and text copied from filings stay as they are. Pure.
+const R = [
+  [/^Big daily move/, "आज बड़ी चाल"], [/^Target reached/, "लक्ष्य पूरा"], [/^Stop hit/, "स्टॉप लगा"], [/^New 52-week high/, "52 हफ़्ते का नया ऊँचा भाव"], [/^New 52-week low/, "52 हफ़्ते का नया निचला भाव"], [/^New company filing/, "कंपनी की नई सूचना"], [/^Quarterly result/, "तिमाही नतीजा"], [/^Bulk or block deal/, "बड़ा सौदा (बल्क / ब्लॉक)"], [/^Promoter pledge went up/, "प्रमोटर के गिरवी शेयर बढ़े"],
+  [/\bUp ([\d.]+)%\+ today/g, "आज $1% से ज़्यादा ऊपर"], [/\bDown ([\d.]+)%\+ today/g, "आज $1% से ज़्यादा नीचे"], [/Reached its target ([\d.,]+): now ([\d.,]+)/, "लक्ष्य $1 पर पहुँचा: अभी $2"], [/Hit its stop ([\d.,]+): now ([\d.,]+)/, "स्टॉप $1 तक गिरा: अभी $2"], [/Review it; nothing was sold\./, "इसे देख लें; कुछ बेचा नहीं गया है।"],
+  [/New 52-week high at ([\d.,]+)/, "52 हफ़्ते का नया ऊँचा भाव $1"], [/New 52-week low at ([\d.,]+)/, "52 हफ़्ते का नया निचला भाव $1"], [/\(live\)/g, "(अभी का भाव)"], [/\(close ([\d-]+)\)/g, "($1 का बंद भाव)"], [/\bbought\b/g, "ने खरीदे"], [/\bsold\b/g, "ने बेचे"], [/Trailing stop hit/, "ट्रेलिंग स्टॉप लगा"], [/Limit breached/, "सीमा पार हुई"], [/Weight drifted/, "वज़न लक्ष्य से हटा"], [/Nothing was changed\./g, "कुछ बदला नहीं गया है।"],
+];
+export const hindiAlert = (text) => R.reduce((t, [a, b]) => t.replace(a, b), String(text ?? ""));
