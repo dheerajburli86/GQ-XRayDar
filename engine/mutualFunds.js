@@ -86,3 +86,20 @@ export function sipResult(points, amount, months) {
   const value = units * last.nav, invested = amount * months;
   return { invested, value, gain: value - invested, xirr: xirr([...flows, { d: last.d, v: value }]), months, asOf: last.d };
 }
+
+/** Rolling returns: what every start month would have given over `years` (% a year). Month-end NAVs; needs at least 12 windows. */
+export function rollingReturns(points, years) {
+  const m = new Map(); for (const p of points) m.set(p.d.slice(0, 7), p.nav);
+  const out = [];
+  for (const [k, nav] of m) { const from = m.get(`${+k.slice(0, 4) - years}${k.slice(4)}`); if (from > 0) out.push({ to: k, r: ((nav / from) ** (1 / years) - 1) * 100 }); }
+  if (out.length < 12) return null;
+  const v = out.map((x) => x.r), worst = out.reduce((a, b) => (b.r < a.r ? b : a)), best = out.reduce((a, b) => (b.r > a.r ? b : a));
+  return { years, windows: out.length, worst, best, middle: median(v), positive: (100 * v.filter((x) => x > 0).length) / v.length };
+}
+/** Monthly amount (paid at the start of each month) that reaches `target` in `years` at `rate` % a year; `saved` grows at the same rate. The target is raised by inflation first. */
+export function goalPlan({ target, years, rate, saved = 0, inflation = 0 }) {
+  if (!(target > 0) || !(years > 0) || !(rate > -100)) return null;
+  const n = Math.round(years * 12), i = (1 + rate / 100) ** (1 / 12) - 1, need = target * (1 + inflation / 100) ** years, have = saved * (1 + i) ** n, gap = Math.max(0, need - have);
+  const monthly = gap === 0 ? 0 : i === 0 ? gap / n : gap / ((((1 + i) ** n - 1) / i) * (1 + i));
+  return { need, have, monthly, paid: monthly * n + saved, growth: need > have ? need - monthly * n - saved : have - saved };
+}

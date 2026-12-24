@@ -167,6 +167,14 @@ function loadConvos() {
   return Array.isArray(old) && old.length ? [{ id: "c-old", title: (old[0].q || "Conversation").slice(0, 60), at: old.at(-1).at, hist: old }] : [];
 }
 
+/** Ready-made questions for an empty chat; one ending in "…" goes to the box to be finished. */
+const AGENT_PROMPTS = [
+  ["The market", ["How did Indian sectors do this week?", "Which US sectors are strongest over 3 months?", "What are today's main business headlines for India?"]],
+  ["A company", ["Explain the last four quarters of ", "Compare the growth, margins and debt of ", "What did management say in the latest call of "].map((t) => `${t}…`)],
+  ["Find shares", ["Indian stocks near a 52-week high with sales growth above 20%", "US stocks with ROE above 20% and little debt", "Indian companies where promoters added shares this year"]],
+  ["Learn", ["Explain P/E with a simple example", "What does open interest tell me?", "What is relative strength and how do I read it?"]],
+];
+
 export function AgentPanel() {
   const d = useData();
   const acct = useAccount();
@@ -323,12 +331,13 @@ export function AgentPanel() {
         {hist.length === 0 && (
           <div className="small muted stack" style={{ gap: 4 }}>
             <div>Ask in plain English. It explains what the data shows and never says buy, sell or hold.</div>
+            {allowed && AGENT_PROMPTS.map(([g, list]) => <div key={g}><b>{g}</b><div className="row wrap" style={{ gap: 6, marginTop: 4 }}>{list.map((t) => <button key={t} className="btn sm" style={{ textAlign: "left", whiteSpace: "normal" }} onClick={() => (t.endsWith("…") ? setQ(t.slice(0, -1)) : ask(t))}>{t}</button>)}</div></div>)}
           </div>
         )}
         {hist.map((m, i) => (
           <div key={i} className="stack" style={{ gap: 4 }}>
             <div className="msg user">{m.q}{m.ctx ? <span className="small muted"> · {m.ctx}</span> : null}</div>
-            {m.pending ? <Working since={m.at} agent={viaAgent} /> : <div className="msg bot">{m.notice && <div className="small muted">{m.notice}</div>}{m.text ? <Rich text={m.text} /> : <Blocks blocks={m.blocks || []} />}{ttsSupported() && <button className="btn sm ghost agent-listen" title="Read this answer aloud" onClick={() => sayAnswer(m)}><Ic n="sound" /> Listen</button>}</div>}
+            {m.pending ? <Working since={m.at} agent={viaAgent} /> : <div className="msg bot">{m.notice && <div className="small muted">{m.notice}</div>}{m.text && m.source !== "built-in" && <div className="small muted">Written by AI. Check the figures before relying on them.</div>}{m.text ? <Rich text={m.text} /> : <Blocks blocks={m.blocks || []} />}{ttsSupported() && <button className="btn sm ghost agent-listen" title="Read this answer aloud" onClick={() => sayAnswer(m)}><Ic n="sound" /> Listen</button>}</div>}
           </div>
         ))}
         <div ref={endRef} />

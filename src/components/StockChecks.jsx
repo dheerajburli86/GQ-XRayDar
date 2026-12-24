@@ -12,7 +12,7 @@ import { LineChart } from "./FundSvg.jsx";
 import * as F from "../../engine/fundCharts.js";
 import { splitScores, scoreFromFlat } from "../../engine/scoring.js";
 import { HealthScores, OwnershipTrend } from "./HealthScores.jsx";
-import { redFlags, redFlagSummary } from "../../engine/redFlags.js";
+import { redFlags, redFlagSummary, healthSummary } from "../../engine/redFlags.js";
 import { verdictCards } from "../../engine/verdict.js";
 import { deliverySummary } from "../../engine/delivery.js";
 import { dividendsFromProwess, returnComparison } from "../../engine/totalReturn.js";
@@ -61,12 +61,18 @@ export function StockChecks({ sec }) {
   if (loading) return <Empty>Loading statements and prices…</Empty>;
   if (!out) return <Empty>Nothing to check yet.</Empty>;
   const sum = out.flags ? redFlagSummary(out.flags) : null;
+  const hs = out.flags ? healthSummary(out.flags) : null;
   const dv = out.delivery;
   return (
     <div className="stack" style={{ gap: 12 }}>
       <div><h4 style={{ margin: "4px 0" }}>Three quick reads</h4>
         <Cards cards={out.cards} />
         <div className="small muted" style={{ marginTop: 4 }}>Each is 0 to 100 (higher is better for someone holding it). They are readings of numbers the app already holds, not advice. Valuation means P/E against the stock's OWN past, not against other companies.</div></div>
+      {hs && (hs.good.length > 0 || hs.look.length > 0) && <div className="card"><h4 style={{ margin: "0 0 4px" }}>In Short</h4>
+        <div className="grid g2" style={{ gap: 14 }}>
+          <div><b className="pos">Looks healthy</b>{hs.good.length ? <ul className="small" style={{ margin: "6px 0", paddingLeft: 18 }}>{hs.good.map((x) => <li key={x.key}>{x.label}. <span className="muted">{x.detail}.</span></li>)}</ul> : <div className="small muted">Nothing in the checklist.</div>}</div>
+          <div><b className="neg">Worth a look</b>{hs.look.length ? <ul className="small" style={{ margin: "6px 0", paddingLeft: 18 }}>{hs.look.map((x) => <li key={x.key}>{x.detail}.</li>)}</ul> : <div className="small muted">Nothing in the checklist.</div>}</div>
+        </div></div>}
       <div className="card"><h4 style={{ margin: "0 0 4px" }}>Red-flag checklist</h4>
         {!out.flags ? <Empty>No statements held for this company.</Empty> : <>
           <div className="small" style={{ marginBottom: 6 }}>{sum.line}</div>

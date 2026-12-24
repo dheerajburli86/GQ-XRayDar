@@ -11,8 +11,11 @@ import { navigate } from "../lib/router.js";
 import { fmtInrUnit } from "../../engine/format.js";
 import { resultCard, QTR } from "../../engine/results.js";
 import { actionInfo } from "../../engine/corpActions.js";
+import { sectorResults, quartersOf } from "../../engine/sectorResults.js";
+import { earningsDensity } from "../../engine/fundCharts.js";
+import { HeatGrid } from "../components/FundSvg.jsx";
 
-const TABS = [{ value: "day", label: "Results filed" }, { value: "cal", label: "Results calendar" }, { value: "actions", label: "Dividends, bonus, splits" }];
+const TABS = [{ value: "day", label: "Results filed" }, { value: "sector", label: "By sector" }, { value: "cal", label: "Results calendar" }, { value: "actions", label: "Dividends, bonus, splits" }];
 const ist = (n = 0) => new Date(Date.now() + 5.5 * 3600_000 + n * 86400_000).toISOString().slice(0, 10);
 const SIZES = [["", "Any size"], ["1000", "₹1,000 Cr and above"], ["5000", "₹5,000 Cr and above"], ["20000", "₹20,000 Cr and above"], ["100000", "₹1 lakh Cr and above"]];
 const READ = ["Strong growth", "Growing", "Turned to a profit", "Sales up, profit down", "Sales down, profit up", "Sales and profit down", "Turned to a loss", "Loss got smaller", "Loss got bigger"];
@@ -23,7 +26,7 @@ export default function Results({ route }) {
     <div className="page">
       <PageHead title="India Results & Events" sub="Quarterly results as they are filed, what is due next, and dividends, bonus issues, splits and rights." />
       <Tabs value={tab} onChange={(v) => navigate("results", { tab: v })} tabs={TABS} />
-      <div style={{ marginTop: 10 }}>{tab === "cal" ? <Calendar /> : tab === "actions" ? <Actions /> : <Filed />}</div>
+      <div style={{ marginTop: 10 }}>{tab === "cal" ? <Calendar /> : tab === "sector" ? <BySector /> : tab === "actions" ? <Actions /> : <Filed />}</div>
       <p className="legend-note">Source: NSE (main board and SME). Companies listed only on BSE are not covered. Labels such as &quot;Strong growth&quot; follow fixed rules on the filed numbers (sales up 10% or more and profit up 15% or more on the year) and are not advice.</p>
     </div>
   );
@@ -89,6 +92,38 @@ function Filed() {
   );
 }
 
+/** The season so far: every sector's filed results added up against the same companies a year ago. */
+function BySector() {
+  const d = useData();
+  const [qe, setQe] = useState("");
+  const [open, setOpen] = useState(null);
+  const { data, loading, error } = useAsync(() => (d.api.results ? d.api.results({ since: ist(-200) }) : []), [d.api]);
+  const all = useMemo(() => (data || []).map((r) => ({ ...r, card: resultCard(r) })), [data]);
+  const qs = useMemo(() => quartersOf(all).filter((x) => x.n >= 20).slice(0, 4), [all]);
+  const cur = qe || qs[0]?.qe, sectorOf = (r) => d.secById.get(r.id)?.sector;
+  const rows = useMemo(() => sectorResults(all, cur, sectorOf), [all, cur, d.secById]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (error) return <Empty>Results could not be loaded. Please try again.</Empty>;
+  if (loading && !data) return <Loading what="results" />;
+  if (!rows.length) return <Empty>No quarter has enough filed results yet.</Empty>;
+  const Co = ({ x }) => (x ? <><Stock id={x.r.id} symbol={x.r.symbol} /> <span className={x.d >= 0 ? "pos" : "neg"}>{x.d >= 0 ? "+" : "−"}₹{Math.round(Math.abs(x.d)).toLocaleString("en-IN")} Cr</span></> : "—");
+  const list = open ? all.filter((r) => r.qe === cur && (sectorOf(r) || "Not classified") === open) : [];
+  return (
+    <div className="stack">
+      <Seg value={cur} onChange={(v) => { setQe(v); setOpen(null); }} options={qs.map((x) => ({ value: x.qe, label: `${QTR(x.qe)} (${x.n})` }))} />
+      <DataTable title={`${QTR(cur)} Results by Sector`} tableId="sector-results" exportName="sector_results" rows={rows} rowKey={(r) => r.sector} pageSize={50} initialSort={{ key: "filed", dir: "desc" }} columns={[
+        { key: "sector", label: "Sector", value: (r) => r.sector, render: (r) => <button className="linklike" onClick={() => setOpen(open === r.sector ? null : r.sector)}>{r.sector}</button> },
+        { key: "filed", label: "Companies filed", num: true, value: (r) => r.filed }, { key: "rev", label: "Sales, on the year", num: true, value: (r) => r.revYoY, render: (r) => <Chg v={r.revYoY} /> },
+        { key: "pat", label: "Profit, on the year", num: true, value: (r) => (r.pat < 0 || r.patY < 0 ? null : r.patYoY), render: (r) => (r.pat < 0 ? "Loss" : r.patY < 0 ? "Was a loss" : <Chg v={r.patYoY} />) }, { key: "tot", label: "Profit now (₹ Cr)", num: true, value: (r) => Math.round(r.pat), render: (r) => Math.round(r.pat).toLocaleString("en-IN") },
+        { key: "up", label: "Companies with higher profit", num: true, value: (r) => r.upPct, render: (r) => (r.upPct == null ? "—" : `${r.upPct}% (${r.up} of ${r.compared})`) },
+        { key: "best", label: "Added most", value: (r) => r.best?.r.symbol || "", render: (r) => <Co x={r.best} /> }, { key: "worst", label: "Took away most", value: (r) => r.worst?.r.symbol || "", render: (r) => <Co x={r.worst} /> }]} />
+      {open && <DataTable title={`${open}: ${QTR(cur)}`} tableId="sector-results-co" exportName="sector_results_companies" rows={list} rowKey={(r) => r.symbol} pageSize={50} initialSort={{ key: "pat", dir: "desc" }} columns={[
+        { key: "s", label: "Stock", value: (r) => r.symbol, render: (r) => <Stock id={r.id} symbol={r.symbol} /> }, { key: "name", label: "Company", value: (r) => r.name }, { key: "read", label: "Reading", value: (r) => r.card.verdict.label, render: (r) => <Badge kind={TONE[r.card.verdict.tone]}>{r.card.verdict.label}</Badge> },
+        { key: "rev", label: "Sales (₹ Cr)", num: true, value: (r) => r.card.revenue }, { key: "ry", label: "Sales, on the year", num: true, value: (r) => r.card.revYoY, render: (r) => <Chg v={r.card.revYoY} /> }, { key: "pat", label: "Net profit (₹ Cr)", num: true, value: (r) => r.card.pat }, { key: "py", label: "Profit, on the year", num: true, value: (r) => (r.card.pat < 0 || r.card.patY < 0 ? null : r.card.patYoY), render: (r) => <PatChg c={r.card} /> }]} />}
+      <div className="small muted">Growth adds up only companies that also filed the same quarter a year ago. Click a sector for its companies. One very large company can move a whole sector, so read the share of companies with higher profit beside it.</div>
+    </div>
+  );
+}
+
 function Calendar() {
   const d = useData();
   const [kind, setKind] = useState("Results");
@@ -107,7 +142,9 @@ function Calendar() {
   if (error) return <Empty>The calendar could not be loaded. Please try again.</Empty>;
   if (loading && !data) return <Loading what="calendar" />;
   const list = rows.filter((r) => flt.pass(r, r.id) && (kind === "all" || (kind === "Results" ? r.cat === "Results" : kind === "ex" ? !r.board : r.board && r.cat !== "Results")));
-  return (
+  const den = earningsDensity(rows.filter((r) => r.cat === "Results" && flt.pass(r, r.id)).map((r) => r.d), ist(), 8);
+  return (<div className="stack">
+    <div className="card"><HeatGrid title="How many Indian companies report, next 8 weeks" cols={["Mon", "Tue", "Wed", "Thu", "Fri"]} rows={den.grid.map((g) => ({ label: `Week of ${g.week.slice(8)}/${g.week.slice(5, 7)}`, cells: g.days.map((v, i) => ({ v, text: v || "", title: `${g.dates[i]}: ${v} companies` })) }))} note="Announced dates, plus our own estimates from last year's date where a company has not announced one yet. Follows the filters below." /></div>
     <DataTable title="What Is Coming" exportName="india_calendar" tableId="results-cal" rows={list} rowKey={(r) => r.key} pageSize={100} initialSort={{ key: "d", dir: "asc" }}
       toolbar={<><Seg value={kind} onChange={setKind} options={[{ value: "Results", label: "Results" }, { value: "board", label: "Other board meetings" }, { value: "ex", label: "Ex-dates" }, { value: "all", label: "All" }]} />{flt.bar}</>}
       columns={[
@@ -115,7 +152,7 @@ function Calendar() {
         { key: "sector", label: "Sector", value: (r) => d.secById.get(r.id)?.sector || "" }, { key: "cat", label: "What", value: (r) => r.cat, render: (r) => <Badge>{r.cat}</Badge> },
         { key: "sure", label: "Date is", value: (r) => (r.sure ? "Announced" : "Estimated"), render: (r) => <Badge kind={r.sure ? "g" : "a"} title={r.sure ? "The company told the exchange" : "Our estimate from last year's date; the company has not announced it"}>{r.sure ? "Announced" : "Estimated"}</Badge> },
         { key: "text", label: "Details", w: 380, value: (r) => r.text, render: (r) => <span style={{ whiteSpace: "normal" }}>{r.text}{r.url && <> <a href={r.url} target="_blank" rel="noreferrer">Open</a></>}</span> }]} />
-  );
+  </div>);
 }
 
 function Actions() {

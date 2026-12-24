@@ -28,7 +28,8 @@ export function XYChart({ series, markers = [], height = 260, xFmt = fmt, yFmt =
   const sy = (y, ax) => { const [a, b] = ax === "right" ? dom.y2 : dom.y; return T + (1 - (y - a) / (b - a)) * (H - T - B); };
   const ticks = (a, b, n = 5) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
   const bars = series.filter((s) => s.type === "bar");
-  const gaps = dom.xs.slice(1).map((v, i) => v - dom.xs[i]).filter((g) => g > 0);
+  const bx = bars.length ? [...new Set(bars.flatMap((s) => s.points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)).map((p) => p.x)))].sort((a, b) => a - b) : dom.xs; // bars are as wide as the gap between bars, whatever lines share the chart
+  const gaps = bx.slice(1).map((v, i) => v - bx[i]).filter((g) => g > 0);
   const step = gaps.length ? Math.min(...gaps) : (x1 - x0) / 10 || 1;
   const bw = Math.max(1, ((step / (x1 - x0 || 1)) * (W - L - R) * 0.8) / Math.max(1, bars.filter((b) => !b.overlay).length));
   const onMove = (e) => {

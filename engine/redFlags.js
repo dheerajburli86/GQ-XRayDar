@@ -4,7 +4,7 @@
 // (fromProwess / fromFmp) and the CMIE shareholding table (engine/prowessFinancials.js `holding`).
 import { parseCell } from "./fundCharts.js";
 
-export const RED_FLAGS_VERSION = 1;
+export const RED_FLAGS_VERSION = 2;
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 
 /** Thresholds, in one place so the page can print them next to each rule. */
@@ -14,7 +14,9 @@ export const RED_FLAG_RULES = {
   promoterSellPts: 2,       // fall in promoter holding over the filings held (percentage points)
   otherIncomeMaxPct: 30,    // other income as % of profit before tax
   debtEquityMax: 1.5,
-  receivableDays: null,
+  interestCoverMin: 2,      // operating profit / interest
+  debtJumpPct: 50,          // rise in borrowings in one year
+  marginFallPts: 5,         // operating margin below its average of the three years before (points)
 };
 
 const lastIdx = (a, k = 1) => { const out = []; for (let i = a.length - 1; i >= 0 && out.length < k; i--) if (num(a[i])) out.push(i); return out.reverse(); };
@@ -74,8 +76,31 @@ export function redFlags({ fs, holding } = {}) {
     const ix = lastIdx(prom, prom.length), a0 = ix[0], b0 = ix[ix.length - 1], fall = prom[a0] - prom[b0];
     add("promoter", lbl6, fall > R.promoterSellPts ? "flag" : "ok", `Promoter holding went from ${prom[a0].toFixed(1)}% to ${prom[b0].toFixed(1)}% (${cols[a0] || "earliest"} to ${cols[b0] || "latest"})`, `Check when it falls by more than ${R.promoterSellPts} points`);
   } else na("promoter", lbl6, "Fewer than two shareholding filings held", `Check when it falls by more than ${R.promoterSellPts} points`);
+
+  // 7-10: interest cover, a jump in borrowings, shrinking sales, falling margin. Lenders borrow and earn interest as their business, so they are not tested on the first two.
+  const val = (k, i) => (i >= 0 && num(a?.[k]?.[i]) ? a[k][i] : null), n = P.length - 1, lender = !!fs?.lender;
+  const t7 = "Profit covers the interest", u7 = `Check when below ${R.interestCoverMin}×`, int = val("interest", n), op = val("opProfit", n);
+  if (lender) na("cover", t7, "Not used for banks and lenders", u7);
+  else if (int == null || op == null) na("cover", t7, "Interest or operating profit not held for the latest year", u7);
+  else if (int <= 0) add("cover", t7, "ok", "No interest paid in the latest year", u7);
+  else add("cover", t7, op / int >= R.interestCoverMin ? "ok" : "flag", `Operating profit was ${(op / int).toFixed(1)}× the interest paid`, u7);
+  const t8 = "Borrowings did not jump", u8 = `Check when they rise more than ${R.debtJumpPct}% in a year`, d1 = val("debt", n), d0 = val("debt", n - 1), eq = val("equity", n);
+  if (lender) na("debtJump", t8, "Not used for banks and lenders", u8);
+  else if (d1 == null || d0 == null) na("debtJump", t8, "Two years of borrowings not held", u8);
+  else if (!(d0 > 0)) add("debtJump", t8, eq > 0 && d1 > 0.25 * eq ? "flag" : "ok", d1 > 0 ? "New borrowings this year, none the year before" : "No borrowings in either year", u8);
+  else { const g = (d1 / d0 - 1) * 100, small = eq > 0 && d1 < 0.1 * eq; add("debtJump", t8, g > R.debtJumpPct && !small ? "flag" : "ok", `Borrowings ${g >= 0 ? "rose" : "fell"} ${Math.abs(g).toFixed(0)}% in the latest year${g > R.debtJumpPct && small ? ", but are under a tenth of shareholders' funds" : ""}`, u8); }
+  const t9 = "Sales are not shrinking", u9 = "Check when sales are below their level three years ago", s1 = val("revenue", n), s0 = val("revenue", n - 3);
+  if (s1 == null || !(s0 > 0)) na("sales", t9, "Four years of sales not held", u9);
+  else add("sales", t9, s1 >= s0 ? "ok" : "flag", `Sales are ${Math.abs((s1 / s0 - 1) * 100).toFixed(0)}% ${s1 >= s0 ? "above" : "below"} three years earlier`, u9);
+  const t10 = "Operating margin is holding", u10 = `Check when more than ${R.marginFallPts} points below the average of the three years before`;
+  const mg = (i) => { const o = val("opProfit", i), s = val("revenue", i); return o != null && s > 0 ? (o / s) * 100 : null; }, before = [n - 1, n - 2, n - 3].map(mg), now = mg(n);
+  if (lender || now == null || before.some((x) => x == null)) na("margin", t10, lender ? "Not used for banks and lenders" : "Four years of margins not held", u10);
+  else { const avg = before.reduce((x, y) => x + y, 0) / 3; add("margin", t10, avg - now > R.marginFallPts ? "flag" : "ok", `Operating margin is ${now.toFixed(1)}%, against ${avg.toFixed(1)}% on average in the three years before`, u10); }
   return out;
 }
+
+/** The checklist in two plain lists: what looks healthy, what to look at (tracker 1.6-03). Nothing is added beyond the rules. */
+export const healthSummary = (list) => { const of = (st) => list.filter((x) => x.status === st).map(({ key, label, detail }) => ({ key, label, detail })); return { good: of("ok"), look: of("flag") }; };
 
 export function redFlagSummary(list) {
   const flags = list.filter((x) => x.status === "flag").length, ok = list.filter((x) => x.status === "ok").length, na = list.filter((x) => x.status === "na").length;

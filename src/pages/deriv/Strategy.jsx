@@ -113,6 +113,14 @@ function Analysis({ chain, legs, days, setDays, dv, setDv }) {
     return m.grid.filter((_, i) => i % 6 === 0).map((g) => ({ x: g.S, y: positionPnl(legs, g.S, chain, { t: days / 365, dv }) }));
   }, [m, legs, chain, days, dv]);
   const t0 = useMemo(() => (m ? m.grid.filter((_, i) => i % 6 === 0).map((g) => ({ x: g.S, y: positionPnl(legs, g.S, chain, { t: 0, dv }) })) : []), [m, legs, chain, dv]);
+  const [showOi, setShowOi] = usePersistent("deriv.payoffOi", true);
+  // open interest at each strike of the first option leg's expiry, behind the payoff: where the crowd's contracts sit
+  const oiBars = useMemo(() => {
+    const ex = chain.expiries.find((e) => e.expiry === legs.find((l) => l.type === "CE" || l.type === "PE")?.expiry);
+    if (!m || !showOi || !ex) return [];
+    const lo = m.grid[0].S, hi = m.grid.at(-1).S, rows = ex.rows.filter((r) => r.strike >= lo && r.strike <= hi);
+    return [["Call open interest", "ce", "#dc2626"], ["Put open interest", "pe", "#16a34a"]].map(([name, k, color]) => ({ name, type: "bar", axis: "right", color, opacity: 0.28, points: rows.filter((r) => r[k]?.oi > 0).map((r) => ({ x: r.strike, y: r[k].oi })) })).filter((x) => x.points.length);
+  }, [chain, legs, m, showOi]);
   if (!m) return <Empty>Add a leg to analyse.</Empty>;
   const costs = strategyCosts(legs, chain), mg = marginEstimate(legs, chain), adj = adjustments(legs, chain, m);
   const sm = scenarioMatrix(legs, chain, { days });
@@ -135,8 +143,9 @@ function Analysis({ chain, legs, days, setDays, dv, setDv }) {
         <div className="row wrap" style={{ gap: 12 }}>
           <label className="small muted">Before expiry: T + <input type="number" min={0} max={365} value={days} onChange={(e) => setDays(Math.max(0, +e.target.value || 0))} style={{ width: 60 }} /> days</label>
           <label className="small muted">IV shift <input type="number" step="1" value={dv * 100} onChange={(e) => setDv((+e.target.value || 0) / 100)} style={{ width: 60 }} /> pts</label>
+          <Check checked={showOi} onChange={setShowOi} label="Open interest behind the payoff (contracts, right scale)" />
         </div>
-        <XYChart height={300} zeroLine series={[{ name: "At expiry", type: "line", color: "#2563eb", width: 2.2, points: m.grid.filter((_, i) => i % 3 === 0).map((g) => ({ x: g.S, y: g.pnl })) }, { name: "Today (T+0)", type: "line", color: "#64748b", dash: "4 3", points: t0 }, { name: `T+${days}`, type: "line", color: "#d97706", points: tN }]}
+        <XYChart height={300} zeroLine series={[...oiBars, { name: "At expiry", type: "line", color: "#2563eb", width: 2.2, points: m.grid.filter((_, i) => i % 3 === 0).map((g) => ({ x: g.S, y: g.pnl })) }, { name: "Today (T+0)", type: "line", color: "#64748b", dash: "4 3", points: t0 }, { name: `T+${days}`, type: "line", color: "#d97706", points: tN }]}
           markers={[{ x: chain.spot, label: "spot", color: "var(--text)" }, ...m.breakevens.map((b) => ({ x: b, label: "BE", color: "#16a34a" }))]} xLabel="underlying at expiry" />
         <p className="legend-note">{m.assumptions} Probabilities are risk-neutral (from IV), not forecasts.</p>
       </div>

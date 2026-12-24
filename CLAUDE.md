@@ -1190,3 +1190,14 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - **Market picture** (`engine/marketPicture.js`, tabs of Market Macro Analytics): mood = plain average of five shares of stocks; industry map by number of companies. Counts, never a forecast.
 - **Portfolio**: Charts, Compare (`engine/compareLines.js`), All assets (`pf.assets`, `engine/otherAssets.js`; kept out of TWR and risk on purpose), Interviews, Ask AI (figures go with the question as `context.portfolio`, not stored in the audit), Sales / EPS CAGR in Quality (net profit for India: CMIE has no per-share line).
 - Only `nsearchives.nseindia.*` documents are fetched (`filedDoc.mjs`).
+
+## Built from data already held (added 2026-12-24, evening)
+
+- `engine/statementView.js`: CMIE statements as % of sales / total assets and as change on the column before (switch in Company financials).
+- `engine/redFlags.js` v2: ten rules; lenders are "not available" on interest cover, borrowing jump and margin. `healthSummary` only splits the checklist in two lists: add a rule, never a sentence.
+- `engine/filingRank.js`: rupee amount written in a filing (needs a rupee sign; largest wins), new-capacity words, High / Medium / Low by rarity and size. Never good / bad. A tax or court order is not an "Order won".
+- `engine/sectorResults.js` (Results > By sector): growth sums hold only companies with a year-ago filing. India 8-week results grid sits on the Results calendar.
+- Mutual funds: `rollingReturns` (month-end NAVs, 12+ windows) and `goalPlan` (the user's own assumed return; arithmetic, not a forecast).
+- `engine/scanMore.js`: ready-made scans (110+ with the older ones) and `packScreen` / `unpackScreen` for `#/screener?c=` links; a link can only carry known fields and operators, and GLOCOM conditions are dropped for outside members.
+- Payoff chart: open interest behind it (`XYChart` bar width now follows the bars' own spacing).
+- `supabase/migrations/20261224001300_tas_market_feeds.sql` (FII / DII, IPOs, problem reports) is written but NOT applied yet; NSE answers all three feeds from the database. NSDL, FRED and RBI do not.

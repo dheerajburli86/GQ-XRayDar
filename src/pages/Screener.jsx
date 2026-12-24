@@ -10,9 +10,10 @@ import { ScopeFilter, ScopeNote, applyScope, idColumns, fieldColumn } from "../c
 import { FIELDS, FIELD, FIELD_GROUPS, OPS, testCondition } from "../../engine/fields.js";
 import { parseCommand } from "../../engine/nl.js";
 import { usePersistent, uid } from "../lib/storage.js";
-import { navigate } from "../lib/router.js";
+import { navigate, href } from "../lib/router.js";
 import { ShareButton } from "../components/Share.jsx";
 import { LIST_PRESETS } from "../../engine/indicatorCatalog.js";
+import { MORE_SCANS, packScreen, unpackScreen } from "../../engine/scanMore.js";
 import { ScreenTracker } from "../components/ScreenTracker.jsx";
 import { ForwardProof } from "../components/ForwardProof.jsx";
 import { ScanLibrary } from "../components/ScanLibrary.jsx";
@@ -68,6 +69,7 @@ export const PRESETS = [
   { name: "Improving fundamentals + breakout", conditions: [{ field: "fundImproving", op: "is true" }, { field: "breakoutW", op: "is true" }] },
   { name: "Growth at a reasonable price", conditions: [{ field: "epsGrowthYoY", op: ">", value: 20 }, { field: "pe", op: "<", value: 25 }, { field: "roe", op: ">", value: 15 }] },
   { name: "Liquid large caps (> $50M/day)", conditions: [{ field: "tradedValueUsd", op: ">", value: 5e7 }] },
+  ...MORE_SCANS,
   ...LIST_PRESETS,  // the owner's indicator list (2026-12-04)
 ];
 
@@ -94,6 +96,14 @@ export default function Screener({ route }) {
     const p = PRESETS.find((x) => x.name === route.query.preset);
     if (p) { setConds(p.conditions); setScope({}); setMatch("all"); setSort(null); setLimit(null); setUnderstood(null); }
   }, [route.query.preset]);
+
+  useEffect(() => { // a screen somebody shared as a link opens here as your own copy
+    const s = route.query.c ? unpackScreen(route.query.c) : null;
+    if (!s) return;
+    setConds(s.conditions.filter((c) => !isGlocomRestricted(c.field))); setScope(s.scope); setMatch(s.match); setName(s.name); setSort(null); setLimit(null); setUnderstood(null);
+  }, [route.query.c]);
+  const [copied, setCopied] = useState(false);
+  const copyLink = async () => { const u = `${window.location.origin}${window.location.pathname}${href("screener", { c: packScreen({ name, match, scope, conditions: conds }) })}`; try { await navigator.clipboard.writeText(u); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { window.prompt("Copy this link", u); } };
 
   const rows = useMemo(() => {
     let r = applyScope(d.rows, scope);
@@ -141,6 +151,7 @@ export default function Screener({ route }) {
           <span className="grow" style={{ flex: 1 }} />
           <input placeholder="Screen name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 160 }} />
           <button className="btn sm primary" disabled={!name} onClick={() => { setSaved([...saved, { id: uid(), name, conditions: conds, scope, match, sort, limit }]); setName(""); }}>Save screen</button>
+          <button className="btn sm" disabled={!conds.length} onClick={copyLink} title="Anyone with XRayDar can open this link, change the screen and save it as their own">{copied ? "Link copied" : "Copy link"}</button>
           <button className="btn sm" onClick={() => navigate("alerts", { fromScreen: JSON.stringify({ name, conditions: conds, match, scope }) })} disabled={!conds.length} title="Send me a message when a new stock starts to match this screen">Alert me on new matches</button>
         </div>
       </div>

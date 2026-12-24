@@ -6,6 +6,7 @@ import { api, SERVER_ON } from "../lib/server.js";
 import { useAsync } from "../lib/useAsync.js";
 import { Seg, Tabs } from "./ui.jsx";
 import { PeerComparison } from "./HoldingPanel.jsx";
+import { shareView, changeView, STATEMENT_VIEWS } from "../../engine/statementView.js";
 
 const TABS = [
   ["pnl", "Profit & loss"], ["quarters", "Quarterly results"], ["bs", "Balance sheet"], ["cf", "Cash flow"],
@@ -24,6 +25,15 @@ function Grid({ t, first }) {
   );
 }
 
+
+const BASE = { pnl: ["Sales", "Revenue"], quarters: ["Sales", "Revenue"], bs: ["Total Assets"], cf: [] };
+/** Amounts, share of sales (or of total assets), change on the column before. */
+function Viewed({ t, k, view, first }) {
+  if (view === "amount" || !t) return <Grid t={t} first={first} />;
+  const v = view === "share" ? shareView(t, BASE[k]) : changeView(t);
+  if (!v) return <div className="muted small">{view === "share" ? "This statement has no total to compare with." : "Needs at least two periods."}</div>;
+  return <><div className="small muted" style={{ margin: "4px 0" }}>{view === "share" ? `Each line as a share of ${v.base}.` : `Each line against the ${k === "quarters" ? "quarter" : "year"} before.`}</div><Grid t={v} first="%" /></>;
+}
 
 function Summary({ s }) {
   const peer = s.kind === "peer_cashflow";
@@ -46,6 +56,7 @@ function Summary({ s }) {
 
 export function CompanyFinancials({ sec }) {
   const [tab, setTab] = useState("pnl"); // opens on profit & loss, never on an empty "choose" state (meeting 2026-12-09)
+  const [view, setView] = useState("amount");
   const [detail, setDetail] = useState(false);
   const { data: f, loading, error } = useAsync(() => (SERVER_ON && sec.country === "India" ? api("GET", `/api/financials/${encodeURIComponent(sec.id)}`) : null), [sec.id]);
   if (sec.country !== "India") return null;
@@ -53,12 +64,12 @@ export function CompanyFinancials({ sec }) {
   const T = f?.tables || {}, P = f?.prowess || {};
   const body = {
     pnl: <>
-      <Grid t={T.pnl_annual} first="₹ Cr" />
+      <Viewed t={T.pnl_annual} k="pnl" view={view} first="₹ Cr" />
       {T.pnl_annual_detail && <div style={{ marginTop: 8 }}><button className="btn small" onClick={() => setDetail(!detail)}>{detail ? "Hide" : "Show"} CMIE annual detail</button>{detail && <Grid t={T.pnl_annual_detail} first="₹ Cr" />}</div>}
     </>,
-    quarters: <Grid t={T.pnl_quarterly} first="₹ Cr" />,
-    bs: <><Grid t={T.balance_sheet} first="₹ Cr" />{T.balance_sheet_quarterly && <><h4 style={{ margin: "12px 0 4px" }}>Half-yearly / quarterly balance sheet</h4><Grid t={T.balance_sheet_quarterly} first="₹ Cr" /></>}</>,
-    cf: <><Grid t={T.cash_flow} first="₹ Cr" />{T.contingent && <><h4 style={{ margin: "12px 0 4px" }}>Contingent liabilities</h4><Grid t={T.contingent} first="₹ Cr" /></>}</>,
+    quarters: <Viewed t={T.pnl_quarterly} k="quarters" view={view} first="₹ Cr" />,
+    bs: <><Viewed t={T.balance_sheet} k="bs" view={view} first="₹ Cr" />{T.balance_sheet_quarterly && <><h4 style={{ margin: "12px 0 4px" }}>Half-yearly / quarterly balance sheet</h4><Grid t={T.balance_sheet_quarterly} first="₹ Cr" /></>}</>,
+    cf: <><Viewed t={T.cash_flow} k="cf" view={view === "share" ? "amount" : view} first="₹ Cr" />{T.contingent && <><h4 style={{ margin: "12px 0 4px" }}>Contingent liabilities</h4><Grid t={T.contingent} first="₹ Cr" /></>}</>,
     ratios: <Grid t={T.growth} />,
     peers: <PeerComparison sec={sec} />,
     sum: P.summaries?.length ? P.summaries.map((x) => <Summary key={x.kind} s={x} />) : <div className="muted small">No CMIE summary statements loaded for this company.</div>,
@@ -75,6 +86,7 @@ export function CompanyFinancials({ sec }) {
     <div className="card">
       <h3 style={{ margin: 0 }}>Financial analysis <span className="muted small">· {f?.source || "CMIE Prowess"}, {f?.basis || "standalone"}, ₹ crore</span></h3>
       <Tabs value={tab} onChange={setTab} tabs={TABS.filter(([v]) => v !== "peers").map(([value, label]) => ({ value, label }))} />
+      {["pnl", "quarters", "bs", "cf"].includes(tab) && <div style={{ marginTop: 8 }}><Seg value={tab === "cf" && view === "share" ? "amount" : view} onChange={setView} options={STATEMENT_VIEWS.filter(([v]) => tab !== "cf" || v !== "share").map(([value, label]) => ({ value, label: value === "share" ? (tab === "bs" ? "% of total assets" : "% of sales") : value === "change" && tab === "quarters" ? "Change on the quarter" : label }))} /></div>}
       {loading && <div className="muted small" style={{ padding: 8 }}>Loading financials…</div>}
       {error && <div className="muted small" style={{ padding: 8 }}>Financials could not be loaded: {String(error.message || error)}</div>}
       {f?.empty && <div className="muted small" style={{ padding: 8 }}>This company is not in the Prowess export.</div>}

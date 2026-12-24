@@ -8,7 +8,7 @@ import { PageHead, Seg, Select, Pct, Loading, Empty, Tabs } from "../components/
 import { DataTable } from "../components/DataTable.jsx";
 import { TvChart } from "../components/TvChart.jsx";
 import DataSoon from "./DataSoon.jsx";
-import { MF_PERIODS, prepareFunds, categoryRanks, categoryTable, houseTable, adjustNav, compareGrowth, sipResult } from "../../engine/mutualFunds.js";
+import { MF_PERIODS, prepareFunds, categoryRanks, categoryTable, houseTable, adjustNav, compareGrowth, sipResult, rollingReturns, goalPlan } from "../../engine/mutualFunds.js";
 import { localToday as today } from "../lib/today.js";
 
 const cr = (v) => (v == null ? "—" : `₹${Math.round(v).toLocaleString("en-IN")} Cr`);
@@ -40,14 +40,15 @@ function India() {
   return (
     <div className="page">
       <PageHead title="India Mutual Funds" sub={`${funds.length.toLocaleString("en-IN")} growth plans and ETFs · NAV to ${asOf || "—"} · average assets ${period || "—"}: ${cr(total)}`} />
-      <Tabs value={tab} onChange={(v) => { setTab(v); setOpen(null); }} tabs={[{ value: "funds", label: "All funds" }, { value: "cats", label: "Categories" }, { value: "houses", label: "Fund houses" }, { value: "compare", label: `Compare (${chosen.length})` }]} />
+      <Tabs value={tab} onChange={(v) => { setTab(v); setOpen(null); }} tabs={[{ value: "funds", label: "All funds" }, { value: "cats", label: "Categories" }, { value: "houses", label: "Fund houses" }, { value: "goal", label: "Goal planner" }, { value: "compare", label: `Compare (${chosen.length})` }]} />
       <div className="row wrap" style={{ gap: 10, margin: "10px 0" }}>
-        {tab !== "houses" && tab !== "compare" && <Seg value={plan} onChange={setPlan} options={[{ value: "Direct", label: "Direct plans" }, { value: "Regular", label: "Regular plans" }]} />}
+        {tab !== "houses" && tab !== "compare" && tab !== "goal" && <Seg value={plan} onChange={setPlan} options={[{ value: "Direct", label: "Direct plans" }, { value: "Regular", label: "Regular plans" }]} />}
       </div>
       {open && byCode.has(open) && <FundCard key={open} r={byCode.get(open)} funds={funds} onClose={() => setOpen(null)} inCompare={chosen.includes(open)} toggle={() => toggle(open)} />}
       {tab === "funds" && <Funds rows={funds} plan={plan} chosen={chosen} toggle={toggle} onOpen={setOpen} />}
       {tab === "cats" && <Categories rows={all.filter((r) => r.group)} funds={funds} plan={plan} />}
       {tab === "houses" && <Houses rows={all} period={period} />}
+      {tab === "goal" && <Goal />}
       {tab === "compare" && <Compare rows={chosen.map((c) => byCode.get(c))} toggle={toggle} />}
       <p className="legend-note">Source: AMFI (daily NAV, scheme list, expense ratio, average assets for the quarter). Returns above one year are per year. NAVs are after costs and before tax. Funds that have closed are not listed, so past results of a category look better than they were. Past returns do not promise future returns.</p>
     </div>
@@ -128,6 +129,7 @@ function FundCard({ r, funds, onClose, inCompare, toggle }) {
         <table className="tbl"><tbody>{kv.map(([k, v]) => <tr key={k}><td className="muted">{k}</td><td style={{ whiteSpace: "normal" }}>{v}</td></tr>)}</tbody></table>
         <table className="tbl"><thead><tr><th>Period</th><th className="num">Fund</th><th className="num">Category middle</th></tr></thead><tbody>{MF_PERIODS.map(([k, l]) => <tr key={k}><td>{l}</td><td className="num"><Pct v={r[k]} d={2} /></td><td className="num"><Pct v={avg?.[k]} d={2} /></td></tr>)}</tbody></table>
         <Sip pts={pts} />
+        <Rolling lines={[{ name: null, pts }]} />
       </div>
       {loading ? <Loading what="NAV history" /> : pts.length > 1 && <TvChart height={260} title={r.title} series={[{ id: "nav", type: "line", options: { color: "var(--ink)", lineWidth: 2, title: "NAV" }, data: pts.map((p) => ({ time: p.d, value: p.nav })) }]} />}
       <div className="small muted">NAV history is daily for the last year and month-end before that.</div>
@@ -147,6 +149,33 @@ function Sip({ pts }) {
   );
 }
 
+/** Every start month, not just the one that ends today: the worst, middle and best result of holding for 1, 3 and 5 years. */
+function Rolling({ lines }) {
+  const p = (x) => <Pct v={x} d={1} />;
+  return (
+    <div><b className="small">Whenever you had started</b><div style={{ overflowX: "auto" }}>
+      <table className="tbl" style={{ marginTop: 6 }}><thead><tr>{lines.length > 1 && <th>Fund</th>}<th>Held for</th><th className="num">Worst</th><th className="num">Middle</th><th className="num">Best</th><th className="num">Made money</th></tr></thead>
+        <tbody>{lines.flatMap((l) => [1, 3, 5].map((y) => { const r = rollingReturns(l.pts, y); return <tr key={`${l.name}${y}`}>{lines.length > 1 && <td>{y === 1 ? l.name : ""}</td>}<td>{y} {y === 1 ? "year" : "years"}</td>{r ? <><td className="num" title={`Ending ${r.worst.to}`}>{p(r.worst.r)}</td><td className="num">{p(r.middle)}</td><td className="num" title={`Ending ${r.best.to}`}>{p(r.best.r)}</td><td className="num" title={`${r.windows} start months`}>{Math.round(r.positive)}%</td></> : <td colSpan={4} className="muted small">Not enough history</td>}</tr>; }))}</tbody></table></div>
+      <div className="small muted">Return a year for every start month held. Past results only.</div></div>
+  );
+}
+
+function Goal() {
+  const [g, setG] = usePersistent("mf.goal", { target: 5000000, years: 10, rate: 10, saved: 0, inflation: 5 });
+  const r = goalPlan({ target: +g.target, years: +g.years, rate: +g.rate, saved: +g.saved || 0, inflation: +g.inflation || 0 });
+  const rs = (v) => `₹${Math.round(v).toLocaleString("en-IN")}`;
+  const box = (k, l, step) => <label className="lbl-ctl">{l}<input type="number" min="0" step={step} value={g[k]} onChange={(e) => setG({ ...g, [k]: e.target.value })} style={{ width: 130 }} /></label>;
+  return (
+    <div className="card stack"><h3>How Much to Put Aside Every Month</h3>
+      <div className="row wrap" style={{ gap: 12 }}>{box("target", "What it costs today (₹)", 100000)}{box("years", "Years from now", 1)}{box("saved", "Already saved (₹)", 10000)}{box("rate", "Return you assume (% a year)", 0.5)}{box("inflation", "Prices rise by (% a year)", 0.5)}</div>
+      {!r ? <Empty>Fill in the amount and the years.</Empty> : <>
+        <div className="kpis"><div className="kpi"><div className="l">Every month</div><div className="v">{rs(r.monthly)}</div></div><div className="kpi"><div className="l">You will need</div><div className="v">{rs(r.need)}</div></div><div className="kpi"><div className="l">You put in, in total</div><div className="v">{rs(r.paid)}</div></div></div>
+        <table className="tbl" style={{ maxWidth: 520 }}><thead><tr><th>If the return is</th><th className="num">Every month</th></tr></thead><tbody>{[-4, -2, 0, 2].map((k) => +g.rate + k).filter((x) => x >= 0).map((x) => { const y = goalPlan({ target: +g.target, years: +g.years, rate: x, saved: +g.saved || 0, inflation: +g.inflation || 0 }); return <tr key={x}><td>{x}% a year{x === +g.rate ? " (your figure)" : ""}</td><td className="num">{rs(y.monthly)}</td></tr>; })}</tbody></table></>}
+      <div className="small muted">Arithmetic on the return you typed, before tax and costs. Real returns go up and down every year and can be lower; nothing here is a promise or advice.</div>
+    </div>
+  );
+}
+
 function Compare({ rows, toggle }) {
   const { data, loading } = useNavs(rows.map((r) => r.code));
   const [yrs, setYrs] = useState("5");
@@ -161,6 +190,7 @@ function Compare({ rows, toggle }) {
       <div className="card"><div className="row wrap" style={{ justifyContent: "space-between" }}><h3>Growth of ₹100{g.start ? ` since ${g.start}` : ""}</h3><Seg value={yrs} onChange={setYrs} options={["1", "3", "5", "10"].map((v) => ({ value: v, label: `${v}Y` })).concat({ value: "all", label: "All" })} /></div>
         {loading ? <Loading what="NAV history" /> : <TvChart height={340} series={g.lines.map((l, i) => ({ id: String(l.key), type: "line", options: { color: COLORS[i % COLORS.length], lineWidth: 2, title: name(l.key).slice(0, 28) }, data: l.points.map((p) => ({ time: p.d, value: p.v })) }))} />}
         <div className="small muted">Starts on the first day every chosen fund has a NAV.</div></div>
+      {!loading && data?.length > 0 && <div className="card"><h3>Rolling Returns</h3><Rolling lines={data.map((x) => ({ name: name(x.key), pts: x.points }))} /></div>}
       <div className="card" style={{ overflowX: "auto" }}><h3>Side by side</h3>
         <table className="tbl"><thead><tr><th />{rows.map((r, i) => <th key={r.code} style={{ color: COLORS[i % COLORS.length], minWidth: 150 }}>{label(r)} <button className="btn xs" aria-label={`Remove ${r.title}`} onClick={() => toggle(r.code)}>✕</button></th>)}</tr></thead>
           <tbody>{line.map(([l, f]) => <tr key={l}><td className="muted">{l}</td>{rows.map((r) => <td key={r.code} className="num">{f(r)}</td>)}</tr>)}</tbody></table></div>

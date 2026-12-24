@@ -519,11 +519,13 @@ btn:✦ Generate || btn:Generate | - | Write it | The GQ Agent writes from our o
 tab:Results filed | click | As they are filed | Sales and profit against a year ago and the last quarter.
 lab:Filed in | - | Narrow it | By days, sector, size or your own watchlist.
 seg:Cards | - | Cards or a table | Cards read well. A table sorts well.
+tab:By sector | click | The season so far | Every sector added up against the same companies a year ago. Click a sector for its companies.
 tab:Results calendar | click | What is coming | Dates companies have announced, and our own estimates marked as such.
 tab:Dividends | click | Payouts and splits | With the date you must own the share by.
 
 @filings | filings
 tab:Special | click | The rare ones | Buybacks, open offers, mergers and demergers.
+tab:New capacity | click | Who is building | New plants, expansions and spending plans from the last 90 days.
 tab:My watchlists | click | Your own stocks | Every filing from companies you follow.
 tab:All filings | click | Everything | Search by company or by words.
 tab:Bulk | click | Large trades | Who bought or sold in size. Follow a name to be told next time.

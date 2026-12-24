@@ -6,10 +6,10 @@ const fs = (o) => ({ unit: "₹ crore", annual: { periods: ["2022-03-31", "2023-
 const by = (l, k) => l.find((x) => x.key === k);
 
 test("good company: every rule passes", () => {
-  const f = fs({ netProfit: [10, 12, 14, 16], cfo: [11, 12, 15, 16], otherIncome: [1, 1, 1, 1], pbt: [14, 16, 18, 21], debt: [5, 5, 5, 5], equity: [50, 60, 70, 80] });
+  const f = fs({ netProfit: [10, 12, 14, 16], cfo: [11, 12, 15, 16], otherIncome: [1, 1, 1, 1], pbt: [14, 16, 18, 21], debt: [5, 5, 5, 5], equity: [50, 60, 70, 80], revenue: [80, 90, 100, 115], opProfit: [16, 18, 20, 23], interest: [1, 1, 1, 1] });
   const h = { columns: ["Mar 25", "Jun 25"], rows: [{ label: "Pledged % of promoter shares", values: ["0.00%", "0.00%"] }, { label: "Promoter holding %", values: ["60.00%", "59.50%"] }] };
   const r = redFlags({ fs: f, holding: h });
-  assert.deepEqual(r.map((x) => x.status), ["ok", "ok", "ok", "ok", "ok", "ok"]);
+  assert.deepEqual(r.map((x) => x.status), Array(10).fill("ok"));
   assert.equal(redFlagSummary(r).flags, 0);
 });
 
