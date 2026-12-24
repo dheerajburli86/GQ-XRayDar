@@ -4,7 +4,7 @@ Lets an AI app (Claude, ChatGPT, Cursor, Claude Code, Grok ...) read XRayDar. Re
 
 **Address:** `https://ta-server-production.up.railway.app/mcp` (Streamable HTTP, JSON answers, no sessions)
 
-In the app: Community > Connect AI Apps (`#/connect`). It shows the address, the steps for each app, what is connected, and Disconnect.
+In the app: Community > MCP Connector (Connect AI Apps) (`#/connect`). It shows the address, the steps for each app, what is connected, and Disconnect.
 
 ## Signing in
 

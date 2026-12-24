@@ -15,7 +15,7 @@ const safeReturn = (u) => { try { return !["javascript:", "data:", "blob:", "fil
 
 export default function ConnectAi({ route }) {
   const { me } = useAccount();
-  if (!SERVER_ON || !me) return <><PageHead title="Connect AI Apps" /><Empty>Sign in to connect an AI app.</Empty></>;
+  if (!SERVER_ON || !me) return <><PageHead title="MCP Connector: Connect AI Apps" /><Empty>Sign in to connect an AI app.</Empty></>;
   return route.query.req ? <Ask req={route.query.req} /> : <Overview />;
 }
 
@@ -27,8 +27,8 @@ function Ask({ req }) {
     try { const { redirect } = await api("POST", "/api/mcp/decide", { req, allow, scopes: on }); if (!safeReturn(redirect)) throw new Error("The app gave a return address that is not safe."); setDone(true); window.location.assign(redirect); }
     catch (e) { setErr(e.message); setBusy(false); }
   };
-  if (err && !q) return <><PageHead title="Connect AI Apps" /><div className="note warn">{err}</div><button className="btn" onClick={() => navigate("connect")}>Back</button></>;
-  if (!q) return <><PageHead title="Connect AI Apps" /><Loading what="the request" /></>;
+  if (err && !q) return <><PageHead title="MCP Connector: Connect AI Apps" /><div className="note warn">{err}</div><button className="btn" onClick={() => navigate("connect")}>Back</button></>;
+  if (!q) return <><PageHead title="MCP Connector: Connect AI Apps" /><Loading what="the request" /></>;
   return (
     <>
       <PageHead title={`Let ${q.app} Read XRayDar?`} sub="It can read. It can never change, buy, sell or send anything." />
@@ -59,15 +59,21 @@ function Overview() {
   }, []);
   useEffect(() => { load(); }, [load]);
   const run = async (fn) => { setBusy(true); try { await fn(); await load(); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
-  if (!info) return <><PageHead title="Connect AI Apps" />{err ? <div className="note warn">{err}</div> : <Loading what="the connector" />}</>;
+  if (!info) return <><PageHead title="MCP Connector: Connect AI Apps" />{err ? <div className="note warn">{err}</div> : <Loading what="the connector" />}</>;
   return (
     <>
-      <PageHead title="Connect AI Apps" sub="Ask Claude, ChatGPT, Cursor or another AI app about any stock, and it answers with XRayDar's own numbers. Read only." />
+      <PageHead title="MCP Connector: Connect AI Apps" sub="XRayDar's MCP server. Plug Claude, ChatGPT, Cursor or another AI app into XRayDar, and it answers about any stock with XRayDar's own numbers. Read only." />
+      <div className="card stack">
+        <h3>What Is MCP?</h3>
+        <div className="small">MCP (Model Context Protocol) is the standard plug that lets an AI app read data from another tool. XRayDar runs an MCP server. Once you connect it, your AI app can look up XRayDar's stocks, indices, F&amp;O, mutual funds, filings and news by itself, and answer with XRayDar's own numbers instead of guessing. It can only read. It can never change anything, and you can disconnect it here at any time.</div>
+        <div className="small"><b>Three steps:</b> 1. Copy the MCP server address below. 2. Add it in your AI app as a new connector. 3. Press Connect, then Allow here.</div>
+        <div className="small"><b>Then try asking:</b> "What is the put-call ratio on Nifty, and is implied volatility high or low?" · "Which India flexi-cap mutual funds cost the least?" · "What are the latest business headlines?"</div>
+      </div>
       <div className="stack" style={{ gap: 18 }}>
       {!info.allowed && <div className="note warn">Connecting AI apps is open to in-house members only for now.</div>}
       {err && <div className="note warn">{err}</div>}
       <div className="card stack">
-        <h3>Connector Address</h3>
+        <h3>MCP Server Address</h3>
         <div className="row wrap" style={{ gap: 8 }}><code className="mono" style={{ fontSize: "calc(15px * var(--fs, 1))", wordBreak: "break-all" }}>{info.address}</code><Copy text={info.address} /></div>
         <div className="grid g3">
           <div><b>Claude</b><ol className="small" style={{ paddingLeft: 18, margin: "6px 0 0" }}><li>Open Customize, then Connectors.</li><li>Press Add, choose a custom connector and paste the address. On a Team plan, an Owner adds it first.</li><li>Press Connect, then Allow here.</li></ol></div>
@@ -81,7 +87,7 @@ function Overview() {
           { key: "created", label: "Since", value: (t) => day(t.created_at) }, { key: "last", label: "Last used", value: (t) => day(t.last_used_at) }, { key: "uses", label: "Calls", num: true, value: (t) => t.uses },
           { key: "x", label: "", export: false, value: () => "", render: (t) => <button className="btn sm" disabled={busy} onClick={() => { if (confirm(`Disconnect ${t.name}? It stops reading XRayDar at once.`)) run(() => api("DELETE", `/api/tokens/${t.id}`)); }}>Disconnect</button> }]} />}
         <div className="card stack">
-          <h3>Key for Apps That Cannot Sign In</h3>
+          <h3>MCP Key for Apps That Cannot Sign In</h3>
           <div className="small muted">Treat it like a password. It is shown once.</div>
           <div><button className="btn" disabled={busy} onClick={() => run(async () => setMade(await api("POST", "/api/tokens", { name: "AI app key", scopes: ["market", "indices", "deriv", "personal"], ratePerMin: 120 })))}>Make a Key</button></div>
           {made && <div className="note stack"><div className="row wrap" style={{ gap: 8 }}><code className="mono" style={{ wordBreak: "break-all" }}>{made.token}</code><Copy text={made.token} /></div>
@@ -89,7 +95,7 @@ function Overview() {
             <div className="row wrap" style={{ gap: 8 }}><code className="mono small" style={{ wordBreak: "break-all" }}>{`claude mcp add --transport http gq-xraydar ${info.address} --header "Authorization: Bearer ${made.token}"`}</code><Copy text={`claude mcp add --transport http gq-xraydar ${info.address} --header "Authorization: Bearer ${made.token}"`} /></div></div>}
         </div>
       </>}
-      <DataTable title={`What It Can Answer (${info.tools.length} Tools)`} tableId="ai-tools" exportName="ai_tools" rows={info.tools} rowKey={(t) => t.name} pageSize={50} columns={[
+      <DataTable title={`MCP Tools: What AI Apps Can Ask XRayDar (${info.tools.length})`} tableId="ai-tools" exportName="ai_tools" rows={info.tools} rowKey={(t) => t.name} pageSize={50} columns={[
         { key: "title", label: "Tool", value: (t) => t.title }, { key: "d", label: "What it does", w: 640, value: (t) => t.description, render: (t) => <span style={{ whiteSpace: "normal" }}>{t.description}</span> }, { key: "scope", label: "Part", value: (t) => PART[t.scope] || t.scope }]} />
       </div>
     </>

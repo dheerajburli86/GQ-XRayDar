@@ -30,7 +30,7 @@ const NAV_RAW = [
     ["chart", "📈", "Charts", [["chart", "📈", "Chart Lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket Relative (BRP)"], ["tiles", "▦", "Multi-Tile Screen"], ["orb", "◐", "Opening Range and Sessions"], ["workspace", "⊞", "Multi-Chart Workspace"], ["indicators", "ƒ", "Indicator Library"]]],
     ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["results", "₹", "India Results & Events"], ["filings", "🗎", "Company Filings & Big Deals"], ["interviews", "🎙", "Management Interviews"], ["supply", "⛓", "Supply Chain Map"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"], ["method", "ℹ", "How the Numbers Are Made"]]],
     ["alerts", "◉", "My Work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research Notes"]]],
-    ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"], ["finxray", "◈", "GQ FinXray"], ["connect", "⌁", "Connect AI Apps"]]],
+    ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"], ["finxray", "◈", "GQ FinXray"], ["connect", "⌁", "MCP Connector (Connect AI Apps)"]]],
   ]],
   // internal tools: never in the sidebar (owner, Dec 2026); admins open them from the account menu
   ["Admin", [["data", "⛁", "Data Centre"], ["admin", "⚿", "People & Access"]]],
@@ -201,7 +201,7 @@ export const WHAT = {
   paper: "Practice trading without real money.",
   notes: "Your private research notes.",
   admin: "Admins only: every account, its role, and whether its GQ Agent is on and what it may read.",
-  connect: "Connect Claude, ChatGPT, Cursor or another AI app, so it can answer with XRayDar's own numbers. Read only.",
+  connect: "The MCP connector: plug Claude, ChatGPT, Cursor or another AI app into XRayDar, so it can answer with XRayDar's own numbers. Read only.",
   finxray: "GQ FinXray alerts: register once, then read the same alerts FinXray sends on WhatsApp and Telegram, inside XRayDar.",
   telegram: "Link your Telegram once, then get charts and messages from XRayDar there and send them to other people.",
   community: "Chat rooms, message boards, group chats and direct messages, plus a Shared items tab: what people share with you (watchlists, screens, formulas, notes, layouts) and what you share. Send charts and files to other XRayDar users.",
