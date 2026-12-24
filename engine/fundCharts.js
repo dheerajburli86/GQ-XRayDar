@@ -6,6 +6,7 @@
 // FMP-format `fundamentals` rows. Nothing is a forecast and nothing says buy or sell: zones are "cheap / expensive against
 // the stock's OWN history", a reverse DCF shows the growth the price already assumes, not what will happen.
 
+import { sameCurrency } from "./statements.js";
 export const FUND_CHARTS_VERSION = 1;
 
 const fin = (v) => (v != null && Number.isFinite(v) ? v : null);
@@ -69,6 +70,7 @@ export function fromProwess(tables) {
 const desc = (a) => [...(a || [])].filter((p) => p && p.date).sort((x, y) => (x.date < y.date ? 1 : -1));
 const nn = (v) => (v == null || v === "" || !Number.isFinite(+v) ? null : +v);
 export function fromFmp(f) {
+  f = sameCurrency(f);
   if (!f) return null;
   const I = desc(f.income_statement).slice(0, 12).reverse(), B = desc(f.balance_sheet).slice(0, 12).reverse(), C = desc(f.cash_flow).slice(0, 12).reverse();
   const dates = [...new Set([...I, ...B, ...C].map((p) => p.date))].sort();

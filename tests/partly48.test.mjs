@@ -48,3 +48,13 @@ test("custodian lines and before / after fees", () => {
   const g = grossAndNet({ navs: [{ date: "2026-01-01", nav: "100" }, { date: "2026-01-02", nav: "110" }], accruals: [{ date: "2026-01-02", amount: "1" }], daily: dailyReturns });
   assert.ok(Math.abs(g.gross - 0.1) < 1e-9); assert.ok(Math.abs(g.net - 0.09) < 1e-9);
 });
+
+import { fundamentalMetrics } from "../engine/fundamentals.js";
+test("a quarter filed in another currency is left out of the ratios", () => {
+  const q = (date, c, revenue, netIncome) => ({ date, reportedCurrency: c, revenue, netIncome, eps: 1, epsDiluted: 1, grossProfit: revenue, operatingIncome: netIncome });
+  const inc = [q("2026-09-30", "USD", 5, 1), q("2026-06-30", "INR", 480, 77), q("2026-03-31", "INR", 464, 85), q("2025-12-31", "INR", 455, 66), q("2025-09-30", "INR", 445, 73), q("2025-06-30", "INR", 423, 69)];
+  const bal = [{ date: "2026-09-30", reportedCurrency: "USD", totalStockholdersEquity: 10, totalAssets: 17 }, { date: "2026-06-30", reportedCurrency: "INR", totalStockholdersEquity: 911, totalAssets: 1548, totalDebt: 90 }];
+  const m = fundamentalMetrics({ reported_currency: "INR", income_statement_q: inc, balance_sheet_q: bal });
+  assert.ok(m.revenueGrowthYoY > 5 && m.revenueGrowthYoY < 20, String(m.revenueGrowthYoY));
+  assert.ok(m.roe > 20 && m.roe < 50, String(m.roe));
+});

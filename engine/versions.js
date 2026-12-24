@@ -3,6 +3,7 @@
 // writes these into the audit log with each AI / model output.
 
 export const MODEL_VERSIONS = {
+  statements: "1.1 periods filed in a different currency from the rest are left out of every ratio",
   ivSolver: "1.1 Black-76 Newton with bisection fallback",
   greeks: "1.1 analytic generalised Black-Scholes, checked against finite differences",
   pricingModels: "1.0 BSM, Black-76, CRR, trinomial, Barone-Adesi-Whaley, Bachelier",

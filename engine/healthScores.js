@@ -7,12 +7,14 @@ const r2 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100)
 const desc = (a) => [...(a || [])].filter((p) => p && p.date).sort((x, y) => (x.date < y.date ? 1 : -1));
 const div = (a, b) => (a == null || b == null || b === 0 ? null : a / b);
 
+import { sameCurrency } from "./statements.js";
 export const HEALTH_SCORES_VERSION = 1;
 const LENDER = /bank|financ|insur|capital market|nbfc|lending|mortgage/i;
 export const isLender = (sec) => LENDER.test(`${sec?.sector || ""} ${sec?.industryGroup || ""} ${sec?.gicsSector || ""}`);
 
 /** The two latest annual periods, joined by date (income, balance sheet, cash flow). null unless both are there and about a year apart. */
 export function annualPair(f) {
+  f = sameCurrency(f);
   if (!f) return null;
   const I = desc(f.income_statement), B = desc(f.balance_sheet), C = desc(f.cash_flow);
   const at = (i) => { const inc = I[i]; if (!inc) return null; const near = (rows) => rows.find((r) => Math.abs(Date.parse(r.date) - Date.parse(inc.date)) < 20 * 864e5) || null; return { date: inc.date, i: inc, b: near(B), c: near(C) }; };
@@ -88,6 +90,7 @@ export function beneishM(f) {
 
 /** The three numbers for a screen row. */
 export function healthNumbers(f, { lender = false, marketCap = null } = {}) {
+  f = sameCurrency(f);
   if (!f || lender) return { piotroski: null, altmanZ: null, beneishM: null };
   return { piotroski: piotroski(f)?.score ?? null, altmanZ: altmanZ(f, marketCap)?.z ?? null, beneishM: beneishM(f)?.m ?? null };
 }

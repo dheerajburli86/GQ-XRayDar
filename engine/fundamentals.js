@@ -5,7 +5,7 @@
 // Every ratio is computed from reported figures here, never taken from a
 // vendor's pre-computed field, and each carries the period it came from.
 
-import { latestBalance, fourCashQuarters, realCashFlows } from "./statements.js";
+import { latestBalance, fourCashQuarters, realCashFlows, sameCurrency } from "./statements.js";
 
 const num = (v) => (v == null || v === "" ? null : Number.isFinite(+v) ? +v : null);
 const byDateDesc = (a) => [...(a || [])].filter((p) => p && p.date).sort((x, y) => (x.date < y.date ? 1 : -1));
@@ -22,6 +22,7 @@ const ttm = (rows, k, off = 0) => {
  * price: latest close in `priceCurrency` major units; fxToReported: multiply price by this to get reported currency (or null)
  */
 export function fundamentalMetrics(f, price = null, fxToReported = 1) {
+  f = sameCurrency(f);
   if (!f) return null;
   const iq = byDateDesc(f.income_statement_q), ia = byDateDesc(f.income_statement);
   const cq = fourCashQuarters(f), ca = realCashFlows(f.cash_flow);

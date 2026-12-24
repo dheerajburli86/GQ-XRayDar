@@ -3,7 +3,7 @@
 // else the latest annual year). No vendor ratio is taken as given. A ratio whose inputs are missing, or whose
 // denominator is not positive, is null: never zero, never a guess.
 
-import { latestBalance, fourCashQuarters, realBalances, realCashFlows } from "./statements.js";
+import { latestBalance, fourCashQuarters, realBalances, realCashFlows, sameCurrency } from "./statements.js";
 
 export const VALUATION_VERSION = 3;
 const num = (v) => (v == null || v === "" ? null : Number.isFinite(+v) ? +v : null);
@@ -19,6 +19,7 @@ const ratio = (a, b) => (a != null && b != null && b > 0 ? r2(a / b) : null);
  *           dividendYield, earningsYield, netDebtEbitda, interestCover, roe, notes }
  */
 export function valuationRatios(f, q = {}) {
+  f = sameCurrency(f);
   if (!f) return null;
   const iq = desc(f.income_statement_q), ia = desc(f.income_statement);
   const cq = fourCashQuarters(f), ca = realCashFlows(f.cash_flow);
@@ -69,6 +70,7 @@ const LINES = {
 };
 /** A statement as a table: periods newest first (up to n), one row per line that has at least one value. */
 export function statementTable(f, kind, period = "annual", n = 5) {
+  f = sameCurrency(f);
   const key = { income: "income_statement", balance: "balance_sheet", cash: "cash_flow" }[kind];
   const src = f?.[period === "quarter" ? `${key}_q` : key];
   const rows = (kind === "balance" ? realBalances(src) : kind === "cash" ? realCashFlows(src) : desc(src)).slice(0, n); // periods without a statement are left out, not shown as 0
