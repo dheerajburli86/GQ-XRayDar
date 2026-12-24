@@ -10,6 +10,7 @@ const FUND = {
   Profitability: F(["grossMargin", "operatingMargin", "netMargin", "roe", "roa", "fcfMargin"]),
   "Balance sheet & size": F(["debtToEquity", "currentRatio", "totalDebt", "equityBook", "cashHeld", "revenueTTM", "netIncomeTTM", "operatingIncomeTTM", "fcfTTM", "epsTTM", "fundAsOf"]),
   "Statement scores": F(["piotroski", "altmanZ", "beneishM"]),
+  "Where sales come from": F(["usRevPct", "chinaRevPct", "europeRevPct", "topProductPct"]),
   "Promoter holding & pledge": F(["promoterPct", "promoterChgQ", "promoterChgY", "pledgePct", "pledgeChg"]),
 };
 /** [category, kind, test(field)] in menu order. */
@@ -19,6 +20,7 @@ export const SCREEN_CATEGORIES = [
   ["Profitability", "fa", (f) => FUND.Profitability.has(f.key)],
   ["Balance sheet & size", "fa", (f) => FUND["Balance sheet & size"].has(f.key)],
   ["Statement scores", "fa", (f) => FUND["Statement scores"].has(f.key)],
+  ["Where sales come from", "fa", (f) => FUND["Where sales come from"].has(f.key)],
   ["Promoter holding & pledge", "fa", (f) => FUND["Promoter holding & pledge"].has(f.key)],
   ["Research flags (IMB / ETI, Weight Watcher)", "fa", (f) => f.group === "IMB / ETI" || f.group === "Weight Watcher"],
   ["Momentum & oscillators", "ta", (f) => f.group === "Momentum" || f.group === "Technical rating"],

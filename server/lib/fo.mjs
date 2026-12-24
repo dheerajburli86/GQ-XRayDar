@@ -22,7 +22,7 @@ export function foConfig(e = process.env) {
   return {
     enabled: (e.FO_ENABLED || "true").toLowerCase() !== "false",
     backfill: Math.max(5, +e.FO_BACKFILL_SESSIONS || 120),
-    keepChains: Math.max(5, +e.FO_CHAIN_KEEP_SESSIONS || 60),
+    keepChains: Math.max(5, +e.FO_CHAIN_KEEP_SESSIONS || 250),
     maxPerTick: Math.max(1, +e.FO_MAX_PER_TICK || 25),
     pollMinutes: Math.max(5, +e.FO_POLL_MINUTES || 20),
     readyIst: e.FO_READY_IST || "19:30", // the day's files are normally out by then

@@ -48,6 +48,7 @@ import { statementTable } from "../engine/valuation.js";
 import { parseCommand } from "../engine/nl.js";
 import { unpackScreen } from "../engine/scanMore.js";
 import { createPmsBook } from "./lib/pmsBook.mjs";
+import { runOptionBacktest, STRATEGIES } from "../engine/deriv/optionBacktest.js";
 import { createCallText } from "./lib/callText.mjs";
 import { createInterviews } from "./lib/interviews.mjs";
 import { createSupplyChain } from "./lib/supplyChain.mjs";
@@ -1003,6 +1004,12 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const qn = (url, k, d) => { const v = Number(q(url, k, d)); return Number.isFinite(v) ? v : d; };
   // Redirect URL of the derivatives Kite app: the daily session is minted by india-live, so this page only confirms.
   r.get("/api/deriv/kite-callback", async (_req, _res, url) => ({ __raw: { status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: `<!doctype html><meta name="viewport" content="width=device-width"><body style="font-family:system-ui;padding:40px;max-width:560px"><h2 style="color:#16a34a">Kite app ${url.searchParams.get("status") === "success" ? "authorised" : "returned"}</h2><p>XRayDar's live derivatives feed will pick up the session automatically within a few minutes. You can close this tab.</p></body>` } }));
+  r.post("/api/deriv/option-backtest", async (req) => {
+    await auth.any(req); const b = await readJson(req, 5_000), n = (v, lo, hi, d) => (Number.isFinite(+v) && v !== "" ? Math.min(hi, Math.max(lo, +v)) : d);
+    if (!STRATEGIES[b.strategy]) throw new HttpError(400, "unknown strategy");
+    const { rows } = await pool.query(`select und, kind, date::text date, spot, lot, data from tas_fo_chain where und = $1 order by date`, [String(b.und || "").slice(0, 40)]);
+    return runOptionBacktest(rows, { strategy: b.strategy, offset: n(b.offset, 0.25, 20, 2), minDte: n(b.minDte, 1, 120, 5), maxDte: n(b.maxDte, 1, 200, 35), target: n(b.target, 0, 1000, 50), stop: n(b.stop, 0, 1000, 100), exitDte: n(b.exitDte, 0, 60, 0), slippage: n(b.slippage, 0, 10, 0.5), costs: b.costs !== false });
+  });
   r.get("/api/deriv/live/status", async (req) => { await auth.any(req); return kd.status(); });
   r.get("/api/deriv/live/underlyings", async (req) => { await auth.any(req); return kd.underlyings(); });
   r.get("/api/deriv/live/chain", async (req, _, url) => { await auth.any(req); return kd.chain(q(url, "und", "NIFTY")); });

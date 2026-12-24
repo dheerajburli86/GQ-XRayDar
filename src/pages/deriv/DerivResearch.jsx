@@ -1,6 +1,7 @@
 // Derivatives research: how did the underlying behave after each kind of
 // positioning / volatility signal (hit rates and forward returns from stored
 // history), and how participant positioning lined up with the index.
+import { OptionBacktest } from "../../components/OptionBacktest.jsx";
 import { useMemo, useState } from "react";
 import { PageHead, Seg, Kpi, Tabs, Loading, Empty } from "../../components/ui.jsx";
 import { DataTable } from "../../components/DataTable.jsx";
@@ -30,8 +31,9 @@ export default function DerivResearch() {
       <PageHead title="Derivatives research" sub="Test derivatives signals against what the underlying did next, and compare participant positioning with the index." />
       <DerivGate status={status} loading={loading} error={error}>
         <DataNote status={status} />
-        <Tabs value={tab} onChange={setTab} tabs={[{ value: "bt", label: "Signal backtest" }, { value: "part", label: "Participants vs index" }, { value: "cal", label: "Forecast calibration & drift" }]} />
+        <Tabs value={tab} onChange={setTab} tabs={[{ value: "bt", label: "Signal backtest" }, { value: "opt", label: "Options backtest" }, { value: "part", label: "Participants vs index" }, { value: "cal", label: "Forecast calibration & drift" }]} />
         {tab === "bt" && <Backtest api={api} rows={rows} />}
+        {tab === "opt" && <OptionBacktest unds={(rows || []).map((r) => r.und)} />}
         {tab === "part" && <PartVsIndex api={api} market={market} />}
         {tab === "cal" && <Calibration api={api} rows={rows} />}
       </DerivGate>
