@@ -6,7 +6,7 @@ import { exportXlsx } from "../lib/exporters.js";
 import { Ic } from "./Ic.jsx";
 
 const KIND = { Live: "g", Done: "g", "In review": "g", "In progress": "y", Blocked: "r", "Not started": "" };
-const COLS = [["No.", "no"], ["Section", "section"], ["Part", "sub"], ["Feature", "title"], ["Details", "detail"], ["Today", "today"], ["Status", "status"], ["Priority", "priority"], ["Target", "target"], ["Asked by", "askedBy"], ["Source", "source"], ["Note", "note"]];
+const COLS = [["No.", "no"], ["Section", "section"], ["Part", "sub"], ["Feature", "title"], ["Details", "detail"], ["Today", "today"], ["Status", "status"], ["Priority", "priority"], ["Target", "target"], ["Asked by", "askedBy"], ["Source", "source"], ["Note", "note"], ["Needs a paid source to finish", "needsPaid"]];
 
 export function FeatureList({ roomId, onInfo }) {
   const [d, setD] = useState(null);
@@ -32,7 +32,7 @@ export function FeatureList({ roomId, onInfo }) {
   return (
     <div className="fl" data-nohelp>
       <div className="fl-top">
-        <div className="fl-n"><b>{all.length}</b> features. <b>{count("Live") + count("Done")}</b> live or done, <b>{count("In review")}</b> built and waiting to be checked, <b>{count("In progress")}</b> partly built, <b>{count("Not started")}</b> not started, <b>{count("Blocked")}</b> blocked.</div>
+        <div className="fl-n"><b>{all.length}</b> features. <b>{count("Live") + count("Done")}</b> live or done, <b>{count("In review")}</b> built and waiting to be checked, <b>{all.filter((f) => f.status === "In progress" && !f.needsPaid).length}</b> partly built, <b>{all.filter((f) => f.status === "In progress" && f.needsPaid).length}</b> partly built (paid source to complete), <b>{count("Not started")}</b> not started, <b>{count("Blocked")}</b> blocked (need paid source).</div>
         <div className="row wrap" style={{ gap: 8 }}>
           <input className="input grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the list" aria-label="Search the list" />
           <select className="input" value={st} onChange={(e) => setSt(e.target.value)} aria-label="Status">{["Open", "Built", "All", ...d.statuses].map((s) => <option key={s}>{s}</option>)}</select>

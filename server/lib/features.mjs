@@ -11,8 +11,8 @@ export function createFeatures({ pool, community }) {
     if (!r.features_on) throw new HttpError(404, "this conversation has no feature list");
     return r;
   }
-  const out = (r) => ({ id: Number(r.id), no: r.no, section: r.section, sub: r.sub_section, title: r.title, detail: r.detail, today: r.today, status: r.status, progress: r.progress, priority: r.priority, source: r.source, askedBy: r.asked_by, target: r.target, note: r.note, updatedAt: r.updated_at });
-  const COLS = "id, no, section, sub_section, title, detail, today, status, progress, priority, source, asked_by, target::text as target, note, updated_at";
+  const out = (r) => ({ id: Number(r.id), no: r.no, section: r.section, sub: r.sub_section, title: r.title, detail: r.detail, today: r.today, status: r.status, progress: r.progress, priority: r.priority, source: r.source, askedBy: r.asked_by, target: r.target, note: r.note, updatedAt: r.updated_at, needsPaid: !!r.needs_paid });
+  const COLS = "id, no, section, sub_section, title, detail, today, status, progress, priority, source, asked_by, target::text as target, note, updated_at, needs_paid";
   return {
     async list(user, roomId) {
       const r = await room(user, roomId);
