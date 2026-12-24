@@ -1222,3 +1222,11 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - **Every feature worked on gets a post in the group** (owner, 24 Dec 2026), always in one structure (date, total, the six group counts, then a
   list). Status changes post by themselves; otherwise use `select tas_feature_report(E'• <what changed>\n• ...')`. Never call `tas_feature_post`
   directly for an update.
+
+## The unattended feature run of 24-25 Dec 2026
+
+- New pages / tabs: Find Companies (`findco`: words in descriptions, themes, business groups), Company Filings tabs "Auditor and board changes" and "Ideas", Indices "Who is in an index" (weights are ESTIMATES from full company size, labelled so), Alerts "Intraday, materials and themes", Portfolio "Factors", Fundamentals charts "Calculators", Admin "Figure Agreement Check".
+- Server jobs: `scoreHistory` (one row a day per India / US stock in `tas_score_day`), `agreement` (screens vs API, daily; `GET /api/admin/agreement`).
+- Alert kinds `intraday`, `raw`, `theme` are handled in their own blocks of `alerts.mjs` and left out of the template filter there and in `Alerts.jsx`; `settings.alertsHindi` translates the fixed wording (`engine/alertHindi.js`).
+- `engine/macroCalendar.js` holds official release dates by hand: add the next year's when RBI / MoSPI publish them.
+- Statement column labels come as "Sep 23" / "FY26": read them with `periodEnd` (engine/statementMoney.js).
