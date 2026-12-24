@@ -1102,11 +1102,17 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - **Currency of a portfolio**: change it only through `changeBase` (`restateCash` in `engine/cashflows.js`): deposits, withdrawals and fees are re-stated from the amount entered, at the rate of their own date; a missing rate refuses the change. Never `put({ base })` alone: it relabels rupees as dollars. PMS stamps `cashBase` (`stampCash`) for the same reason when it merges portfolios.
 - The deposit import routes rows by portfolio name to any of the person's portfolios. Home portfolio widgets convert foreign holdings (`usePfFx`). Stock market caps of Indian stocks stay in rupees in every portfolio (owner's rule), so a rupee sign in that one column of a dollar portfolio is right.
 
-## RSGloLoc V1 (added 2026-12-23, Shankar Sir's specification v1.1)
+## RS GloLoc names (Shankar Sir, RSGL-DB-V1.2-24DEC2026, supersedes v1.1)
 
-- `engine/rsGloLoc.js` is a port of the specification's Python and must stay one: no changed thresholds, order of tests, buffers or NaN handling. Tests `tests/rsGloLoc.test.mjs` (his checklist + a replay of both golden files in `tests/fixtures/rsgl_golden_*.csv`). Page `rsgloloc` and `GET /api/rsgloloc?s=`, in-house only.
+- The umbrella is "RS GloLoc Umbrella Strategy"; its seven sub-strategies have PERMANENT names and order, held only in `RSGL_STRATEGIES` (engine/rsGloLoc.js, pinned by a test): 1 `RS Glo — Global Sectors (V1)`, 2 `RS Glo — US Sectors (V1)`, 3 `RS Glo US SWWS (V1)`, 4 `RS Glo Global SWWS (V1)`, 5 `RS Glo Country (V1)`, 6 `RS Loc — India Sectors (V1)`, 7 `RS Loc SWWS (V1)`. SWWS = Stocks Within Winning Sectors, 100% top-3 stocks, 0% sector ETFs. Never write the old "SS" names; keys in `tas_rsgl_result` follow (`rs_glo_us_swws` ...), old keys still open through `rsglStrategy()`.
+- Rules, cleaning and targets are identical to v1.1. MKTX, EA, WBD, CTRA are left out (1.4.4); GUJGASLTD = our GUJENERGY bars from 15 Sep 2015; JBCHEPHARM from FMP (delisted).
+- `cli/rsglGolden.mjs` counts how many rows of his golden files (`cli/golden/`) today's calculation reproduces; the page shows it.
+
+## RSGloLoc rules (added 2026-12-23, specification v1.1)
+
+- `engine/rsGloLoc.js` is a port of the specification's Python and must stay one: no changed thresholds, order of tests, buffers or NaN handling. Tests `tests/rsGloLoc.test.mjs` (his checklist + a replay of both golden files in `cli/golden/`). Page `rsgloloc` and `GET /api/rsgloloc?s=`, in-house only.
 - Layer 1 (India / US / Global sectors, countries) runs on `tas_glocom_weekly`, last COMPLETE week only. His inputs were our own weekly export of about 19-21 Dec; the nightly engine rewrites that history, so CAGRs differ from his targets (23 Dec: India 25.97 vs 26.33, US 16.94 vs 17.51, Global 17.41 vs 18.02, countries 10.84 vs 12.97). Exact reconciliation needs his three CSVs (6.1 / 6.2 / 6.3). Never state that the targets are reproduced until they are.
-- Layer 2 (three Sectors & Stocks strategies) is coded and unit tested but NOT run: the sector stock lists and the code of `compute_stock_rs_pipeline` are not in the specification (written from its words in 3.1; a stock's rows end at its last price, an assumption to confirm). Do not invent the lists.
+- Layer 2 runs since 24 Dec, see below.
 
 ## Point 45 and 44h follow-up (added 2026-12-23)
 
@@ -1121,7 +1127,7 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 
 ## RSGloLoc stocks, mutual funds, ETF assets, filings and deals (added 2026-12-24)
 
-- **RSGloLoc Layer 2 runs.** Lists = `engine/reference/rsglUniverses.js` (Shankar Sir's univ_dict, never edit). `stockPipeline` equals his `compute_stock_rs_pipeline.py` (fixture `rsgl_pipeline.json`): a stock stays in the ranking to the last week even after it stops trading, and the reference return is not clipped. Prices are dividend-adjusted closes in `tas_rsgl_px` (Yahoo, as in his back-test; pg_cron `tas-rsgl-px`, all of it again on Saturday 03:00 UTC). `cli/rsglJob.mjs` on the TA server writes `tas_rsgl_result` when prices or the weekly sector history change. `RENAMED` maps tickers that changed name; do not touch the lists.
+- **RSGloLoc Layer 2 runs.** Lists = `engine/reference/rsglUniverses.js` (Shankar Sir's univ_dict, never edit). `stockPipeline` equals his `compute_stock_rs_pipeline.py` (fixture `rsgl_pipeline.json`): a stock stays in the ranking to the last week even after it stops trading, and the caller clips the market return. Prices are dividend-adjusted closes in `tas_rsgl_px` (Yahoo, as in his back-test; pg_cron `tas-rsgl-px`, all of it again on Saturday 03:00 UTC). `cli/rsglJob.mjs` on the TA server writes `tas_rsgl_result` when prices or the weekly sector history change. `RENAMED` maps tickers that changed name; do not touch the lists.
 - **India mutual funds** (page `dmf`, `engine/mutualFunds.js`): AMFI's public files, fetched by pg_cron (`tas_mf_plan` 17:45 UTC, `tas_mf_tick` each minute, no-op when nothing is due). Returns are computed in `tas_mf_returns()`; unit splits are found only between NAVs at most 100 days apart, and outside ETFs only for ratios of 5 or more. AMFI refuses fast requests for expense ratios (HTTP 429), so that file set is read slowly. Payout plans have no returns. Assets are AMFI's AVERAGE for the quarter, not a live figure. US and Global are still "coming soon".
 - **India ETF AUM** = `tas_etf_aum` (AMFI, all 289 ETFs), in rupees; `src/lib/etfAum.js`. FMP's India figures are not used. Supersedes "India ETFs show no AUM".
 - **Company Filings & Big Deals** (page `filings`): `tas_filing` (NSE announcements, main board + SME) and `tas_deal` (bulk / block), pg_cron `tas-filings`. The kind comes from `tas_filing_cat()` only. Watchlist alert event `filing`. BSE-only companies are not covered. No list of named investors ships with the app: the user follows names.

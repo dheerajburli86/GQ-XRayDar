@@ -18,7 +18,7 @@ export const INHOUSE_ONLY = new Set([
   "indices",     // CW / EW hierarchy & weights
   "glocom",      // GLOCOM / LOCOM
   "gport",       // GLOCOM category portfolios
-  "rsgloloc",    // RSGloLoc V1 (relative strength + GLOCOM / LOCOM)
+  "rsgloloc",    // RS GloLoc Umbrella Strategy (relative strength + GLOCOM / LOCOM)
   "breadthan",   // Breadth analyser (CCR)
   "scores",      // AI setup scores
   "early",       // Early-stage scanner

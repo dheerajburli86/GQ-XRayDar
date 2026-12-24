@@ -1,4 +1,4 @@
-// RSGloLoc V1 (Shankar Sir's specification v1.1, 23 Dec 2026). Every number comes from engine/rsGloLoc.js, run on the TA server.
+// RS GloLoc Umbrella Strategy, seven sub-strategies (Shankar Sir's RSGL-DB-V1.2-24DEC2026; names and order from RSGL_STRATEGIES only). Every number comes from engine/rsGloLoc.js, run on the TA server.
 import { useState } from "react";
 import { PageHead, Select, Loading, ErrorBox } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
@@ -6,7 +6,7 @@ import { TvChart } from "../components/TvChart.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { usePersistent } from "../lib/storage.js";
 import { api, SERVER_ON } from "../lib/server.js";
-import { RSGL_STRATEGIES } from "../../engine/rsGloLoc.js";
+import { RSGL_STRATEGIES, RSGL_INDUSTRIES, RSGL_UMBRELLA, rsglStrategy } from "../../engine/rsGloLoc.js";
 
 const pc = (v, d = 2) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
 const nf = (v, d = 2) => (v == null ? "—" : v.toFixed(d));
@@ -14,16 +14,33 @@ const COLOR = { Strong: "#15803d", Watch: "#b45309", Out: "#6b7280" };
 const N = (key, label, f) => ({ key, label, num: true, value: (r) => r[key], render: (r) => f(r[key]) });
 
 export default function RsGloLoc() {
-  const [key, setKey] = usePersistent("rsgl.strategy", "india");
-  const st = RSGL_STRATEGIES.find((s) => s.key === key) || RSGL_STRATEGIES[0];
+  const [key, setKey] = usePersistent("rsgl.strategy", RSGL_STRATEGIES[0].key);
+  const st = rsglStrategy(key) || RSGL_STRATEGIES[0];
   return (
     <div>
-      <PageHead title="RSGloLoc V1" sub="Relative strength plus GLOCOM / LOCOM: each group's weekly state (Strong, Watch, Out) and its share of the model portfolio. Rules exactly as in Shankar Sir's specification v1.1.">
-        <Select value={st.key} onChange={setKey} options={RSGL_STRATEGIES.map((s) => ({ value: s.key, label: s.name }))} label="Strategy" />
+      <PageHead title={RSGL_UMBRELLA} sub="Seven sub-strategies: international (RS Glo) 1 to 5, India (RS Loc) 6 and 7. SWWS = Stocks Within Winning Sectors: top 3 stocks of each winning sector, no sector ETFs. Rules of RSGL-DB-V1.2-24DEC2026.">
+        <Select value={st.key} onChange={setKey} options={[...RSGL_STRATEGIES.map((s) => ({ value: s.key, label: `${s.no}. ${s.name}` })), ...RSGL_INDUSTRIES.map((s) => ({ value: s.key, label: s.name }))]} label="Strategy" />
       </PageHead>
+      <DataTable title="The Seven Sub-Strategies" exportName="rs_gloloc_sub_strategies" tableId="rsgloloc-list" rows={RSGL_STRATEGIES} rowKey={(r) => r.key} pageSize={10}
+        columns={[
+          { key: "no", label: "No.", num: true, value: (r) => r.no },
+          { key: "name", label: "Sub-strategy", value: (r) => r.name, render: (r) => <button className="linklike" onClick={() => setKey(r.key)} data-nohelp>{r.key === st.key ? <b>{r.name}</b> : r.name}</button> },
+          { key: "holds", label: "What it holds", value: (r) => r.holds },
+          N("target", "Net return a year in the specification", pc),
+        ]} />
+      <h2 data-nohelp style={{ margin: "14px 0 10px", fontSize: "calc(18px * var(--fs, 1))" }}>{st.name}</h2>
       {!SERVER_ON ? <div className="note">This page needs the Technical Analysis server.</div> : st.layer === 2 ? <LayerTwo st={st} /> : <LayerOne key={st.key} st={st} />}
     </div>
   );
+}
+
+/** How many rows of Sir's golden file today's calculation reproduces. */
+function GoldenNote({ g, layer }) {
+  if (!g) return null;
+  const of = (n) => `${n} of ${g.rows}`;
+  return <div className="note"><b>Check against the golden file.</b> {layer === 1
+    ? `Same state on ${of(g.state)} rows; state, alert, LT tag and weeks all the same on ${of(g.signal)}; score within 0.01 on ${of(g.score)}.`
+    : `Same stock in the same sector on ${of(g.picked)} rows (${g.dates} dates); tier, states, floor flag and overlap also the same on ${of(g.signal)}; weight on ${of(g.weight)}; score within 0.01 on ${of(g.score)}.`}</div>;
 }
 
 const TIER = { 1: "Dual-Strong", 2: "Strong + Watch", 3: "Single-Strong", 4: "Watch", 5: "Fallback" };
@@ -34,7 +51,7 @@ function LayerTwo({ st }) {
   const { loading, data: d, error } = useAsync(() => api("GET", `/api/rsgloloc?s=${st.key}`), [st.key]);
   const [wk, setWk] = useState(null);
   if (error) return <ErrorBox error={error} />;
-  if (loading || !d) return <Loading what="RSGloLoc" />;
+  if (loading || !d) return <Loading what="RS GloLoc" />;
   const week = d.weeks.find((w) => w.date === wk) || d.weeks[0], p = d.perf, prev = d.weeks[d.weeks.indexOf(week) + 1];
   const held = (w) => [...new Map((w?.rows || []).map((r) => [r.ticker, r])).values()], now = held(week), before = new Set(held(prev).map((r) => r.ticker)), after = new Set(now.map((r) => r.ticker));
   const kpi = (label, value, note) => <div className="kpi"><div className="l">{label}</div><div className="v">{value}</div>{note && <div className="small">{note}</div>}</div>;
@@ -46,7 +63,8 @@ function LayerTwo({ st }) {
         {kpi("Worst fall", pc(p.maxDrawdown, 1), `volatility ${pc(p.vol, 1)} a year`)}
         {kpi("Stocks held this week", String(now.length), prev ? `${now.filter((r) => !before.has(r.ticker)).length} in, ${[...before].filter((t) => !after.has(t)).length} out since ${prev.date}` : "")}
       </div>
-      <div className="note">Top 3 stocks of every active sector, rebuilt each week. Prices are adjusted for dividends ({d.prices}). This is a back-test on today's stock lists, so companies that failed or left are not in it; it is not a forecast.{d.missing.length > 0 && ` No usable prices, left out: ${d.missing.map(short).join(", ")}.`}{d.ownPrices?.length > 0 && ` From our own prices, without dividends: ${d.ownPrices.map(short).join(", ")}.`}</div>
+      <GoldenNote g={d.golden} layer={2} />
+      <div className="note">100% stocks, 0% sector ETFs: the top 3 stocks of every winning sector, rebuilt each week. Prices are adjusted for dividends ({d.prices}). This is a back-test on today's stock lists, so companies that failed or left are not in it; it is not a forecast.{d.missing.length > 0 && ` No usable prices, left out: ${d.missing.map(short).join(", ")}.`}{d.ownPrices?.length > 0 && ` Exchange prices adjusted for splits and bonuses, without dividends: ${d.ownPrices.map(short).join(", ")}.`}</div>
       <DataTable title={`Stocks for the week of ${week.date}`} exportName={`rsgloloc_${st.key}_${week.date}`} tableId="rsgloloc-stocks" rows={week.rows} rowKey={(r) => r.sector + r.ticker} pageSize={100} initialSort={{ key: "weight", dir: "desc" }}
         toolbar={<Select value={week.date} onChange={setWk} options={d.weeks.map((w) => w.date)} label="Week" />}
         columns={[
@@ -72,7 +90,7 @@ function LayerOne({ st }) {
   const { loading, data: d, error } = useAsync(() => api("GET", `/api/rsgloloc?s=${st.key}`), [st.key]);
   const [wk, setWk] = useState(null);
   if (error) return <ErrorBox error={error} />;
-  if (loading || !d) return <Loading what="RSGloLoc" />;
+  if (loading || !d) return <Loading what="RS GloLoc" />;
   const week = d.weeks.find((w) => w.date === wk) || d.weeks[0], p = d.perf;
   const kpi = (label, value, note) => <div className="kpi"><div className="l">{label}</div><div className="v">{value}</div>{note && <div className="small">{note}</div>}</div>;
   return (
@@ -83,6 +101,7 @@ function LayerOne({ st }) {
         {kpi("Worst fall", pc(p.maxDrawdown, 1), `volatility ${pc(p.vol, 1)} a year`)}
         {kpi("In the portfolio now", String(d.weeks[0].rows.filter((r) => r.weight > 0).length), `of ${d.weeks[0].rows.length} groups`)}
       </div>
+      <GoldenNote g={d.golden} layer={1} />
       {d.target != null && <div className="note">The target was calculated on an earlier copy of our weekly history. XRayDar recalculates that history every night (price repairs, share counts), so the two differ until the original files are loaded. This is a back-test on today's group membership, not a forecast.</div>}
       <DataTable title={`Week of ${week.date}`} exportName={`rsgloloc_${st.key}_${week.date}`} tableId="rsgloloc" rows={week.rows} rowKey={(r) => r.group} pageSize={100} initialSort={{ key: "g2_ema2", dir: "desc" }}
         toolbar={<Select value={week.date} onChange={setWk} options={d.weeks.map((w) => w.date)} label="Week" />}

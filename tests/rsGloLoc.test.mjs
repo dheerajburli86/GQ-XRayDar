@@ -1,11 +1,11 @@
-// RSGloLoc V1: Shankar Sir's unit-test checklist (section 5, v1.1) plus every check his two golden files allow without the source histories.
+// RS GloLoc: Shankar Sir's unit-test checklist (section 5, V1.2) plus every check his two golden files allow without the source histories.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { RSGL_UNIVERSES } from "../engine/reference/rsglUniverses.js";
 import * as R from "../engine/rsGloLoc.js";
 
-const csv = (f) => { const [h, ...l] = fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), "utf8").trim().split(/\r?\n/).map((x) => { const o = []; let c = "", q = false; for (const ch of x) { if (ch === '"') q = !q; else if (ch === "," && !q) { o.push(c); c = ""; } else c += ch; } o.push(c); return o; }); return l.map((r) => Object.fromEntries(h.map((k, i) => [k, r[i]]))); };
+import { goldenRows, goldenLayer1, goldenLayer2 } from "../cli/rsglGolden.mjs";
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} vs ${b}`);
 const week = (n, s = "2010-01-08") => Array.from({ length: n }, (_, i) => new Date(Date.parse(s) + i * 7 * 86400000).toISOString().slice(0, 10));
 const hist = (rets, T) => ({ dates: week(T), groups: Object.fromEntries(Object.entries(rets).map(([k, w], j) => [k, { w, n: w.map(() => 9), p6m: w.map(() => 0.5 + j / 10), p1y: w.map(() => 0.5), label: w.map(() => "Neutral 40 60") }])) });
@@ -41,7 +41,7 @@ test("rule 4: a week beyond 50% takes the previous RAW week, 0 when there is non
 });
 
 test("golden Layer 1: score smoothing, spread and state machine replay on all 1,623 rows", () => {
-  const rows = csv("rsgl_golden_layer1.csv"); assert.equal(rows.length, 1623);
+  const rows = goldenRows(1); assert.equal(rows.length, 1623);
   const by = new Map(); for (const r of rows) { const k = r.universe + "|" + r.group; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
   let checked = 0, open = 0;
   for (const g of by.values()) {
@@ -66,7 +66,7 @@ test("golden Layer 1: score smoothing, spread and state machine replay on all 1,
 });
 
 test("golden Layer 2: tier, composite, slices, overlaps and final weights on all 1,130 rows", () => {
-  const rows = csv("rsgl_golden_layer2.csv"); assert.equal(rows.length, 1130);
+  const rows = goldenRows(2); assert.equal(rows.length, 1130);
   const by = new Map(); for (const r of rows) { const k = r.universe + "|" + r.signal_date; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
   for (const g of by.values()) {
     const sec = {}, pos = {};
@@ -150,4 +150,27 @@ test("stockPipeline equals Shankar Sir's compute_stock_rs_pipeline.py on gaps, l
 test("the sector lists are the ones sent: 25 / 21 / 10 sectors and 337 / 321 / 205 rows", () => {
   const c = Object.fromEntries(Object.entries(RSGL_UNIVERSES).map(([k, v]) => [k, [Object.keys(v).length, Object.values(v).flat().length, new Set(Object.values(v).flat()).size]]));
   assert.deepEqual(c, { india: [25, 337, 303], global: [10, 205, 204], us: [21, 321, 303] });
+});
+
+test("the seven sub-strategies carry the exact names and order of RSGL-DB-V1.2-24DEC2026", () => {
+  assert.deepEqual(R.RSGL_STRATEGIES.map((s) => `${s.no}. ${s.name} = ${s.holds} @ ${s.target}`), [
+    "1. RS Glo — Global Sectors (V1) = Global sectors (100% Global Sector ETFs) @ 0.1802",
+    "2. RS Glo — US Sectors (V1) = US sectors (100% US Sector ETFs) @ 0.1751",
+    "3. RS Glo US SWWS (V1) = US Stocks Within Winning Sectors (100% Top-3 stocks, 0% ETFs) @ 0.1935",
+    "4. RS Glo Global SWWS (V1) = Global Stocks Within Winning Sectors (100% Top-3 stocks, 0% ETFs) @ 0.1635",
+    "5. RS Glo Country (V1) = Global countries (100% Country ETFs) @ 0.1297",
+    "6. RS Loc — India Sectors (V1) = India sectors & industries (100% sector indices/ETFs) @ 0.2633",
+    "7. RS Loc SWWS (V1) = India Stocks Within Winning Sectors (100% Top-3 stocks, 0% ETFs) @ 0.2363",
+  ]);
+  assert.equal(R.rsglStrategy("india_ss").name, "RS Loc SWWS (V1)"); assert.equal(R.rsglStrategy("x"), null);
+});
+test("no old strategy name is left in the code", () => {
+  const files = (d) => fs.readdirSync(new URL(d, import.meta.url), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${d}${f.name}/`) : /\.(m?js|jsx|json|html)$/.test(f.name) ? [`${d}${f.name}`] : []));
+  for (const f of ["../engine/", "../cli/", "../server/", "../src/"].flatMap(files)) assert.doesNotMatch(fs.readFileSync(new URL(f, import.meta.url), "utf8"), /USSS|GlobalSS|RS Loc SS|RSGloLoc V1|Country V1/, f);
+});
+test("the golden check counts every row of a file that agrees with itself", () => {
+  const w = new Map(); for (const g of goldenRows(1)) if (g.universe === "Global Countries") { if (!w.has(g.date)) w.set(g.date, []); w.get(g.date).push({ group: g.group, state: g.state, alert: g.alert, lt: g.lt_tag, weeks: +g.weeks_in_state, g2_ema2: g.g2_ema2 === "" ? null : +g.g2_ema2 }); }
+  assert.deepEqual(goldenLayer1([...w].map(([date, rows]) => ({ date, rows })), "Global Countries"), { rows: 320, found: 320, state: 320, signal: 320, score: 320 });
+  const b = goldenRows(2).filter((g) => g.universe === "India Sectors 2.0").map((g) => ({ date: g.signal_date, rows: [{ sector: g.sector, ticker: g.ticker, tier: +g.tier_num, mkt: g.Mkt_State, sec: g.Sec_State, relaxed: g.floor_relaxed === "True", overlap: +g.overlap_count, weight: +g.final_weight, comp: +g.comp_g2 }] }));
+  assert.deepEqual(goldenLayer2(b, "India Sectors 2.0"), { rows: 521, picked: 521, signal: 521, weight: 521, score: 521, dates: 15 });
 });

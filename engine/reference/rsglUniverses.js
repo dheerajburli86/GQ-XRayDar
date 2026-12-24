@@ -1,4 +1,4 @@
-// Sector stock lists of RSGloLoc V1 (univ_dict), exactly as Shankar Sir sent them on 23 Dec 2026. Yahoo tickers. Data only: do not edit by hand.
+// Sector stock lists of RS GloLoc V1 (univ_dict), exactly as Shankar Sir sent them on 23 Dec 2026. Yahoo tickers. Data only: do not edit by hand.
 export const RSGL_UNIVERSES = {
  "india": {
   "Pharma": ["SUNPHARMA.NS", "CIPLA.NS", "DRREDDY.NS", "DIVISLAB.NS", "LUPIN.NS", "AUROPHARMA.NS", "TORNTPHARM.NS", "ALKEM.NS", "ZYDUSLIFE.NS", "BIOCON.NS", "GLENMARK.NS", "LAURUSLABS.NS", "IPCALAB.NS", "AJANTPHARM.NS", "NATCOPHARM.NS", "JBCHEPHARM.NS", "ABBOTINDIA.NS", "GLAND.NS"],

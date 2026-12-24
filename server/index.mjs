@@ -53,6 +53,7 @@ import { runIndexSets } from "../cli/indexSetsJob.mjs";
 import { runGp } from "../cli/gpJob.mjs";
 import { runEtfInfo } from "../cli/etfInfoJob.mjs";
 import { runRsgl } from "../cli/rsglJob.mjs";
+import { goldenLayer1 } from "../cli/rsglGolden.mjs";
 import { runPriceRepair } from "../cli/priceRepairJob.mjs";
 import { RULES, DEFAULT_PARAMS, normalizeParams, describeRule, evaluateRule } from "../engine/rules.js";
 import { ALERT_TEMPLATES } from "../engine/alerts.js";
@@ -78,7 +79,7 @@ import { MODEL_VERSIONS, ENGINE_VERSION } from "../engine/versions.js";
 import { createAi, importPortfolio, importWatchlist } from "./lib/importer.mjs";
 import { createHistoryImport } from "./lib/historyImport.mjs";
 import { chainLevels } from "../engine/groupSeries.js";
-import { RSGL_STRATEGIES, layer1Report } from "../engine/rsGloLoc.js";
+import { RSGL_STRATEGIES, layer1Report, rsglStrategy } from "../engine/rsGloLoc.js";
 import { glocomDailyFile, createGlocomDaily } from "./lib/glocomDaily.mjs";
 import { glocomHistoryRows, toCsv, scopeParts, GLOCOM_EXPORT_COLUMNS, GLOCOM_WEEKLY_COLUMNS } from "../engine/glocomExport.js";
 
@@ -1040,21 +1041,21 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const st = await data.get(), f = await glocomDailyFile((s) => data.api.glocomGroups(s), { date: date || null, run: st.info?.runId });
     return { __raw: { status: 200, body: f.body, headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-length": f.body.length, "cache-control": "no-store", "content-disposition": `attachment; filename="${f.name}"` } } };
   });
-  // RSGloLoc V1, Layer 1 strategies (engine/rsGloLoc.js) on the stored weekly history; in-house only. ?s=india|us|global|country|india_ind|global_ind
+  // RS GloLoc Umbrella Strategy: the seven sub-strategies of RSGL_STRATEGIES (engine/rsGloLoc.js), by key; in-house only. No ?s = the first one.
   const rsgl = new Map();
   r.get("/api/rsgloloc", async (req, _, url) => {
     const who = await auth.any(req);
-    if (who?.user?.audience === "outside" || outside(req)) throw new HttpError(403, "RSGloLoc is available to in-house members only");
-    const st = RSGL_STRATEGIES.find((x) => x.key === q(url, "s", "india"));
+    if (who?.user?.audience === "outside" || outside(req)) throw new HttpError(403, "RS GloLoc is available to in-house members only");
+    const st = rsglStrategy(q(url, "s", RSGL_STRATEGIES[0].key));
     if (!st) throw new HttpError(400, "unknown strategy");
     if (st.layer === 2) {
       const { rows: [x] } = await pool.query(`select report, updated_at::text at from tas_rsgl_result where key = $1`, [st.key]).catch(() => ({ rows: [] }));
       if (!x) throw new HttpError(404, "this strategy has not been calculated yet: its prices are still loading");
-      return { ...x.report, calculatedAt: x.at };
+      return { ...x.report, key: st.key, name: st.name, calculatedAt: x.at };
     }
     const { rows } = await pool.query(`select run_id from tas_glocom_weekly where scope_key = $1`, [st.scope]);
     if (!rows.length) throw new HttpError(404, "no weekly history stored for this strategy yet");
-    if (rsgl.get(st.key)?.run !== rows[0].run_id) rsgl.set(st.key, { run: rows[0].run_id, out: layer1Report(await data.api.glocomWeekly(st.scope), st) });
+    if (rsgl.get(st.key)?.run !== rows[0].run_id) { const h = await data.api.glocomWeekly(st.scope); rsgl.set(st.key, { run: rows[0].run_id, out: (() => { const rep = layer1Report(h, st); return { ...rep, golden: goldenLayer1(rep.weeks, st.golden) }; })() }); }
     return rsgl.get(st.key).out;
   });
   // One group's whole weekly history (since 2010) for the GLOCOM page: market-cap weighted level (100 at the first week), rank, band, score.

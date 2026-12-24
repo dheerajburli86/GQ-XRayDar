@@ -1,4 +1,5 @@
-// RSGloLoc V1 (Relative Strength + GLOCOM / LOCOM), Shankar Sir's coding instructions v1.1 of 23 Dec 2026.
+// RS GloLoc Umbrella Strategy (Relative Strength + GLOCOM / LOCOM), Shankar Sir's coding instructions RSGL-DB-V1.2-24DEC2026
+// (rules and targets identical to v1.1 of 23 Dec 2026; V1.2 fixed the names and the order of the seven sub-strategies).
 // A line-by-line port of the specification's reference Python: the same EMA recursion (pandas ewm, adjust=False,
 // NaN handling included), the same rank(pct=True, average), the same order of tests in the state machine.
 // Do not "improve" anything here: the rule is that production equals the verified back-test. NaN = pandas NaN.
@@ -7,7 +8,7 @@
 // Layer 2  top-3 stocks inside each active sector           -> weeklySnapshot(), stockPipeline(), runStockLayer(), backtestStocks()
 // Section 1.5 data cleaning, in the specification's order   -> cleanGlitchWeeks (rule 4), sparseRows (3), cleanSpecialSessions (1), carryForward (2)
 
-export const RSGL_VERSION = "1.2";
+export const RSGL_VERSION = "1.3";
 export const FAST_SPANS = [3, 5, 8, 10, 12, 15];      // Yellow averages
 export const SLOW_SPANS = [30, 35, 40, 45, 50, 60];   // Red averages
 export const COST_RT = 0.003;                         // 30 bps on one-way turnover
@@ -269,7 +270,7 @@ export function warmupWeeks(sectorDates, from = "2008-01-04") {
  * One pass. close = {ticker: weekly closes}, ref(ticker) -> weekly reference returns. A stock starts at its first week with a price and a
  * weekly return and runs to the last week of the table (a stock that stopped trading keeps 0% weeks and its place in the ranking, but has no
  * close, so it cannot be picked); rated from its 27th weekly bar. Checked against Shankar Sir's compute_stock_rs_pipeline.py of 23 Dec 2026
- * (tests/fixtures/rsgl_pipeline.json). The reference return is not clipped here, as in his code.
+ * (tests/fixtures/rsgl_pipeline.json). The caller clips the reference return, as in his code.
  */
 export function stockPipeline(close, tickers, ref, T) {
   const G = [];
@@ -343,7 +344,7 @@ export function runStockLayer(snap, layer1, lists, universe, K = 3) {
   const has = (t) => snap.close[t]?.some((v) => !isN(v));
   const all = [...new Set(Object.values(lists).flat())].sort().filter(has);
   const mk = snap.close[MARKET_REF[universe]]; if (!mk) throw new Error(`market reference ${MARKET_REF[universe]} is missing`);
-  const mr = mk.map((v, i) => (i ? v / mk[i - 1] - 1 : NaN));
+  const mr = mk.map((v, i) => clipRet(i ? v / mk[i - 1] - 1 : NaN)); // clipped, blank = 0, as run_stock_layer_v1 does
   const A = stockPipeline(snap.close, all, () => mr, T), B = {};
   for (const [s, ts] of Object.entries(lists)) if (secRet[s]) B[s] = stockPipeline(snap.close, ts.filter(has), () => secRet[s], T);
   return snap.weeks.map((date, i) => ({ date, ...buildWeek(Object.fromEntries(Object.entries(secPos).map(([s, p]) => [s, p[i]])), (s) => (lists[s] || [])
@@ -365,18 +366,28 @@ export function backtestStocks(book, close, { cost = COST_RT } = {}) {
   return out;
 }
 
-// ------------------------------------------------------------------ the seven strategies
+// ------------------------------------------------------------------ the seven sub-strategies
+export const RSGL_UMBRELLA = "RS GloLoc Umbrella Strategy";
+/** Exact names and order from Shankar Sir's RSGL-DB-V1.2-24DEC2026: international (RS Glo) 1-5, India (RS Loc) 6-7. Never shorten, reorder or
+ *  retype them. SWWS = Stocks Within Winning Sectors: 100% top-3 stocks, 0% sector ETFs. key = the id in tas_rsgl_result and in links; was = the id used before V1.2. */
 export const RSGL_STRATEGIES = [
-  { key: "india", name: "RS Loc — India Sectors (V1)", scope: "C:India|sector", layer: 1, target: 0.2633, bench: "Nifty 500" },
-  { key: "us", name: "RS Glo — US Sectors (V1)", scope: "C:United States|sector", layer: 1, target: 0.1751, bench: "S&P 500" },
-  { key: "global", name: "RS Glo — Global Sectors (V1)", scope: "G|sector", layer: 1, target: 0.1802, bench: "MSCI ACWI" },
-  { key: "country", name: "RS Glo Country V1", scope: "G|country", layer: 1, target: 0.1297, bench: "MSCI ACWI" },
-  { key: "india_ss", name: "RS Loc SS — India Sectors & Stocks (V1)", layer: 2, target: 0.2363, universe: "india" },
-  { key: "us_ss", name: "RS Glo USSS (V1)", layer: 2, target: 0.1935, universe: "us" },
-  { key: "global_ss", name: "RS Glo GlobalSS (V1)", layer: 2, target: 0.1635, universe: "global" },
-  { key: "india_ind", name: "India Industries (golden file only)", scope: "C:India|industry", layer: 1, target: null },
-  { key: "global_ind", name: "Global Industries (golden file only)", scope: "G|industry", layer: 1, target: null },
+  { no: 1, key: "rs_glo_global_sectors", was: "global", name: "RS Glo — Global Sectors (V1)", holds: "Global sectors (100% Global Sector ETFs)", scope: "G|sector", layer: 1, target: 0.1802, bench: "MSCI ACWI", golden: "Global Sectors" },
+  { no: 2, key: "rs_glo_us_sectors", was: "us", name: "RS Glo — US Sectors (V1)", holds: "US sectors (100% US Sector ETFs)", scope: "C:United States|sector", layer: 1, target: 0.1751, bench: "S&P 500", golden: "US Sectors" },
+  { no: 3, key: "rs_glo_us_swws", was: "us_ss", name: "RS Glo US SWWS (V1)", holds: "US Stocks Within Winning Sectors (100% Top-3 stocks, 0% ETFs)", scope: "C:United States|sector", layer: 2, target: 0.1935, universe: "us", golden: "US Sectors 2.0" },
+  { no: 4, key: "rs_glo_global_swws", was: "global_ss", name: "RS Glo Global SWWS (V1)", holds: "Global Stocks Within Winning Sectors (100% Top-3 stocks, 0% ETFs)", scope: "G|sector", layer: 2, target: 0.1635, universe: "global", golden: "Global Sectors 2.0" },
+  { no: 5, key: "rs_glo_country", was: "country", name: "RS Glo Country (V1)", holds: "Global countries (100% Country ETFs)", scope: "G|country", layer: 1, target: 0.1297, bench: "MSCI ACWI", golden: "Global Countries" },
+  { no: 6, key: "rs_loc_india_sectors", was: "india", name: "RS Loc — India Sectors (V1)", holds: "India sectors & industries (100% sector indices/ETFs)", scope: "C:India|sector", layer: 1, target: 0.2633, bench: "Nifty 500", golden: "India Sectors" },
+  { no: 7, key: "rs_loc_swws", was: "india_ss", name: "RS Loc SWWS (V1)", holds: "India Stocks Within Winning Sectors (100% Top-3 stocks, 0% ETFs)", scope: "C:India|sector", layer: 2, target: 0.2363, universe: "india", golden: "India Sectors 2.0" },
 ];
+/** The two industry universes of the golden file. They are not sub-strategies and have no target. */
+export const RSGL_INDUSTRIES = [
+  { key: "global_ind", name: "Global Industries (check only, not a sub-strategy)", scope: "G|industry", layer: 1, target: null, golden: "Global Industries" },
+  { key: "india_ind", name: "India Industries (check only, not a sub-strategy)", scope: "C:India|industry", layer: 1, target: null, golden: "India Industries" },
+];
+/** A strategy by its id, its id from before V1.2, or null. */
+export const rsglStrategy = (k) => [...RSGL_STRATEGIES, ...RSGL_INDUSTRIES].find((s) => s.key === k || s.was === k) || null;
+/** Tickers his section 1.4.4 leaves out: no retrievable history in the verified back-test. They stay in the lists. */
+export const RSGL_EXCLUDED = ["MKTX", "EA", "WBD", "CTRA"];
 
 /** Last week that is over: Friday or later, or an earlier day already followed by a newer week. */
 export function lastCompleteWeek(dates) {
