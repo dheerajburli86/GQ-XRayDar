@@ -38,3 +38,7 @@ test("intraday, raw-material and Hindi alert wording", () => {
   assert.match(materialText("Gold", m, touched([{ symbol: "TITAN", buys: ["GCUSD"], sells: [] }], "GCUSD")), /Gold rose 10.0% in a week. It is a cost for TITAN./);
   assert.equal(hindiAlert("Stop hit (My list): Hit its stop 90: now 89 (live). Review it; nothing was sold."), "स्टॉप लगा (My list): स्टॉप 90 तक गिरा: अभी 89 (अभी का भाव). इसे देख लें; कुछ बेचा नहीं गया है।");
 });
+import { upcoming } from "../engine/macroCalendar.js";
+test("the calendar gives coming dates, nearest first", () => {
+  const u = upcoming("2027-01-01", 3); assert.deepEqual(u.map((x) => x.d), ["2027-01-07", "2027-01-12", "2027-01-27"]); assert.equal(u[0].inDays, 6);
+});

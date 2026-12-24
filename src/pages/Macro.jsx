@@ -2,6 +2,7 @@
 // Every number is a stored series: exchange indices (price_history), house indices, cross-asset funds (tas_xasset),
 // chart-only series such as US yields and the dollar index (tas_extra_series) and FX fixings (tas_fx). Nothing is
 // estimated here; a series the database does not hold is listed as missing, never filled.
+import { MacroCalendar } from "../components/MacroCalendar.jsx";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -58,8 +59,8 @@ const MACRO_READY = false;
 
 export default function Macro({ route }) {
   const m = route.query.m === "India" ? "India" : "Global";
-  if (!MACRO_READY && m === "India") return <MacroSoon m={m} />;
-  return <MacroLive route={route} />;
+  if (!MACRO_READY && m === "India") return <div className="stack"><MacroSoon m={m} /><MacroCalendar /></div>;
+  return <div className="stack"><MacroLive route={route} /><MacroCalendar /></div>;
 }
 
 function MacroSoon({ m }) {
