@@ -4,7 +4,7 @@
 // (fromProwess / fromFmp) and the CMIE shareholding table (engine/prowessFinancials.js `holding`).
 import { parseCell } from "./fundCharts.js";
 
-export const RED_FLAGS_VERSION = 3;
+export const RED_FLAGS_VERSION = 4;
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 
 /** Thresholds, in one place so the page can print them next to each rule. */
@@ -16,6 +16,7 @@ export const RED_FLAG_RULES = {
   debtEquityMax: 1.5,
   interestCoverMin: 2,      // operating profit / interest
   debtJumpPct: 50,          // rise in borrowings in one year
+  contingentPct: 50,        // claims and guarantees not in the balance sheet, % of shareholders' funds
   issuePct: 10,             // money raised by new shares in the latest year, % of shareholders' funds
   receivableRise: 25,       // days customers take to pay, rise in one year
   receivableDays: 180,
@@ -29,12 +30,12 @@ function holdingRow(table, label) {
   return r ? r.values.map(parseCell) : null;
 }
 
-const FLAG_GROUP = { cash: "Accounting", cfoPos: "Accounting", other: "Accounting", fcf3: "Accounting", recv: "Accounting", debt: "Debt", cover: "Debt", debtJump: "Debt", networth: "Debt", pledge: "Shareholding", promoter: "Shareholding", dilution: "Shareholding", sales: "Business", margin: "Business", profitNow: "Business", divCover: "Business" };
+const FLAG_GROUP = { cash: "Accounting", cfoPos: "Accounting", other: "Accounting", fcf3: "Accounting", recv: "Accounting", debt: "Debt", cover: "Debt", debtJump: "Debt", networth: "Debt", pledge: "Shareholding", promoter: "Shareholding", dilution: "Shareholding", sales: "Business", margin: "Business", profitNow: "Business", divCover: "Business", contingent: "Debt", auditor: "Accounting", related: "Shareholding" };
 /** The scorecard: how many checks of each group are fine, out of those that could be run (tracker 19.TJ-10). */
 export const flagScorecard = (list) => [...new Set(Object.values(FLAG_GROUP))].map((group) => { const l = list.filter((x) => x.group === group && x.status !== "na"); return { group, ok: l.filter((x) => x.status === "ok").length, of: l.length, flags: l.filter((x) => x.status === "flag").map((x) => x.label) }; });
 
 /** The checklist. `fs` may be null (no statements held): every rule then reads "not available". */
-export function redFlags({ fs, holding } = {}) {
+export function redFlags({ fs, holding, filings = null } = {}) {
   const R = RED_FLAG_RULES, a = fs?.annual?.m, P = fs?.annual?.periods || [];
   const out = [];
   const add = (key, label, status, detail, rule) => out.push({ key, group: FLAG_GROUP[key], label, status, detail, rule });
@@ -117,6 +118,17 @@ export function redFlags({ fs, holding } = {}) {
   if (lender || r1 == null) na("recv", t15, lender ? "Not used for banks and lenders" : "Receivables not held", u15); else add("recv", t15, r1 > R.receivableDays || (r0 != null && r1 - r0 > R.receivableRise) ? "flag" : "ok", `Customers take about ${Math.round(r1)} days to pay${r0 != null ? `, against ${Math.round(r0)} the year before` : ""}`, u15);
   const t16 = "Owners' money is intact", u16 = "Check when past losses have used up shareholders' funds";
   if (eq == null) na("networth", t16, "No balance sheet held", u16); else add("networth", t16, eq > 0 ? "ok" : "flag", eq > 0 ? "Shareholders' funds are positive" : "Shareholders' funds are below zero", u16);
+  // 17-19: outside the balance sheet, and what the company told the exchange in the last year (filings = null when not held: BSE-only and foreign companies)
+  const ct = val("contingent", n), t17 = "Claims and guarantees are small", u17 = `Check when they are above ${R.contingentPct}% of shareholders' funds`;
+  if (lender || ct == null || !(eq > 0)) na("contingent", t17, lender ? "Not used for banks and lenders" : "Contingent liabilities not held", u17); else add("contingent", t17, (ct / eq) * 100 <= R.contingentPct ? "ok" : "flag", ct > 0 ? `Contingent liabilities are ${((ct / eq) * 100).toFixed(0)}% of shareholders' funds` : "None reported", u17);
+  const seen = (re) => (filings || []).filter((x) => re.test(`${x.topic || ""} ${/audit/i.test(x.topic || "") ? x.text || "" : ""}`)).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
+  const t18 = "Auditor did not leave early", u18 = "Check when the auditor resigned, or a forensic audit was filed, in the last year", t19 = "No separate related-party deal filed", u19 = "Check when a deal with the owners' other companies was filed in the last year";
+  if (!filings) { na("auditor", t18, "Exchange filings not held for this company", u18); na("related", t19, "Exchange filings not held for this company", u19); }
+  else {
+    const f1 = seen(/resignation of (?:the )?(?:statutory )?auditor|forensic\s+audit/i), f2 = seen(/related party/i), c1 = seen(/change in auditors/i);
+    add("auditor", t18, f1 ? "flag" : "ok", f1 ? `Filed on ${f1.at.slice(0, 10)}: ${(f1.topic || "").replace(/\s+/g, " ").toLowerCase()}` : c1 ? `Only a routine change of auditor, filed on ${c1.at.slice(0, 10)}` : "No resignation or forensic audit filed in the last year", u18);
+    add("related", t19, f2 ? "flag" : "ok", f2 ? `Filed on ${f2.at.slice(0, 10)}; many are ordinary, so read the document` : "None filed in the last year; the yearly report still lists the usual ones", u19);
+  }
   return out;
 }
 

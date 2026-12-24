@@ -19,6 +19,8 @@ const KINDS = [
   { value: "summary", label: "Market summary" },
   { value: "compare", label: "Compare two stocks" },
   { value: "analyze", label: "Analyse one stock" },
+  { value: "results_watch", label: "New results from my list", remote: true },
+  { value: "peers", label: "One company beside its peers", remote: true },
 ];
 const STATUS = { pending: "", running: "a", done: "g", failed: "r", paused: "" };
 
@@ -44,15 +46,15 @@ export default function Tasks() {
   useEffect(() => { if (remote) { load(); const t = setInterval(load, 15000); return () => clearInterval(t); } }, [remote]);
 
   const params = () => {
-    if (f.kind === "review_list") return { watchlist: wls[f.watchlist]?.name, ids: undefined };
+    if (f.kind === "review_list" || f.kind === "results_watch") return { watchlist: wls[f.watchlist]?.name, ids: undefined };
     if (f.kind === "screen") return { query: f.query, limit: 25 };
     if (f.kind === "summary") return { scope: f.scope };
     if (f.kind === "compare") return { a: d.secById.get(f.a?.id)?.symbol, b: d.secById.get(f.b?.id)?.symbol };
     return { symbol: d.secById.get(f.symbol?.id)?.symbol };
   };
-  const ready = f.kind === "review_list" ? !!f.watchlist : f.kind === "screen" ? !!f.query.trim() : f.kind === "compare" ? f.a && f.b : f.kind === "analyze" ? !!f.symbol : true;
+  const ready = f.kind === "review_list" || f.kind === "results_watch" ? !!f.watchlist : f.kind === "screen" ? !!f.query.trim() : f.kind === "compare" ? f.a && f.b : f.kind === "analyze" || f.kind === "peers" ? !!f.symbol : true;
   const schedule = f.when === "once" ? null : f.when === "weekly" ? `weekly ${f.dow} ${f.time}` : `${f.when} ${f.time}`;
-  const title = f.title || `${KINDS.find((k) => k.value === f.kind).label}${f.kind === "review_list" && f.watchlist ? `: ${wls[f.watchlist]?.name}` : f.kind === "screen" ? `: ${f.query}` : ""}`;
+  const title = f.title || `${KINDS.find((k) => k.value === f.kind).label}${(f.kind === "review_list" || f.kind === "results_watch") && f.watchlist ? `: ${wls[f.watchlist]?.name}` : f.kind === "screen" ? `: ${f.query}` : ""}`;
 
   const create = async () => {
     setErr(null);
@@ -78,12 +80,12 @@ export default function Tasks() {
       <div className="card stack">
         <h3 style={{ margin: 0 }}>New task</h3>
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-          <Select label="Job" value={f.kind} options={KINDS} onChange={(kind) => setF({ ...f, kind })} />
-          {f.kind === "review_list" && <Select label="Watchlist" value={f.watchlist} options={Object.entries(wls).map(([k, v]) => ({ value: k, label: `${v.name} (${v.ids.length})` }))} onChange={(watchlist) => setF({ ...f, watchlist })} allowEmpty="Pick" />}
+          <Select label="Job" value={f.kind} options={KINDS.filter((k) => remote || !k.remote)} onChange={(kind) => setF({ ...f, kind })} />
+          {(f.kind === "review_list" || f.kind === "results_watch") && <Select label="Watchlist" value={f.watchlist} options={Object.entries(wls).map(([k, v]) => ({ value: k, label: `${v.name} (${v.ids.length})` }))} onChange={(watchlist) => setF({ ...f, watchlist })} allowEmpty="Pick" />}
           {f.kind === "screen" && <input style={{ minWidth: 340 }} placeholder="e.g. India stocks weekly MMA bullish and RSC rising" value={f.query} onChange={(e) => setF({ ...f, query: e.target.value })} />}
           {f.kind === "summary" && <Select label="Market" value={f.scope} options={[{ value: "G", label: "Global" }, ...d.regions.map((r) => ({ value: `R:${r}`, label: r })), ...d.countries.map((c) => ({ value: `C:${c}`, label: c }))]} onChange={(scope) => setF({ ...f, scope })} />}
           {f.kind === "compare" && <><InstrumentPicker secOnly value={f.a} onChange={(a) => setF({ ...f, a })} width={200} /><InstrumentPicker secOnly value={f.b} onChange={(b) => setF({ ...f, b })} width={200} /></>}
-          {f.kind === "analyze" && <InstrumentPicker secOnly value={f.symbol} onChange={(symbol) => setF({ ...f, symbol })} width={240} />}
+          {(f.kind === "analyze" || f.kind === "peers") && <InstrumentPicker secOnly value={f.symbol} onChange={(symbol) => setF({ ...f, symbol })} width={240} />}
         </div>
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           <Seg value={f.when} options={[{ value: "once", label: "Once now" }, ...(remote ? [{ value: "daily", label: "Daily" }, { value: "weekdays", label: "Weekdays" }, { value: "weekly", label: "Weekly" }] : [])]} onChange={(when) => setF({ ...f, when })} />
@@ -129,6 +131,8 @@ function TaskResult({ kind, r }) {
       <div className="muted">{r.rule} · data to {r.asOf}</div>
     </div>);
   if (kind === "screen") return <div className="small">{r.total} matches{r.understood?.length ? ` (${r.understood.join(", ")})` : ""}: {r.results.map((x, i) => <span key={x.id}>{i ? ", " : ""}<S d={d} {...x} /></span>)}</div>;
+  if (kind === "results_watch") return <div className="small">{r.items.length ? r.items.map((x) => <div key={x.id}><S d={d} {...x} /> {x.quarter}: {x.verdict}</div>) : "No results filed in the last week."}</div>;
+  if (kind === "peers") return <div className="small">{r.rows.map((x) => <div key={x.id}><S d={d} {...x} /> P/E {x.pe == null ? "—" : x.pe.toFixed(1)} · ROE {x.roe == null ? "—" : `${x.roe.toFixed(1)}%`} · 1Y <Pct v={x.ret12M} /></div>)}</div>;
   if (kind === "summary") return <div className="small">{r.scope} to {r.asOf}: CW 1W <Pct v={r.cwIndex?.chg1W} />, 1M <Pct v={r.cwIndex?.chg1M} />{r.breadth ? ` · ${r.breadth.pctAbove50d}% above 50-day · ${r.breadth.newHighs} new highs / ${r.breadth.newLows} new lows` : ""}{r.regime ? ` · ${r.regime.label}` : ""}</div>;
   if (kind === "compare") return <div className="small">{r.left?.symbol}: 3M <Pct v={r.left?.returns?.["3M"]} />, weekly MMA {r.left?.weeklyMma}, stage {r.left?.stage} · {r.right?.symbol}: 3M <Pct v={r.right?.returns?.["3M"]} />, weekly MMA {r.right?.weeklyMma}, stage {r.right?.stage}</div>;
   if (kind === "analyze") return r.instrument ? <div className="small"><S d={d} id={r.instrument.id} symbol={r.instrument.symbol} />: {r.stage?.label}; weekly MMA {r.timeframes?.weekly?.mma}; 3M <Pct v={r.returnsLocalPct?.["3M"]} /></div> : <div className="small">{JSON.stringify(r).slice(0, 300)}</div>;

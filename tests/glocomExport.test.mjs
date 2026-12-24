@@ -30,6 +30,6 @@ test("weekly history: week-end checkpoints and an equal-weight level chained fro
   assert.deepEqual(ewLevel([0.1, 0.1]), [100, 110]);
   const h = { dates: ["2026-01-09", "2026-01-16"], of: [2, 2], groups: { Banks: { n: [6, 6], w: [0.02, 0.05], m6: [0.1, 0.1], y: [0.2, 0.2], rank: [1, 2], code: [1, 3], label: ["US 80 80", "Neutral 40 60"], score: [90, 50], pW: [1, 0], p6m: [1, 0], p1y: [1, 0] } } };
   const rows = glocomHistoryRows("C:India|industry", h, { withLevel: true });
-  assert.deepEqual(rows.map((r) => r.ew_level), [100, 105]);
+  assert.deepEqual(rows.map((r) => r.cap_level), [100, 105]); assert.deepEqual(rows.map((r) => r.ew_level), ["", ""]);
   assert.ok(GLOCOM_WEEKLY_COLUMNS.includes("ew_level"));
 });

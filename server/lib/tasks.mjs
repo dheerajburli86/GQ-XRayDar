@@ -2,6 +2,7 @@
 // India for MMA squeezes each Monday". A task is a row in tas_task; the runner
 // claims due rows with SKIP LOCKED so two replicas never run one task twice,
 // reports progress on Telegram for linked users, and re-schedules recurring ones.
+import { resultCard, QTR } from "../../engine/results.js";
 import { esc } from "./telegram.mjs";
 import { findWatchlist } from "./userdata.mjs";
 import { fmtPct } from "../../engine/format.js";
@@ -12,6 +13,8 @@ export const TASK_KINDS = {
   summary: "Market summary for a scope (G, R:<region>, C:<country>)",
   compare: "Compare two instruments",
   analyze: "Full analysis of one instrument",
+  results_watch: "Results filed in the last week by the stocks of a list",
+  peers: "One company beside its closest peers",
 };
 
 const DOWS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -59,6 +62,12 @@ export function createTasks({ pool, analysis, userdata, telegram, log = console.
       case "summary": return analysis.market(p.scope || "G");
       case "compare": return analysis.compare(p.a, p.b);
       case "analyze": return analysis.stock(p.symbol || p.id);
+      case "results_watch": {
+        const wl = findWatchlist(await userdata.getDoc(task.user_id, "watchlists", {}), p.watchlist); if (!wl) throw new Error(`watchlist "${p.watchlist}" not found`); p.watchlistName = wl.name; const own = new Set((wl.ids || []).map(String));
+        const { rows } = await pool.query(`select tas_results_since((now() at time zone 'Asia/Kolkata')::date - 7) x`);
+        return { items: (rows[0]?.x || []).filter((x) => own.has(String(x.id))).map((x) => { const c = resultCard(x); return { id: x.id, symbol: x.symbol, name: x.name, quarter: QTR(x.qe), filed: String(x.at).slice(0, 10), verdict: c.verdict.label, points: c.points.slice(0, 3), doc: x.doc || null }; }) };
+      }
+      case "peers": return analysis.peers(p.symbol);
       default: throw new Error("unknown kind");
     }
   }
@@ -68,6 +77,8 @@ export function createTasks({ pool, analysis, userdata, telegram, log = console.
     if (r.error) return `${h}\n${esc(r.error)}`;
     if (task.kind === "review_list") return `${h}${task.params.watchlistName ? ` (${esc(task.params.watchlistName)})` : ""} · data to ${esc(r.asOf)}\n<b>Rising (${r.rising.length}):</b> ${r.rising.slice(0, 25).map((x) => `${esc(x.symbol)} ${esc(fmtPct(x.ret1M))}`).join(", ") || "none"}\n<b>Not rising (${r.notRising.length}):</b> ${r.notRising.slice(0, 25).map((x) => esc(x.symbol)).join(", ") || "none"}\n<i>${esc(r.rule)}</i>`;
     if (task.kind === "screen") return `${h} · ${r.total} match${r.total === 1 ? "" : "es"} (data to ${esc(r.asOf)})\n${r.results.slice(0, 20).map((x) => `• ${esc(x.symbol)} — ${esc(x.name)} (${esc(x.country)})`).join("\n")}${r.link ? `\n<a href="${r.link}">Open in the screener</a>` : ""}`;
+    if (task.kind === "results_watch") return `${h}${task.params.watchlistName ? ` (${esc(task.params.watchlistName)})` : ""}\n${r.items.length ? r.items.slice(0, 25).map((x) => `• <b>${esc(x.symbol)}</b> ${esc(x.quarter)}: ${esc(x.verdict)}`).join("\n") : "No results filed in the last week."}`;
+    if (task.kind === "peers") return `${h}\n${r.rows.map((x) => `• <b>${esc(x.symbol)}</b> P/E ${x.pe == null ? "—" : x.pe.toFixed(1)}, ROE ${x.roe == null ? "—" : `${x.roe.toFixed(1)}%`}, 1Y ${x.ret12M == null ? "—" : `${x.ret12M.toFixed(1)}%`}`).join("\n")}`;
     if (task.kind === "summary") return `${h} · ${esc(r.scope)} to ${esc(r.asOf)}\nCW index 1W ${esc(fmtPct(r.cwIndex.chg1W))}, 1M ${esc(fmtPct(r.cwIndex.chg1M))}${r.breadth ? `\n${r.breadth.pctAbove50d}% above 50-day EMA; ${r.breadth.newHighs} new highs, ${r.breadth.newLows} new lows` : ""}${r.regime ? `\nRegime: ${esc(r.regime.label)}` : ""}`;
     if (task.kind === "analyze") return r.ambiguous ? `${h}\nSeveral matches: ${r.candidates.map((c) => esc(`${c.symbol} (${c.country})`)).join(", ")}` : `${h}\n${esc(r.instrument.symbol)} · ${esc(r.stage.label)} · weekly MMA ${esc(r.timeframes.weekly?.mma)} · 3M ${esc(fmtPct(r.returnsLocalPct?.["3M"]))}${r.links.page ? `\n<a href="${r.links.page}">Open</a>` : ""}`;
     return `${h}\n<pre>${esc(JSON.stringify(r, null, 1).slice(0, 3000))}</pre>`;

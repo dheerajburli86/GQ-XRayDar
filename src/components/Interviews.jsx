@@ -1,6 +1,8 @@
 // Management interviews: TV clips (found by title) and call transcripts / recordings filed with NSE, with one AI reading shared by everybody.
 // Used by the page, the home widget and the portfolio's Interviews tab. A reading is a summary of what was said, never advice.
 import { useEffect, useMemo, useState } from "react";
+import { AiReport } from "./AiReport.jsx";
+import { AskFilings } from "./AskFilings.jsx";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { api, SERVER_ON } from "../lib/server.js";
@@ -45,7 +47,10 @@ function InterviewCard({ item, onRead }) {
             <div><b className="small pos">Good points</b>{x.positives.length ? <ul>{x.positives.map((p) => <li key={p}>{p}</li>)}</ul> : <div className="small muted">None mentioned.</div>}</div>
             <div><b className="small neg">Problems</b>{x.negatives.length ? <ul>{x.negatives.map((p) => <li key={p}>{p}</li>)}</ul> : <div className="small muted">None mentioned.</div>}</div>
           </div>
+          {x.guidance?.length > 0 && <div><b className="small">What management expects</b><ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{x.guidance.map((g, i) => <li key={i}>{typeof g === "string" ? g : [g.topic, g.text].filter(Boolean).join(": ")}</li>)}</ul></div>}
+          {x.tags?.length > 0 && <div className="row wrap" style={{ gap: 6 }}>{x.tags.map((t) => <span key={t} className="badge">{t}</span>)}</div>}
           <div className="small muted">AI summary, read from the {x.basis}. Check the source before relying on it.</div>
+          <AiReport where={`Call reading: ${x.title}`.slice(0, 60)} answer={x.summary} />
         </> : x.kind === "recording" ? <div className="small muted">This is a link to a recording. Open it to listen; it cannot be summarised here.</div>
           : <div className="row wrap" style={{ gap: 8 }}><button className="btn sm primary" disabled={busy} onClick={read}>{busy ? "Reading… up to a minute" : "Summarise it"}</button>{x.kind === "tv" && <span className="small muted">Uses the clip's title and description only: nothing said on air is transcribed.</span>}</div>}
         {err && <div className="note warn small">{err}</div>}
@@ -123,6 +128,7 @@ export function Concalls({ sec }) {
   return (
     <div className="stack">
       {bank && <BankStrip r={bank} />}
+      <AskFilings sec={sec} />
       {!first ? <Empty>No call transcript, recording or TV interview of this company in the last year. Not every company files one with NSE.</Empty> : <>
         <div className="card"><h3>Latest Call</h3><InterviewCard item={first} onRead={() => reload()} /></div>
         {items.length > 1 && <InterviewList ids={[sec.id]} title="All Calls And Interviews" days={365} />}</>}

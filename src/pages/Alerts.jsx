@@ -10,6 +10,7 @@
 // Telegram (and phone pop-ups) when connected; this page also previews it.
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
+import { DescribeAlert } from "../components/DescribeAlert.jsx";
 import { PageHead, Badge, Select, StockLink, Check, Tabs, Seg } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { InstrumentPicker } from "../components/pickers.jsx";
@@ -125,6 +126,7 @@ export default function Alerts({ route }) {
       {tab === "card" && <CardTab wls={wls} rules={indicatorRules} />}
       {tab === "combo" && <div className="grid g2">
         <div className="stack">
+          <DescribeAlert onAdd={(r) => setRules((rs) => [r, ...rs])} />
           <WeinAlerts />
           {comboRules.map((r) => {
             const t = templateById(r.template);

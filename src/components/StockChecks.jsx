@@ -40,11 +40,12 @@ export function StockChecks({ sec }) {
   const d = useData();
   const india = sec.country === "India";
   const { data, loading } = useAsync(async () => {
-    const [fs, holding, bars, extras, divs] = await Promise.all([
+    const [fs, holding, bars, extras, divs, filings] = await Promise.all([
       loadStatements(d, sec).catch(() => null), loadHolding(sec).catch(() => null),
       loadInstrument(d.api, { kind: "sec", id: sec.id }, d).catch(() => null), india ? d.api.stockExtras(sec).catch(() => null) : null, loadDividends(sec).catch(() => null),
+      india && d.api.filings ? d.api.filings({ since: new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10), ids: [sec.id] }).then((x) => (x.length ? x : null)).catch(() => null) : null,
     ]);
-    return { fs, holding, bars, extras, divs };
+    return { fs, holding, bars, extras, divs, filings };
   }, [sec.id]);
   const row = d.rowById?.get(sec.id);
   const out = useMemo(() => {
@@ -53,7 +54,7 @@ export function StockChecks({ sec }) {
     const pe = fs && bars && !(fs.currency && bars.currency && fs.currency !== bars.currency) ? F.peSeries(bars.time, bars.close, peInputs(fs, sec)) : null;
     const split = row?.flat ? splitScores(scoreFromFlat(row.flat)) : null;
     return {
-      flags: fs ? redFlags({ fs, holding }) : null,
+      flags: fs ? redFlags({ fs, holding, filings: data.filings }) : null,
       cards: verdictCards({ fs, pe, split, rets: { ret3M: row?.flat?.ret3M, ret1M: row?.flat?.ret1M } }),
       delivery: extras?.delivery?.length ? deliverySummary(extras.delivery) : null,
       totalReturn: india && bars?.time?.length ? returnComparison(bars.time, bars.close, dividendsFromProwess(divs)) : null,

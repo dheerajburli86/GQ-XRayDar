@@ -6,6 +6,8 @@ import { useAsync } from "../lib/useAsync.js";
 import { usePersistent, uid } from "../lib/storage.js";
 import { PageHead, Select, Loading, Empty, Tabs, StockLink, Check } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
+import { Orders } from "../components/Orders.jsx";
+import { api, SERVER_ON } from "../lib/server.js";
 import { InvestorStakes } from "../components/InvestorStakes.jsx";
 import { navigate } from "../lib/router.js";
 import { dealsByStock, followedDeals } from "../../engine/deals.js";
@@ -13,7 +15,7 @@ import { impactOf, isCapex } from "../../engine/filingRank.js";
 
 const SPECIAL = ["Buyback", "Open offer", "Large holding change", "Delisting", "Merger / demerger", "Insolvency", "New shares / fund raising", "Bonus / split", "Acquisition", "Sale / closure"];
 const OTHER = ["Order won", "Business update", "Results / board meeting", "Dividend / record date", "Credit rating", "Risk / legal", "Investor meet / press", "Management change", "Other"];
-const TABS = [{ value: "special", label: "Special situations" }, { value: "capex", label: "New capacity" }, { value: "mine", label: "My watchlists" }, { value: "all", label: "All filings" }, { value: "deals", label: "Bulk & block deals" }, { value: "stakes", label: "Investor stakes" }];
+const TABS = [{ value: "special", label: "Special situations" }, { value: "capex", label: "New capacity" }, { value: "orders", label: "Orders won" }, { value: "mine", label: "My watchlists" }, { value: "all", label: "All filings" }, { value: "deals", label: "Bulk & block deals" }, { value: "stakes", label: "Investor stakes" }];
 const ago = (n) => new Date(Date.now() + 5.5 * 3600_000 - n * 86400_000).toISOString().slice(0, 10);
 
 export default function Filings({ route }) {
@@ -22,7 +24,7 @@ export default function Filings({ route }) {
     <div className="page">
       <PageHead title="Company Filings & Big Deals" sub="What Indian listed companies told the exchange, sorted by kind, and who bought or sold large blocks of shares." />
       <Tabs value={tab} onChange={(v) => navigate("filings", { tab: v })} tabs={TABS} />
-      <div style={{ marginTop: 10 }}>{tab === "deals" ? <Deals /> : tab === "stakes" ? <InvestorStakes /> : <FilingList key={tab} mode={tab} />}</div>
+      <div style={{ marginTop: 10 }}>{tab === "deals" ? <Deals /> : tab === "stakes" ? <InvestorStakes /> : tab === "orders" ? <Orders /> : <FilingList key={tab} mode={tab} />}</div>
       <p className="legend-note">Source: NSE corporate announcements (main board and SME) and NSE bulk / block deal reports, and the shareholding pattern each company files every quarter. Companies listed only on BSE are not covered. The kind is read from the company's own words by fixed rules, so check the document before relying on it. Impact says how rare or large an event is, not whether it is good or bad: High for buybacks, open offers, mergers, delistings, insolvency, downgrades and amounts of 5% or more of market value. The amount is the largest one written in the filing's text; most filings give it only inside the document.</p>
     </div>
   );
@@ -31,6 +33,12 @@ export default function Filings({ route }) {
 const TONE = { High: "r", Medium: "a", Low: "" };
 const Stock = ({ r }) => { const d = useData(), s = d.secById.get(r.instrument_id); return s ? <StockLink sec={s} /> : <span>{r.symbol}</span>; };
 
+/** One plain sentence about a filing, written by AI on request and then shared by everybody. */
+function OneLine({ id }) {
+  const [s, setS] = useState(null);
+  if (s?.line) return <div style={{ marginTop: 4 }}><b>{s.line}</b> <span className="small muted">Written by AI</span></div>;
+  return <div><button className="btn sm ghost" disabled={s === "busy"} onClick={async () => { setS("busy"); try { setS(await api("POST", "/api/filing-line", { id })); } catch (e) { setS({ err: e.message }); } }}>{s === "busy" ? "Reading…" : "In one line"}</button>{s?.err && <span className="small neg"> {s.err}</span>}</div>;
+}
 function FilingList({ mode }) {
   const d = useData();
   const [wls] = usePersistent("watchlists", {});
@@ -62,7 +70,7 @@ function FilingList({ mode }) {
         { key: "name", label: "Company", value: (r) => r.name }, { key: "cat", label: "Kind", value: (r) => r.cat, render: (r) => <span className="badge">{r.cat}</span> },
         { key: "imp", label: "Impact", value: (r) => ({ High: 3, Medium: 2, Low: 1 })[r.imp.level], render: (r) => <span className={`badge ${TONE[r.imp.level]}`} title={r.imp.why}>{r.imp.level}</span> },
         { key: "val", label: "Amount named (₹ Cr)", num: true, value: (r) => r.imp.value, render: (r) => (r.imp.value == null ? "" : <span title={r.imp.share != null ? `${(r.imp.share * 100).toFixed(1)}% of the company's market value` : ""}>{r.imp.value.toLocaleString("en-IN")}</span>) },
-        { key: "text", label: "What was filed", w: 460, value: (r) => r.text, render: (r) => <span style={{ whiteSpace: "normal" }}>{r.text}</span> },
+        { key: "text", label: "What was filed", w: 460, value: (r) => r.text, render: (r) => <span style={{ whiteSpace: "normal" }}>{r.text}{SERVER_ON && r.url && <OneLine id={r.id} />}</span> },
         { key: "url", label: "Document", value: (r) => r.url || "", render: (r) => (r.url ? <a href={r.url} target="_blank" rel="noreferrer">Open</a> : "—") }]} />
   );
 }

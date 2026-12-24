@@ -1,6 +1,8 @@
 // Fundamentals charts for the stock page (list of 20 Dec 2026). Pure maths lives in engine/fundCharts.js; this file loads the
 // data (CMIE Prowess for India, the heatmap's FMP statements elsewhere) and draws it. Every chart says what it rests on.
 // Nothing here is advice: zones read "low / high against its own history", the reverse DCF shows what the price already assumes.
+import { SegmentMix } from "./SegmentMix.jsx";
+import { RawMaterials } from "./RawMaterials.jsx";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -196,7 +198,7 @@ function Events({ sec }) {
   const { data: prod } = useAsync(() => get(`/api/fmp/segments?sym=${q}&kind=product`), [sec.id]);
   const { data: geo } = useAsync(() => get(`/api/fmp/segments?sym=${q}&kind=geo`), [sec.id]);
   const [show, setShow] = useState({ ins: true, ern: true });
-  if (!us) return <Empty>Insider trades, earnings-date markers and revenue mix come from FMP and are available for US and global companies only. For Indian stocks the CMIE export holds none of these.</Empty>;
+  if (!us) return <div><h4 style={{ margin: "0 0 6px" }}>Where the revenue comes from</h4><SegmentMix sec={sec} /><Note>Insider trades are not published in a form that can be read for Indian companies.</Note></div>;
   const note = (r) => r?.error && <Note>{r.error}</Note>;
   let price = null, markers = [];
   if (bars) {
@@ -223,7 +225,8 @@ function Events({ sec }) {
   </div>);
 }
 
-function Link({ sec }) {
+function Link({ sec }) { return <div className="stack"><RawMaterials sec={sec} /><LinkGrid sec={sec} /></div>; }
+function LinkGrid({ sec }) {
   const d = useData();
   const extras = useExtras(d.api);
   const { data: bars } = usePrice(d, sec);

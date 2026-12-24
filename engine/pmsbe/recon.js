@@ -46,3 +46,15 @@ export function resolveException(ex, { state, reason, by, openedBy }) {
   return { ...ex, state, resolution_reason: reason || null, resolved_by: by || null };
 }
 export const materialBreaks = (exceptions) => exceptions.filter((e) => e.state !== "RESOLVED" && e.state !== "WAIVED").length;
+
+/** A custodian's lines (symbol, quantity, value; comma, tab or semicolon) as rows for a POSITIONS check. A symbol we do not hold is kept, so it shows as missing here. */
+export function parseCustodian(text, held = []) {
+  const rows = [], unread = [], num = (v) => { const s = String(v ?? "").replace(/[\s,₹$]/g, ""); return s !== "" && !Number.isNaN(Number(s)) ? s : null; };
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.trim(); if (!line) continue; const c = (line.includes("\t") ? line.split("\t") : line.includes(";") ? line.split(";") : line.match(/("([^"]*)"|[^,]*)(,|$)/g).map((x) => x.replace(/,$/, ""))).map((x) => x.trim().replace(/^"|"$/g, ""));
+    const q = num(c[1]); if (q == null) { if (rows.length || unread.length || !/symbol|isin|name|scrip/i.test(line)) unread.push(line.slice(0, 80)); continue; }
+    const s = c[0].toUpperCase(), h = held.find((x) => [x.symbol, x.isin].some((k) => k && String(k).toUpperCase() === s)), v = num(c[2]);
+    rows.push({ account: "ALL", instrument_id: h ? h.instrument_id : s, quantity: q, ...(v != null ? { market_value: v } : h ? { market_value: h.market_value_base } : {}) });
+  }
+  return { rows, unread };
+}

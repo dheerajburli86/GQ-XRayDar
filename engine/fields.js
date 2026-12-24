@@ -1,4 +1,5 @@
 // One registry of every screenable / displayable field. Screens, tables,
+import { commonSubIndustry, COMMON_SUB_INDUSTRIES } from "./subIndustryCommon.js";
 import { momentumScore, MOMENTUM_BANDS } from "./pillars.js";
 import { ETI_CHARACTERISTICS } from "./eti.js";
 import { confluence } from "./confluence.js";
@@ -35,6 +36,8 @@ add("sector", "Sector", "Identity", "cat", (r) => r.sec.sector);
 add("industryGroup", "Industry", "Identity", "cat", (r) => r.sec.industryGroup);
 add("industry", "Raw industry label", "Identity", "cat", (r) => r.sec.industry);
 add("subIndustry", "Sub-industry", "Identity", "cat", (r) => r.sec.subIndustry);
+// the same list of names in every market (engine/subIndustryCommon.js); worked out from the label above
+F.push({ key: "subIndustryCommon", label: "Sub-industry (one list, all markets)", group: "Identity", type: "cat", values: COMMON_SUB_INDUSTRIES, get: (r) => commonSubIndustry(r.sec?.subIndustry) });
 add("gicsSector", "GICS sector (all markets)", "Identity", "cat", (r) => r.sec.gicsSector);
 add("gicsIndustryGroup", "GICS industry group (all markets)", "Identity", "cat", (r) => r.sec.gicsIndustryGroup);
 add("wbSector", "Sector (India workbook)", "Identity", "cat", (r) => r.sec.wbSector ?? null);

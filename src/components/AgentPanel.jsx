@@ -9,6 +9,9 @@ import { api } from "../lib/server.js";
 import { answer } from "../../engine/assistant.js";
 import { parseCommand } from "../../engine/nl.js";
 import { href, navigate } from "../lib/router.js";
+import { AiReport } from "./AiReport.jsx";
+import { parseChartEdit, editLab } from "../lib/chartEdit.js";
+import { isInhouse } from "../lib/audience.js";
 import { parseChartIntent, parseChartRequest, applyChartIntent, linkToFollow } from "../lib/chartIntent.js";
 import { load, save, uid } from "../lib/storage.js";
 import { parseProjectionText, computeProjection } from "../../engine/projection.js";
@@ -36,6 +39,21 @@ async function chartAction(text, ctx, d) {
     if (go.style) save("chartlab", { ...load("chartlab", {}), style: go.style, ...(intent.tf ? { tf: intent.tf } : {}) });
     navigate(go.path, go.query);
     return [{ kind: "text", text: `Done: the open chart${sym ? ` (${sym})` : ""} now shows ${go.label}.` }];
+  }
+  // "add RSI and Bollinger", "log scale", "hide price", "compare with Nifty 50": the same switches a person has, on the chart that is open
+  const e = ["chart", "screens"].includes(ctx?.page) ? parseChartEdit(t) : null;
+  if (e) {
+    if ("avgOnly" in e) { if (ctx.page !== "screens") return [{ kind: "text", text: "The price line can be hidden on the RSI and RSC screens. In the Chart Lab, choose the Line style or remove what you do not need." }]; save("analyst.view", { ...load("analyst.view", {}), avgOnly: e.avgOnly }); return [{ kind: "text", text: `Done: ${e.say[0]}.` }]; }
+    if (!id) return null;
+    if ("compare" in e) {
+      const v = load("chartlab", {}); if (e.uncompare) { const by = { ...(v.cmpBy || {}) }; delete by[id]; save("chartlab", { ...v, cmp: null, cmpBy: by }); return [{ kind: "text", text: "Done: removed the comparison." }]; }
+      const o = resolveSecurity(e.compare, d) || d.secs.find((s) => s.assetClass === "Index" && (s.name || "").toLowerCase() === e.compare); if (!o) return null;
+      if (ctx.page === "screens") return null;
+      navigate(`chart/${id}`, { tf: ctx.tf || "D", cmp: `s:${o.id}` }); return [{ kind: "text", text: `Done: ${sym} is now compared with ${o.symbol} (${o.name}).` }];
+    }
+    if (ctx.page === "screens") return null;
+    save("chartlab", editLab(load("chartlab", {}), e, { inhouse: isInhouse() }));
+    return [{ kind: "text", text: `Done on ${sym}: ${e.say.join(", ")}.` }];
   }
   // "show candlestick chart for TSLA" while a chart or screen is open: the same screen, the same period, a new instrument and style (item 20)
   const req = parseChartRequest(t);
@@ -218,6 +236,9 @@ export function AgentPanel() {
   const [speakOn, setSpeakOn] = useState(() => load("agent.speak", false) === true);
   const [talk, setTalk] = useState(() => load("agent.talk", false) === true);
   const [vlang, setVlang] = useState(() => load("agent.voiceLang", "en-IN"));
+  // the strict helper: answers only from what XRayDar holds, with no web search and no other project (tracker 20.2-01)
+  const [onlyData, setOnlyData] = useState(() => load("agent.onlyData", false) === true);
+  useEffect(() => { save("agent.onlyData", onlyData); }, [onlyData]);
   const [voice, setVoice] = useState(() => load("agent.voice", ""));
   useEffect(() => { save("agent.voice", voice); }, [voice]);
   const voiceRef = useRef({});
@@ -278,7 +299,7 @@ export function AgentPanel() {
         entry.blocks = r.blocks; entry.source = "built-in";
       } else if (viaAgent) {
         const history = (fresh ? [] : hist).filter((h) => !h.pending).slice(-5).flatMap((h) => [{ role: "user", content: h.q }, { role: "assistant", content: h.text || (h.blocks || []).map((b) => b.text || (b.items || []).join("; ")).join("\n") }]);
-        const r = await api("POST", "/api/agent/chat", { message: text, history, context: ctx || pageContext });
+        const r = await api("POST", "/api/agent/chat", { message: text, history, context: ctx || pageContext, onlyData });
         entry.source = r.source; entry.notice = r.notice;
         if (r.answer) entry.text = r.answer; else entry.blocks = r.blocks;
         // "open RELIANCE RSCMMA weekly": when the answer carries exactly one chart of this app, open it in place
@@ -337,7 +358,7 @@ export function AgentPanel() {
         {hist.map((m, i) => (
           <div key={i} className="stack" style={{ gap: 4 }}>
             <div className="msg user">{m.q}{m.ctx ? <span className="small muted"> · {m.ctx}</span> : null}</div>
-            {m.pending ? <Working since={m.at} agent={viaAgent} /> : <div className="msg bot">{m.notice && <div className="small muted">{m.notice}</div>}{m.text && m.source !== "built-in" && <div className="small muted">Written by AI. Check the figures before relying on them.</div>}{m.text ? <Rich text={m.text} /> : <Blocks blocks={m.blocks || []} />}{ttsSupported() && <button className="btn sm ghost agent-listen" title="Read this answer aloud" onClick={() => sayAnswer(m)}><Ic n="sound" /> Listen</button>}</div>}
+            {m.pending ? <Working since={m.at} agent={viaAgent} /> : <div className="msg bot">{m.notice && <div className="small muted">{m.notice}</div>}{m.text && m.source !== "built-in" && <div className="small muted">Written by AI. Check the figures before relying on them.</div>}{m.text ? <Rich text={m.text} /> : <Blocks blocks={m.blocks || []} />}{ttsSupported() && <button className="btn sm ghost agent-listen" title="Read this answer aloud" onClick={() => sayAnswer(m)}><Ic n="sound" /> Listen</button>}{m.text && m.source !== "built-in" && <AiReport where="GQ Agent" answer={m.text} />}</div>}
           </div>
         ))}
         <div ref={endRef} />
@@ -346,6 +367,7 @@ export function AgentPanel() {
         <div className="note">The GQ Agent is not switched on for your account yet. An XRayDar admin can enable it and choose what it may read for you.</div>
       ) : <div className="stack" style={{ gap: 6 }}>
         <div className="row wrap small agent-voice" style={{ gap: 10 }}>
+          {viaAgent && <label className="row" style={{ gap: 4 }} title="Answers come only from the data inside XRayDar: no web search and no other project"><input type="checkbox" checked={onlyData} onChange={(e) => setOnlyData(e.target.checked)} /> Only XRayDar data</label>}
           {ttsSupported() && <label className="row" style={{ gap: 4 }} title="Read every answer aloud"><input type="checkbox" checked={speakOn || talk} disabled={talk} onChange={(e) => setSpeakOn(e.target.checked)} /><Ic n="sound" /> Speak answers</label>}
           {sttSupported() && ttsSupported() && <label className="row" style={{ gap: 4 }} title="Hands-free: after each spoken answer the microphone opens again for your next question"><input type="checkbox" checked={talk} onChange={(e) => { setTalk(e.target.checked); if (e.target.checked) { setSpeakOn(true); if (!busy && !listening) startListening(); } else stopVoice(); }} />🗣 Conversation</label>}
           {sttSupported() && <select value={vlang} onChange={(e) => setVlang(e.target.value)} title="The language you speak in (for the microphone)" style={{ fontSize: 12, padding: "1px 4px" }}>{VOICE_LANGS.map(([v, l]) => <option key={v} value={v}>I speak {l}</option>)}</select>}

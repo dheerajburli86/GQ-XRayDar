@@ -28,3 +28,12 @@ export function performanceFee({ navPerUnit, hwm, units, perfPct, hurdlePct = 0,
 }
 /** Gross vs net: net NAV is the approved NAV less fees accrued and not yet charged. */
 export function netOfFees({ nav, accrued }) { return D(nav).sub(D(accrued || 0)); }
+
+/** Returns before and after the management fee, linked over the approved NAVs. A fee already paid (a FEE entry) is added back for "before"; the accrued fee
+ *  of each day is taken off for "after". Performance fees are left out: they are only charged when crystallised. */
+export function grossAndNet({ navs, flows = [], paid = [], accruals = [], daily }) {
+  const out = paid.map((p) => ({ date: p.date, amount: D(p.amount).neg().toString() })), acc = new Map(); for (const a of accruals) acc.set(a.date, (acc.get(a.date) || 0) + Number(a.amount));
+  const { returns } = daily(navs, [...flows, ...out]), nav = new Map(navs.map((n) => [n.date, Number(n.nav)])), dates = navs.map((n) => n.date).sort(); let g = 1, n = 1; const rows = [];
+  for (const r of returns) { const prev = nav.get(dates[dates.indexOf(r.date) - 1]), fee = prev > 0 ? (acc.get(r.date) || 0) / prev : 0; g *= 1 + r.r; n *= 1 + r.r - fee; rows.push({ date: r.date, gross: g - 1, net: n - 1 }); }
+  return { rows, gross: rows.length ? g - 1 : null, net: rows.length ? n - 1 : null, cost: rows.length ? g - n : null };
+}

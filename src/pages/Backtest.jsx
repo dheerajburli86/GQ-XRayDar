@@ -16,6 +16,7 @@ import { RuleEditor, ReportCard } from "../components/RuleCard.jsx";
 import { walkForward, sensitivity } from "../../engine/validation.js";
 import { DEFAULT_PARAMS, RULES, describeRule } from "../../engine/rules.js";
 import { rowRankCmp } from "../../engine/turnover.js";
+import { StrategyLibrary } from "../components/StrategyLibrary.jsx";
 import { PatternLibrary } from "../components/PatternLibrary.jsx";
 
 const TYPES = Object.keys(EVENT_LABEL);
@@ -25,8 +26,9 @@ export default function Backtest({ route }) {
   return (
     <div className="stack">
       <PageHead title="Backtest, pattern library & inflection database" sub="Bias controls: signals use data up to the signal bar only; entry is the next session's close; delisted stocks stay in the universe; split adjustments are applied before any calculation." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "idea", label: "Test an idea" }, { value: "summary", label: "Signal scorecard" }, { value: "custom", label: "Custom backtest" }, { value: "wf", label: "Walk-forward & sensitivity" }, { value: "patterns", label: "Pattern library" }, { value: "library", label: "One stock vs its peers" }, { value: "log", label: "Inflection database" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "idea", label: "Test an idea" }, { value: "strategies", label: "Strategy library" }, { value: "summary", label: "Signal scorecard" }, { value: "custom", label: "Custom backtest" }, { value: "wf", label: "Walk-forward & sensitivity" }, { value: "patterns", label: "Pattern library" }, { value: "library", label: "One stock vs its peers" }, { value: "log", label: "Inflection database" }]} />
       {tab === "idea" && <Idea />}
+      {tab === "strategies" && <StrategyLibrary />}
       {tab === "summary" && <Summary />}
       {tab === "custom" && <Custom />}
       {tab === "wf" && <WalkForward />}

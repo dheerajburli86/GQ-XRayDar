@@ -65,7 +65,7 @@ test("the added checks, and the two plain lists", () => {
   const of = (l, k) => l.find((x) => x.key === k).status, l = redFlags({ fs: { annual: { periods: P, m } } });
   for (const k of ["cover", "debtJump", "sales", "margin"]) assert.equal(of(l, k), "flag", k);
   const b = redFlags({ fs: { lender: true, annual: { periods: P, m } } }); for (const k of ["cover", "debtJump", "margin"]) assert.equal(of(b, k), "na", k);
-  assert.equal(l.length, 16); const h = healthSummary(l); assert.equal(h.good.length + h.look.length, l.filter((x) => x.status !== "na").length);
+  assert.equal(l.length, 19); const h = healthSummary(l); assert.equal(h.good.length + h.look.length, l.filter((x) => x.status !== "na").length);
 });
 test("the results grid can keep Saturdays", () => {
   const d = ["2026-12-26", "2026-12-28"]; assert.equal(earningsDensity(d, "2026-12-24").total, 1); const g = earningsDensity(d, "2026-12-24", 8, 7); assert.equal(g.total, 2); assert.equal(g.grid[0].days[5], 1); assert.equal(g.grid[0].dates[6], "2026-12-27");

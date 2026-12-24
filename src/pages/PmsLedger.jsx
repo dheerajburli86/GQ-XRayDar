@@ -6,10 +6,12 @@ import { api } from "../lib/server.js";
 import { usePersistent } from "../lib/storage.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
 import { localToday as today } from "../lib/today.js";
+import { parseCustodian } from "../../engine/pmsbe/recon.js";
 import { Ic } from "../components/Ic.jsx";
 
-const TABS = [["tx", "Transactions"], ["cash", "Cash"], ["pos", "Positions"], ["nav", "NAV"], ["units", "Units"], ["fees", "Fees"], ["attr", "Attribution"], ["audit", "Audit"]].map(([value, label]) => ({ value, label }));
+const TABS = [["tx", "Transactions"], ["cash", "Cash"], ["pos", "Positions"], ["nav", "NAV"], ["units", "Units"], ["fees", "Fees"], ["recon", "Reconciliation"], ["wait", "Approvals"], ["attr", "Attribution"], ["audit", "Audit"]].map(([value, label]) => ({ value, label }));
 const f2 = (v) => (v == null || v === "" || Number.isNaN(Number(v)) ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }));
+const pct = (v) => (v == null ? "—" : `${(v * 100).toFixed(2)}%`);
 const A = (p) => `/api/v1${p}`;
 
 function Table({ rows, cols }) {
@@ -29,8 +31,8 @@ export default function PmsLedger() {
   const asOf = f.asOf || today();
   const load = useCallback(async () => {
     if (!pf) return; setBusy(true); setData(null);
-    const path = { tx: `/portfolios/${pf}/transactions`, cash: `/portfolios/${pf}/cash?as_of=${asOf}`, pos: `/portfolios/${pf}/positions?as_of=${asOf}`, nav: `/portfolios/${pf}/nav-runs`, units: `/portfolios/${pf}/units?as_of=${asOf}`, fees: `/portfolios/${pf}/fees?as_of=${asOf}`, audit: `/portfolios/${pf}/audit` }[tab];
-    if (path) setData(await call("GET", path)); setBusy(false);
+    const path = { tx: `/portfolios/${pf}/transactions`, cash: `/portfolios/${pf}/cash?as_of=${asOf}`, pos: `/portfolios/${pf}/positions?as_of=${asOf}`, nav: `/portfolios/${pf}/nav-runs`, units: `/portfolios/${pf}/units?as_of=${asOf}`, fees: `/portfolios/${pf}/fees?as_of=${asOf}`, audit: `/portfolios/${pf}/audit`, recon: `/portfolios/${pf}/reconciliations`, wait: "/waiting" }[tab];
+    if (path) { const r = await call("GET", path); if (r && tab === "fees") r.gn = await api("GET", A(`/portfolios/${pf}/gross-net?as_of=${asOf}`)).catch(() => null); if (r && tab === "recon") r.held = (await api("GET", A(`/portfolios/${pf}/positions?as_of=${asOf}`)).catch(() => null))?.positions || []; setData(r); } setBusy(false);
   }, [pf, tab, asOf, call]);
   useEffect(() => { load(); }, [load]);
   const act = async (method, path, body, ok) => { const r = await call(method, path, body); if (r) { setMsg(ok || "Done."); load(); } return r; };
@@ -101,6 +103,14 @@ export default function PmsLedger() {
             <button className="btn" onClick={() => act("POST", `/portfolios/${pf}/fees/accrue`, { up_to: asOf }, "Accrued.")}>Accrue to {asOf}</button></Row>
           {data && <p>Management fee accrued: <b>{f2(data.management_accrued)}</b> · NAV {f2(data.nav)} · Net of fees {f2(data.net_nav)}<br />Performance fee if charged now: <b>{f2(data.performance_fee_if_crystallised?.fee)}</b><br /><span className="muted">{data.note}</span></p>}
         </>}
+        {tab === "fees" && data?.gn && <><h3>Before And After Fees</h3>{data.gn.gross == null ? <p className="muted">Needs at least two approved NAVs.</p> : <>
+          <p>Return before the management fee <b>{pct(data.gn.gross)}</b> · after it <b>{pct(data.gn.net)}</b> · cost of the fee <b>{pct(data.gn.cost)}</b></p>
+          {!data.gn.accrual_days && <p className="muted">No fee has been accrued yet, so both are the same. Press Accrue first.</p>}
+          <Table rows={[...data.gn.rows].reverse().slice(0, 60)} cols={[["date", "Date"], ["gross", "Before fees", pct], ["net", "After fees", pct]]} /><p className="muted small">From approved NAVs, since the first one. The performance fee is not included, because it is only charged when it is crystallised.</p></>}</>}
+        {tab === "recon" && <Recon data={data} pf={pf} asOf={asOf} act={act} />}
+        {tab === "wait" && <><p className="muted">Everything in your portfolios that waits for a second person. The person who entered a record cannot approve it.</p>
+          <Table rows={data?.items} cols={[["date", "Date"], ["portfolio", "Portfolio"], ["what", "What"], ["detail", "Detail"], ["amount", "Amount", f2], ["id", "Actions", (id, r) => (r.path === "reconciliation-exceptions" ? <span className="muted">See Reconciliation</span> : <span className="row" style={{ gap: 6 }}><button className="btn" onClick={() => act("POST", `/${r.path}/${id}/approve`, {}, "Approved.")}>Approve</button>
+            {r.path !== "nav-runs" && <button className="btn" onClick={() => { const reason = prompt("Reason for rejecting"); if (reason) act("POST", `/${r.path}/${id}/reject`, { reason }, "Rejected."); }}>Reject</button>}</span>)]]} /></>}
         {tab === "attr" && <>
           <Row><Field label="From" type="date" value={f.af} onChange={(v) => set("af", v)} /><Field label="To" type="date" value={f.at} onChange={(v) => set("at", v)} />
             <button className="btn" onClick={async () => { const r = await call("GET", `/portfolios/${pf}/attribution?from=${f.af}&to=${f.at}&benchmark=NIFTY500`); if (r) setData(r); }}>Run against Nifty 500</button></Row>
@@ -112,4 +122,24 @@ export default function PmsLedger() {
       </div>}
     </div>
   );
+}
+
+/** The custodian's holding statement against our own positions. Paste or upload lines of "symbol, quantity[, value]"; nothing in the ledger changes. */
+function Recon({ data, pf, asOf, act }) {
+  const [text, setText] = useState(""), [bad, setBad] = useState([]);
+  const held = data?.held || [], sym = (k) => held.find((h) => String(k).includes(h.instrument_id))?.symbol || k;
+  const run = () => {
+    const { rows, unread } = parseCustodian(text, held); setBad(unread);
+    if (rows.length) act("POST", `/portfolios/${pf}/reconciliations`, { kind: "POSITIONS", as_of: asOf, external: rows }, "Compared. Differences are listed below.");
+  };
+  return <>
+    <h3>Compare With The Custodian</h3>
+    <p className="muted">Paste the custodian&apos;s holdings as lines of symbol, quantity and value, or choose their CSV file. It is compared with the positions as of {asOf}. Nothing in the ledger changes.</p>
+    <textarea rows={5} style={{ width: "100%", maxWidth: 640 }} placeholder={"SYMBOL, QUANTITY, VALUE\nTCS, 100, 412500"} value={text} onChange={(e) => setText(e.target.value)} aria-label="Custodian holdings" />
+    <Row><input type="file" accept=".csv,.txt" aria-label="Custodian file" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await f.text()); }} /><button className="btn primary" disabled={!text.trim()} onClick={run}>Compare</button></Row>
+    {bad.length > 0 && <div className="note warn small">Lines not read: {bad.slice(0, 8).join(" | ")}</div>}
+    <h3>Differences</h3>
+    <Table rows={data?.exceptions} cols={[["as_of", "Date"], ["run_kind", "Checked"], ["kind", "Difference", (k) => ({ MISSING_EXTERNAL: "Not at the custodian", MISSING_INTERNAL: "Not in our ledger", MISMATCH: "Figures differ" }[k] || k)], ["key", "Holding", sym], ["state", "State"], ["resolution_reason", "Reason"], ["id", "Actions", (id, r) => (["OPEN", "INVESTIGATING"].includes(r.state) ? <button className="btn" onClick={() => { const reason = prompt("How was this settled?"); if (reason) act("POST", `/reconciliation-exceptions/${id}/resolve`, { state: "RESOLVED", reason }, "Settled."); }}>Settle</button> : null)]]} />
+    <h3>Earlier Checks</h3><Table rows={data?.runs} cols={[["as_of", "Date"], ["kind", "Checked"], ["status", "Result"]]} />
+  </>;
 }

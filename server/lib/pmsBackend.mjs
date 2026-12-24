@@ -17,7 +17,7 @@ import { runRecon, resolveException } from "../../engine/pmsbe/recon.js";
 import { afterFailure, claimable, RETRY, nextEvents } from "../../engine/pmsbe/jobs.js";
 import { uid } from "./pmsStore.mjs";
 import { strike, unitsOutstanding, unitsOf, registerView, navPerUnit, UnitError } from "../../engine/pmsbe/units.js";
-import { validateSchedule, managementAccrual, performanceFee, netOfFees, FeeError } from "../../engine/pmsbe/fees.js";
+import { validateSchedule, managementAccrual, grossAndNet, performanceFee, netOfFees, FeeError } from "../../engine/pmsbe/fees.js";
 import { benchmarkGroups, portfolioGroups, sectorAttribution } from "../../engine/pmsbe/attribution.js";
 
 const LEVEL = { READ: 1, WRITE: 2, APPROVE: 3, ADMIN: 4 };
@@ -724,6 +724,32 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
     return { as_of: asOf, schedule: sch, management_accrued: mgmt.toString(2), performance_fee_if_crystallised: perf, nav: reg.nav, net_nav: reg.nav ? netOfFees({ nav: reg.nav, accrued: mgmt }).toString(2) : null, note: "accruals are records; a FEE transaction charges them to the portfolio" };
   }
 
+  /** Return before and after the management fee, from approved NAVs only (tracker 4.2-05). */
+  async function grossNet(user, portfolioId, asOf = today()) {
+    await need(user, portfolioId, "READ");
+    const navs = (await navSeries(store, portfolioId)).filter((n) => n.date <= asOf), flows = (await externalFlows(store, portfolioId)).map((f) => ({ date: f.date, amount: f.amount.toString() })), paid = [];
+    for (const t of await store.find("txn", { portfolio_id: portfolioId })) { if (t.type !== "FEE" || t.state !== "POSTED") continue; const j = (await store.find("journal", { source_txn_id: t.id }))[0], l = j ? (await store.find("journal_line", { journal_id: j.id })).find((x) => x.account_code === "5400") : null; if (l) paid.push({ date: t.trade_date, amount: l.base_amount }); }
+    const acc = (await store.find("fee_accrual", { portfolio_id: portfolioId })).filter((a) => a.kind === "MGMT" && a.accrual_date <= asOf).map((a) => ({ date: a.accrual_date, amount: a.amount }));
+    const daily = (n, f) => dailyReturns(n, f, policy.performance), r = grossAndNet({ navs, flows, paid, accruals: acc, daily });
+    return { as_of: asOf, navs: navs.length, accrual_days: acc.length, ...r };
+  }
+  async function reconView(user, portfolioId) {
+    await need(user, portfolioId, "READ"); const runs = (await store.find("recon_run", { portfolio_id: portfolioId }, { order: "created_at desc" })).slice(0, 20), exceptions = [];
+    for (const r of runs.slice(0, 5)) for (const e of await store.find("recon_exception", { run_id: r.id })) exceptions.push({ ...e, run_kind: r.kind, as_of: r.as_of });
+    return { runs, exceptions };
+  }
+  /** Everything in every portfolio I may see that waits for a second person (tracker 4.5-05). */
+  async function waiting(user) {
+    const out = [];
+    for (const p of await listPortfolios(user)) {
+      for (const t of await store.find("txn", { portfolio_id: p.id, state: "PENDING_APPROVAL" })) out.push({ what: "Transaction", id: t.id, portfolio: p.name, date: t.trade_date, detail: t.type, amount: t.gross_amount, path: "transactions" });
+      for (const r of await store.find("nav_run", { portfolio_id: p.id, status: "PENDING_APPROVAL" })) out.push({ what: "NAV", id: r.id, portfolio: p.name, date: r.as_of, detail: "Daily NAV", amount: r.nav, path: "nav-runs" });
+      for (const x of await store.find("unit_txn", { portfolio_id: p.id, state: "PENDING_APPROVAL" })) out.push({ what: "Units", id: x.id, portfolio: p.name, date: x.trade_date, detail: x.kind, amount: x.amount, path: "unit-transactions" });
+      for (const r of await store.find("recon_run", { portfolio_id: p.id })) for (const e of await store.find("recon_exception", { run_id: r.id })) if (["OPEN", "INVESTIGATING"].includes(e.state)) out.push({ what: "Difference", id: e.id, portfolio: p.name, date: r.as_of, detail: `${r.kind}: ${e.kind}`, amount: null, path: "reconciliation-exceptions" });
+    }
+    return out.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  }
+
   // ------------------------------------------------------------ sector attribution against an index
   async function attribution(user, portfolioId, { from, to, benchmark = "NIFTY500" }) {
     await need(user, portfolioId, "READ");
@@ -815,6 +841,6 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
     listPortfolios, createPortfolio, grant, addAccount, addCashAccount, upsertInstrument, need, level,
     loadFx, loadPrices, submitTransaction, approveTransaction, rejectTransaction, reverseTransaction, getTransaction, listTransactions, journalsOf,
     importBatch, approveImport, cashView, cashForecast, addHold, settle, positions, addCorporateAction, applyCorporateAction, closePeriod, reopenPeriod, trial,
-    runNav, submitNav, approveNav, restateNav, getNav, listNav, consolidated, archivePortfolio, reverseAll, addInvestor, requestUnitTxn, decideUnitTxn, unitRegister, setFeeSchedule, accrueFees, feeView, attribution, runPerformance, runRisk, setLimit, reconcile, resolveRecon, processOutbox, outboxStatus, auditLog, asHttp,
+    grossNet, reconView, waiting, runNav, submitNav, approveNav, restateNav, getNav, listNav, consolidated, archivePortfolio, reverseAll, addInvestor, requestUnitTxn, decideUnitTxn, unitRegister, setFeeSchedule, accrueFees, feeView, attribution, runPerformance, runRisk, setLimit, reconcile, resolveRecon, processOutbox, outboxStatus, auditLog, asHttp,
   };
 }

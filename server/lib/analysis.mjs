@@ -1,6 +1,7 @@
 // Analysis services shared by the HTTP API, the GQ agent tools, tasks and
 // digests. Everything here reads stored calculations; nothing is predicted and
 // nothing says buy, sell or hold.
+import { capOf } from "../../engine/turnover.js";
 import { parseCommand } from "../../engine/nl.js";
 import { runScreen, FIELD, testCondition } from "../../engine/fields.js";
 import { breadthDivergence } from "../../engine/breadth.js";
@@ -202,5 +203,13 @@ export function createAnalysis(data, cfg) {
     return { asOf: st.info.asOf, question, rising: items.filter((x) => x.rising), notRising: items.filter((x) => !x.rising), missing: ids.length - rows.length, rule: "Rising = weekly MMA in bullish alignment, or price in a weekly uptrend and above its 50-day EMA" };
   }
 
-  return { stock, chartRead, chartLink, compare, screen, market, review, fmtPct, fmtMoney };
+  /** One company beside the closest in size of its own industry group (else sector). */
+  async function peers(ref) {
+    const st = await data.get(), c = await data.resolve(String(ref || ""), 1); if (!c.length) return { error: `nothing found for "${ref}"`, rows: [] };
+    const s = c[0].sec || c[0], same = (k) => st.secs.filter((x) => x.id !== s.id && x.country === s.country && x[k] && x[k] === s[k] && (x.assetClass || "Stock") === "Stock");
+    const pool0 = same("industryGroup").length >= 3 ? same("industryGroup") : same("sector"), near = pool0.sort((a, b) => Math.abs(Math.log((capOf(a) || 1) / (capOf(s) || 1))) - Math.abs(Math.log((capOf(b) || 1) / (capOf(s) || 1)))).slice(0, 5);
+    return { asOf: st.info.asOf, rows: [s, ...near].map((x) => { const f = st.rowById.get(x.id)?.flat || {}; return { id: x.id, symbol: x.symbol, name: x.name, pe: f.pe ?? null, roe: f.roe ?? null, ret12M: f.ret12M ?? null }; }) };
+  }
+
+  return { peers, stock, chartRead, chartLink, compare, screen, market, review, fmtPct, fmtMoney };
 }

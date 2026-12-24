@@ -55,12 +55,15 @@ export function callKind(text, url = "") {
 }
 const line = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 /** What the AI returned -> a safe, bounded reading, or null when it is not usable. */
+/** The subjects a call can be marked with; anything else the reader offers is dropped. */
+export const CALL_TAGS = ["Demand", "Margins", "Orders", "New capacity", "Exports", "Prices", "Raw material costs", "Debt", "Acquisitions", "New products", "Regulation", "Hiring", "Loans and deposits", "Bad loans"];
 export function cleanReading(j) {
   if (!j || typeof j !== "object") return null;
   const tone = TONES.find((t) => t.toLowerCase() === String(j.tone || "").trim().toLowerCase()), summary = line(j.summary, 900);
   if (!tone || summary.length < 20) return null;
   const list = (a) => (Array.isArray(a) ? a : []).map((x) => line(x, 260)).filter((x) => x.length > 3).slice(0, 6);
-  return { tone, summary, positives: list(j.positives), negatives: list(j.negatives) };
+  const tags = [...new Set((Array.isArray(j.tags) ? j.tags : []).map((x) => CALL_TAGS.find((t) => t.toLowerCase() === String(x).trim().toLowerCase())).filter(Boolean))].slice(0, 6);
+  return { tone, summary, positives: list(j.positives), negatives: list(j.negatives), guidance: list(j.guidance), tags };
 }
 /** The three plain checks behind "Look at first". Every one must be known and true. */
 export function lookFirst({ tone, epsGrowth, aboveAvg }) {

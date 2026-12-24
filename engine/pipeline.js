@@ -380,11 +380,11 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
       return null;
     };
     applyGlocom(country, snaps, secOfId, latestRet, accC, glocomGroups);
-    glocomWeekly[`C:${country}|industry`] = accCW.industry.history(METHODOLOGY.glocom.minGroupStocks);
-    glocomWeekly[`C:${country}|sector`] = accCW.sector.history(METHODOLOGY.glocom.minGroupStocks);
+    glocomWeekly[`C:${country}|industry`] = accCW.industry.history(METHODOLOGY.glocom.minGroupStocks, { equal: true });
+    glocomWeekly[`C:${country}|sector`] = accCW.sector.history(METHODOLOGY.glocom.minGroupStocks, { equal: true });
     if (gqC) for (const lv of ["industry", "sector"]) {
       glocomGroups[`C:India GQ|${lv}`] = gqC[lv].history(METHODOLOGY.glocom.minGroupStocks);
-      glocomWeekly[`C:India GQ|${lv}`] = gqW[lv].history(METHODOLOGY.glocom.minGroupStocks);
+      glocomWeekly[`C:India GQ|${lv}`] = gqW[lv].history(METHODOLOGY.glocom.minGroupStocks, { equal: true });
     }
     const fpct = fundamentalPercentiles(snaps.map((x) => ({ id: x.id, f: x.f })));
     for (const x of snaps) {
@@ -447,7 +447,7 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
   await sink.rotation?.(rot);
   for (const lv of ["industry", "sector", "country"]) glocomGroups[`G|${lv}`] = accG[lv].history(METHODOLOGY.glocom.minGroupStocks);
   await sink.glocomGroups?.(glocomGroups);
-  for (const lv of ["industry", "sector", "country"]) glocomWeekly[`G|${lv}`] = accGW[lv].history(METHODOLOGY.glocom.minGroupStocks);
+  for (const lv of ["industry", "sector", "country"]) glocomWeekly[`G|${lv}`] = accGW[lv].history(METHODOLOGY.glocom.minGroupStocks, { equal: true });
   await sink.glocomWeekly?.(glocomWeekly);
   await sink.regimes?.(regimeRows);
   await sink.ewcw?.(ewcwRows);

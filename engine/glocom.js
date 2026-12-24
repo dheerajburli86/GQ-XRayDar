@@ -154,7 +154,7 @@ export class GroupAccumulator {
    * -> { dates, of: [groups rated per date], groups: { name: { rank, code, label, score, n, w, m6, y } } }
    * where each field is an array over dates (null where the group had no constituent).
    */
-  history(minN = 1) {
+  history(minN = 1, { equal = false } = {}) {
     const names = [...this.groups.keys()].sort();
     const K = this.K, groups = {}, of = new Array(K).fill(0);
     const r4 = (v) => (v == null ? null : Math.round(v * 1e4) / 1e4);
@@ -168,7 +168,7 @@ export class GroupAccumulator {
         items.push({ key: name, w: avg(0), m6: avg(1), y: avg(2), n: g.n[t] });
       }
       // a group below minN stocks keeps its count and returns but is not rated: 1-3 stocks are noise, not an industry
-      for (const x of items) { const o = groups[x.key]; o.n[t] = x.n; o.w[t] = r4(x.w); o.m6[t] = r4(x.m6); o.y[t] = r4(x.y); }
+      for (const x of items) { const o = groups[x.key]; o.n[t] = x.n; o.w[t] = r4(x.w); if (equal) { const g = this.groups.get(x.key), i = t * 3; (o.we ||= new Array(K).fill(null))[t] = g.cnt[i] ? r4(g.eq[i] / g.cnt[i]) : null; } o.m6[t] = r4(x.m6); o.y[t] = r4(x.y); }
       // ...nor is a group whose 1W, 6M and 1Y returns are not all known yet (the first year of the weekly history)
       const rated = items.filter((x) => x.n >= minN && x.w != null && x.m6 != null && x.y != null);
       of[t] = rated.length;
@@ -280,7 +280,7 @@ export function weekEnds(dates, from = null) {
   return out;
 }
 
-/** Return level per group from its weekly 1-week averages (base 100 at the first week with stocks). */
+/** Return level from a series of weekly 1-week averages, cap-weighted (w) or equal-weighted (we); base 100 at the first week with stocks. */
 export function ewLevel(w) {
   const out = new Array(w.length).fill(null);
   let lvl = null;

@@ -74,6 +74,9 @@ export function registerPmsRoutes(r, { svc, auth, readJson, need, ready }) {
   R("get", "/portfolios/:id/attribution", "pms_read", async (u, req, p, url) => svc.attribution(u, p.id, { from: qs(url, "from"), to: qs(url, "to"), benchmark: qs(url, "benchmark", "NIFTY500") }));
 
   // reconciliation, audit, operations
+  R("get", "/portfolios/:id/gross-net", "pms_read", async (u, req, p, url) => svc.grossNet(u, p.id, qs(url, "as_of") || undefined));
+  R("get", "/portfolios/:id/reconciliations", "pms_read", async (u, req, p) => svc.reconView(u, p.id));
+  R("get", "/waiting", "pms_read", async (u) => ({ items: await svc.waiting(u) }));
   R("post", "/portfolios/:id/reconciliations", "pms_write", async (u, req, p) => svc.reconcile(u, p.id, await body(req)));
   R("post", "/reconciliation-exceptions/:id/resolve", "pms_write", async (u, req, p) => ({ exception: await svc.resolveRecon(u, p.id, await body(req)) }));
   R("get", "/portfolios/:id/audit", "pms_read", async (u, req, p, url) => ({ events: await svc.auditLog(u, p.id, { limit: Number(qs(url, "limit", 200)) }) }));

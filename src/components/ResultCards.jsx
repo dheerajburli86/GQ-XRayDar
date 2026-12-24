@@ -1,6 +1,8 @@
 // Quarterly result cards (India, NSE filings): one card a result on the Results page, and the "Results" tab of the stock page with the quarters
 // side by side, the sales and profit charts and the company's own calendar and corporate actions. Maths: engine/results.js.
-import { useMemo } from "react";
+import { AiReport } from "./AiReport.jsx";
+import { api, SERVER_ON } from "../lib/server.js";
+import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { loadStatements } from "../lib/fundLoad.js";
@@ -28,6 +30,12 @@ function Lines({ c }) {
   );
 }
 
+/** The same figures in three or four plain sentences, written by AI on request. */
+function Explain({ id, r }) {
+  const [s, setS] = useState(null);
+  if (s?.text) return <div className="small stack" style={{ marginTop: 6, gap: 4, lineHeight: 1.5 }}><div>{s.text}</div><div className="muted">Written by AI from the figures above.</div><AiReport where={`Result: ${r.symbol} ${r.qe}`} answer={s.text} /></div>;
+  return <div style={{ marginTop: 6 }}><button className="btn sm ghost" disabled={s === "busy"} onClick={async () => { setS("busy"); try { setS(await api("POST", "/api/results-explain", { id, qe: r.qe, cons: r.cons })); } catch (e) { setS({ err: e.message }); } }}>{s === "busy" ? "Reading…" : "Explain in plain words"}</button>{s?.err && <span className="small neg"> {s.err}</span>}</div>;
+}
 export function ResultCard({ r, sec, showName = true }) {
   const c = r.card || resultCard(r);
   return (
@@ -41,6 +49,7 @@ export function ResultCard({ r, sec, showName = true }) {
       {(c.opm != null || c.npm != null || c.eps != null) && <div className="small" style={{ marginTop: 4 }}>{c.opm != null && <>Margin <b>{c.opm}%</b>{c.opmY != null && <span className="muted"> (was {c.opmY}%)</span>} · </>}{c.npm != null && <>Net <b>{c.npm}%</b> · </>}{c.eps != null && <>EPS <b>₹{c.eps}</b></>}</div>}
       {c.points.length > 0 && <ul className="small" style={{ margin: "6px 0 0", paddingLeft: 18 }}>{c.points.slice(0, 5).map((p) => <li key={p}>{p}</li>)}</ul>}
       <div className="small muted" style={{ marginTop: 4 }}>Filed {r.at.slice(0, 10)} {r.at.slice(11, 16)}{r.doc && <> · <a href={r.doc} target="_blank" rel="noreferrer">Open the filing</a></>}</div>
+      {SERVER_ON && (sec?.id || r.id) && <Explain id={sec?.id || r.id} r={r} />}
     </div>
   );
 }

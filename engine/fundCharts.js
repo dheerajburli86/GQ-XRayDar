@@ -57,7 +57,7 @@ export function fromProwess(tables) {
     capex: abs(pick(ca, ["Purchase of fixed assets"])), capexSale: pick(ca, ["Sale of fixed assets"]),
     buyInv: abs(pick(ca, ["Purchase of investments"])), sellInv: pick(ca, ["Sale of investments"]),
     interest: abs(pick(ca, ["Interest paid"])), dividends: abs(pick(ca, ["Dividend paid"])), shareIssue: pick(ca, ["Proceeds from share issues"]),
-    receivables: pick(ba, ["Receivables"]), cash: pick(ba, ["Cash & bank balance"]), dCash: pick(ca, ["Change in cash"]),
+    receivables: pick(ba, ["Receivables"]), cash: pick(ba, ["Cash & bank balance"]), dCash: pick(ca, ["Change in cash"]), contingent: pick(tables.contingent, ["Contingent liabilities"]),
   };
   a.fcf = annualCols.map((_, i) => (a.cfo[i] != null ? a.cfo[i] - (a.capex[i] ?? 0) : null));
   const qCols = cols(pq);
