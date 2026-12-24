@@ -190,10 +190,11 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
     dealsAt = Date.now(); return dealsRows;
   }
   async function exchangeRows(ids, events) {
-    const real = new Set(ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x))), out = { results: [], deals: [], pledges: [] };
+    const real = new Set(ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x))), out = { results: [], deals: [], pledges: [], insiders: [] };
     if (!real.size) return out;
     if (events.result) { const { rows } = await pool.query(`select tas_results_since((now() at time zone 'Asia/Kolkata')::date - 2) x`).catch(() => ({ rows: [] })); out.results = (rows[0]?.x || []).filter((x) => real.has(x.id)).map((x) => ({ ...x, text: resultText(x) })); }
     if (events.deal) out.deals = (await recentDeals()).filter((x) => real.has(x.iid));
+    if (events.insider) out.insiders = (await pool.query(`select id, instrument_id::text iid, at::text, cat, side, mode, qty, value from tas_insider where instrument_id = any($1::uuid[]) and at > now() - interval '5 days' and mode ~* '^market (purchase|sale)$' and value >= 1000000`, [[...real]]).catch(() => ({ rows: [] }))).rows;
     if (events.pledge) out.pledges = (await pool.query(`select iid, seen, now_pct, was_pct from (select instrument_id::text iid, seen::text, pct_promoter now_pct, lag(pct_promoter) over (partition by instrument_id order by seen) was_pct from tas_pledge where instrument_id = any($1::uuid[])) q where seen::date > current_date - 5 and was_pct is not null and now_pct >= was_pct + 1`, [[...real]]).catch(() => ({ rows: [] }))).rows;
     return out;
   }
@@ -330,7 +331,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
         // results, bulk / block deals and promoter pledges of the last days (India): each kind has its own silent first look
         const exch = await exchangeRows(ids, r.events || {});
         const quiet = {};
-        for (const k of ["result", "deal", "pledge"]) if (r.events?.[k]) quiet[k] = silent || !!(await record(u.id, r.id, `__${k}__`, "seed", { seededAt: new Date().toISOString() }, true));
+        for (const k of ["result", "deal", "pledge", "insider"]) if (r.events?.[k]) quiet[k] = silent || !!(await record(u.id, r.id, `__${k}__`, "seed", { seededAt: new Date().toISOString() }, true));
         for (const id of ids) {
           const row = st.rowById.get(id);
           if (!row) continue;

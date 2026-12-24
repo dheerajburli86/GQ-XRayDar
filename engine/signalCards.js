@@ -1,5 +1,6 @@
 // Daily signal cards (tracker 3.6-01): what turned up in the latest data, grouped into plain cards. Every card is one printed rule on the stored
 // screen fields; a card says what happened, never what to do. rows = screen rows ({id, sec, flat}).
+import { insiderNet } from "./insider.js";
 export const SIGNAL_CARDS_VERSION = 1;
 const f = (r) => r.flat || {};
 export const SIGNALS = [
@@ -24,12 +25,15 @@ export function signalCards(rows, { sizeOf = () => 0 } = {}) {
   return SIGNALS.map((s) => ({ key: s.key, tone: s.tone, title: s.title, rule: s.rule, items: live.filter(s.test).sort((a, b) => sizeOf(b.sec) - sizeOf(a.sec)).map((r) => ({ id: r.id, sec: r.sec, value: s.value ? s.value(r) : null, ret: f(r).ret1D ?? null })) })).filter((c) => c.items.length);
 }
 /** Cards from the exchange's files of the latest day: large net buying and special filings. deals = engine/deals.js dealsByStock rows. */
-export function fileCards({ deals = [], filings = [] }, secById) {
+export function fileCards({ deals = [], filings = [], insiders = [] }, secById) {
   const out = [], sec = (id) => secById.get(id);
   const buy = deals.filter((x) => x.net >= 5 && sec(x.instrument_id)).sort((a, b) => b.net - a.net), sell = deals.filter((x) => x.net <= -5 && sec(x.instrument_id)).sort((a, b) => a.net - b.net);
   const deal = (x) => ({ id: x.instrument_id, sec: sec(x.instrument_id), value: `₹${Math.round(Math.abs(x.net)).toLocaleString("en-IN")} Cr`, ret: null });
   if (buy.length) out.push({ key: "bulkbuy", tone: "up", title: "Large buying in bulk and block deals", rule: "Bought minus sold by named buyers is ₹5 crore or more", items: buy.map(deal) });
   if (sell.length) out.push({ key: "bulksell", tone: "down", title: "Large selling in bulk and block deals", rule: "Sold minus bought is ₹5 crore or more", items: sell.map(deal) });
+  const ins = insiderNet(insiders).filter((x) => Math.abs(x.net) >= 1e7 && sec(x.instrument_id)), it = (x) => ({ id: x.instrument_id, sec: sec(x.instrument_id), value: `₹${(Math.abs(x.net) / 1e7).toFixed(1)} Cr`, ret: null });
+  if (ins.some((x) => x.net > 0)) out.push({ key: "insbuy", tone: "up", title: "Insiders bought on the market", rule: "Promoters, directors and staff bought ₹1 crore or more, net, in filings of the last week", items: ins.filter((x) => x.net > 0).map(it) });
+  if (ins.some((x) => x.net < 0)) out.push({ key: "inssell", tone: "down", title: "Insiders sold on the market", rule: "They sold ₹1 crore or more, net, in filings of the last week", items: ins.filter((x) => x.net < 0).map(it) });
   const seen = new Set(), fl = filings.filter((x) => sec(x.instrument_id) && !seen.has(x.instrument_id + x.cat) && seen.add(x.instrument_id + x.cat));
   if (fl.length) out.push({ key: "filing", tone: "watch", title: "Special filings", rule: "Buyback, open offer, merger, bonus, split, fund raising and similar", items: fl.map((x) => ({ id: x.instrument_id, sec: sec(x.instrument_id), value: x.cat, ret: null })) });
   return out;

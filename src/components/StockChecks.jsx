@@ -12,6 +12,7 @@ import { SixPillars } from "./ScoreReads.jsx";
 import { LineChart } from "./FundSvg.jsx";
 import * as F from "../../engine/fundCharts.js";
 import { splitScores, scoreFromFlat } from "../../engine/scoring.js";
+import { InsiderTrades } from "./InsiderTrades.jsx";
 import { ScoreHistory } from "./ScoreHistory.jsx";
 import { Governance } from "./Governance.jsx";
 import { HealthScores, OwnershipTrend } from "./HealthScores.jsx";
@@ -89,6 +90,7 @@ export function StockChecks({ sec }) {
       <ScoreHistory sec={sec} />
       {india && <Governance sec={sec} fs={data?.fs ?? null} filings={data?.filings ?? null} />}
       <HealthScores sec={sec} />
+      {india && <div className="card"><InsiderTrades id={sec.id} /></div>}
       {india && <OwnershipTrend sec={sec} holding={data?.holding} />}
       {out.totalReturn && <div className="card"><h4 style={{ margin: "0 0 4px" }}>Price Return Vs Total Return (Dividends Reinvested)</h4>
         {!out.totalReturn.rows.length ? <Empty>Not enough price history for a 1-year window.</Empty> : <table className="tbl"><thead><tr><th>Period</th><th className="num">Price only</th><th className="num">With dividends</th><th className="num">Difference</th></tr></thead>

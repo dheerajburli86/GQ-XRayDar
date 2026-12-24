@@ -260,6 +260,9 @@ export function createSupabaseApi(url, key) {
       const parts = []; for (let i = 0; i < ids.length; i += 100) parts.push(get((q) => q.in("instrument_id", ids.slice(i, i + 100))));
       return (await Promise.all(parts)).flat();
     },
+    async insider(since, id = null) { return all("tas_insider", "id,symbol,instrument_id,name,at,from_d,to_d,cat,side,mode,qty,value,before_pct,after_pct,url", (q) => { const x = q.gte("at", since); return id ? x.eq("instrument_id", id) : x; }, "id"); },
+    async sast(since, id = null) { return all("tas_sast", "id,symbol,instrument_id,name,at,acquirer,promoter,side,mode,moved_pct,after_pct,url", (q) => { const x = q.gte("at", since); return id ? x.eq("instrument_id", id) : x; }, "id"); },
+    async macroPoints() { return all("tas_macro_point", "k,d,v", undefined, ["k", "d"]); },
     async fiiDii() { return all("tas_fii_dii", "d,who,buy,sell,net", undefined, ["d", "who"]); },
     async ipos() { return all("tas_ipo", "symbol,start_d,end_d,name,board,issue_type,price,size,status,listing_d,issue_price,times", undefined, ["start_d", "symbol"]); },
     async deals(since) { return all("tas_deal", "id,d,kind,symbol,name,client,side,qty,price,value_cr,instrument_id", (q) => q.gte("d", since), "id"); },

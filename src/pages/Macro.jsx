@@ -2,6 +2,7 @@
 // Every number is a stored series: exchange indices (price_history), house indices, cross-asset funds (tas_xasset),
 // chart-only series such as US yields and the dollar index (tas_extra_series) and FX fixings (tas_fx). Nothing is
 // estimated here; a series the database does not hold is listed as missing, never filled.
+import { IndiaMacro } from "../components/IndiaMacro.jsx";
 import { MacroCalendar } from "../components/MacroCalendar.jsx";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
@@ -55,12 +56,12 @@ async function loadOne(d, src, xa) {
 
 // Global is open since 24 Dec 2026. India is still shown as "coming soon" (owner, Dec 2026): its page below is built but held back
 // until the macro data set (India G-sec yields, inflation, GDP ...) is loaded. Set MACRO_READY to true to open them.
-const MACRO_READY = false;
+const MACRO_READY = true; // 25 Dec 2026: inflation, GDP, factory output, the bond yield and the RBI rate are loaded
 
 export default function Macro({ route }) {
   const m = route.query.m === "India" ? "India" : "Global";
   if (!MACRO_READY && m === "India") return <div className="stack"><MacroSoon m={m} /><MacroCalendar /></div>;
-  return <div className="stack"><MacroLive route={route} /><MacroCalendar /></div>;
+  return <div className="stack">{m === "India" && <IndiaMacro />}<MacroLive route={route} /><MacroCalendar /></div>;
 }
 
 function MacroSoon({ m }) {
@@ -132,7 +133,6 @@ function MacroLive({ route }) {
             {lines.length ? <TvChart height={320} series={lines} /> : <Empty>No series to draw.</Empty>}
           </div>
           {missing.length > 0 && <div className="small muted">Not held in the database yet: {missing.map((r) => r.label).join(", ")}.</div>}
-          {m === "India" && <div className="small muted">India's own government bond yield, inflation and GDP figures are not loaded in XRayDar yet; the US 10-year yield is shown because it drives foreign flows into Indian shares.</div>}
         </>
       )}
     </div>

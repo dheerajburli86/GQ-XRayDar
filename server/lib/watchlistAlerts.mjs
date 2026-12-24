@@ -11,6 +11,7 @@
 // else the stored close of the last engine run. Like every rule, the first look is a silent seed and each event is
 // written to tas_alert_event before it is sent, so nothing already true is announced and nothing is sent twice.
 
+import { insiderText } from "../../engine/insider.js";
 export const WL_EVENTS = {
   move: "Big daily move",
   target: "Target reached",
@@ -21,6 +22,7 @@ export const WL_EVENTS = {
   result: "Quarterly result",
   deal: "Bulk or block deal",
   pledge: "Promoter pledge went up",
+  insider: "Insider bought or sold on the market",
 };
 const r2 = (x) => Math.round(x * 100) / 100;
 const fmtP = (x) => (x == null ? "" : x >= 1000 ? x.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : String(r2(x)));
@@ -38,6 +40,7 @@ export function describeWatchRule(rule, listName = "watchlist") {
   if (e.filing) parts.push("makes an important filing");
   if (e.result) parts.push("files its quarterly result");
   if (e.deal) parts.push("has a bulk or block deal");
+  if (e.insider) parts.push("has an insider buying or selling on the market");
   if (e.pledge) parts.push("has more promoter shares pledged");
   return `${listName}: any stock that ${parts.length ? parts.join(", ").replace(/, ([^,]*)$/, " or $1") : "(no events chosen)"}`;
 }
@@ -53,6 +56,7 @@ export function exchangeEventsFor(x, id) {
   return [
     ...x.results.filter((r) => r.id === id).map((r) => ({ event: "result", key: `result:${r.qe}:${r.cons ? "c" : "s"}`, asOf: String(r.at).slice(0, 10), text: r.text })),
     ...x.deals.filter((d) => d.iid === id).map((d) => ({ event: "deal", key: `deal:${d.id}`, asOf: d.d, text: `${d.client} ${d.side === "BUY" ? "bought" : "sold"} ${Math.round(d.qty).toLocaleString("en-IN")} shares at ₹${d.price} (${inr(d.value_cr)}, ${d.kind} deal)` })),
+    ...(x.insiders || []).filter((r) => r.iid === id).map((r) => ({ event: "insider", key: `insider:${r.id}`, asOf: String(r.at).slice(0, 10), text: insiderText(r) })),
     ...x.pledges.filter((p) => p.iid === id).map((p) => ({ event: "pledge", key: `pledge:${p.seen}`, asOf: p.seen, text: `${(+p.now_pct).toFixed(1)}% of the promoters' shares are pledged, up from ${(+p.was_pct).toFixed(1)}%` })),
   ];
 }

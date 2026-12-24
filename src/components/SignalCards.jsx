@@ -20,7 +20,7 @@ export function useSignals({ market, minUsd = 0, wl = "" }) {
   const [wls] = usePersistent("watchlists", {});
   const india = market === "India";
   // the exchange files of the last three days: the newest day that has any is used
-  const { data: files } = useAsync(() => (india && d.api.deals ? Promise.all([d.api.deals(day(4)).catch(() => []), d.api.filings({ since: day(1), cats: SPECIAL }).catch(() => [])]) : null), [d.api, india]);
+  const { data: files } = useAsync(() => (india && d.api.deals ? Promise.all([d.api.deals(day(4)).catch(() => []), d.api.filings({ since: day(1), cats: SPECIAL }).catch(() => []), d.api.insider ? d.api.insider(day(7)).catch(() => []) : []]) : null), [d.api, india]);
   return useMemo(() => {
     const mine = wl ? new Set(Object.entries(wls || {}).filter(([k]) => wl === "*" || k === wl).flatMap(([, l]) => l.ids || []).map(String)) : null;
     const ok = (s) => (!MKT[market] || s.country === MKT[market]) && (!minUsd || capOf(s) >= minUsd) && (!mine || mine.has(String(s.id)));
@@ -28,7 +28,7 @@ export function useSignals({ market, minUsd = 0, wl = "" }) {
     let extra = [];
     if (files) {
       const last = files[0].reduce((m, x) => (x.d > m ? x.d : m), "");
-      extra = fileCards({ deals: dealsByStock(files[0].filter((x) => x.d === last)), filings: files[1] }, d.secById).map((c) => ({ ...c, items: c.items.filter((i) => ok(i.sec)), date: /^bulk/.test(c.key) ? last : null })).filter((c) => c.items.length);
+      extra = fileCards({ deals: dealsByStock(files[0].filter((x) => x.d === last)), filings: files[1], insiders: files[2] }, d.secById).map((c) => ({ ...c, items: c.items.filter((i) => ok(i.sec)), date: /^bulk/.test(c.key) ? last : null })).filter((c) => c.items.length);
     }
     const order = { up: 0, watch: 1, down: 2 };
     return [...cards, ...extra].sort((a, b) => order[a.tone] - order[b.tone]);
