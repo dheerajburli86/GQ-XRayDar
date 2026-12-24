@@ -14,10 +14,11 @@ export function extrasToFlat(x, today = new Date().toISOString().slice(0, 10)) {
     promoterPct: x.p ?? null, promoterChgQ: ok(x.p) && ok(x.pq) ? r1(x.p - x.pq) : null, promoterChgY: ok(x.p) && ok(x.py) ? r1(x.p - x.py) : null,
     pledgePct: x.g ?? null, pledgeChg: ok(x.g) && ok(x.gp) ? r1(x.g - x.gp) : null,
     resQuarter: x.qe ?? null, resDate: x.ra ?? null, resDays: x.ra ? Math.max(0, Math.round((Date.parse(today) - Date.parse(x.ra)) / 864e5)) : null,
+    usRevPct: x.us ?? null, chinaRevPct: x.cn ?? null, europeRevPct: x.eu ?? null, topProductPct: x.tp ?? null,
     resSalesYoY: yoy(x.r, x.ry), resProfitYoY: yoy(x.n, x.ny),
   };
 }
-export const EXTRA_KEYS = ["delivPct", "delivAvg", "delivX", "delivHigh", "promoterPct", "promoterChgQ", "promoterChgY", "pledgePct", "pledgeChg", "resQuarter", "resDate", "resDays", "resSalesYoY", "resProfitYoY"];
+export const EXTRA_KEYS = ["delivPct", "delivAvg", "delivX", "delivHigh", "promoterPct", "promoterChgQ", "promoterChgY", "pledgePct", "pledgeChg", "resQuarter", "resDate", "resDays", "resSalesYoY", "resProfitYoY", "usRevPct", "chinaRevPct", "europeRevPct", "topProductPct"];
 /** rows with the extras in `flat` (new row objects only where there is something to add). */
 export function mergeExtras(rows, extras, today) {
   if (!extras) return rows;

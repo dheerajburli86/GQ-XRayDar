@@ -353,6 +353,10 @@ add("resDate", "Date of the latest result (India)", "Fundamentals", "text", X);
 add("resDays", "Days since the latest result (India)", "Fundamentals", "num", X);
 add("resSalesYoY", "Latest quarter: sales growth on the year % (India)", "Fundamentals", "num", X);
 add("resProfitYoY", "Latest quarter: profit growth on the year % (India)", "Fundamentals", "num", X);
+add("usRevPct", "Sales made in the United States % (US companies that report it)", "Fundamentals", "num", X);
+add("chinaRevPct", "Sales made in China % (US companies that report it)", "Fundamentals", "num", X);
+add("europeRevPct", "Sales made in Europe % (US companies that report it)", "Fundamentals", "num", X);
+add("topProductPct", "Largest product line, % of sales (US companies)", "Fundamentals", "num", X);
 
 // weight watcher
 add("wwTrend", "WW trend (weight in its sector)", "Weight Watcher", "cat", (r) => r.ww?.trend, { values: ["rising", "falling", "sideways", "turn_up_from_low", "turn_down_from_high"] });

@@ -47,6 +47,7 @@ import { resultCard, QTR } from "../engine/results.js";
 import { statementTable } from "../engine/valuation.js";
 import { parseCommand } from "../engine/nl.js";
 import { unpackScreen } from "../engine/scanMore.js";
+import { createPmsBook } from "./lib/pmsBook.mjs";
 import { createCallText } from "./lib/callText.mjs";
 import { createInterviews } from "./lib/interviews.mjs";
 import { createSupplyChain } from "./lib/supplyChain.mjs";
@@ -64,6 +65,7 @@ import { runExtra } from "../cli/extraJob.mjs";
 import { runGroupSeries } from "../cli/groupSeriesJob.mjs";
 import { runIndexSets } from "../cli/indexSetsJob.mjs";
 import { runGp } from "../cli/gpJob.mjs";
+import { runRevenueMix } from "../cli/revenueMixJob.mjs";
 import { runEtfInfo } from "../cli/etfInfoJob.mjs";
 import { runRsgl } from "../cli/rsglJob.mjs";
 import { goldenLayer1 } from "../cli/rsglGolden.mjs";
@@ -139,7 +141,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const audit = createAudit(pool, log);
   const tokens = createTokens(pool);
   const channels = createChannels(cfg, fetchImpl, log);
-  const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log, alertBots, liveBars: (id) => live.bars(id, { tf: 5, days: 1 }), business: { search: (w, o) => business.search(w, o) }, liveQuotes: (ids) => live.getQuotes(ids).quotes }); // live and business are created below; only called during a tick
+  const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log, alertBots, book: createPmsBook({ pool, data }), liveBars: (id) => live.bars(id, { tf: 5, days: 1 }), business: { search: (w, o) => business.search(w, o) }, liveQuotes: (ids) => live.getQuotes(ids).quotes }); // live and business are created below; only called during a tick
   const digests = createDigests({ cfg, pool, data, analysis, telegram, log });
   const glocomDaily = createGlocomDaily({ pool, data, shareBot, log });
   const tasks = createTasks({ pool, analysis, userdata, telegram, log });
@@ -797,6 +799,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // fundamentals charts: FMP insider trades / earnings dates / revenue segments / earnings calendar (US + global; read-only)
   const fmpx = createFmpExtra({});
   r.get("/api/fmp/insider", async (req, _p, url) => { await auth.any(req); return fmpx.insider(url.searchParams.get("sym")); });
+  r.get("/api/fmp/dividends", async (req, _p, url) => { await auth.any(req); return fmpx.dividends(url.searchParams.get("sym")); });
   r.get("/api/fmp/earnings", async (req, _p, url) => { await auth.any(req); return fmpx.earnings(url.searchParams.get("sym")); });
   r.get("/api/fmp/segments", async (req, _p, url) => { await auth.any(req); return fmpx.segments(url.searchParams.get("sym"), url.searchParams.get("kind")); });
   r.get("/api/fmp/earnings-calendar", async (req, _p, url) => { await auth.any(req); return fmpx.calendar(url.searchParams.get("from"), url.searchParams.get("to")); });
@@ -1325,6 +1328,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     timers.push(setInterval(guard("rsgl", rsglStocks), 20 * 60_000));
     setTimeout(guard("rsgl", rsglStocks), 150_000);
     timers.push(setInterval(guard("etf-info", etfInfo), 3600_000));
+    timers.push(setInterval(guard("revenue-mix", () => runRevenueMix(pool, { log, fetchImpl })), 5 * 60_000));
     setTimeout(guard("etf-info", etfInfo), 210_000);
     // impossible stored prices (SRSN at 0.0003 for months): re-checked against FMP, decisions in tas_price_repair
     const priceRepair = async () => { await runPriceRepair(pool, { log, fetchImpl }); };

@@ -4,16 +4,16 @@
 //
 // What can be checked on the server. Only the limits that need nothing but the holdings and today's prices:
 //   largest single holding, top 5 together, largest sector, number of holdings (minimum).
-// Cash, drawdown, volatility, tracking error and days-to-sell need a value history, a benchmark or a cash account in one
-// currency, which the page builds in the browser. They are NOT alerted, and the page says so.
+// Cash, drawdown, volatility, tracking error and days-to-sell need the portfolio's history: server/lib/pmsBook.mjs works them out with the
+// same engine functions as the page and passes them in as `more`. A figure that cannot be worked out is left out, never guessed.
 //
 // An alert fires on an EDGE: the check moves INTO "breach" from "ok" or "warn". It does not repeat every day while the
 // book stays over the limit, and it fires again only after the check has come back inside and breached anew.
 // The first time a rule is seen, the current state is recorded silently (nothing older is announced).
 import { checkPmsLimits, DEFAULT_LIMITS } from "./pms.js";
 
-export const PMS_ALERT_VERSION = 1;
-export const PMS_ALERT_KEYS = ["maxPosition", "maxTop5", "maxSector", "minHoldings"];
+export const PMS_ALERT_VERSION = 2;
+export const PMS_ALERT_KEYS = ["maxPosition", "maxTop5", "maxSector", "minHoldings", "maxCash", "maxDrawdown", "maxVol", "maxTrackingError", "maxIlliquidDays"];
 
 /** rows: [{ ref, usd, sector }] (open holdings valued in one currency). -> inputs for checkPmsLimits. */
 export function limitInputs(rows) {
@@ -26,15 +26,15 @@ export function limitInputs(rows) {
 }
 
 /** The checks the server can run, in checkPmsLimits' own format ({key,label,value,limit,kind,state}). */
-export function evaluateLimits(rows, limits = {}) {
+export function evaluateLimits(rows, limits = {}, more = null) {
   const lim = { ...DEFAULT_LIMITS, ...(limits || {}) };
   const inp = limitInputs(rows);
   if (!inp.holdings) return [];
-  return checkPmsLimits({ weights: inp.weights, sectorWeights: inp.sectorWeights, holdings: inp.holdings }, lim).filter((r) => PMS_ALERT_KEYS.includes(r.key) && r.state !== "na");
+  return checkPmsLimits({ weights: inp.weights, sectorWeights: inp.sectorWeights, holdings: inp.holdings, ...(more || {}) }, lim).filter((r) => PMS_ALERT_KEYS.includes(r.key) && r.state !== "na");
 }
 
 const pc = (v) => `${(v * 100).toFixed(1)}%`;
-const show = (r, v) => (r.key === "minHoldings" ? String(v) : pc(v));
+const show = (r, v) => (r.key === "minHoldings" ? String(v) : r.key === "maxIlliquidDays" ? `${v.toFixed(1)} days` : pc(v));
 
 /**
  * What changed since the last state seen. last = { [key]: "ok" | "warn" | "breach" } (missing = never seen).

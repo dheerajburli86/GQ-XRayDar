@@ -41,7 +41,7 @@ import { botForKind } from "./alertBots.mjs";
 
 const TF = { D: "daily", W: "weekly", M: "monthly" };
 
-export function createAlertEngine({ cfg, pool, data, telegram, push, channels = null, liveQuotes = null, liveBars = null, business = null, alertBots = {}, log = console.log }) {
+export function createAlertEngine({ cfg, pool, data, telegram, push, channels = null, liveQuotes = null, liveBars = null, business = null, book = null, alertBots = {}, log = console.log }) {
   async function users() {
     const { rows } = await pool.query(
       `select u.*, r.value as rules, w.value as watchlists,
@@ -301,7 +301,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           if (px > 0) prows.push({ ref: p.ref, usd: p.qty * px, sector: row.sec?.sector, name: row.sec?.symbol });
         }
         const drift = r.kind === "drift";
-        const results = drift ? evaluateDrift(prows, pf.targets, (+r.points || 5) / 100) : evaluateLimits(prows, u.pmsLimits && typeof u.pmsLimits === "object" ? u.pmsLimits : {});
+        const results = drift ? evaluateDrift(prows, pf.targets, (+r.points || 5) / 100) : evaluateLimits(prows, u.pmsLimits && typeof u.pmsLimits === "object" ? u.pmsLimits : {}, book ? await book(u.id, pf, st) : null);
         if (!results.length) continue;
         const { rows: seen } = await pool.query(`select distinct on (instrument_id) instrument_id, payload->>'state' as state from tas_alert_event where user_id = $1 and rule_id = $2 and instrument_id like 'pms:%' order by instrument_id, fired_at desc, id desc`, [u.id, r.id]);
         const last = Object.fromEntries(seen.map((x) => [x.instrument_id.slice(4), x.state]));

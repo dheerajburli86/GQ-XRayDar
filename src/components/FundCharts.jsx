@@ -199,7 +199,7 @@ function Events({ sec }) {
   const { data: prod } = useAsync(() => get(`/api/fmp/segments?sym=${q}&kind=product`), [sec.id]);
   const { data: geo } = useAsync(() => get(`/api/fmp/segments?sym=${q}&kind=geo`), [sec.id]);
   const [show, setShow] = useState({ ins: true, ern: true });
-  if (!us) return <div><h4 style={{ margin: "0 0 6px" }}>Where the revenue comes from</h4><SegmentMix sec={sec} /><Note>Insider trades are not published in a form that can be read for Indian companies.</Note></div>;
+  if (!us) return <div><h4 style={{ margin: "0 0 6px" }}>Where the revenue comes from</h4><SegmentMix sec={sec} /><Note>Insider trades of Indian companies are on the Checks tab.</Note></div>;
   const note = (r) => r?.error && <Note>{r.error}</Note>;
   let price = null, markers = [];
   if (bars) {

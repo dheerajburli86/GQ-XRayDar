@@ -14,9 +14,10 @@ export async function loadHolding(sec) {
   const r = await api("GET", `/api/financials/${encodeURIComponent(sec.id)}`);
   return r?.prowess?.holding || null;
 }
-/** India only: the CMIE dividend table ({columns, rows}) from the same /api/financials answer, else null. */
+/** India: the CMIE dividend table ({columns, rows}). United States: [{date, perShare}] from the data provider, or null. */
 export async function loadDividends(sec) {
-  if (!sec || sec.country !== "India" || !SERVER_ON) return null;
+  if (!sec || !SERVER_ON) return null;
+  if (sec.country !== "India") { if (sec.country !== "United States") return null; /* the same ticker can be another company elsewhere */ const s = sec.symbol, r = await api("GET", `/api/fmp/dividends?sym=${encodeURIComponent(s)}`); return r?.rows?.length ? r.rows : null; }
   const r = await api("GET", `/api/financials/${encodeURIComponent(sec.id)}`);
   return r?.prowess?.dividends || null;
 }

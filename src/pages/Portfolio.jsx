@@ -16,6 +16,7 @@ import { InstrumentPicker, fieldColumn, useFieldAdder } from "../components/pick
 import { TvChart, PALETTE } from "../components/TvChart.jsx";
 import { ShareButton } from "../components/Share.jsx";
 import { MissingSplits } from "../components/MissingSplits.jsx";
+import { LookThrough } from "../components/LookThrough.jsx";
 import { FactorView } from "../components/FactorView.jsx";
 import { MomentumMap } from "../components/MomentumMap.jsx";
 import { AllocationCharts } from "../components/AllocationCharts.jsx";
@@ -293,7 +294,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       {tab === "rebal" && txs.length > 0 && <Rebalance pf={pf} put={put} rows={rows} base={base} fxNow={(c) => fxAt(c, today())} quote={quote} labelOf={labelOf} />}
       {tab === "review" && txs.length > 0 && <PortfolioReview openRows={openRows} onAsk={(q) => openAgent(q, { page: "portfolio" })} />}
       {tab === "journal" && txs.length > 0 && <DecisionJournal pf={pf} put={put} quote={quote} labelOf={labelOf} />}
-      {tab === "xray" && txs.length > 0 && <XRay openRows={openRows} />}
+      {tab === "xray" && txs.length > 0 && <><LookThrough openRows={openRows} /><XRay openRows={openRows} /></>}
       {tab === "quality" && txs.length > 0 && <PortfolioFundamentals openRows={openRows} />}
       {tab === "charts" && txs.length > 0 && <PortfolioCharts openRows={openRows} hist={hist} name={pf.name} />}
       {tab === "compare" && <PortfolioCompare pf={pf} pfs={pfs} hist={hist} base={base} fxAt={fxAt} />}

@@ -50,6 +50,8 @@ export function createFmpExtra({ fetchImpl = fetch, key = () => process.env.FMP_
   const sym = (s) => { if (!SYM.test(String(s || ""))) throw new HttpError(400, "bad symbol"); return String(s); };
   return {
     async insider(s) { const v = await get("insider-trading/search", { symbol: sym(s), limit: 200 }, 6 * 3600e3); return v.error ? v : { rows: normInsider(v) }; },
+    /** Cash dividends by ex-date, in today's share terms (the prices are split-adjusted too). */
+    async dividends(s) { const v = await get("dividends", { symbol: sym(s), limit: 1000 }, 24 * 3600e3); return v.error ? v : { rows: (Array.isArray(v) ? v : []).map((r) => ({ date: String(r.date || "").slice(0, 10), perShare: num(r.adjDividend ?? r.dividend) })).filter((r) => r.perShare > 0 && /^\d{4}-\d\d-\d\d$/.test(r.date)) }; },
     async earnings(s) { const v = await get("earnings", { symbol: sym(s), limit: 40 }, 6 * 3600e3); return v.error ? v : { rows: normEarnings(v) }; },
     async segments(s, kind) {
       const v = await get(kind === "geo" ? "revenue-geographic-segmentation" : "revenue-product-segmentation", { symbol: sym(s), structure: "flat", period: "annual" }, 24 * 3600e3);

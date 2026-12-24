@@ -412,7 +412,7 @@ function Limits({ m, s, pf }) {
         <div className="row" style={{ gap: 8, marginTop: 8 }}>
           {pf?.id ? <label className="chk"><input type="checkbox" checked={!!myRule} onChange={toggleAlert} /> Alert me when a limit is breached</label> : <span className="small muted">Pick one portfolio (not "all") to switch on breach alerts.</span>}
         </div>
-        <div className="small muted">The alert watches four checks: largest single holding, top 5 together, largest sector and the number of holdings. It fires once when a check moves into breach, not every day it stays there. Cash, drawdown, volatility, tracking error and days-to-sell are shown here but not alerted: they need price history that only this page builds.</div></div>
+        <div className="small muted">The alert watches every check above. It fires once when a check moves into breach, not every day it stays there. Volatility, drawdown and tracking error need about three months of history, and tracking error needs a benchmark.</div></div>
     </div>
   );
 }

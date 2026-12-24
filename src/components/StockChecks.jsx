@@ -60,7 +60,7 @@ export function StockChecks({ sec }) {
       flags: fs ? redFlags({ fs, holding, filings: data.filings }) : null,
       cards: verdictCards({ fs, pe, split, rets: { ret3M: row?.flat?.ret3M, ret1M: row?.flat?.ret1M } }),
       delivery: extras?.delivery?.length ? deliverySummary(extras.delivery) : null,
-      totalReturn: india && bars?.time?.length ? returnComparison(bars.time, bars.close, dividendsFromProwess(divs)) : null,
+      totalReturn: bars?.time?.length && (india || divs?.length) ? returnComparison(bars.time, bars.close, india ? dividendsFromProwess(divs) : divs) : null,
     };
   }, [data, row, sec, india]);
   if (loading) return <Empty>Loading statements and prices…</Empty>;
@@ -95,7 +95,7 @@ export function StockChecks({ sec }) {
       {out.totalReturn && <div className="card"><h4 style={{ margin: "0 0 4px" }}>Price Return Vs Total Return (Dividends Reinvested)</h4>
         {!out.totalReturn.rows.length ? <Empty>Not enough price history for a 1-year window.</Empty> : <table className="tbl"><thead><tr><th>Period</th><th className="num">Price only</th><th className="num">With dividends</th><th className="num">Difference</th></tr></thead>
           <tbody>{out.totalReturn.rows.map((r) => <tr key={r.label}><td>{r.label}{r.years > 1 ? " (per year)" : ""}</td><td className="num">{(r.priceAnn * 100).toFixed(2)}%</td><td className="num">{(r.totalAnn * 100).toFixed(2)}%</td><td className="num">{((r.totalAnn - r.priceAnn) * 100).toFixed(2)}%</td></tr>)}</tbody></table>}
-        <div className="small muted">{out.totalReturn.applied ? `${out.totalReturn.applied} dividends in the period, each reinvested at the close of its ex-date, before tax.` : "No dividends on file for this stock, so the two are equal."} Dividend dates come from the CMIE Prowess export (to September 2026). Only India has a stored dividend list; other markets show price returns only.</div>
+        <div className="small muted">{out.totalReturn.applied ? `${out.totalReturn.applied} dividends in the period, each reinvested at the close of its ex-date, before tax.` : "No dividends on file for this stock, so the two are equal."} {india ? "Dividend dates come from the CMIE Prowess export (to September 2026)." : "Dividends come from FMP, in today's share terms. Only Indian and US stocks have a dividend list here."}</div>
       </div>}
       {india && <div className="card"><h4 style={{ margin: "0 0 4px" }}>Delivery: shares kept, not squared off</h4>
         {!dv ? <Empty>No delivery data held for this stock yet.</Empty> : <>

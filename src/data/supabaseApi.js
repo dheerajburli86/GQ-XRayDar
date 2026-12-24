@@ -260,6 +260,8 @@ export function createSupabaseApi(url, key) {
       const parts = []; for (let i = 0; i < ids.length; i += 100) parts.push(get((q) => q.in("instrument_id", ids.slice(i, i + 100))));
       return (await Promise.all(parts)).flat();
     },
+    async revenueMix(ids) { const out = []; for (let i = 0; i < ids.length; i += 200) out.push(...await all("tas_revenue_mix", "instrument_id,symbol,geo_date,geo", (q) => q.in("instrument_id", ids.slice(i, i + 200)), "instrument_id")); return out; },
+    async etfCountries(symbols) { return symbols.length ? all("tas_etf_info", "symbol,countries", (q) => q.in("symbol", symbols.slice(0, 200)), "symbol") : []; },
     async insider(since, id = null) { return all("tas_insider", "id,symbol,instrument_id,name,at,from_d,to_d,cat,side,mode,qty,value,before_pct,after_pct,url", (q) => { const x = q.gte("at", since); return id ? x.eq("instrument_id", id) : x; }, "id"); },
     async sast(since, id = null) { return all("tas_sast", "id,symbol,instrument_id,name,at,acquirer,promoter,side,mode,moved_pct,after_pct,url", (q) => { const x = q.gte("at", since); return id ? x.eq("instrument_id", id) : x; }, "id"); },
     async macroPoints() { return all("tas_macro_point", "k,d,v", undefined, ["k", "d"]); },

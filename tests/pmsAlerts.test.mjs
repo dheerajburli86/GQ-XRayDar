@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { limitInputs, evaluateLimits, limitTransitions, PMS_ALERT_KEYS } from "../engine/pmsAlerts.js";
+import { limitInputs, evaluateLimits, limitTransitions } from "../engine/pmsAlerts.js";
 
 const rows = (xs) => xs.map(([ref, usd, sector]) => ({ ref, usd, sector }));
 
@@ -16,9 +16,9 @@ test("rows with no value are ignored, an empty book gives no checks", () => {
   assert.deepEqual(evaluateLimits([]), []);
 });
 
-test("only the checks that need nothing but holdings are evaluated", () => {
+test("without the history figures only the checks that need nothing but holdings are evaluated", () => {
   const r = evaluateLimits(rows([["a", 60, "IT"], ["b", 40, "Bank"]]), { maxPosition: 0.5, minHoldings: 5 });
-  assert.deepEqual(r.map((x) => x.key).sort(), [...PMS_ALERT_KEYS].sort());
+  assert.deepEqual(r.map((x) => x.key).sort(), ["maxPosition", "maxSector", "maxTop5", "minHoldings"]);
   assert.equal(r.find((x) => x.key === "maxPosition").state, "breach");
   assert.equal(r.find((x) => x.key === "minHoldings").state, "breach");
 });
