@@ -671,6 +671,7 @@ export function searchGuide(q, hidden = () => false, noGlocom = false) {
   return out.sort((a, b) => a.score - b.score || a.label.length - b.label.length).filter((x) => { const id = `${x.key}#${x.step ?? ""}`; if (seen.has(id)) return false; seen.add(id); return true; });
 }
 const WORDS = {
+  connect: "mcp connector claude chatgpt cursor grok ai apps api key model context protocol",
   chart: "chart study charts draw drawing indicator candles technical", "analysis?view=ta": "chart study indicators technical rating stock", "analysis?view=fa": "accounts balance sheet profit loss cash flow pe valuation annual report company", "analysis?view=tf": "stock company chart results",
   portfolio: "xirr holdings returns investments money trades broker import", watchlists: "favourites follow list", alerts: "notify notification telegram phone price alert", screener: "filter find stocks scan conditions", scanners: "ready scans breakouts new highs oversold overbought rsi",
   heatmap: "tiles colours sectors market map movers", dmf: "sip nav amc funds", results: "earnings quarterly profit", filings: "announcements bulk deals buyback merger", dchain: "calls puts strikes open interest pcr greeks", dstrat: "payoff spread iron condor straddle", glocom: "locom bands percentile",
