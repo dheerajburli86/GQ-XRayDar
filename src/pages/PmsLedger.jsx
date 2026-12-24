@@ -35,6 +35,10 @@ export default function PmsLedger() {
     if (path) { const r = await call("GET", path); if (r && tab === "fees") r.gn = await api("GET", A(`/portfolios/${pf}/gross-net?as_of=${asOf}`)).catch(() => null); if (r && tab === "recon") r.held = (await api("GET", A(`/portfolios/${pf}/positions?as_of=${asOf}`)).catch(() => null))?.positions || []; setData(r); } setBusy(false);
   }, [pf, tab, asOf, call]);
   useEffect(() => { load(); }, [load]);
+  const [accs, setAccs] = useState([]);
+  const loadAccs = useCallback(async () => { setAccs([]); if (pf) { const r = await api("GET", A(`/portfolios/${pf}/accounts`)).catch(() => null); if (r) setAccs(r.accounts || []); } }, [pf]);
+  useEffect(() => { loadAccs(); }, [loadAccs]);
+  const acc = accs.some((a) => a.id === f.acc) ? f.acc : accs[0]?.id;
   const act = async (method, path, body, ok) => { const r = await call(method, path, body); if (r) { setMsg(ok || "Done."); load(); } return r; };
 
   if (pfs && !pfs.length) return <div className="stack"><PageHead title="PMS Ledger" sub="Ledger, cash, NAV, units and fees from the PMS backend." /><div className="card"><Row><Field label="New portfolio name" value={f.name} onChange={(v) => set("name", v)} width={220} /><button className="btn" onClick={async () => { const r = await call("POST", "/portfolios", { name: f.name, base_currency: "INR" }); if (r) location.reload(); }}>Create portfolio</button></Row>{err && <ErrorBox>{err}</ErrorBox>}</div></div>;
@@ -62,13 +66,18 @@ export default function PmsLedger() {
       {!pf ? <Empty>Choose a portfolio.</Empty> : busy ? <Loading /> : <div className="card">
         {tab === "tx" && <>
           <Row>
+            <Field label="New account name" value={f.an} onChange={(v) => set("an", v)} width={160} />
+            <button className="btn" disabled={!f.an?.trim()} onClick={async () => { const r = await act("POST", `/portfolios/${pf}/accounts`, { name: f.an.trim(), cash_currencies: [f.ccy || "INR"] }, "Account added."); if (r) { set("an", ""); loadAccs(); } }}>Add account</button>
+          </Row>
+          {!accs.length && <p className="muted">Add an account first. Every entry belongs to one.</p>}
+          <Row>
             <Select label="Type" value={f.type || "DEPOSIT"} options={["DEPOSIT", "WITHDRAWAL", "BUY", "SELL", "DIVIDEND", "INTEREST", "FEE"]} onChange={(v) => set("type", v)} />
-            <Field label="Account id" value={f.acc} onChange={(v) => set("acc", v)} width={170} />
+            <Select label="Account" value={acc} options={accs.map((a) => ({ value: a.id, label: a.name }))} onChange={(v) => set("acc", v)} />
             <Field label="Date" type="date" value={f.td} onChange={(v) => set("td", v)} />
             <Field label="Amount" value={f.amt} onChange={(v) => set("amt", v)} width={100} />
             <Field label="Currency" value={f.ccy || "INR"} onChange={(v) => set("ccy", v)} width={60} />
             {["BUY", "SELL"].includes(f.type) && <><Field label="Instrument id" value={f.ins} onChange={(v) => set("ins", v)} width={170} /><Field label="Quantity" value={f.qty} onChange={(v) => set("qty", v)} width={80} /><Field label="Price" value={f.px} onChange={(v) => set("px", v)} width={80} /></>}
-            <button className="btn" onClick={() => { const trade = ["BUY", "SELL"].includes(f.type); act("POST", `/portfolios/${pf}/transactions`, { transaction_type: f.type || "DEPOSIT", account_id: f.acc, trade_date: f.td, currency: f.ccy || "INR", source_system: "MANUAL", ...(trade ? { instrument_id: f.ins, quantity: f.qty, price: f.px, price_currency: f.ccy || "INR", gross_amount: String(Number(f.qty) * Number(f.px)), charges: [] } : { amount: f.amt }) }, "Submitted. Manual entries wait for a second person to approve."); }}>Submit</button>
+            <button className="btn" onClick={() => { const trade = ["BUY", "SELL"].includes(f.type); act("POST", `/portfolios/${pf}/transactions`, { transaction_type: f.type || "DEPOSIT", account_id: acc, trade_date: f.td, currency: f.ccy || "INR", source_system: "MANUAL", ...(trade ? { instrument_id: f.ins, quantity: f.qty, price: f.px, price_currency: f.ccy || "INR", gross_amount: String(Number(f.qty) * Number(f.px)), charges: [] } : { amount: f.amt }) }, "Submitted. Manual entries wait for a second person to approve."); }}>Submit</button>
           </Row>
           <Table rows={data?.transactions} cols={[["trade_date", "Date"], ["type", "Type"], ["state", "State"], ["currency", "Ccy"], ["gross_amount", "Amount", f2], ["source_system", "Source"], ["id", "Actions", (id, r) => <span className="row" style={{ gap: 6 }}>
             {r.state === "PENDING_APPROVAL" && <><button className="btn" onClick={() => act("POST", `/transactions/${id}/approve`, {}, "Approved and posted.")}>Approve</button><button className="btn" onClick={() => { const reason = prompt("Reason for rejecting"); if (reason) act("POST", `/transactions/${id}/reject`, { reason }); }}>Reject</button></>}

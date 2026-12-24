@@ -84,6 +84,7 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
       await audit(s, user, "account.create", "account", a.id, portfolioId, { name: a.name }); return a;
     });
   }
+  async function listAccounts(user, portfolioId) { await need(user, portfolioId, "READ"); return (await store.find("account", { portfolio_id: portfolioId })).filter((a) => a.status === "ACTIVE"); }
   async function addCashAccount(user, portfolioId, accountId, currency) {
     await need(user, portfolioId, "WRITE");
     return store.tx(async (s) => { const c = await s.insert("cash_account", { portfolio_id: portfolioId, account_id: accountId, currency, status: "ACTIVE" }); await audit(s, user, "cash_account.create", "cash_account", c.id, portfolioId, { currency }); return c; });
@@ -838,7 +839,7 @@ export function createPms({ store, now = () => new Date(), policy = POLICY, mark
 
   return {
     policy, decisions: DECISIONS, chart: CHART, store,
-    listPortfolios, createPortfolio, grant, addAccount, addCashAccount, upsertInstrument, need, level,
+    listPortfolios, createPortfolio, grant, addAccount, listAccounts, addCashAccount, upsertInstrument, need, level,
     loadFx, loadPrices, submitTransaction, approveTransaction, rejectTransaction, reverseTransaction, getTransaction, listTransactions, journalsOf,
     importBatch, approveImport, cashView, cashForecast, addHold, settle, positions, addCorporateAction, applyCorporateAction, closePeriod, reopenPeriod, trial,
     grossNet, reconView, waiting, runNav, submitNav, approveNav, restateNav, getNav, listNav, consolidated, archivePortfolio, reverseAll, addInvestor, requestUnitTxn, decideUnitTxn, unitRegister, setFeeSchedule, accrueFees, feeView, attribution, runPerformance, runRisk, setLimit, reconcile, resolveRecon, processOutbox, outboxStatus, auditLog, asHttp,

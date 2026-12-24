@@ -15,6 +15,7 @@ export function registerPmsRoutes(r, { svc, auth, readJson, need, ready }) {
   R("post", "/portfolios", "pms_write", async (u, req) => ({ portfolio: await svc.createPortfolio(u, await body(req)) }));
   R("post", "/portfolios/:id/access", "pms_write", async (u, req, p) => ({ access: await svc.grant(u, p.id, await body(req)) }));
   R("post", "/portfolios/:id/accounts", "pms_write", async (u, req, p) => ({ account: await svc.addAccount(u, p.id, await body(req)) }));
+  R("get", "/portfolios/:id/accounts", "pms_read", async (u, req, p) => ({ accounts: await svc.listAccounts(u, p.id) }));
   R("post", "/instruments", "pms_write", async (u, req) => ({ instrument: await svc.upsertInstrument(u, await body(req)) }));
   R("post", "/fx-rates", "pms_write", async (u, req) => svc.loadFx(u, (await body(req)).rates || []));
   R("post", "/prices", "pms_write", async (u, req) => svc.loadPrices(u, (await body(req)).prices || []));
