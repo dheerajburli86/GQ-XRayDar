@@ -1,6 +1,7 @@
 import { Comments } from "../components/Comments.jsx";
 import { IndustryTags } from "../components/PeerTags.jsx";
 import { SixPillars, MomentumRead } from "../components/ScoreReads.jsx";
+import { CompanyCalls } from "../components/CallHub.jsx";
 import { Concalls } from "../components/Interviews.jsx";
 import { StatementsCard } from "../components/HoldingPanel.jsx";
 import { FundPerformancePanel } from "../components/FundPerformance.jsx";
@@ -281,7 +282,7 @@ export default function Stock({ route }) {
           {curTab === "score" && isStock && <IndustryTags sec={sec} />}
           {curTab === "score" && isStock && <SixPillars sec={sec} />}
           {curTab === "score" && curView !== "fa" && <MomentumRead flat={d.rowById.get(id)?.flat} />}
-          {curTab === "calls" && <Concalls sec={sec} />}
+          {curTab === "calls" && <><Concalls sec={sec} /><CompanyCalls sec={sec} /></>}
           {curTab === "score" && <div className="grid g2">
             <div className="card">{data.snap.score ? <Explain snap={data.snap} sec={sec} weights={d.settings.scoreWeights} fundamentalOnly={curView === "fa"} /> : "No score"}</div>
             <div className="stack">

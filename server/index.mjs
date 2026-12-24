@@ -47,6 +47,7 @@ import { resultCard, QTR } from "../engine/results.js";
 import { statementTable } from "../engine/valuation.js";
 import { parseCommand } from "../engine/nl.js";
 import { unpackScreen } from "../engine/scanMore.js";
+import { createCallText } from "./lib/callText.mjs";
 import { createInterviews } from "./lib/interviews.mjs";
 import { createSupplyChain } from "./lib/supplyChain.mjs";
 import { createNewsTv } from "./lib/newsTv.mjs";
@@ -604,6 +605,11 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const aiJson = createAiJson({ key: cfg.xaiKey, model: cfg.xaiModel, url: cfg.xaiUrl, fetchImpl });
   const interviews = createInterviews({ pool, newsTv, data, ai: aiJson, log, fetchImpl }), supply = createSupplyChain({ pool, data, ai: aiJson, log, fetchImpl });
   const aiReads = new RateLimiter(30, 24 * 3600_000), mapReads = new RateLimiter(12, 24 * 3600_000); // per person a day: each one costs money
+  const calls = createCallText({ pool, log, fetchImpl });
+  r.post("/api/calls/search", async (req) => { await auth.any(req); const b = await readJson(req, 50_000); return calls.search({ q: b.q, ids: Array.isArray(b.ids) ? b.ids.map(String) : null, days: b.days }); });
+  r.post("/api/calls/timeline", async (req) => { await auth.any(req); const b = await readJson(req, 50_000); return calls.timeline(Array.isArray(b.ids) ? b.ids.map(String) : [], b.days); });
+  r.get("/api/calls/one", async (req, _p, url) => { await auth.any(req); return calls.one(url.searchParams.get("id")); });
+  r.get("/api/calls/company/:id", async (req, { id }) => { await auth.any(req); return calls.company(id); });
   r.post("/api/interviews", async (req) => { await auth.web(req); const b = await readJson(req, 50_000); return interviews.list({ days: b.days, ids: Array.isArray(b.ids) ? b.ids.map(String) : null }); });
   r.post("/api/interviews/read", async (req) => { const u = await auth.web(req); const b = await readJson(req, 2_000); aiReads.check(`iv:${u.id}`); return interviews.read(String(b.id || "")); });
   // ---- company search by business description, comments, own-stock corporate actions
@@ -1269,6 +1275,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     setTimeout(guard("alerts", () => alerts.tick()), 20_000);
     timers.push(setInterval(guard("glocom-daily", () => glocomDaily.tick()), 10 * 60_000));
     // hourly news edition for the home page widget (made on the first check after each clock hour starts)
+    timers.push(setInterval(guard("call-text", () => calls.tick()), 90_000));
     timers.push(setInterval(guard("interviews", () => interviews.tick()), 10 * 60_000)); // a filed call shows within about ten minutes
     timers.push(setInterval(guard("score-history", () => scoreHistory.tick()), 3600_000));
     setTimeout(guard("score-history", () => scoreHistory.tick()), 200_000);
