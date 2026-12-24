@@ -103,7 +103,7 @@ export default function ChartLab({ route }) {
   const sec = d.secById.get(id);
   const exch = useExchange(sec);
   useEffect(() => { if (id && lastInst !== `s:${id}`) setLastInst(`s:${id}`); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [picking, setPicking] = useState(null);
+  const [toolsOpen, setToolsOpen] = useState(false); const [picking, setPicking] = useState(null);
   const [view, setView] = usePersistent("chartlab", DEFAULT_VIEW);
   const [ind] = useIndSettings();
   // Chart Lab used to open with MMA, RSI and RSC switched on for everyone (Alok Sir, 23 Dec 2026). They are off once for views saved
@@ -288,7 +288,8 @@ export default function ChartLab({ route }) {
         <InstrumentPicker secOnly value={{ label: `${sec.symbol} · ${sec.name}` }} onChange={(r) => r.kind === "sec" && navigate(`chart/${r.id}`)} width={240} />
         <a className="btn sm" href={`#/stock/${id}`}>Stock page</a>
       </PageHead>
-      <div className="card tight">
+      <div className={`card tight cl-tools ${toolsOpen ? "" : "shut"}`}>
+        <div className="row m-only"><button className="btn sm" onClick={() => setToolsOpen(!toolsOpen)} aria-expanded={toolsOpen}>{toolsOpen ? "Hide controls" : `${v.tf} · chart type, range, indicators, drawing`}</button></div>
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           <TfPicker value={v.tf} onChange={(tf) => set({ tf })} />
           <label className="lbl-ctl small">Chart type <select className="input sm" value={v.style} onChange={(e) => set({ style: e.target.value })}>{STYLES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>

@@ -291,3 +291,12 @@ body.g-touring .help-pop { display: none; }
 .mood-part { display: grid; grid-template-columns: minmax(150px, 1.2fr) 2fr calc(48px * var(--fs, 1)) minmax(110px, .8fr); gap: 12px; align-items: center; } .mood-track { height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; } .mood-track i { display: block; height: 100%; background: var(--ink); }
 .pf-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; }
 @media (max-width: 760px) { .iv-card, .iv-two { grid-template-columns: 1fr; } .iv-sym { flex-basis: 92px; } .mood-part { grid-template-columns: 1fr 48px; } .mood-track { grid-column: 1 / -1; order: 3; } }
+
+/* Phone: the search box keeps its room (Guide me shrinks to its icon) and a long list never leaves its card */
+@media (max-width: 760px) {
+  .topbar .guide-btn { flex: none; width: 38px; padding: 0; justify-content: center; overflow: hidden; font-size: 0; gap: 0; }
+  .topbar .cmd { overflow: hidden; } .topbar .cmd input { min-width: 0; width: 100%; box-sizing: border-box; }
+  .lbl-ctl { max-width: 100%; min-width: 0; }
+  .lbl-ctl select, select { max-width: 100%; min-width: 0; }
+  .cl-tools.shut > :not(.m-only) { display: none !important; }
+}

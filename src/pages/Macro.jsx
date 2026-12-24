@@ -61,7 +61,7 @@ const MACRO_READY = true; // 25 Dec 2026: inflation, GDP, factory output, the bo
 export default function Macro({ route }) {
   const m = route.query.m === "India" ? "India" : "Global";
   if (!MACRO_READY && m === "India") return <div className="stack"><MacroSoon m={m} /><MacroCalendar /></div>;
-  return <div className="stack">{m === "India" && <IndiaMacro />}<MacroLive route={route} /><MacroCalendar /></div>;
+  return <div className="stack"><MacroLive route={route} /><MacroCalendar /></div>;
 }
 
 function MacroSoon({ m }) {
@@ -111,6 +111,7 @@ function MacroLive({ route }) {
       <PageHead title={`Macro · ${m}`} sub={m === "India" ? "Indian indices, volatility, the rupee, gold, oil and the US 10-year yield that moves foreign money in and out of India." : "World indices, US interest rates, the dollar and other currencies, commodities and bonds."}>
         <Seg value={days} options={H} onChange={setDays} />
       </PageHead>
+      {m === "India" && <IndiaMacro />}
       {loading ? <Loading what="macro series" /> : (
         <>
           {sections.map((sec) => (

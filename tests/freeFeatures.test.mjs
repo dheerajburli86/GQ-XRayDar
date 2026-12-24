@@ -16,3 +16,8 @@ test("equal-weight index: monthly reset, a missing day carries the last price", 
 test("fund overlap is the smaller weight of each shared company", () => {
   const o = overlap([{ symbol: "TCS.NS", weight: 10 }, { symbol: "INFY", weight: 5 }], [{ symbol: "TCS", weight: 4 }, { symbol: "ITC", weight: 9 }]); assert.equal(o.pct, 4); assert.equal(o.common.length, 1); assert.equal(o.seenA, 15);
 });
+test("bank figures: total assets come from the file itself and a filed zero is not a figure", async () => {
+  const { sectorKpis } = await import("../engine/sectorKpis.js"), t = (n, v, c = "OneD") => `<in-capmkt:${n} contextRef="${c}" unitRef="INR" decimals="0">${v}</in-capmkt:${n}>`;
+  const l = sectorKpis(t("InterestEarned", 7e11) + t("InterestExpended", 3.6e11) + t("Assets", 4.5e13, "OneI") + t("ReturnOnAssets", 0) + t("PercentageOfGrossNpa", 0.0111), "BANKING", { assets: 1 }), k = (x) => l.find((r) => r.key === x);
+  assert.ok(Math.abs(k("nim").value - (3.4e11 * 4) / 4.5e13) < 1e-9); assert.equal(k("roa"), undefined); assert.equal(k("gnpa").value, 0.0111);
+});

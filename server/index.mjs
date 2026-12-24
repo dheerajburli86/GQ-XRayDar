@@ -648,7 +648,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const kpiCache = new Map();
   r.get("/api/results-kpis/:id", async (req, { id }) => {
     await auth.any(req); if (!UUID.test(id)) throw new HttpError(400, "not a company id");
-    const { rows } = await pool.query(`select qe::text qe, cons, kind, xbrl, (d->'b'->>'assets')::float8 assets from tas_result where instrument_id = $1 and status = 'ok' and months = 3 and kind = any($2) and xbrl is not null order by cons, qe desc limit 40`, [id, KPI_KINDS]);
+    const { rows } = await pool.query(`select qe::text qe, cons, kind, xbrl, (d->'b'->>'assets')::float8 assets from tas_result where instrument_id = $1 and (status = 'ok' and months = 3 or status = 'skip' and kind = 'BANKING' and not cons) and kind = any($2) and xbrl is not null order by cons, qe desc limit 40`, [id, KPI_KINDS]);
     // bad loans and capital are filed for the bank alone, so the standalone result is read when there is one
     const same = [...new Map(rows.filter((x) => x.cons === rows[0]?.cons).map((x) => [x.qe, x])).values()].slice(0, 9), out = [];
     let assets = null; for (const x of [...same].reverse()) { assets = x.assets || assets; x.useAssets = assets; } // the balance sheet comes twice a year; the quarter between uses the last one
