@@ -1,5 +1,6 @@
 // Quarterly result cards (India, NSE filings): one card a result on the Results page, and the "Results" tab of the stock page with the quarters
 // side by side, the sales and profit charts and the company's own calendar and corporate actions. Maths: engine/results.js.
+import { SectorKpis } from "./SectorKpis.jsx";
 import { SendChartButton } from "./SendToChat.jsx";
 import { cardPicture } from "../lib/cardPicture.js";
 import { AiReport } from "./AiReport.jsx";
@@ -80,6 +81,7 @@ export function StockResults({ sec }) {
           <ResultCard r={rows[0]} sec={sec} showName={false} />
           {series.length > 1 && <div className="card" style={{ margin: 0 }}><BarChart title={`Sales and net profit, ₹ crore (${basis ? "consolidated" : "standalone"}, NSE filings)`} labels={series.map((r) => QTR(r.qe))} series={[{ name: series[0].card.kind === "lender" ? "Income" : "Sales", values: series.map((r) => r.card.revenue), color: "#2563eb" }, { name: "Net profit", values: series.map((r) => r.card.pat), color: "#ea580c" }]} unit=" Cr" /></div>}
         </div>
+        <SectorKpis sec={sec} />
         <div className="card"><h3>Every Quarter Filed</h3><div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>₹ Cr</th>{rows.map((r) => <th key={`${r.qe}${r.cons}`} className="num">{QTR(r.qe)}</th>)}</tr></thead><tbody>
           {[["Sales / income", (r) => n0(r.card.revenue)], ["Growth on the year", (r) => <Chg v={r.card.revYoY} />], ["Operating profit", (r) => n0(r.card.op)], ["Margin %", (r) => r.card.opm ?? "—"], ["Other income", (r) => n0(r.q.oi)], ["Interest", (r) => n0(r.q.int)], ["Depreciation", (r) => n0(r.q.dep)], ["Profit before tax", (r) => n0(r.q.pbt)], ["Tax", (r) => n0(r.q.tax)], ["Net profit", (r) => <b>{n0(r.card.pat)}</b>], ["Growth on the year", (r) => <PatChg c={r.card} />], ["EPS ₹", (r) => r.card.eps ?? "—"], ["Reading", (r) => <Badge kind={TONE[r.card.verdict.tone]}>{r.card.verdict.label}</Badge>], ["Basis", (r) => (r.cons ? "Consol." : "Standalone")]].map(([l, f], i) => <tr key={i}><td>{l}</td>{rows.map((r) => <td key={`${r.qe}${r.cons}`} className="num">{f(r)}</td>)}</tr>)}
         </tbody></table></div><div className="small muted">As filed with NSE. Operating profit = profit before exceptional items and tax, plus interest and depreciation, minus other income. Net profit is the part belonging to the company&apos;s shareholders.</div></div></>}

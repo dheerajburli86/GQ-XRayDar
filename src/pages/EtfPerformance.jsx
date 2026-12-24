@@ -5,6 +5,7 @@ import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { PageHead, Seg, Select, Pct, StockLink, Loading, Empty } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
+import { EtfOverlap } from "../components/EtfOverlap.jsx";
 import { sizeColumn } from "../components/pickers.jsx";
 import { AddToWatchlist } from "../components/AddToWatchlist.jsx";
 import { PERF_PERIODS, PERF_NOTE } from "../../engine/etfPerformance.js";
@@ -14,7 +15,7 @@ export default function EtfPerformance() {
   const { data, loading } = useAsync(() => (d.api.etfPerformance ? d.api.etfPerformance() : []), [d.api]);
   const [mkt, setMkt] = useState("India");
   const [type, setType] = useState("");
-  const [minYears, setMinYears] = useState(0);
+  const [minYears, setMinYears] = useState(0), [tab, setTab] = useState("rank");
   const [q, setQ] = useState("");
   const rows = useMemo(() => (data || []).filter((p) => p.market === mkt).map((p) => ({ ...p, sec: d.secById.get(p.id) || null }))
     .filter((r) => (!type || r.sec?.industryGroup === type) && (!minYears || (r.years || 0) >= minYears) && (!q || `${r.symbol} ${r.sec?.name || ""}`.toLowerCase().includes(q.toLowerCase()))), [data, mkt, type, minYears, q, d.secById]);
@@ -24,7 +25,9 @@ export default function EtfPerformance() {
   return (
     <div className="page">
       <PageHead title="ETF fund performance" sub={`Every ${mkt} ETF ranked on returns, risk and its difference to the benchmark${asOf ? ` · as of ${asOf}` : ""}.`} />
-      <div className="row wrap" style={{ gap: 10 }}>
+      <Seg value={tab} onChange={setTab} options={[{ value: "rank", label: "Performance" }, { value: "overlap", label: "Compare what funds hold" }]} />
+      {tab === "overlap" && <EtfOverlap />}
+      {tab === "rank" && <><div className="row wrap" style={{ gap: 10 }}>
         <Seg value={mkt} onChange={setMkt} options={[{ value: "India", label: "India" }, { value: "US", label: "US" }]} />
         <Select label="Type" value={type} onChange={setType} options={[{ value: "", label: "All types" }, ...types.map((t) => ({ value: t, label: t }))]} />
         <Select label="History" value={String(minYears)} onChange={(v) => setMinYears(+v)} options={[["0", "Any"], ["1", "1 year +"], ["3", "3 years +"], ["5", "5 years +"], ["10", "10 years +"]].map(([value, label]) => ({ value, label }))} />
@@ -48,7 +51,7 @@ export default function EtfPerformance() {
           { key: "inc", label: "Since", value: (r) => r.inception },
         ]} />
       )}
-      <p className="legend-note">{PERF_NOTE} "vs benchmark" = fund return minus benchmark return, in percentage points. A ranking of past performance, not a recommendation.</p>
+      <p className="legend-note">{PERF_NOTE} "vs benchmark" = fund return minus benchmark return, in percentage points. A ranking of past performance, not a recommendation.</p></>}
     </div>
   );
 }

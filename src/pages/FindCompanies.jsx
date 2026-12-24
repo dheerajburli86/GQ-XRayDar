@@ -7,6 +7,8 @@ import { navigate } from "../lib/router.js";
 import { PageHead, Seg, Select, Tabs, Empty, Loading, Pct, Kpi } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { idColumns, fieldColumn } from "../components/pickers.jsx";
+import { TvChart } from "../components/TvChart.jsx";
+import { loadInstrument } from "../lib/series.js";
 import { THEMES, GROUPS } from "../../engine/themes.js";
 const TABS = [{ value: "make", label: "By what they make" }, { value: "theme", label: "Themes" }, { value: "group", label: "Business groups" }];
 const FIELDS = ["pe", "roe", "revenueGrowthYoY", "ret1M", "ret12M"];
@@ -27,6 +29,7 @@ function ByWords({ mode, q0 }) {
         : <form className="row wrap" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); setQ(t.trim()); }}><input aria-label="What the company makes" placeholder="For example: railway wagons, printed circuit boards, footwear" value={t} onChange={(e) => setT(e.target.value)} style={{ width: "min(80vw, 420px)" }} /><button className="btn primary">Search</button></form>}
       <Seg value={mkt} onChange={setMkt} options={[{ value: "India", label: "India" }, { value: "US", label: "US" }, { value: "", label: "Both" }]} />
     </div>
+    {mode === "theme" && mkt !== "US" && <ThemeChart name={theme} />}
     {mode === "make" && !q ? <div className="row wrap" style={{ gap: 6 }}>{["electric buses", "defence electronics", "specialty chemicals", "hospital chain", "solar modules", "auto components"].map((x) => <button key={x} className="btn sm" onClick={() => { setT(x); setQ(x); }}>{x}</button>)}</div>
       : error ? <Empty>The search did not answer. Please try again.</Empty> : loading && !data ? <Loading what="companies" /> : !rows.length ? <Empty>No company description has all these words. Try fewer or simpler words.</Empty>
         : <DataTable title={`${rows.length} Companies`} exportName="companies_by_business" tableId="findco" rows={rows} pageSize={50} initialSort={{ key: "fit", dir: "desc" }} columns={[...idColumns(["sector", "cap"]), { key: "snip", label: "What the description says", w: 380, value: (r) => r.snippet, render: (r) => <span className="small" style={{ whiteSpace: "normal" }}>{r.snippet}</span> }, ...FIELDS.map((k) => fieldColumn(k)), { key: "fit", label: "Match", num: true, value: (r) => r.fit }]} />}
@@ -42,4 +45,13 @@ function Groups({ pick }) {
     <DataTable title={`${g.name} Group`} exportName="group" tableId="groupco" rows={cur.rows} columns={[...idColumns(["sector", "cap"]), ...FIELDS.map((k) => fieldColumn(k))]} />
     <DataTable title="All Groups" exportName="groups" tableId="groups" rows={all} rowKey={(r) => r.name} columns={[{ key: "n", label: "Group", value: (r) => r.name, render: (r) => <button className="btn sm ghost" onClick={() => navigate("findco", { tab: "group", g: r.name })}>{r.name}</button> }, { key: "c", label: "Companies", num: true, value: (r) => r.rows.length }, { key: "cap", label: "Market cap", num: true, value: (r) => cap(r.rows), render: (r) => cr(cap(r.rows)) }, { key: "m", label: "1 month", num: true, value: (r) => wavg(r.rows, "ret1M"), render: (r) => <Pct v={wavg(r.rows, "ret1M")} /> }, { key: "y", label: "1 year", num: true, value: (r) => wavg(r.rows, "ret12M"), render: (r) => <Pct v={wavg(r.rows, "ret12M")} /> }]} />
     <p className="legend-note">The lists are our own and name the main listed companies of each group; tell us with &quot;Report a problem&quot; if one is missing or has left.</p></div>;
+}
+
+/** The theme as one line: an equal-weight index of its largest Indian companies (cli/themeIndexJob.mjs), beside the Nifty 500. */
+function ThemeChart({ name }) {
+  const d = useData();
+  const { data } = useAsync(async () => { const n5 = d.secs.find((s) => s.universe === "india_indices" && s.symbol === "NIFTY 500"), [a, b] = await Promise.all([loadInstrument(d.api, { kind: "x", key: `GQTHEME:${name}` }, d).catch(() => null), n5 ? loadInstrument(d.api, { kind: "sec", id: n5.id }, d).catch(() => null) : null]); return { a, b }; }, [name, d.secs.length]);
+  if (!data?.a?.time?.length) return null;
+  const from = `${+data.a.time.at(-1).slice(0, 4) - 5}${data.a.time.at(-1).slice(4)}`, line = (s, id, color, title) => { const i = s.time.findIndex((t) => t >= from), base = s.close[i]; return { id, type: "line", data: s.time.slice(i).map((t, k) => ({ time: t, value: (s.close[i + k] / base) * 100 })), options: { color, lineWidth: 2, title } }; };
+  return <div className="card"><div className="row between wrap"><b>{name} Index, Last 5 Years (100 At The Start)</b><a className="btn sm" href={`#/screens/RSCMMA/${encodeURIComponent(`x:GQTHEME:${name}`)}`}>Open the full chart</a></div><TvChart height={260} title={`${name} index`} series={[line(data.a, "t", "var(--ink)", name), ...(data.b?.time?.length ? [line(data.b, "n", "#2563eb", "Nifty 500")] : [])]} /><div className="small muted">Equal weight in up to 30 of the largest companies in the theme today, set back to equal every month. Companies that failed or left the exchange are missing, so the past looks better than it was.</div></div>;
 }

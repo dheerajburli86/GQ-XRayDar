@@ -49,6 +49,9 @@ import { parseCommand } from "../engine/nl.js";
 import { unpackScreen } from "../engine/scanMore.js";
 import { createPmsBook } from "./lib/pmsBook.mjs";
 import { runOptionBacktest, STRATEGIES } from "../engine/deriv/optionBacktest.js";
+import { sectorKpis, KPI_KINDS } from "../engine/sectorKpis.js";
+import { overlap } from "../engine/etfOverlap.js";
+import { runThemeIndices } from "../cli/themeIndexJob.mjs";
 import { createCallText } from "./lib/callText.mjs";
 import { createInterviews } from "./lib/interviews.mjs";
 import { createSupplyChain } from "./lib/supplyChain.mjs";
@@ -642,6 +645,34 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const docAsk = createDocAsk({ pool, ai: aiJson, fetchImpl }), orders = createOrders({ pool, log, fetchImpl }), UUID = /^[0-9a-f-]{36}$/i;
   r.post("/api/ask-filings", async (req) => { const u = await auth.any(req), b = await readJson(req, 5_000); let id = b.instrumentId; if (!UUID.test(String(id || "")) && b.ref) { const c = await data.resolve(String(b.ref)); id = c?.[0]?.id; if (!id) throw new HttpError(404, `no company found for "${b.ref}"`); } aiReads.check(`iv:${u?.id || "agent"}`); return docAsk.ask({ instrumentId: id, docId: b.docId || null, question: b.question }); });
   r.get("/api/orders", async (req, _, url) => { await auth.any(req); return { rows: await orders.list(+q(url, "days", "90")) }; });
+  const kpiCache = new Map();
+  r.get("/api/results-kpis/:id", async (req, { id }) => {
+    await auth.any(req); if (!UUID.test(id)) throw new HttpError(400, "not a company id");
+    const { rows } = await pool.query(`select qe::text qe, cons, kind, xbrl, (d->'b'->>'assets')::float8 assets from tas_result where instrument_id = $1 and status = 'ok' and months = 3 and kind = any($2) and xbrl is not null order by cons, qe desc limit 40`, [id, KPI_KINDS]);
+    // bad loans and capital are filed for the bank alone, so the standalone result is read when there is one
+    const same = [...new Map(rows.filter((x) => x.cons === rows[0]?.cons).map((x) => [x.qe, x])).values()].slice(0, 9), out = [];
+    let assets = null; for (const x of [...same].reverse()) { assets = x.assets || assets; x.useAssets = assets; } // the balance sheet comes twice a year; the quarter between uses the last one
+    for (const x of same) { try { if (!kpiCache.has(x.xbrl)) { const p = filedBytes(x.xbrl, { fetchImpl, kind: "xml", maxBytes: 5e6 }).then((b) => b.toString("utf8")).then((t) => sectorKpis(t, x.kind, { assets: x.useAssets })); kpiCache.set(x.xbrl, p); p.catch(() => kpiCache.delete(x.xbrl)); if (kpiCache.size > 800) kpiCache.delete(kpiCache.keys().next().value); } out.push({ qe: x.qe, cons: x.cons, kind: x.kind, rows: await kpiCache.get(x.xbrl) }); } catch (e) { log(`[kpis] ${x.xbrl}: ${e.message}`); } }
+    if (same.length && !out.length) throw new HttpError(502, "The exchange did not hand over the result files just now.");
+    return { quarters: out };
+  });
+  // two funds side by side, and the funds that hold a stock. Indian baskets come without weights, so those are estimated from company size
+  const fundHoldings = async (sym) => {
+    const { rows: [e] } = await pool.query(`select symbol, universe, holdings, source, info->>'holdingsCount' n from tas_etf_info where symbol = $1`, [sym]);
+    if (!e?.holdings?.length || /basket/.test(e.source || "")) {
+      const { rows } = await pool.query(`select stock_symbol s from etf_weights where etf_symbol = $1`, [sym]);
+      if (rows.length) { const st = await data.get(), by = new Map(st.secs.filter((s) => s.country === "India" && s.assetClass === "Stock").map((s) => [s.symbol.replace(/[^A-Z0-9]/gi, "").toUpperCase(), s])), l = rows.map((r) => { const s = by.get(r.s.replace(/[^A-Z0-9]/gi, "").toUpperCase()); return { symbol: r.s, name: s?.name || null, cap: s?.capUsdNow || s?.capUsd || 0 }; }), t = l.reduce((a, x) => a + x.cap, 0); return { symbol: sym, estimated: true, total: l.length, holdings: l.map(({ cap, ...x }) => ({ ...x, weight: t ? (cap / t) * 100 : 0 })).sort((a, b) => b.weight - a.weight) }; }
+    }
+    return { symbol: sym, estimated: false, total: +e?.n || null, holdings: e?.holdings || [] };
+  };
+  r.get("/api/etf-overlap", async (req, _p, url) => { await auth.any(req); const [a, b] = await Promise.all([fundHoldings(q(url, "a", "")), fundHoldings(q(url, "b", ""))]); return { a: { ...a, holdings: a.holdings.slice(0, 60) }, b: { ...b, holdings: b.holdings.slice(0, 60) }, ...overlap(a.holdings, b.holdings) }; });
+  r.get("/api/etf-holders/:id", async (req, { id }) => {
+    await auth.any(req); const st = await data.get(), s = st.secById.get(id); if (!s) throw new HttpError(404, "no such stock");
+    if (s.country === "India") { const { rows } = await pool.query(`select w.etf_symbol symbol, i.name, count(*) over () n from etf_weights w join instruments i on i.symbol = w.etf_symbol and i.universe = 'india_etfs' and i.is_active where w.stock_symbol = $1 order by 1`, [s.symbol.replace(/[-&]/g, "_")]); const { rows: b } = rows.length ? { rows } : await pool.query(`select w.etf_symbol symbol, i.name from etf_weights w join instruments i on i.symbol = w.etf_symbol and i.universe = 'india_etfs' and i.is_active where w.stock_symbol = $1 order by 1`, [s.symbol]); return { rows: b.map((x) => ({ symbol: x.symbol, name: x.name, weight: null })) }; }
+    if (s.country !== "United States") return { rows: [] };
+    const { rows } = await pool.query(`select e.symbol, e.info->>'name' name, (h->>'weight')::float8 weight from tas_etf_info e, jsonb_array_elements(e.holdings) h where e.universe = 'us_etfs' and e.holdings @> jsonb_build_array(jsonb_build_object('symbol', $1::text)) and h->>'symbol' = $1 order by 3 desc nulls last limit 400`, [s.symbol]);
+    return { rows };
+  });
   const segCache = new Map();
   r.get("/api/results-segments/:id", async (req, { id }) => {
     await auth.any(req); if (!UUID.test(id)) throw new HttpError(400, "not a company id");
@@ -1289,6 +1320,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     timers.push(setInterval(guard("interviews", () => interviews.tick()), 10 * 60_000)); // a filed call shows within about ten minutes
     timers.push(setInterval(guard("score-history", () => scoreHistory.tick()), 3600_000));
     setTimeout(guard("score-history", () => scoreHistory.tick()), 200_000);
+    timers.push(setInterval(guard("themes", () => runThemeIndices(pool, { data, business, log })), 24 * 3600_000));
+    setTimeout(guard("themes", () => runThemeIndices(pool, { data, business, log })), 480_000);
     timers.push(setInterval(guard("agreement", () => agreement.run()), 24 * 3600_000));
     setTimeout(guard("agreement", () => agreement.run()), 330_000);
     timers.push(setInterval(guard("orders", () => orders.tick()), 5 * 60_000));

@@ -32,7 +32,7 @@ export function decodeRef(str, d) {
 /** House index analysed as a row (id h:<index key>, universe house_indices). */
 const isHouseRow = (s) => String(s.id || "").startsWith("h:") || s.universe === "house_indices";
 /** Kind of a chart-only extra: GQ index set, a USD copy we derive, or a published index. */
-export const extraKind = (x) => (/^GQ(SET|GRP):/.test(x.symbol) ? "gq" : /^USD:/.test(x.symbol) ? "derived" : x.category === "Index" ? "published" : "other");
+export const extraKind = (x) => (/^GQ(SET|GRP|THEME|MAT):/.test(x.symbol) ? "gq" : /^USD:/.test(x.symbol) ? "derived" : x.category === "Index" ? "published" : "other");
 const isMsciEtf = (s) => (s.assetClass === "ETF") && /\bMSCI\b/i.test(s.name || "");
 export function secInCategory(s, cat) {
   switch (cat) {

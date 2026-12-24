@@ -67,7 +67,7 @@ export const LEAF = {
   ORANGE: [fut("OJUSX")], RICE: [fut("ZRUSD")], SOYA: [fut("ZSUSX")], SUGAR: [fut("SBUSD")], WHEAT: [fut("KEUSX")],
   HEATINGOIL: [fut("HOUSD")], NGAS: [fut("NGUSD")], OIL: [fut("CLUSD")],
   // no live series at FMP: the owner's Analyst file (USD already)
-  NICKLE: [x("AN:NICKLE")], STEELMED: [x("AN:STEELMED")], HRC: [x("AN:HRC")], LEAD: [x("AN:LEAD")], COTTON: [x("AN:COTTON")],
+  NICKLE: [x("AN:NICKLE")], STEELMED: [x("AN:STEELMED")], HRC: [x("HRC=F"), x("AN:HRC")], LEAD: [x("AN:LEAD")], COTTON: [x("CT=F"), x("AN:COTTON")],
   // the two members the workbook uses but never defines (the ETF sheet's multi-asset set uses the same four asset classes)
   GQREIT: [etf("VNQ")], USTBOND: [etf("IEF")],
 };
