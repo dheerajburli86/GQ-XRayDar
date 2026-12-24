@@ -8,6 +8,7 @@ import { PageHead, Select, Loading, Empty, Tabs, Seg, StockLink, Badge } from ".
 import { DataTable } from "../components/DataTable.jsx";
 import { ResultCard, Chg, PatChg, TONE } from "../components/ResultCards.jsx";
 import { navigate } from "../lib/router.js";
+import { api, SERVER_ON } from "../lib/server.js";
 import { fmtInrUnit } from "../../engine/format.js";
 import { resultCard, QTR } from "../../engine/results.js";
 import { actionInfo } from "../../engine/corpActions.js";
@@ -17,6 +18,7 @@ import { HeatGrid } from "../components/FundSvg.jsx";
 
 const TABS = [{ value: "day", label: "Results filed" }, { value: "sector", label: "By sector" }, { value: "cal", label: "Results calendar" }, { value: "actions", label: "Dividends, bonus, splits" }];
 const ist = (n = 0) => new Date(Date.now() + 5.5 * 3600_000 + n * 86400_000).toISOString().slice(0, 10);
+const longWindow = async (d, days) => (SERVER_ON ? (await api("GET", `/api/results-window?days=${days}`)).rows : d.api.results ? d.api.results({ since: ist(-days) }) : []); // more than a month is too slow for a direct read
 const SIZES = [["", "Any size"], ["1000", "₹1,000 Cr and above"], ["5000", "₹5,000 Cr and above"], ["20000", "₹20,000 Cr and above"], ["100000", "₹1 lakh Cr and above"]];
 const READ = ["Strong growth", "Growing", "Turned to a profit", "Sales up, profit down", "Sales down, profit up", "Sales and profit down", "Turned to a loss", "Loss got smaller", "Loss got bigger"];
 
@@ -59,7 +61,7 @@ function Filed() {
   const [read, setRead] = useState("");
   const [shown, setShown] = useState(24);
   const flt = useFilter();
-  const { data, loading, error } = useAsync(() => (d.api.results ? d.api.results({ since: ist(-days) }) : []), [d.api, days]);
+  const { data, loading, error } = useAsync(() => (days > 30 ? longWindow(d, days) : d.api.results ? d.api.results({ since: ist(-days) }) : []), [d.api, days]);
   const all = useMemo(() => (data || []).map((r) => ({ ...r, card: resultCard(r) })), [data]);
   const rows = all.filter((r) => flt.pass(r, r.id) && (!read || r.card.verdict.label === read));
   if (error) return <Empty>Results could not be loaded. Please try again.</Empty>;
@@ -97,7 +99,7 @@ function BySector() {
   const d = useData();
   const [qe, setQe] = useState("");
   const [open, setOpen] = useState(null);
-  const { data, loading, error } = useAsync(() => (d.api.results ? d.api.results({ since: ist(-200) }) : []), [d.api]);
+  const { data, loading, error } = useAsync(() => longWindow(d, 200), [d.api]);
   const all = useMemo(() => (data || []).map((r) => ({ ...r, card: resultCard(r) })), [data]);
   const qs = useMemo(() => quartersOf(all).filter((x) => x.n >= 20).slice(0, 4), [all]);
   const cur = qe || qs[0]?.qe, sectorOf = (r) => d.secById.get(r.id)?.sector;

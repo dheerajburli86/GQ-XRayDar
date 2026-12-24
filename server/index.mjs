@@ -611,6 +611,17 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     return { indices: homeIdx.list.map((x) => { const k = quotes?.[x.id]; return k?.price > 0 ? { ...x, live: { price: k.price, changePct: k.changePct } } : x; }) };
   });
 
+  // India results over a long window: slower than the browser's 3-second limit on the database, so it is read here and kept 10 minutes
+  const longResults = new Map();
+  r.get("/api/results-window", async (req, _, url) => {
+    await auth.any(req);
+    const days = +url.searchParams.get("days") > 90 ? 200 : 90, hit = longResults.get(days);
+    if (hit && Date.now() - hit.at < 10 * 60_000) return hit.p;
+    const p = pool.query(`select tas_results_since(((now() at time zone 'Asia/Kolkata')::date - $1::int)) j`, [days]).then(({ rows }) => ({ rows: (rows[0]?.j || []).map(({ ytd: _y, b: _b, ...x }) => x) })); // the year-to-date and balance-sheet parts are for the stock page
+    longResults.set(days, { at: Date.now(), p }); p.catch(() => longResults.delete(days));
+    return p;
+  });
+
   // ------------------------------------------------------------- live quotes and intraday bars (web + agent)
   r.get("/api/live/status", async (req) => { await auth.any(req); return { ...live.status(), indices: liveIdx?.status() || null }; });
   r.get("/api/live/quotes", async (req, _, url) => {
