@@ -45,10 +45,10 @@ test("find: an exact number finds only discoverable (or own) bots; digits so far
   const seen = [];
   const f = fakes((sql, args) => { if (sql.includes("from tas_ext_bot b left join")) { seen.push({ sql, args }); return [{ id: "b1", name: "Grok", description: "", owner_id: "u2", owner_name: "Ryan" }]; } return []; });
   const x = createExtBots({ pool: f.pool, community: f.community });
-  const r = await x.find({ id: "u1" }, "+1 415 555 0100");
+  const r = await x.find({ id: "u1" }, "+999 1234 5678");
   assert.equal(r.length, 1); assert.equal(r[0].mine, false); assert.ok(!("phone" in r[0]));
-  assert.match(seen[0].sql, /b\.discoverable or b\.owner_id = \$1/); assert.equal(seen[0].args[1], "+14155550100");
-  await x.find({ id: "u1" }, "4155");
+  assert.match(seen[0].sql, /b\.discoverable or b\.owner_id = \$1/); assert.equal(seen[0].args[1], "+99912345678");
+  await x.find({ id: "u1" }, "1234");
   assert.match(seen[1].sql, /b\.owner_id = \$1 and \(b\.phone like/);
   assert.deepEqual(await x.find({ id: "u1" }, "Grok"), []);
 });
@@ -57,7 +57,21 @@ test("someone else's bot can be added to a chat only if its owner made it discov
   const mk = (b) => fakes((sql) => (sql.includes("from tas_ext_bot where id") ? [b] : sql.includes("insert into tas_room_ext_bot") ? [{ room_id: "r" }] : []));
   const room = { my_role: "member", kind: "group" };
   const run = async (b) => { const f = mk(b); f.community.canRead = async () => room; f.community.extBotPost = async () => {}; return createExtBots({ pool: f.pool, community: f.community }).addToRoom({ id: "u1" }, "r", "11111111-1111-4111-8111-111111111111"); };
-  await assert.rejects(run({ id: "b", owner_id: "u2", name: "G", discoverable: false, phone: "+14155550100" }), /no such bot/);
+  await assert.rejects(run({ id: "b", owner_id: "u2", name: "G", discoverable: false, phone: "+99912345678" }), /no such bot/);
   await assert.rejects(run({ id: "b", owner_id: "u2", name: "G", discoverable: true, phone: null }), /no such bot/);
-  assert.equal((await run({ id: "b", owner_id: "u2", name: "G", discoverable: true, phone: "+14155550100" })).added, true);
+  assert.equal((await run({ id: "b", owner_id: "u2", name: "G", discoverable: true, phone: "+99912345678" })).added, true);
+});
+
+test("bot numbers are made up, one per bot, and a clash is refused in plain words", async () => {
+  const { cleanBotNumber, showBotNumber, numberIdeas } = await import("../engine/botNumber.js");
+  assert.equal(cleanBotNumber("1234 5678"), "+99912345678"); assert.equal(cleanBotNumber("+999 1234-5678"), "+99912345678"); assert.equal(cleanBotNumber(" "), null);
+  for (const bad of ["+91 98765 43210", "9876543210", "1234567", "+12345678", "abc12345"]) assert.throws(() => cleanBotNumber(bad), /digits/);
+  assert.equal(showBotNumber("+99912345678"), "+999 1234 5678");
+  const ideas = numberIdeas("+99912345678"); assert.equal(new Set(ideas).size, ideas.length); assert.ok(ideas.length >= 10 && ideas.every((n) => /^\+999\d{8}$/.test(n) && n !== "+99912345678"));
+  const { cleanPhone } = await import("../server/lib/profile.mjs"); assert.throws(() => cleanPhone("+99912345678"), /bots only/);
+  const f = fakes((sql, args) => { if (sql.includes("count(*)")) return [{ n: 0 }]; if (sql.startsWith("insert")) { const e = new Error("dup"); e.code = "23505"; throw e; } if (sql.includes("phone = any")) return [{ id: "b9", phone: args[0][0] }]; return []; });
+  const x = createExtBots({ pool: f.pool, community: f.community });
+  await assert.rejects(x.create({ id: "u" }, { name: "Grok", phone: "12345678" }), /already has that number/);
+  const n = await x.number({ id: "u" }, "12345678"); assert.equal(n.free, false); assert.equal(n.ideas.length, 5);
+  assert.equal((await x.number({ id: "u" }, "12345678", "b9")).free, true, "a bot's own number is not a clash");
 });

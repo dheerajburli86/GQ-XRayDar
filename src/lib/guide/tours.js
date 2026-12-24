@@ -210,6 +210,10 @@ btn:Reset | point | Start again | Returns to the automatic path.
 .coming-soon || kpis | - | Coming soon | This page is being prepared.
 
 @mktmacro | mktmacro
+tab:Industry map | click | Industry by industry | Bigger tiles have more companies. Green is stronger.
+tab:Market mood | click | One reading | How many stocks are doing well, from 0 to 100.
+tab:One picture | click | All in one | Save it as a picture to share.
+tab:Index against | click | The index view | Back to the index and breadth.
 seg:India | - | Pick a market | India, the US or the world.
 seg:200-day | - | Pick the average | The 200-day average is the usual line between a rising and a falling stock.
 chart || .empty | - | Index against breadth | One line is the index. The other is the share of stocks above their average. If the index rises while the second falls, fewer stocks are holding it up.
@@ -257,6 +261,10 @@ tab:Rebalance | click | Back to target | Set target weights and see what to buy 
 tab:Trailing stops | click | Protect a gain | A stop that only moves up. It can send you an alert. It never sells for you.
 tab:X-ray | click | Look inside | What your funds and stocks add up to underneath.
 tab:Quality | click | The businesses you own | Growth, margins and valuation of the whole portfolio, weighted by holding.
+tab:Charts | click | All your charts | Every holding as a chart, and indicators on the portfolio itself.
+tab:Compare | click | Side by side | Your portfolios, mutual funds and indices over any dates.
+tab:All assets | click | Everything you own | Add mutual funds, AIFs, deposits, gold and property.
+tab:Interviews | click | What management says | Recent calls and interviews of the companies you own.
 tab:Time machine | click | Any past day | Your portfolio as it stood on a date you pick.
 
 @watchlists | watchlists
@@ -519,6 +527,17 @@ tab:Special | click | The rare ones | Buybacks, open offers, mergers and demerge
 tab:My watchlists | click | Your own stocks | Every filing from companies you follow.
 tab:All filings | click | Everything | Search by company or by words.
 tab:Bulk | click | Large trades | Who bought or sold in size. Follow a name to be told next time.
+tab:Investor stakes | click | Who owns 1% or more | New, raised and cut stakes since the last quarterly filing.
+
+@interviews | interviews
+seg:Look at first | click | Where to start | Companies that pass three plain checks.
+lab:Period | - | How far back | From two days to a year.
+.iv-head || .empty | - | Open a line | The summary, the good points, the problems and a year of prices.
+
+@supply | supply
+in:Pick a company | - | Choose a company | Any stock we hold.
+btn:Make the map || btn:Look again || title | - | Make the map | It reads the company's own filings, then the web. It takes a minute or two.
+.legend-note | - | Confirmed or Possible | A solid line is in the company's own filing. A dashed one is only on a web page.
 
 @assistant | assistant
 in:Ask about | - | Ask in your own words | For example: how has Nifty IT done against the market this year?

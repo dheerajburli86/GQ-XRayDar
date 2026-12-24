@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import { useAccount } from "./Account.jsx";
 import { openGuide, greeting, firstName } from "../lib/guide/bus.js";
 import { SignalsWidget } from "./SignalCards.jsx";
+import { InterviewsWidget } from "./Interviews.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAsync } from "../lib/useAsync.js";
 import { loadFxMap, makeFxAt } from "../lib/pmsData.js";
@@ -74,6 +75,7 @@ export const WIDGETS = {
   watchlist: { label: "Watchlist", desc: "One of your lists with prices and day change" },
   movers: { label: "Top movers", desc: "Biggest gainers and losers of one market" },
   signals: { label: "Daily Signals", desc: "New highs, breakouts, strong results and other events in the latest data" },
+  interviews: { label: "Management Interviews", desc: "What company managements said lately, with the tone of each" },
   shortcuts: { label: "Shortcuts", desc: "Your favourite pages, one click away" },
   portfolio: { label: "Portfolio", desc: "Value, today's change and the biggest holdings of one portfolio" },
   pfperf: { label: "Portfolio Performance", desc: "Market value, daily and open P/L, benchmark and every holding, like a broker app" },
@@ -574,7 +576,7 @@ function FundsWidget({ w, set }) {
   );
 }
 
-const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, signals: SignalsWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, pfperf: PfPerfWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget, launch: LaunchWidget, guide: GuideWidget };
+const BODY = { levels: LevelsWidget, news: NewsWidget, watchlist: WatchlistWidget, movers: MoversWidget, signals: SignalsWidget, interviews: InterviewsWidget, shortcuts: ShortcutsWidget, portfolio: PortfolioWidget, pfperf: PfPerfWidget, chat: ChatWidget, xasset: XassetWidget, heatmap: HeatmapWidget, charts: ChartsWidget, funds: FundsWidget, launch: LaunchWidget, guide: GuideWidget };
 const META = { ...WIDGETS, launch: { label: "Shortcuts section", desc: "Central Command, Analysis Centre or User Essentials shortcuts" }, guide: { label: "What do you want to do?", desc: "Find any page, be taken there, or be shown how it works" } };
 const titleOf = (w) => w.title || (w.type === "launch" ? LAUNCH[w.section]?.[0] : null) || META[w.type]?.label || w.type;
 

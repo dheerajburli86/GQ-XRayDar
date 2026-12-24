@@ -1,0 +1,9 @@
+-- Management interviews (TV clips by title, call transcripts filed with NSE) with a shared AI reading, and supply-chain links with their source.
+-- Server-only: RLS on, no policies. Only tas_* objects.
+create table if not exists public.tas_interview (id text primary key, kind text not null, at timestamptz not null, title text not null, channel text, url text not null, instrument_id uuid, symbol text, name text, about text, tone text, summary text, positives jsonb, negatives jsonb, basis text, model text, read_at timestamptz, read_error text, tries int not null default 0, updated_at timestamptz default now());
+create index if not exists tas_interview_at on public.tas_interview (at desc); create index if not exists tas_interview_inst on public.tas_interview (instrument_id, at desc);
+create table if not exists public.tas_supply_run (instrument_id uuid primary key, started_at timestamptz, finished_at timestamptz, status text, docs int, readable int, note text);
+create table if not exists public.tas_supply_link (id text primary key, instrument_id uuid not null, side text not null check (side in ('customer', 'supplier')), other text not null, other_id uuid, status text not null check (status in ('confirmed', 'possible')), what text, quote text, source text not null, url text not null, source_date date, found_at timestamptz default now());
+create index if not exists tas_supply_inst on public.tas_supply_link (instrument_id); create index if not exists tas_supply_other on public.tas_supply_link (other_id);
+alter table public.tas_interview enable row level security; alter table public.tas_supply_run enable row level security; alter table public.tas_supply_link enable row level security;
+revoke all on public.tas_interview, public.tas_supply_run, public.tas_supply_link from anon, authenticated;

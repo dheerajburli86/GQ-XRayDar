@@ -26,6 +26,9 @@ export function PortfolioFundamentals({ openRows }) {
   const { data: fss, loading } = useAsync(async () => { const top = [...holdings].sort((a, b) => b.weight - a.weight).slice(0, 25); const r = await Promise.all(top.map((h) => loadFs(d, h.sec))); return top.map((h, i) => ({ ...h, fs: r[i], q: r[i] ? F.qualityGrade(r[i]) : null })); }, [key]);
   if (!holdings.length) return <div className="muted small" style={{ padding: 8 }}>No stock holdings to analyse.</div>;
   const w = F.weightedFundamentals(holdings.map((h) => ({ weight: h.weight, pe: h.row?.f?.pe, roe: h.row?.f?.roe, growth: h.row?.f?.epsGrowthYoY, margin: h.row?.f?.netMargin, debt: h.row?.f?.debtToEquity })), ["roe", "growth", "margin", "debt"]);
+  // Sales and EPS growth a year over 3 and 5 fiscal years; CMIE's Indian statements carry no per-share line, so net profit stands in for EPS there
+  const gr = (fss || []).filter((h) => h.fs).map((h) => { const e = h.fs.annual.m.eps?.some((v) => v != null) ? "eps" : "netProfit"; return { id: h.sec.id, sym: h.sec.symbol, weight: h.weight, profitUsed: e === "netProfit", s3: F.cagrOver(h.fs, "revenue", 3), s5: F.cagrOver(h.fs, "revenue", 5), e3: F.cagrOver(h.fs, e, 3), e5: F.cagrOver(h.fs, e, 5) }; });
+  const allW = holdings.reduce((s, h) => s + h.weight, 0), gAll = F.weightedFundamentals([...gr, { weight: Math.max(0, allW - gr.reduce((s, h) => s + h.weight, 0)) }], ["s3", "s5", "e3", "e5"]);
   const graded = (fss || []).filter((h) => h.q);
   const gw = graded.reduce((s, h) => s + h.weight, 0), grade = gw ? graded.reduce((s, h) => s + h.q.score * h.weight, 0) / gw : null;
   const cov = (x) => (x ? `${(x.coverage * 100).toFixed(0)}% of value` : "");
@@ -36,9 +39,13 @@ export function PortfolioFundamentals({ openRows }) {
     <div className="stack">
       <div className="row wrap" style={{ gap: 10 }}>
         {tile("P/E (weighted, earnings-yield basis)", w.pe, "×")}{tile("Return on equity", w.roe, "%")}{tile("EPS growth, last year", w.growth, "%")}{tile("Net margin", w.margin, "%")}{tile("Debt to equity", w.debt, "×", 2)}
+        {!loading && <>{tile("Sales growth a year, 3 years", gAll.s3, "%")}{tile("Sales growth a year, 5 years", gAll.s5, "%")}{tile("EPS growth a year, 3 years", gAll.e3, "%")}{tile("EPS growth a year, 5 years", gAll.e5, "%")}</>}
         <div className="card" style={{ padding: 8, minWidth: 170 }}><div className="small muted">Portfolio quality grade (0 to 100)</div><div style={{ fontSize: 26, fontWeight: 700 }}>{loading ? "…" : grade == null ? "—" : Math.round(grade)}</div><div className="small muted">{graded.length} of {Math.min(25, holdings.length)} holdings graded</div></div>
       </div>
       <div className="small muted">Averages are weighted by position size; a holding with no figure (a loss-maker has no P/E) is left out of that average and the share of value covered is shown. The grade uses four equal parts from reported statements: return on equity, 4-year profit growth, cash made against profit, and debt against equity.</div>
+      {gr.length > 0 && <div className="card"><h3>Growth a year by holding</h3><div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>Holding</th><th className="num">Weight</th><th className="num">Sales 3Y %</th><th className="num">Sales 5Y %</th><th className="num">EPS 3Y %</th><th className="num">EPS 5Y %</th></tr></thead><tbody>
+        {gr.map((h) => <tr key={h.id}><td>{h.sym}</td><td className="num">{(h.weight * 100).toFixed(1)}%</td><td className="num">{fmtN(h.s3)}</td><td className="num">{fmtN(h.s5)}</td><td className="num">{fmtN(h.e3)}{h.profitUsed && h.e3 != null ? "*" : ""}</td><td className="num">{fmtN(h.e5)}{h.profitUsed && h.e5 != null ? "*" : ""}</td></tr>)}</tbody></table></div>
+        <div className="small muted">Compound growth (CAGR) of the last full year against 3 and 5 years earlier. Empty when a year is missing or was a loss. * net profit is used, because the Indian statements held have no per-share line; new shares issued would make the EPS figure lower.</div></div>}
       <div className="card"><h3>P/E cloud</h3>
         <svg viewBox="0 0 640 150" style={{ width: "100%", maxWidth: 900 }}>
           <line x1="30" x2="620" y1="120" y2="120" stroke="currentColor" opacity=".3" />

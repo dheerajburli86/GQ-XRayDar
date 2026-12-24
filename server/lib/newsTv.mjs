@@ -105,6 +105,13 @@ export function createNewsTv({ appUrl = "", fetchFn = fetch, now = () => Date.no
       const channels = [...st.values()].map(view);
       return { channels, pending: queue.size + running, live: channels.filter((c) => c.live).length, resolved: channels.filter((c) => c.channelId).length };
     },
+    /** Recent uploads of a set of channels (feeds only: no live check), for the interview collector. */
+    async clips({ regions, segment }) {
+      const list = [...st.values()].filter((s) => regions.includes(s.region) && s.segment === segment); let i = 0;
+      const next = async () => { while (i < list.length) { const s = list[i++]; if (!s.channelId && now() - s.idAt > (s.idAt ? missTtl : 0)) await resolve(s); if (s.channelId && now() - s.feedAt > feedTtl) await loadFeed(s); } };
+      await Promise.all([next(), next()]);
+      return list.flatMap((s) => (s.feed || []).map((v) => ({ ...v, channel: s.name, region: s.region })));
+    },
     /** A channel's live video and its newest uploads. */
     async channel(key) {
       const s = st.get(String(key || "").toLowerCase());

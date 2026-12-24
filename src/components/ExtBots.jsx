@@ -44,11 +44,37 @@ GET  ${b}/api/bot/v1/rooms/<room id>/messages?before=<id>&limit=100`}</pre>
   );
 }
 
+/** A made-up number for a bot: the owner types any 8 digits (or takes an idea) and sees at once whether another bot has it. */
+function NumberPicker({ start = "", botId = "", onChange, onSave, busy }) {
+  const [v, setV] = useState(start.replace(/^\+999\s*/, ""));
+  const [st, setSt] = useState(null);
+  const digits = v.replace(/\D/g, "");
+  useEffect(() => {
+    let on = true;
+    const t = setTimeout(() => { if (digits && digits.length !== 8) { if (on) setSt((x) => ({ ideas: x?.ideas || [], short: true })); return; }
+      api("GET", `/api/bots/number?want=${digits}&bot=${botId}`).then((r) => on && setSt(r)).catch((e) => on && setSt({ ideas: [], error: e.message })); }, 300);
+    return () => { on = false; clearTimeout(t); };
+  }, [digits, botId]);
+  const set = (x) => { const d = x.replace(/\D/g, "").slice(0, 8), s = d.length > 4 ? `${d.slice(0, 4)} ${d.slice(4)}` : d; setV(s); setSt((o) => (o ? { ideas: o.ideas } : o)); onChange?.(d.length === 0 ? "" : `+999 ${s}`); };
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="row wrap" style={{ gap: 6, alignItems: "center" }}>
+        <b>+999</b><input aria-label="Number for the bot" inputMode="numeric" placeholder="Any 8 digits (optional), e.g. 1234 5678" value={v} onChange={(e) => set(e.target.value)} style={{ width: 260 }} />
+        {st?.free === true && digits.length === 8 && <span className="badge g">Free</span>}{st?.free === false && digits.length === 8 && <span className="badge r">Taken by another bot</span>}{st?.error && <span className="small neg">{st.error}</span>}
+        {onSave && <button className="btn sm primary" disabled={busy || !(digits.length === 0 ? start : digits.length === 8 && st?.free)} onClick={() => onSave(digits ? `+999 ${v}` : "")}>{digits || !start ? "Save number" : "Remove number"}</button>}
+      </div>
+      {st?.ideas?.length > 0 && <div className="row wrap small" style={{ gap: 6 }}><span className="muted">Free now:</span>{st.ideas.map((n) => <button type="button" key={n} className="btn sm ghost" onClick={() => set(n.replace(/^\+999\s*/, ""))}>{n}</button>)}</div>}
+      <div className="small muted">A made-up number, only for finding the bot in GQ Chat. It cannot be called or texted, and no two bots can have the same one.</div>
+    </div>
+  );
+}
+
 export function MyBots({ onClose }) {
   const [bots, setBots] = useState(null);
   const [err, setErr] = useState(null);
   const [form, setForm] = useState({ name: "", description: "", webhookUrl: "", phone: "", discoverable: false });
   const [fresh, setFresh] = useState(null);
+  const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => api("GET", "/api/bots").then(setBots).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
@@ -70,10 +96,11 @@ export function MyBots({ onClose }) {
                 </span>
               </div>
               <div className="row wrap small" style={{ gap: 6, alignItems: "center" }}>
-                <span>Phone number: <b>{b.phone || "none"}</b></span>
-                <button className="btn sm ghost" disabled={busy} onClick={() => { const v = prompt("Phone number for this bot, with country code (empty to remove it):", b.phone || ""); if (v !== null) act(() => api("PATCH", `/api/bots/${b.id}`, { phone: v.trim() })); }}>{b.phone ? "Change" : "Add"}</button>
+                <span>Number: <b>{b.phone || "none"}</b></span>
+                <button className="btn sm ghost" disabled={busy} onClick={() => setEditing(editing === b.id ? null : b.id)}>{b.phone ? "Change" : "Choose a number"}</button>
                 {b.phone && <label className="chk"><input type="checkbox" checked={b.discoverable} disabled={busy} onChange={(e) => act(() => api("PATCH", `/api/bots/${b.id}`, { discoverable: e.target.checked }))} /> Anyone can find it by this number</label>}
               </div>
+              {editing === b.id && <NumberPicker start={b.phone || ""} botId={b.id} busy={busy} onSave={(phone) => act(async () => { await api("PATCH", `/api/bots/${b.id}`, { phone }); setEditing(null); })} />}
               <div className="small muted">Token {b.tokenHint} · {b.lastSeenAt ? `last call ${new Date(b.lastSeenAt).toLocaleString()}` : "never called yet"}{b.webhookUrl ? ` · webhook ${b.webhookUrl}` : ""}{b.lastWebhookError ? ` · last webhook error: ${b.lastWebhookError}` : ""}</div>
               <div className="small">In: {b.rooms.length ? b.rooms.map((r) => r.name || "direct message").join(", ") : <span className="muted">no chats yet</span>}</div>
               {fresh?.id === b.id && <TokenBox token={fresh.token} secret={fresh.secret} />}
@@ -84,7 +111,7 @@ export function MyBots({ onClose }) {
         <input placeholder="Name shown in chats, e.g. Grok Research" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={40} />
         <input placeholder="What it does (optional)" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={300} />
         <input placeholder="Webhook https:// address (optional; leave empty if the bot polls)" value={form.webhookUrl} onChange={(e) => setForm({ ...form, webhookUrl: e.target.value })} />
-        <input placeholder="Phone number of the bot, with country code (optional), e.g. +1 415 555 0100" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+        <NumberPicker start={form.phone} onChange={(phone) => setForm((f) => ({ ...f, phone }))} key={bots?.length || 0} />
         {form.phone.trim() && <label className="chk small"><input type="checkbox" checked={form.discoverable} onChange={(e) => setForm({ ...form, discoverable: e.target.checked })} /> Let anyone find this bot by typing that number, and add it to a chat they manage</label>}
         <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={busy || form.name.trim().length < 2} onClick={create}>Create bot</button></div>
       </div>
@@ -122,8 +149,8 @@ export function BotsInRoom({ info, onClose, onInfo }) {
         </div>) : <div className="small">You have no other bots to add. <a href="#" onClick={(e) => { e.preventDefault(); setManage(true); }}>Connect a bot</a>.</div>)
         : <div className="note small">{info.kind === "room" ? "In a room, only its owner or an admin can add a bot." : "Join this chat to add a bot."}</div>}
       {canAdd && <div className="stack" style={{ gap: 6 }}>
-        <div className="small muted">Find a bot by its phone number (type the whole number; only bots whose owner allowed it show up):</div>
-        <div className="row" style={{ gap: 6 }}><input placeholder="+1 415 555 0100" value={q} onChange={(e) => { setQ(e.target.value); setFound(null); }} onKeyDown={(e) => e.key === "Enter" && search()} /><button className="btn sm" onClick={search} disabled={q.trim().length < 8}>Find</button></div>
+        <div className="small muted">Find a bot by its number (type the whole number; only bots whose owner allowed it show up):</div>
+        <div className="row" style={{ gap: 6 }}><input placeholder="+999 1234 5678" value={q} onChange={(e) => { setQ(e.target.value); setFound(null); }} onKeyDown={(e) => e.key === "Enter" && search()} /><button className="btn sm" onClick={search} disabled={q.trim().length < 8}>Find</button></div>
         {found && (found.length ? found.map((b) => <div key={b.id} className="row between bot-card"><span><b><Ic n="plug" /> {b.name}</b><div className="small muted">{b.mine ? "your bot" : `${b.owner}'s bot`}{b.description ? ` · ${b.description}` : ""}</div></span><button className="btn sm primary" onClick={() => act(() => api("POST", `/api/rooms/${info.id}/bots`, { botId: b.id }), `${b.name} joined the chat.`)}>+ Add</button></div>) : <div className="small muted">No bot with that number.</div>)}
       </div>}
       {manage && <MyBots onClose={() => { setManage(false); load(); }} />}

@@ -281,3 +281,13 @@ a.lvl-tile:hover .lvl-name { color: var(--text); text-decoration: underline; }
 
 /* while a demonstration runs its own card explains things: the ⓘ cards stay out of the way */
 body.g-touring .help-pop { display: none; }
+
+/* interviews, market mood, asset lists (24 Dec 2026) */
+.iv-list { display: flex; flex-direction: column; } .iv-row { border-top: 1px solid var(--line); } .iv-row.on { background: var(--panel-2); }
+.iv-head { display: flex; gap: 14px; align-items: center; width: 100%; padding: 10px 6px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: none; } .home-w .iv-head + .iv-head { border-top: 1px solid var(--line); }
+.iv-head:hover { background: var(--panel-2); } .iv-sym { flex: 0 0 calc(190px * var(--fs, 1)); display: flex; flex-direction: column; min-width: 0; overflow: hidden; } .iv-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.iv-card { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; padding: 6px 12px 16px; } .iv-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .iv-two ul { margin: 4px 0 0; padding-left: 18px; }
+.mood-bar { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); border-radius: 6px; } .mood-bar span { padding: 6px 4px; text-align: center; color: var(--muted); font-size: calc(12px * var(--fs, 1)); border-left: 1px solid var(--line); } .mood-bar span:first-child { border-left: 0; } .mood-bar span.on { color: var(--text); font-weight: 700; background: var(--panel-2); } .mood-bar i { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; background: var(--ink); border-radius: 2px; }
+.mood-part { display: grid; grid-template-columns: minmax(150px, 1.2fr) 2fr calc(48px * var(--fs, 1)) minmax(110px, .8fr); gap: 12px; align-items: center; } .mood-track { height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; } .mood-track i { display: block; height: 100%; background: var(--ink); }
+.pf-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; }
+@media (max-width: 760px) { .iv-card, .iv-two { grid-template-columns: 1fr; } .iv-sym { flex-basis: 92px; } .mood-part { grid-template-columns: 1fr 48px; } .mood-track { grid-column: 1 / -1; order: 3; } }

@@ -38,6 +38,9 @@ import { createChatBot } from "./lib/chatBot.mjs";
 import { createFinxray } from "./lib/finxray.mjs";
 import { createPhoneLogin } from "./lib/phoneLogin.mjs";
 import { createNews } from "./lib/news.mjs";
+import { createAiJson } from "./lib/aiJson.mjs";
+import { createInterviews } from "./lib/interviews.mjs";
+import { createSupplyChain } from "./lib/supplyChain.mjs";
 import { createNewsTv } from "./lib/newsTv.mjs";
 import { createTts } from "./lib/tts.mjs";
 import { capGapReason } from "../engine/capGaps.js";
@@ -584,6 +587,14 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const newsTv = createNewsTv({ appUrl: cfg.appUrl });
   // warm the channel list once after start and log what YouTube answered (which handles did not resolve)
   setTimeout(() => { newsTv.list(); setTimeout(() => { const l = newsTv.list(); console.log(`[newstv] ${l.resolved}/${l.channels.length} channels resolved, ${l.live} live, ${l.channels.filter((c) => c.liveStatus === "unknown").length} live status unknown (YouTube bot check), ${l.pending} pending; not found: ${l.channels.filter((c) => c.unresolved).map((c) => `${c.handle} (${c.unresolved})`).join(", ") || "none"}`); console.log(`[newstv] probes ${newsTv.probes(["aljazeeraenglish", "skynews", "aajtak", "dwnews"])}`); }, 90_000).unref?.(); }, 20_000).unref?.();
+  // management interviews and supply-chain maps: shared readings of public filings and clips
+  const aiJson = createAiJson({ key: cfg.xaiKey, model: cfg.xaiModel, url: cfg.xaiUrl, fetchImpl });
+  const interviews = createInterviews({ pool, newsTv, data, ai: aiJson, log, fetchImpl }), supply = createSupplyChain({ pool, data, ai: aiJson, log, fetchImpl });
+  const aiReads = new RateLimiter(30, 24 * 3600_000), mapReads = new RateLimiter(12, 24 * 3600_000); // per person a day: each one costs money
+  r.post("/api/interviews", async (req) => { await auth.web(req); const b = await readJson(req, 50_000); return interviews.list({ days: b.days, ids: Array.isArray(b.ids) ? b.ids.map(String) : null }); });
+  r.post("/api/interviews/read", async (req) => { const u = await auth.web(req); const b = await readJson(req, 2_000); aiReads.check(`iv:${u.id}`); return interviews.read(String(b.id || "")); });
+  r.get("/api/supply/:id", async (req, { id }) => { await auth.web(req); return supply.get(id); });
+  r.post("/api/supply/:id", async (req, { id }) => { const u = await auth.web(req); mapReads.check(`sc:${u.id}`); return supply.build(id, { force: u.role === "admin" && (await readJson(req, 2_000)).force === true }); });
   r.get("/api/newstv", async (req) => { await auth.any(req); return newsTv.list(); });
   // compact answers for the GQ agent (x-ta-secret) and the panel: ?region=&segment=&lang=&live=1 / ?q=&hours=
   r.get("/api/newstv/overview", async (req, _, url) => { await auth.any(req); return newsTv.overview({ region: q(url, "region", ""), segment: q(url, "segment", ""), lang: q(url, "lang", ""), liveOnly: q(url, "live", "") === "1" }); });
@@ -749,7 +760,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     if (!b.message) throw new HttpError(400, "message required");
     const t0 = Date.now();
     const out = await agentProxy.chat({ message: String(b.message).slice(0, 4000), history: b.history, context: b.context, user: u });
-    audit.ai({ userId: u.id || null, kind: "agent_chat", source: out.source, modelKey: out.source === "built-in" ? "assistant" : null, modelVersion: out.source === "gq-agent" ? "gq-agent (remote)" : null, params: { context: b.context || null }, features: { message: String(b.message).slice(0, 4000) }, output: out.answer ? { answer: String(out.answer).slice(0, 8000) } : { blocks: out.blocks }, tookMs: Date.now() - t0 });
+    audit.ai({ userId: u.id || null, kind: "agent_chat", source: out.source, modelKey: out.source === "built-in" ? "assistant" : null, modelVersion: out.source === "gq-agent" ? "gq-agent (remote)" : null, params: { context: b.context ? { ...b.context, portfolio: b.context.portfolio ? "(sent, not kept)" : undefined } : null }, features: { message: String(b.message).slice(0, 4000) }, output: out.answer ? { answer: String(out.answer).slice(0, 8000) } : { blocks: out.blocks }, tookMs: Date.now() - t0 });
     return out;
   });
 
@@ -966,6 +977,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const botLimiter = new RateLimiter(240, 60_000);
   r.get("/api/bots", async (req) => extBots.mine(await auth.web(req)));
   r.get("/api/bots/find", async (req, _, url) => { const u = await auth.web(req); peopleLimiter.check(`people:${u.id}`); return extBots.find(u, q(url, "q", "")); });
+  r.get("/api/bots/number", async (req, _, url) => { const u = await auth.web(req); peopleLimiter.check(`people:${u.id}`); return extBots.number(u, q(url, "want", ""), q(url, "bot", "") || null); });
   r.post("/api/bots", async (req) => extBots.create(await auth.web(req), await readJson(req, 5_000)));
   r.patch("/api/bots/:id", async (req, { id }) => extBots.update(await auth.web(req), id, await readJson(req, 5_000)));
   r.post("/api/bots/:id/token", async (req, { id }) => extBots.rotate(await auth.web(req), id));
@@ -1129,6 +1141,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     setTimeout(guard("alerts", () => alerts.tick()), 20_000);
     timers.push(setInterval(guard("glocom-daily", () => glocomDaily.tick()), 10 * 60_000));
     // hourly news edition for the home page widget (made on the first check after each clock hour starts)
+    timers.push(setInterval(guard("interviews", () => interviews.tick()), 30 * 60_000));
+    setTimeout(guard("interviews", () => interviews.tick()), 180_000);
     timers.push(setInterval(guard("news", () => news.ensureEdition()), 5 * 60_000));
     setTimeout(guard("news", () => news.ensureEdition()), 45_000);
     // Cross-asset series: refreshed when older than 20 hours (checked every 3 hours).

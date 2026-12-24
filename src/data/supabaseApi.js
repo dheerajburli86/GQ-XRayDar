@@ -261,6 +261,9 @@ export function createSupabaseApi(url, key) {
       return (await Promise.all(parts)).flat();
     },
     async deals(since) { return all("tas_deal", "id,d,kind,symbol,name,client,side,qty,price,value_cr,instrument_id", (q) => q.gte("d", since), "id"); },
+    // shareholders above 1% from the quarterly filings (tas_holder): what changed since the filing before, and every line of a company or of names
+    async holderChanges() { return (await one(sb.rpc("tas_holder_changes", { p_min: 0.25 }))) || { rows: [], companies: 0, waiting: 0 }; },
+    async holders({ id = null, names = null }) { return (await one(sb.rpc("tas_holders", { p_instrument: id, p_names: names }))) || []; },
     // facts joined to the screen rows after the nightly run (delivery, promoter pledge, latest result): engine/rowExtras.js
     async rowExtras() {
       if (extrasCache && Date.now() - extrasCache.at < 15 * 60_000) return extrasCache.p;

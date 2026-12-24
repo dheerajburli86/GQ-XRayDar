@@ -3,7 +3,7 @@
 // From then on the bot receives every message of that conversation, by polling GET /api/bot/v1/updates or by a signed
 // webhook, and may post with POST /api/bot/v1/rooms/:id/messages. Everyone in the chat is told when a bot joins.
 // A bot only ever sees the conversations it was added to; removing it (or revoking its token) stops that at once.
-import { cleanPhone, searchKind } from "./profile.mjs";
+import { cleanBotNumber, showBotNumber, numberIdeas } from "../../engine/botNumber.js";
 import crypto from "node:crypto";
 import { HttpError } from "./http.mjs";
 import { webhookAllowed } from "./channels.mjs";
@@ -18,7 +18,7 @@ const clean = (s, n) => [...String(s ?? "")].filter((ch) => { const c = ch.charC
 export function createExtBots({ pool, community, fetchFn = fetch, log = console.log, now = () => Date.now() }) {
   const q = (sql, args) => pool.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0] || null;
-  const out = (b, rooms = []) => ({ id: b.id, name: b.name, description: b.description || "", tokenHint: b.token_hint, webhookUrl: b.webhook_url || null, phone: b.phone || null, discoverable: !!b.discoverable, createdAt: b.created_at, lastSeenAt: b.last_seen_at, lastWebhookError: b.last_webhook_error || null, revoked: !!b.revoked_at, rooms });
+  const out = (b, rooms = []) => ({ id: b.id, name: b.name, description: b.description || "", tokenHint: b.token_hint, webhookUrl: b.webhook_url || null, phone: b.phone ? showBotNumber(b.phone) : null, discoverable: !!b.discoverable, createdAt: b.created_at, lastSeenAt: b.last_seen_at, lastWebhookError: b.last_webhook_error || null, revoked: !!b.revoked_at, rooms });
   const newToken = () => `${BOT_TOKEN_PREFIX}${crypto.randomBytes(24).toString("base64url")}`;
   const checkHook = (url) => { const u = clean(url, 500); if (u && !webhookAllowed(u)) throw new HttpError(400, "The webhook must be a public https:// address."); return u || null; };
 
@@ -29,8 +29,8 @@ export function createExtBots({ pool, community, fetchFn = fetch, log = console.
     const { rows: rr } = await q(`select rb.bot_id, r.id, r.kind, r.name from tas_room_ext_bot rb join tas_room r on r.id = rb.room_id where rb.bot_id = any($1::uuid[])`, [rows.map((b) => b.id)]);
     return rows.map((b) => out(b, rr.filter((x) => x.bot_id === b.id).map((x) => ({ id: x.id, kind: x.kind, name: x.name }))));
   }
-  const botPhone = (v) => { try { return cleanPhone(v); } catch (e) { throw new HttpError(400, e.message); } };
-  const dupPhone = (e) => { if (e.code === "23505") throw new HttpError(409, "Another bot already uses that phone number."); throw e; };
+  const botPhone = (v) => { try { return cleanBotNumber(v); } catch (e) { throw new HttpError(400, e.message); } };
+  const dupPhone = (e) => { if (e.code === "23505") throw new HttpError(409, "Another bot already has that number. Pick a different one."); throw e; };
   async function create(user, { name, description, webhookUrl, phone, discoverable }) {
     const n = clean(name, 40);
     if (n.length < 2) throw new HttpError(400, "Give the bot a name (at least 2 characters).");
@@ -102,16 +102,25 @@ export function createExtBots({ pool, community, fetchFn = fetch, log = console.
     return { ok: true };
   }
 
+  /** Is a number free, and which others are. The answer is a help while typing: the unique index has the last word when saving. */
+  async function number(user, text, exceptBot = null) {
+    const want = botPhone(text), ideas = numberIdeas(want);
+    const { rows } = await q(`select id, phone from tas_ext_bot where revoked_at is null and phone = any($1)`, [want ? [want, ...ideas] : ideas]);
+    const taken = new Set(rows.filter((r) => r.id !== exceptBot).map((r) => r.phone));
+    return { number: want ? showBotNumber(want) : null, free: want ? !taken.has(want) : null, ideas: ideas.filter((n) => !taken.has(n)).slice(0, 5).map(showBotNumber) };
+  }
+
   /**
-   * Find bots by their phone number, the same way people are found: an exact number matches a bot whose owner made it
-   * discoverable (the number is never listed or returned); digits typed so far match only your own bots.
+   * Find bots by number: a whole number matches a bot whose owner made it discoverable (the number is never listed or
+   * returned); digits typed so far match only your own bots.
    */
   async function find(user, text) {
-    const k = searchKind(clean(text, 80));
-    if (k.kind !== "phone" && k.kind !== "phonePrefix") return [];
-    const where = k.kind === "phone" ? `b.phone = $2 and (b.discoverable or b.owner_id = $1)` : `b.owner_id = $1 and (b.phone like '+91' || $2 || '%' or b.phone like '+' || $2 || '%')`;
+    const t = clean(text, 80), digits = t.replace(/\D/g, "");
+    if (!/^[+\d\s()-]+$/.test(t) || digits.length < 2) return [];
+    let exact = null; try { exact = cleanBotNumber(t); } catch { /* not a whole bot number yet */ }
+    const where = exact ? `b.phone = $2 and (b.discoverable or b.owner_id = $1)` : `b.owner_id = $1 and (b.phone like '+999' || $2 || '%' or b.phone like '+' || $2 || '%')`;
     const { rows } = await q(`select b.id, b.name, b.description, b.owner_id, coalesce(u.display_name, u.name) as owner_name from tas_ext_bot b left join tas_user u on u.id = b.owner_id
-      where b.revoked_at is null and ${where} order by b.name limit 10`, [user.id, k.value]);
+      where b.revoked_at is null and ${where} order by b.name limit 10`, [user.id, exact || digits]);
     return rows.map((b) => ({ id: b.id, name: b.name, description: b.description || "", bot: true, mine: b.owner_id === user.id, owner: b.owner_name || "Member" }));
   }
 
@@ -186,5 +195,5 @@ export function createExtBots({ pool, community, fetchFn = fetch, log = console.
   }
   community.onMessage(deliver);
 
-  return { mine, find, create, update, rotate, remove, inRoom, addToRoom, removeFromRoom, authBot, botRooms, updates, history, post, deliver };
+  return { mine, find, number, create, update, rotate, remove, inRoom, addToRoom, removeFromRoom, authBot, botRooms, updates, history, post, deliver };
 }

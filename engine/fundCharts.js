@@ -103,6 +103,14 @@ export function cagr(arr, periods) {
   const yrs = (Date.parse(periods[i1]) - Date.parse(periods[i0])) / (365.25 * 864e5) || (i1 - i0);
   return yrs > 0 ? (Math.pow(v1 / v0, 1 / yrs) - 1) * 100 : null;
 }
+/** compound yearly growth over the last `years` fiscal years, in %: needs a positive figure at both ends, `years` apart (within 100 days). */
+export function cagrOver(fs, key, years) {
+  const p = fs?.annual?.periods || [], a = fs?.annual?.m?.[key]; if (!a) return null;
+  let j = a.length - 1; while (j >= 0 && a[j] == null) j--;
+  if (j < 0 || !(a[j] > 0)) return null;
+  const want = Date.parse(p[j]) - years * 365.25 * 864e5, i = p.findIndex((d) => Math.abs(Date.parse(d) - want) < 100 * 864e5);
+  return i >= 0 && a[i] > 0 ? (Math.pow(a[j] / a[i], 1 / years) - 1) * 100 : null;
+}
 /** every value as % change from the first non-null value ("index to 0%"). */
 export function rebase0(arr) {
   const b = arr.find((v) => v != null && v !== 0);

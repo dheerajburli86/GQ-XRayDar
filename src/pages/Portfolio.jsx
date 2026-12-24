@@ -40,6 +40,8 @@ import { fmtNum, signClass } from "../lib/format.js";
 import { sizeText, sizeValue } from "../lib/etfAum.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
 import { localToday as today } from "../lib/today.js";
+import { PortfolioCharts, PortfolioCompare, AllAssets, PortfolioAsk } from "../components/PortfolioMore.jsx";
+import { InterviewList } from "../components/Interviews.jsx";
 import { Ic } from "../components/Ic.jsx";
 
 const BASES = ["INR", "USD", "EUR", "GBP", "JPY", "SGD", "AED", "HKD", "AUD", "CAD", "CHF"];
@@ -265,7 +267,8 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
         </div>
       )}
 
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "tm", label: "Time machine" }]} />
+      {openRows.length > 0 && <PortfolioAsk pf={pf} base={base} openRows={openRows} totals={t} perf={perf} hist={hist} bench={bench} />}
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "charts", label: "Charts" }, { value: "compare", label: "Compare" }, { value: "everything", label: "All assets" }, { value: "talk", label: "Interviews" }, { value: "tm", label: "Time machine" }]} />
 
       {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} fxAt={fxAt} />}
       {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
@@ -281,6 +284,10 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       {tab === "rebal" && txs.length > 0 && <Rebalance pf={pf} put={put} rows={rows} base={base} fxNow={(c) => fxAt(c, today())} quote={quote} labelOf={labelOf} />}
       {tab === "xray" && txs.length > 0 && <XRay openRows={openRows} />}
       {tab === "quality" && txs.length > 0 && <PortfolioFundamentals openRows={openRows} />}
+      {tab === "charts" && txs.length > 0 && <PortfolioCharts openRows={openRows} hist={hist} name={pf.name} />}
+      {tab === "compare" && <PortfolioCompare pf={pf} pfs={pfs} hist={hist} base={base} fxAt={fxAt} />}
+      {tab === "everything" && <AllAssets pf={pf} put={put} base={base} openRows={openRows} cash={t.cash} fxAt={fxAt} money={money} />}
+      {tab === "talk" && txs.length > 0 && <InterviewList ids={openRows.filter((r) => r.sec?.assetClass === "Stock").map((r) => r.sec.id)} title="Management of My Holdings" days={120} />}
       {tab === "tm" && txs.length > 0 && <PortfolioTimeMachine txs={txs} series={px?.series} fxAt={fxAt} ccyOf={ccyOf} base={base} labelOf={labelOf} sectorOf={(r) => holdingSector(secOf(r))} cashAccount={pf.cashAccount === true} />}
     </div>
   );

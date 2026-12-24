@@ -42,7 +42,7 @@ export async function xlsxToCsv(buf) {
   ws.eachRow({ includeEmpty: false }, (row) => { const c = []; for (let i = 1; i <= row.cellCount; i++) c.push(csvCell(row.getCell(i).value)); lines.push(c.join(",")); });
   return lines.join("\n");
 }
-async function pdfToText(buf) {
+export async function pdfToText(buf) {
   const { extractText, getDocumentProxy } = await import("unpdf");
   const pdf = await getDocumentProxy(new Uint8Array(buf));
   const { text } = await extractText(pdf, { mergePages: true });

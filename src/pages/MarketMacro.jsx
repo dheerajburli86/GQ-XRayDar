@@ -5,7 +5,9 @@ import { Ic } from "../components/Ic.jsx";
 import { useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
-import { PageHead, Seg, Select, Kpi, Loading, Empty } from "../components/ui.jsx";
+import { PageHead, Seg, Select, Kpi, Loading, Empty, Tabs } from "../components/ui.jsx";
+import { navigate } from "../lib/router.js";
+import { MarketPicture } from "../components/MarketPicture.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { SendChartButton } from "../components/SendToChat.jsx";
 import { MM_MARKETS, buildSeries, sliceMonths, peakMonth, compare, headline, divergence } from "../../engine/marketMacro.js";
@@ -77,7 +79,24 @@ function Exhibit({ rows, cmpIdx, onPick, title, indexName, maLabel, source }) {
   );
 }
 
-export default function MarketMacro() {
+const TABS = [{ value: "index", label: "Index against breadth" }, { value: "map", label: "Industry map" }, { value: "mood", label: "Market mood" }, { value: "picture", label: "One picture" }];
+export default function MarketMacro({ route }) {
+  const tab = TABS.some((t) => t.value === route?.query?.tab) ? route.query.tab : "index";
+  const tabs = <Tabs value={tab} onChange={(v) => navigate("mktmacro", { tab: v })} tabs={TABS} />;
+  return tab === "index" ? <IndexBreadth tabs={tabs} /> : <MarketPicture mode={tab} tabs={tabs} />;
+}
+
+/** The stored months of one market as the exhibit, for the one-picture view. */
+export function BreadthExhibit({ mkt }) {
+  const d = useData(), cfg = MM_MARKETS[mkt], [symbol, indexName] = cfg.indices[0];
+  const { data } = useAsync(() => (d.api.macroBreadth ? d.api.macroBreadth(mkt) : { breadth: [], index: [] }), [d.api, mkt]);
+  const rows = useMemo(() => sliceMonths(buildSeries(data?.breadth, data?.index, { symbol, threshold: cfg.defaultThreshold, ma: 200 }), 36), [data, symbol, cfg]);
+  if (rows.length < 3) return <div className="small muted">No stored months yet.</div>;
+  const i = peakMonth(rows, 2), cmp = compare(rows[i], rows[rows.length - 1]);
+  return <Exhibit rows={rows} cmpIdx={i} onPick={() => {}} title={headline(cmp, indexName) || `${indexName} and market breadth`} indexName={indexName} maLabel="200-day average" source={`Source: XRayDar price history, ${mkt} stocks of ${cfg.thresholds.find(([v]) => v === cfg.defaultThreshold)[1]}, last session of each month.`} />;
+}
+
+function IndexBreadth({ tabs }) {
   const d = useData();
   const [mkt, setMkt] = useState("India");
   const cfg = MM_MARKETS[mkt];
@@ -108,6 +127,7 @@ export default function MarketMacro() {
   return (
     <div className="page">
       <PageHead title="Market Macro Analytics" sub="Is the market's rise broad or narrow? The index on the last trading day of every month, against the share of stocks trading above their own long-term average." />
+      {tabs}
       <div className="row wrap" style={{ gap: 10, alignItems: "center" }}>
         <Seg value={mkt} onChange={(v) => { setMkt(v); setPick(null); }} options={Object.keys(MM_MARKETS).map((k) => ({ value: k, label: k }))} />
         {cfg.indices.length > 1 && <Select label="Index" value={symbol} onChange={(v) => { setSym(v); setPick(null); }} options={cfg.indices.map(([value, label]) => ({ value, label }))} />}

@@ -13,6 +13,7 @@ export function cleanPhone(v) {
   if (!raw) return null;
   let d = raw.replace(/[^\d+]/g, "");
   if (!d.startsWith("+")) { d = d.replace(/^0+/, ""); d = d.length === 10 ? `+91${d}` : `+${d}`; }
+  if (d.startsWith("+999")) throw new Error("Numbers starting +999 are for bots only."); // made-up range, engine/botNumber.js
   if (!/^\+\d{8,15}$/.test(d)) throw new Error("Enter the phone number with its country code, e.g. +91 98765 43210.");
   return d;
 }
