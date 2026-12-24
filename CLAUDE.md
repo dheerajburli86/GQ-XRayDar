@@ -1212,3 +1212,10 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - `CloneScan` = "Clone To My Screener"; `SCORE_SCANS` = the named score scans (first tab of the Pre-Built Screener, home widget).
 - Results by sector also shows the price move after the result: `/api/results-reaction?qe=` (about 2 s of SQL, so on the server, kept 30 minutes).
 - Macro: Global is open; India stays "coming soon" (`MACRO_READY`). `engine/studyNotes.js` holds the caveat shown beside an indicator.
+
+## The team's feature list is read by the Sirs (rule, 24 Dec 2026)
+
+- Every status change to `tas_feature` must reach the group: do NOT set `tas.feature_quiet` for ordinary work (only for a bulk load or a relabel,
+  and then post one summary with `tas_feature_post`). Set `Work in progress` when starting a feature and `Live` once it is deployed and checked.
+  A deploy posts nothing by itself. `progress` is 0 to 1.
+- Six groups (`engine/featureGroups.js`). "In review" is not used: built and confident = Live.
