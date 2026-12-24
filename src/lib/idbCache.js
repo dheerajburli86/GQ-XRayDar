@@ -1,5 +1,5 @@
 // Tiny IndexedDB key/value cache. Two stores:
-//   kv   the startup bundle (one entry, replaced on every new engine run)
+//   kv   the startup bundle (in pieces, replaced on every new engine run)
 //   run  per-run results that are expensive to refetch (index series, breadth...),
 //        keyed "<runId>|<what>"; entries of older runs are purged at startup.
 // Every call fails soft: a blocked or full store just means "no cache".
@@ -21,20 +21,31 @@ function open() {
 const req = (q) => new Promise((res) => { q.onsuccess = () => res(q.result ?? null); q.onerror = () => res(null); });
 const done = (t) => new Promise((res) => { t.oncomplete = () => res(); t.onerror = () => res(); t.onabort = () => res(); });
 
-export async function idbGet(key) {
-  try { const db = await open(); return await req(db.transaction(STORE).objectStore(STORE).get(key)); } catch { return null; }
-}
-/** The single startup-bundle entry, whatever run it belongs to: { key, value } or null. */
-export async function idbLatest() {
+// The startup bundle is kept in pieces, read and written one after another: a single 160 MB entry froze the page while the
+// browser unpacked it. Pieces: "head" {key, parts}, then one entry per part.
+const PIECE = 4000;
+/** { key, value } of the one stored bundle, whatever run it belongs to, or null. want(key) = false reads nothing more. */
+export async function idbLatest(want = () => true) {
   try {
-    const db = await open(); const st = db.transaction(STORE).objectStore(STORE);
-    const keys = await req(st.getAllKeys());
-    if (!keys?.length) return null;
-    return { key: keys[0], value: await req(db.transaction(STORE).objectStore(STORE).get(keys[0])) };
+    const db = await open(), get = (k) => req(db.transaction(STORE).objectStore(STORE).get(k));
+    const head = await get("head"); if (!head?.key || !want(head.key)) return null;
+    const value = {};
+    for (const [name, n] of head.parts) {
+      if (n == null) { value[name] = await get(name); if (value[name] == null) return null; continue; }
+      const list = []; for (let i = 0; i < n; i++) { const p = await get(`${name}:${i}`); if (!p) return null; for (const x of p) list.push(x); }
+      value[name] = list;
+    }
+    return { key: head.key, value };
   } catch { return null; }
 }
 export async function idbSet(key, value) {
-  try { const db = await open(); const t = db.transaction(STORE, "readwrite"); t.objectStore(STORE).clear(); t.objectStore(STORE).put(value, key); await done(t); } catch { /* cache is optional */ }
+  try {
+    const db = await open(), put = (pairs, clear) => { const t = db.transaction(STORE, "readwrite"), st = t.objectStore(STORE); if (clear) st.clear(); for (const [k, v] of pairs) st.put(v, k); return done(t); };
+    const parts = Object.entries(value).map(([name, v]) => [name, Array.isArray(v) ? Math.ceil(v.length / PIECE) : null]);
+    await put([], true);
+    for (const [name, n] of parts) { if (n == null) await put([[name, value[name]]]); else for (let i = 0; i < n; i++) await put([[`${name}:${i}`, value[name].slice(i * PIECE, (i + 1) * PIECE)]]); await new Promise((r) => setTimeout(r, 30)); }
+    await put([["head", { key, parts }]]); // last: a half-written bundle has no head and is never read
+  } catch { /* cache is optional */ }
 }
 export async function runGet(key) {
   try { const db = await open(); return await req(db.transaction(RUN).objectStore(RUN).get(key)); } catch { return null; }

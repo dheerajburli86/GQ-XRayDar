@@ -26,3 +26,11 @@ export function decodeFlat(arr, keys = SCREEN_KEYS) {
   for (let i = 0; i < keys.length; i++) o[keys[i]] = arr[i];
   return o;
 }
+
+/** `flat` with some figures added or replaced, whether it is a plain object or the browser's column reader (src/data/pack.js). */
+export function layerFlat(flat, add) {
+  if (Object.getPrototypeOf(flat) === Object.prototype) return { ...flat, ...add };
+  const out = Object.create(flat);
+  for (const k of Object.keys(add)) Object.defineProperty(out, k, { value: add[k], enumerable: true, writable: true, configurable: true });
+  return out;
+}

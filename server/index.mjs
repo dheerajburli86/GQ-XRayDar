@@ -595,7 +595,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.get("/api/home/indices", async (req) => {
     await auth.any(req);
     if (!homeIdx || Date.now() - homeIdx.at > 30 * 60_000) homeIdx = { at: Date.now(), list: await homeIndices(pool) };
-    const { quotes } = await live.getQuotes(homeIdx.list.map((x) => x.id)).catch(() => ({ quotes: {} }));
+    let quotes = {}; try { quotes = (await live.getQuotes(homeIdx.list.map((x) => x.id)))?.quotes || {}; } catch { /* the closes alone */ }
     return { indices: homeIdx.list.map((x) => { const k = quotes?.[x.id]; return k?.price > 0 ? { ...x, live: { price: k.price, changePct: k.changePct } } : x; }) };
   });
 

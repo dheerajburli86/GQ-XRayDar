@@ -4,14 +4,16 @@ import { setEtfAum } from "../lib/etfAum.js";
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { labelIndexSecurity } from "../lib/currencyLabel.js";
 import { getApi, onProgress, DATA_SOURCE } from "./api.js";
-import { decodeFlat } from "../../engine/screenRow.js";
+import { layerFlat } from "../../engine/screenRow.js";
+import { packRows, flatReader, addColumns } from "./pack.js";
 import { usePersistent } from "../lib/storage.js";
 import { mergeExtras } from "../../engine/rowExtras.js";
 import { splitFromParts } from "../../engine/scoring.js";
 import { METHODOLOGY } from "../../engine/methodology.js";
 import { clearSeriesCache } from "../lib/series.js";
-import { idbGet, idbSet, idbLatest } from "../lib/idbCache.js";
+import { idbSet, idbLatest } from "../lib/idbCache.js";
 
+const PARTS = ["technical", "relative", "participation", "fundamentals", "timeframe"];
 const Ctx = createContext(null);
 export const useData = () => useContext(Ctx);
 
@@ -34,16 +36,13 @@ export function DataProvider({ children }) {
     let alive = true;
     // a bundle (security master, screen rows, index catalogue, regimes) -> the shared app state
     const build = (info, bundle) => {
-      const { srows, idx, regimes } = bundle;
+      const { packed, idx, regimes } = bundle;
       const secs = bundle.secs.map(labelIndexSecurity); // each index name carries its currency (item 19)
       const secById = new Map(secs.map((x) => [x.id, x]));
-      const keys = info.screenKeys;
-      const rows = [];
-      for (const r of srows) {
-        const sec = secById.get(r.id);
-        if (!sec || !r.flat) continue;
-        rows.push({ id: r.id, sec, flat: decodeFlat(r.flat, keys), rsRank: r.rsRank });
-      }
+      // technical / fundamental / combined scores (engine/scoring.js splitFromParts), once per run, as columns of their own
+      if (!packed.cols.scoreTech) addColumns(packed, PARTS.map((k) => `score_${k}`), ["scoreTech", "scoreFund", "scoreCombined", "scoreBasis"], (v) => { const sp = splitFromParts(Object.fromEntries(PARTS.map((k, i) => [k, v[i]]))); return [sp.technical, sp.fundamental, sp.combined, sp.combinedBasis]; });
+      const rows = [], flatAt = flatReader(packed);
+      for (let i = 0; i < packed.ids.length; i++) { const sec = secById.get(packed.ids[i]); if (sec) rows.push({ id: sec.id, sec, flat: flatAt(i), rsRank: packed.rs[i] }); }
       const indexByKey = new Map(idx.map((m) => [m.key, m]));
       const countries = [...new Set(secs.map((x) => x.country).filter(Boolean))].sort();
       const regions = [...new Set(secs.map((x) => x.region).filter(Boolean))].sort();
@@ -58,6 +57,7 @@ export function DataProvider({ children }) {
         if (reloadKey) { await api.clearCache?.(); clearSeriesCache(); }
         // First open after a new engine run: show the previous run's bundle at once (it carries its own run info)
         // and swap in the new one when it has downloaded, instead of a blank loading screen for the whole download.
+        await new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 400); }); // the opening page is drawn first
         const stale = DATA_SOURCE === "supabase" && !reloadKey ? await idbLatest() : null;
         if (stale?.value?.info && alive) {
           setBase(build(stale.value.info, stale.value));
@@ -67,11 +67,11 @@ export function DataProvider({ children }) {
         const info = await api.info();
         // the startup tables only change when the engine finishes a new run, so they are cached per run
         const ck = DATA_SOURCE === "supabase" && info.run?.runId ? `bundle:${info.run.runId}:${info.run.finished || ""}` : null;
-        let bundle = ck && !reloadKey ? (stale?.key === ck ? stale.value : await idbGet(ck)) : null;
+        let bundle = ck && !reloadKey ? (stale?.key === ck ? stale.value : null) : null;
         if (shownStale && stale.key === ck && alive) { setState({ phase: "ready", progress: null, error: null }); return; }
         if (!bundle) {
           const [secs, srows, idx, regimes] = await Promise.all([api.securities(), api.screenRows(), api.indexList(), api.regimes()]);
-          bundle = { secs, srows, idx, regimes, info };
+          bundle = { info, secs, packed: await packRows(srows.filter((r) => r.flat), info.screenKeys), idx, regimes };
           if (ck) idbSet(ck, bundle);
         }
         if (!alive) return;
@@ -85,12 +85,6 @@ export function DataProvider({ children }) {
     return () => { alive = false; };
   }, [api, reloadKey]);
 
-  // technical / fundamental / combined scores (engine/scoring.js splitFromParts) on every row: depends only on the
-  // loaded bundle, so it is computed once per run, not on every settings change (a toggle used to copy ~25k rows)
-  const scoredRows = useMemo(() => (base ? base.rows.map((r) => {
-    const sp = splitFromParts(Object.fromEntries(["technical", "relative", "participation", "fundamentals", "timeframe"].map((k) => [k, r.flat[`score_${k}`] ?? null])));
-    return { ...r, flat: { ...r.flat, scoreTech: sp.technical, scoreFund: sp.fundamental, scoreCombined: sp.combined, scoreBasis: sp.combinedBasis } };
-  }) : []), [base]);
   // delivery, promoter pledge and the latest result (India) join the rows when they arrive; the page never waits for them
   const [extras, setExtras] = useState(null);
   useEffect(() => {
@@ -99,7 +93,7 @@ export function DataProvider({ children }) {
     Promise.resolve(api.rowExtras()).then((x) => { if (on && x) startTransition(() => setExtras(x)); }).catch(() => {});
     return () => { on = false; };
   }, [base, api]);
-  const splitRows = useMemo(() => mergeExtras(scoredRows, extras), [scoredRows, extras]);
+  const splitRows = useMemo(() => mergeExtras(base ? base.rows : [], extras), [base, extras]);
   // composite score under the user's weights (components are stored per row). Keyed on the weights' VALUES: the
   // settings object is re-read from storage on every change, so its identity changes even when the weights do not.
   const swKey = JSON.stringify(s.scoreWeights || {});
@@ -110,12 +104,12 @@ export function DataProvider({ children }) {
     if (same) return splitRows;
     return splitRows.map((r) => {
       let tot = 0, ws = 0;
-      for (const k of ["technical", "relative", "participation", "fundamentals", "timeframe"]) {
+      for (const k of PARTS) {
         const v = r.flat[`score_${k}`];
         if (v == null) continue;
         tot += (w[k] || 0) * v; ws += w[k] || 0;
       }
-      return { ...r, flat: { ...r.flat, score: ws ? Math.round(tot / ws) : null } };
+      return { ...r, flat: layerFlat(r.flat, { score: ws ? Math.round(tot / ws) : null }) };
     });
   }, [splitRows, swKey]);
 

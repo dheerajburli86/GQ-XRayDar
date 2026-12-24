@@ -1,3 +1,4 @@
+import { layerFlat } from "./screenRow.js";
 // Facts that change during the day and are not part of the nightly run, joined to the screen rows by the browser and the server alike: delivery
 // (NSE + BSE), promoter holding and pledge, the latest quarterly result. Source: SQL function tas_row_extras() (India only).
 const ok = (v) => typeof v === "number" && Number.isFinite(v);
@@ -20,5 +21,5 @@ export const EXTRA_KEYS = ["delivPct", "delivAvg", "delivX", "delivHigh", "promo
 /** rows with the extras in `flat` (new row objects only where there is something to add). */
 export function mergeExtras(rows, extras, today) {
   if (!extras) return rows;
-  return rows.map((r) => { const e = extras[r.id]; return e ? { ...r, flat: { ...r.flat, ...extrasToFlat(e, today) } } : r; });
+  return rows.map((r) => { const e = extras[r.id]; return e ? { ...r, flat: layerFlat(r.flat, extrasToFlat(e, today)) } : r; });
 }
