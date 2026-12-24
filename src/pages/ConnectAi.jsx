@@ -95,6 +95,11 @@ function Overview() {
             <div className="row wrap" style={{ gap: 8 }}><code className="mono small" style={{ wordBreak: "break-all" }}>{`claude mcp add --transport http gq-xraydar ${info.address} --header "Authorization: Bearer ${made.token}"`}</code><Copy text={`claude mcp add --transport http gq-xraydar ${info.address} --header "Authorization: Bearer ${made.token}"`} /></div></div>}
         </div>
       </>}
+      <div className="card stack"><h3>XRayDar in Excel and Google Sheets</h3>
+        <div className="small">Put XRayDar figures straight into cells: <code>=XRAYDAR.VALUE("TCS","pe")</code>, <code>=XRAYDAR.SCREEN("rsiD","&lt;",30,"India")</code>, <code>=XRAYDAR.SERIES("^TNX")</code>. They refresh when the sheet recalculates.</div>
+        <div className="small"><b>Excel (Microsoft 365):</b> 1. Download the add-in file. 2. In Excel: Insert, Add-ins, My Add-ins, Upload My Add-in. 3. Open XRayDar on the Home tab and paste a key from the box above.</div>
+        <div className="row wrap" style={{ gap: 8 }}><a className="btn" href="/excel/manifest.xml" download="GQ_XRayDar_Excel.xml">Download the Excel add-in</a></div>
+        <div className="small muted">Google Sheets uses a small script instead; ask an admin for it. The add-in is new: if a cell shows #N/A, point at it to read the reason.</div></div>
       <DataTable title={`MCP Tools: What AI Apps Can Ask XRayDar (${info.tools.length})`} tableId="ai-tools" exportName="ai_tools" rows={info.tools} rowKey={(t) => t.name} pageSize={50} columns={[
         { key: "title", label: "Tool", value: (t) => t.title }, { key: "d", label: "What it does", w: 640, value: (t) => t.description, render: (t) => <span style={{ whiteSpace: "normal" }}>{t.description}</span> }, { key: "scope", label: "Part", value: (t) => PART[t.scope] || t.scope }]} />
       </div>

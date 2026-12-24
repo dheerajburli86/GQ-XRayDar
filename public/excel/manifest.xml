@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="TaskPaneApp">
+  <Id>6f0c1f0e-6d0b-4b7a-9a3c-5d1c7e2b9a41</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>GQuants</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="GQ XRayDar" />
+  <Description DefaultValue="XRayDar figures, screens and series in Excel cells." />
+  <IconUrl DefaultValue="https://gq-xraydar.vercel.app/icon-192.png" />
+  <HighResolutionIconUrl DefaultValue="https://gq-xraydar.vercel.app/icon-512.png" />
+  <SupportUrl DefaultValue="https://gq-xraydar.vercel.app/" />
+  <AppDomains><AppDomain>https://gq-xraydar.vercel.app</AppDomain></AppDomains>
+  <Hosts><Host Name="Workbook" /></Hosts>
+  <Requirements><Sets DefaultMinVersion="1.1"><Set Name="SharedRuntime" MinVersion="1.1" /></Sets></Requirements>
+  <DefaultSettings><SourceLocation DefaultValue="https://gq-xraydar.vercel.app/excel/pane.html" /></DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Workbook">
+        <Runtimes><Runtime resid="Pane.Url" lifetime="long" /></Runtimes>
+        <AllFormFactors>
+          <ExtensionPoint xsi:type="CustomFunctions">
+            <Script><SourceLocation resid="Functions.Script.Url" /></Script>
+            <Page><SourceLocation resid="Pane.Url" /></Page>
+            <Metadata><SourceLocation resid="Functions.Metadata.Url" /></Metadata>
+            <Namespace resid="Functions.Namespace" />
+          </ExtensionPoint>
+        </AllFormFactors>
+        <DesktopFormFactor>
+          <GetStarted><Title resid="GetStarted.Title" /><Description resid="GetStarted.Description" /><LearnMoreUrl resid="GetStarted.LearnMoreUrl" /></GetStarted>
+          <FunctionFile resid="Pane.Url" />
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="XRayDarGroup">
+                <Label resid="Group.Label" />
+                <Icon><bt:Image size="16" resid="Icon" /><bt:Image size="32" resid="Icon" /><bt:Image size="80" resid="Icon" /></Icon>
+                <Control xsi:type="Button" id="XRayDarPane">
+                  <Label resid="Button.Label" />
+                  <Supertip><Title resid="Button.Label" /><Description resid="Button.Tooltip" /></Supertip>
+                  <Icon><bt:Image size="16" resid="Icon" /><bt:Image size="32" resid="Icon" /><bt:Image size="80" resid="Icon" /></Icon>
+                  <Action xsi:type="ShowTaskpane"><TaskpaneId>XRayDarPane</TaskpaneId><SourceLocation resid="Pane.Url" /></Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images><bt:Image id="Icon" DefaultValue="https://gq-xraydar.vercel.app/icon-192.png" /></bt:Images>
+      <bt:Urls>
+        <bt:Url id="Functions.Script.Url" DefaultValue="https://gq-xraydar.vercel.app/excel/functions.js" />
+        <bt:Url id="Functions.Metadata.Url" DefaultValue="https://gq-xraydar.vercel.app/excel/functions.json" />
+        <bt:Url id="Pane.Url" DefaultValue="https://gq-xraydar.vercel.app/excel/pane.html" />
+        <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="https://gq-xraydar.vercel.app/" />
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="Functions.Namespace" DefaultValue="XRAYDAR" />
+        <bt:String id="GetStarted.Title" DefaultValue="XRayDar is ready" />
+        <bt:String id="Group.Label" DefaultValue="XRayDar" />
+        <bt:String id="Button.Label" DefaultValue="XRayDar" />
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="GetStarted.Description" DefaultValue="Open the XRayDar pane on the Home tab and save your token." />
+        <bt:String id="Button.Tooltip" DefaultValue="Save your token and see the functions." />
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

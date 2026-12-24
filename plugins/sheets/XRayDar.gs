@@ -20,9 +20,12 @@ function _dig(o, field) { return field.split(".").reduce(function (a, k) { retur
  * @customfunction
  */
 function XRAYDAR(ref, field) {
-  var s = _get("/v1/stock/" + encodeURIComponent(ref));
-  var v = _dig(s, field);
-  if (v == null && s.flat) v = s.flat[field];
+  var p = PropertiesService.getScriptProperties();
+  var res = UrlFetchApp.fetch(p.getProperty("XRAYDAR_URL").replace(/\/$/, "") + "/v1/values", { method: "post", contentType: "application/json", headers: { Authorization: "Token " + p.getProperty("XRAYDAR_TOKEN") }, payload: JSON.stringify({ items: [[ref, field]] }), muteHttpExceptions: true });
+  var j = JSON.parse(res.getContentText());
+  if (res.getResponseCode() !== 200) throw new Error("XRayDar " + res.getResponseCode() + ": " + (j.error || ""));
+  var v = j.values[0];
+  if (v && v.error) throw new Error(v.error);
   return v == null ? "" : v;
 }
 

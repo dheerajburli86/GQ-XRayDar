@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GQ XRayDar for Excel</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script><script src="functions.js"></script>
+<style>body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#111;background:#fff}label{display:block;margin:12px 0 4px;font-weight:600}input{width:100%;box-sizing:border-box;padding:8px;font:inherit;border:1px solid #999;border-radius:4px}button{margin-top:14px;padding:9px 16px;font:inherit;border:0;border-radius:4px;background:#111;color:#fff;cursor:pointer}code{background:#f1f1f1;padding:1px 4px}#m{margin-top:10px}</style></head><body>
+<h1 style="font-size:20px;margin:0">GQ XRayDar</h1><p>Make a token in XRayDar (Settings, Access and API) with the market and indices scopes, then save it here. It stays on this computer.</p>
+<label for="u">Server address</label><input id="u" value="https://ta-server-production.up.railway.app"><label for="t">Token</label><input id="t" type="password" autocomplete="off" placeholder="xr_…"><button id="s">Save and test</button><div id="m" role="status"></div>
+<h2 style="font-size:16px">Functions</h2><p><code>=XRAYDAR.VALUE("TCS","pe")</code><br><code>=XRAYDAR.SCREEN("rsiD","&lt;",30,"India")</code><br><code>=XRAYDAR.SERIES("^TNX")</code></p>
+<script>
+var KEY="xraydar.settings",$=function(i){return document.getElementById(i)};
+Office.onReady(function(){OfficeRuntime.storage.getItem(KEY).then(function(s){if(s){var x=JSON.parse(s);$("u").value=x.url;$("m").textContent="A token is saved."}})});
+$("s").onclick=function(){var u=$("u").value.trim().replace(/\/+$/,""),t=$("t").value.trim();if(!/^https:\/\//.test(u)||!/^xr_/.test(t)){$("m").textContent="Enter an https address and a token that starts with xr_.";return}
+$("m").textContent="Testing…";fetch(u+"/v1/values",{method:"POST",headers:{Authorization:"Token "+t,"Content-Type":"application/json"},body:JSON.stringify({items:[["TCS","close"]]})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||r.status);return j})}).then(function(j){return OfficeRuntime.storage.setItem(KEY,JSON.stringify({url:u,token:t})).then(function(){$("t").value="";$("m").textContent="Saved. TCS last closed at "+j.values[0]+"."})}).catch(function(e){$("m").textContent="Not saved: "+e.message})};
+</script></body></html>

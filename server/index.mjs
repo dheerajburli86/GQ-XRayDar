@@ -1254,7 +1254,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       "content-disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}` } } };
   });
 
-  registerPublicApi({ r, pool, tokens, audit, analysis, newsTv, runImport, readJson });
+  registerPublicApi({ r, pool, data, tokens, audit, analysis, newsTv, runImport, readJson });
   // MCP connector for Claude, ChatGPT, Cursor, Grok ... (server/lib/mcp.mjs, docs/MCP.md)
   const mcp = createMcp({ cfg, pool, tokens, auth, audit, log, tools: createMcpTools({ pool, data, analysis, userdata, digests, news, newsTv }), outsideAllowed: (cfg.env || process.env).MCP_OUTSIDE === "1" });
   registerMcp(r, { mcp, auth, readJson });

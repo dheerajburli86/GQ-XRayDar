@@ -19,6 +19,7 @@ import { decodeDay } from "../../engine/deriv/codec.js";
 import { enrichChain, surfaceGrid, termStructure, fitSvi, chainQuality } from "../../engine/deriv/chain.js";
 import { DERIV_PRESETS, DERIV_FIELDS, matches, confluence } from "../../engine/deriv/screen.js";
 import { MODEL_VERSIONS, ENGINE_VERSION } from "../../engine/versions.js";
+import { FIELD } from "../../engine/fields.js";
 import { API_SCOPES } from "./tokens.mjs";
 
 const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
@@ -37,13 +38,14 @@ export const API_ENDPOINTS = [
   ["GET", "/v1/newstv?region=&segment=&lang=&live=1", "market", "News TV: ~85 broadcasters' official YouTube channels, what is live now, with links"],
   ["GET", "/v1/newstv/search?q=&region=&segment=&hours=72", "market", "News TV: search live titles and recent clips (titles + descriptions) across channels"],
   ["GET", "/v1/newstv/channel/:key", "market", "News TV: one channel's live video and newest 15 clips"],
+  ["POST", "/v1/values", "market", "Many figures at once, for spreadsheets: {items: [[symbol, field], ...]} (field names as in the Screener), up to 500"],
   ["POST", "/v1/market/screen", "market", "Stock screen: {conditions:[{field,op,value}], scope, limit}"],
   ["POST", "/v1/import/portfolio", "portfolio", "Import trades into your portfolio: {portfolio, text | rows | file:{name,data(base64),type} | files, date?, apply?}. Preview unless apply: true"],
   ["POST", "/v1/import/watchlist", "portfolio", "Import stocks into your watchlist: {watchlist, symbols | text | file | files, apply?}. Preview unless apply: true"],
   ["WS", "/v1/stream?token=", "deriv", "Push events: fo.session when a new F&O session lands; alert for your own alerts"],
 ];
 
-export function registerPublicApi({ r, pool, tokens, audit, analysis, newsTv, runImport, readJson }) {
+export function registerPublicApi({ r, pool, data, tokens, audit, analysis, newsTv, runImport, readJson }) {
   const call = (scope, fn) => async (req, params, url) => {
     const t0 = Date.now();
     const who = await tokens.verify(req, scope);
@@ -137,6 +139,19 @@ export function registerPublicApi({ r, pool, tokens, audit, analysis, newsTv, ru
     r.get("/v1/newstv/channel/:key", call("market", async ({ params }) => { const c = await newsTv.channel(params.key); if (!c) throw new HttpError(404, "unknown channel"); return c; }));
   }
   r.get("/v1/stock/:ref", call("market", async ({ params }) => analysis.stock(params.ref)));
+  r.post("/v1/values", call("market", async ({ req }) => {
+    const { readJson } = await import("./http.mjs"), b = await readJson(req, 200_000), items = Array.isArray(b.items) ? b.items.slice(0, 500) : [];
+    if (!items.length) throw new HttpError(400, "send {items: [[symbol, field], ...]}");
+    const st = await data.get(), seen = new Map(), out = [];
+    for (const it of items) {
+      const [ref, field] = [String(it?.[0] ?? "").trim(), String(it?.[1] ?? "").trim()], f = FIELD[field];
+      if (!f) { out.push({ error: `unknown field ${field.slice(0, 40)}` }); continue; }
+      if (!seen.has(ref)) { const c = await data.resolve(ref), exact = c.filter((x) => x.symbol?.toUpperCase() === ref.toUpperCase()), home = ["India", "United States"]; seen.set(ref, c.length === 1 ? c[0] : exact.length === 1 ? exact[0] : home.map((h) => exact.find((x) => x.country === h)).find(Boolean) || null); }
+      const s = seen.get(ref), row = s && st.rowById.get(s.id);
+      out.push(row ? f.get(row) ?? null : { error: `no single stock matches ${ref.slice(0, 40)}` });
+    }
+    return { asOf: st.info?.asOf, values: out };
+  }));
   r.post("/v1/market/screen", call("market", async ({ req }) => { const { readJson } = await import("./http.mjs"); return analysis.screen(await readJson(req)); }));
 }
 
