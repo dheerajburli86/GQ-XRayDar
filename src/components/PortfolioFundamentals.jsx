@@ -23,7 +23,9 @@ export function PortfolioFundamentals({ openRows }) {
   const d = useData();
   const holdings = useMemo(() => openRows.filter((r) => r.sec && r.sec.assetClass === "Stock").map((r) => ({ sec: r.sec, weight: r.weight || 0, row: d.rowById.get(r.sec.id) })), [openRows, d.rowById]);
   const key = holdings.map((h) => h.sec.id).join(",");
-  const { data: fss, loading } = useAsync(async () => { const top = [...holdings].sort((a, b) => b.weight - a.weight).slice(0, 25); const r = await Promise.all(top.map((h) => loadFs(d, h.sec))); return top.map((h, i) => ({ ...h, fs: r[i], q: r[i] ? F.qualityGrade(r[i]) : null })); }, [key]);
+  const priced = holdings.some((h) => h.weight > 0); // weights arrive with the prices, after the names
+  const { data: raw, loading } = useAsync(async () => { const top = [...holdings].sort((a, b) => b.weight - a.weight).slice(0, 25); const r = await Promise.all(top.map((h) => loadFs(d, h.sec))); return top.map((h, i) => ({ ...h, fs: r[i], q: r[i] ? F.qualityGrade(r[i]) : null })); }, [key, priced]);
+  const fss = raw?.map((h) => ({ ...h, weight: holdings.find((x) => x.sec.id === h.sec.id)?.weight ?? 0 }));
   if (!holdings.length) return <div className="muted small" style={{ padding: 8 }}>No stock holdings to analyse.</div>;
   const w = F.weightedFundamentals(holdings.map((h) => ({ weight: h.weight, pe: h.row?.flat?.pe, roe: h.row?.flat?.roe, growth: h.row?.flat?.epsGrowthYoY, margin: h.row?.flat?.netMargin, debt: h.row?.flat?.debtToEquity })), ["roe", "growth", "margin", "debt"]);
   // Sales and EPS growth a year over 3 and 5 fiscal years; CMIE's Indian statements carry no per-share line, so net profit stands in for EPS there
