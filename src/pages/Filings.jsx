@@ -7,6 +7,7 @@ import { usePersistent, uid } from "../lib/storage.js";
 import { PageHead, Select, Loading, Empty, Tabs, StockLink, Check } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { PeopleChanges } from "../components/PeopleChanges.jsx";
+import { Ideas } from "../components/Ideas.jsx";
 import { Orders } from "../components/Orders.jsx";
 import { api, SERVER_ON } from "../lib/server.js";
 import { InvestorStakes } from "../components/InvestorStakes.jsx";
@@ -16,7 +17,7 @@ import { impactOf, isCapex } from "../../engine/filingRank.js";
 
 const SPECIAL = ["Buyback", "Open offer", "Large holding change", "Delisting", "Merger / demerger", "Insolvency", "New shares / fund raising", "Bonus / split", "Acquisition", "Sale / closure"];
 const OTHER = ["Order won", "Business update", "Results / board meeting", "Dividend / record date", "Credit rating", "Risk / legal", "Investor meet / press", "Management change", "Other"];
-const TABS = [{ value: "special", label: "Special situations" }, { value: "capex", label: "New capacity" }, { value: "orders", label: "Orders won" }, { value: "mine", label: "My watchlists" }, { value: "people", label: "Auditor and board changes" }, { value: "all", label: "All filings" }, { value: "deals", label: "Bulk & block deals" }, { value: "stakes", label: "Investor stakes" }];
+const TABS = [{ value: "special", label: "Special situations" }, { value: "capex", label: "New capacity" }, { value: "orders", label: "Orders won" }, { value: "mine", label: "My watchlists" }, { value: "people", label: "Auditor and board changes" }, { value: "ideas", label: "Ideas" }, { value: "all", label: "All filings" }, { value: "deals", label: "Bulk & block deals" }, { value: "stakes", label: "Investor stakes" }];
 const ago = (n) => new Date(Date.now() + 5.5 * 3600_000 - n * 86400_000).toISOString().slice(0, 10);
 
 export default function Filings({ route }) {
@@ -25,7 +26,7 @@ export default function Filings({ route }) {
     <div className="page">
       <PageHead title="Company Filings & Big Deals" sub="What Indian listed companies told the exchange, sorted by kind, and who bought or sold large blocks of shares." />
       <Tabs value={tab} onChange={(v) => navigate("filings", { tab: v })} tabs={TABS} />
-      <div style={{ marginTop: 10 }}>{tab === "deals" ? <Deals /> : tab === "stakes" ? <InvestorStakes /> : tab === "people" ? <PeopleChanges /> : tab === "orders" ? <Orders /> : <FilingList key={tab} mode={tab} />}</div>
+      <div style={{ marginTop: 10 }}>{tab === "deals" ? <Deals /> : tab === "stakes" ? <InvestorStakes /> : tab === "ideas" ? <Ideas /> : tab === "people" ? <PeopleChanges /> : tab === "orders" ? <Orders /> : <FilingList key={tab} mode={tab} />}</div>
       <p className="legend-note">Source: NSE corporate announcements (main board and SME) and NSE bulk / block deal reports, and the shareholding pattern each company files every quarter. Companies listed only on BSE are not covered. The kind is read from the company's own words by fixed rules, so check the document before relying on it. Impact says how rare or large an event is, not whether it is good or bad: High for buybacks, open offers, mergers, delistings, insolvency, downgrades and amounts of 5% or more of market value. The amount is the largest one written in the filing's text; most filings give it only inside the document.</p>
     </div>
   );

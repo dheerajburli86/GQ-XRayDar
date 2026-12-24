@@ -280,6 +280,7 @@ export function createSupabaseApi(url, key) {
     async exchangeEvents({ kind = null, from = null, to = null, id = null, cats = null }) {
       return all("tas_event", "id,kind,d,symbol,name,isin,instrument_id,cat,text,url,at", (q) => { let x = q; if (kind) x = x.eq("kind", kind); if (from) x = x.gte("d", from); if (to) x = x.lte("d", to); if (id) x = x.eq("instrument_id", id); if (cats) x = x.in("cat", cats); return x; }, "id");
     },
+    async promoterAll(since) { return all("tas_promoter", "symbol,name,instrument_id,d,promoter", (q) => q.gte("d", since), ["symbol", "d"]); },
     async promoterTrend(id) {
       const [holding, pledge] = await Promise.all([all("tas_promoter", "d,promoter,public_pct", (q) => q.eq("instrument_id", id), "d"), all("tas_pledge", "seen,d,pct_promoter,pct_total", (q) => q.eq("instrument_id", id), "seen")]);
       return { holding, pledge };

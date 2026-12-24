@@ -82,6 +82,7 @@ export default function Admin() {
         </div>
       )}
       <p className="legend-note">The agent has no access to anyone's personal email or other personal accounts. It reads only the sources ticked here (admins: everything). A Telegram account linked to an XRayDar account follows the same switches.</p>
+      <Agreement />
       <Problems />
       {pw && (
         <Modal title={`Temporary password for ${pw.user.display_name || pw.user.email}`} onClose={() => setPw(null)}>
@@ -106,4 +107,14 @@ function Problems() {
     {!rows ? <Empty>Loading…</Empty> : !rows.length ? <Empty>Nothing reported yet.</Empty> : <div className="tbl-wrap"><table className="tbl"><thead><tr><th>When</th><th>Who</th><th>Page</th><th>What</th><th>Status</th></tr></thead><tbody>
       {rows.map((r) => <tr key={r.id}><td className="small">{new Date(r.created_at).toLocaleString("en-IN")}</td><td className="small">{r.who || "—"}</td><td className="small">{r.page?.startsWith("#/") ? <a href={r.page}>{r.page.slice(2, 60)}</a> : r.page}</td><td style={{ whiteSpace: "normal" }}>{r.text}</td>
         <td><select value={r.status} onChange={(e) => mark(r.id, e.target.value)}>{["open", "fixed", "not a problem"].map((x) => <option key={x}>{x}</option>)}</select></td></tr>)}</tbody></table></div>}</div>;
+}
+
+/** Do the screens and the API read the same figures? Runs on a sample of stocks, daily and on demand. */
+function Agreement() {
+  const [r, setR] = useState(null), [busy, setBusy] = useState(false);
+  const go = async (run) => { setBusy(true); try { setR(await api("GET", `/api/admin/agreement${run ? "?run=1" : ""}`)); } catch (e) { setR({ err: e.message }); } setBusy(false); };
+  return <div className="card"><div className="row between wrap"><h4 style={{ margin: 0 }}>Figure Agreement Check</h4><button className="btn sm" disabled={busy} onClick={() => go(!!r)}>{busy ? "Checking…" : r ? "Run again" : "Show result"}</button></div>
+    {r?.err && <div className="small neg">{r.err}</div>}
+    {r && !r.err && <><div>{r.agree} of {r.checked} sampled stocks read the same on the screens and the API (data to {r.asOf}).</div>
+      {r.bad?.length > 0 && <table className="tbl"><thead><tr><th>Stock</th><th>Figure</th><th className="num">On Screens</th><th className="num">From API</th></tr></thead><tbody>{r.bad.flatMap((b) => b.differences.map((x) => <tr key={b.id + x.key}><td>{b.symbol}</td><td>{x.label}</td><td className="num">{String(x.screen ?? "—")}</td><td className="num">{String(x.api ?? "—")}</td></tr>))}</tbody></table>}</>}</div>;
 }

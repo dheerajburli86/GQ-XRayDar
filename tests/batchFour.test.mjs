@@ -42,3 +42,20 @@ import { upcoming } from "../engine/macroCalendar.js";
 test("the calendar gives coming dates, nearest first", () => {
   const u = upcoming("2027-01-01", 3); assert.deepEqual(u.map((x) => x.d), ["2027-01-07", "2027-01-12", "2027-01-27"]); assert.equal(u[0].inDays, 6);
 });
+import { compareStock } from "../engine/agreement.js";
+test("the agreement check names a figure that differs and ignores rounding", () => {
+  const row = { sec: { sector: "IT" }, flat: { close: 100, asOf: "2026-12-23", rsiD: 55.001, score: 40 } };
+  assert.deepEqual(compareStock(row, { close: 100.01, asOf: "2026-12-23", timeframes: { daily: { rsi: 55 } }, score: { total: 40 }, instrument: { sector: "IT" } }), []);
+  assert.deepEqual(compareStock(row, { close: 101, asOf: "2026-12-23", instrument: { sector: "IT" } }).map((x) => x.key), ["close"]);
+});
+import { spreads } from "../engine/spreads.js";
+test("spreads use only days both prices exist", () => {
+  const time = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+  const s = spreads({ RBUSD: { time, close: time.map(() => 2) }, CLUSD: { time, close: time.map(() => 70) } });
+  assert.equal(s.length, 1); assert.equal(s[0].now, 14); assert.equal(s[0].yearAgo, null);
+});
+import { promoterBuys } from "../engine/ideas.js";
+test("promoter buying compares the latest quarter with the one before only", () => {
+  const r = promoterBuys([{ symbol: "A", d: "2026-06-30", promoter: 50 }, { symbol: "A", d: "2026-09-30", promoter: 51 }, { symbol: "B", d: "2025-09-30", promoter: 40 }, { symbol: "B", d: "2026-09-30", promoter: 60 }]);
+  assert.deepEqual(r.map((x) => [x.symbol, x.change]), [["A", 1]]);
+});

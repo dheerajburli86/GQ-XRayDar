@@ -1,4 +1,5 @@
 // Raw materials against the businesses that buy or sell them: commodity moves as a heat grid, and the listed companies linked to each.
+import { spreads } from "../../engine/spreads.js";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -20,9 +21,21 @@ export function RawHeat() {
   const c = data.find((x) => x.k === cur);
   return <div className="stack">
     <div className="card"><HeatGrid title="Change in world price, % (dollars)" signed rows={data.map((x) => ({ label: x.name, cells: x.v.map((v) => ({ v: v == null ? null : Math.round(v * 10) / 10 })) }))} cols={WIN.map(([l]) => l)} max={30} note={`Latest prices to ${data.map((x) => x.asOf).sort().at(-1)}`} /></div>
+    <Spreads />
     <div className="row wrap" style={{ gap: 8 }}><Select label="Commodity" value={cur} onChange={setPick} options={data.map((x) => ({ value: x.k, label: x.name }))} /><Seg value={mkt} onChange={setMkt} options={["India", "United States"].map((v) => ({ value: v, label: v }))} /><Seg value={side} onChange={setSide} options={[{ value: "", label: "All" }, { value: "Buys it", label: "A cost for them" }, { value: "Sells it", label: "They sell it" }]} /></div>
     <div className="note">{c.name} is {c.v[1] == null ? "—" : `${c.v[1] >= 0 ? "up" : "down"} ${Math.abs(c.v[1]).toFixed(1)}%`} in a month. A higher price usually helps the companies that sell it and raises costs for those that buy it.</div>
     <DataTable title={`Companies Linked To ${c.name}`} exportName="raw_material_companies" tableId="rawheat" rows={rows} rowKey={(r) => r.sec.id} pageSize={50} initialSort={{ key: "cap", dir: "desc" }} columns={[{ key: "s", label: "Stock", value: (r) => r.sec.symbol, render: (r) => <StockLink sec={r.sec} /> }, { key: "n", label: "Company", value: (r) => r.sec.name }, { key: "side", label: "Link", value: (r) => r.side }, { key: "sub", label: "Business", value: (r) => r.sec.subIndustry || "" },
       { key: "cap", label: "Market cap", num: true, value: (r) => r.sec.capUsdNow || r.sec.capUsd || 0, render: (r) => (mkt === "India" ? (r.sec.capLocal ? `₹${Math.round(r.sec.capLocal / 1e7).toLocaleString("en-IN")} Cr` : "—") : r.sec.capUsd ? `$${(r.sec.capUsd / 1e9).toFixed(1)}B` : "—") }, { key: "m", label: "Share price, 1 month", num: true, value: (r) => r.flat?.ret1M ?? null, render: (r) => <Pct v={r.flat?.ret1M} /> }, { key: "w", label: "Why", w: 260, value: (r) => r.why, render: (r) => <span style={{ whiteSpace: "normal" }}>{r.why}</span> }]} />
     <p className="legend-note">The link comes from the kind of business, not from each company&apos;s accounts. Contracts and hedges can protect a company from a price change.</p></div>;
+}
+
+/** Margins and ratios between the commodity prices (engine/spreads.js). */
+function Spreads() {
+  const d = useData();
+  const { data } = useAsync(async () => spreads(Object.fromEntries(await Promise.all(["RBUSD", "HOUSD", "CLUSD", "BZUSD", "GCUSD", "SIUSD", "HGUSD", "ALIUSD"].map(async (k) => [k, await loadInstrument(d.api, { kind: "x", key: k }, d).catch(() => null)])))), []);
+  if (!data?.length) return null;
+  const f = (v) => (v == null ? "—" : v.toFixed(1));
+  return <div className="card"><h4 style={{ margin: "0 0 4px" }}>Spreads And Ratios</h4><div className="tbl-wrap"><table className="tbl"><thead><tr><th>What</th><th className="num">Now</th><th className="num">A Month Ago</th><th className="num">A Year Ago</th><th>Matters To</th></tr></thead>
+    <tbody>{data.map((s) => <tr key={s.key}><td>{s.name}</td><td className="num">{f(s.now)}</td><td className="num">{f(s.monthAgo)}</td><td className="num">{f(s.yearAgo)}</td><td>{s.who}</td></tr>)}</tbody></table></div>
+    <div className="small muted">World futures prices in dollars, a rough guide to a margin. A company&apos;s own margin also depends on taxes, contracts and costs.</div></div>;
 }

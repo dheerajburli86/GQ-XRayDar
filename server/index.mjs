@@ -54,6 +54,7 @@ import { createTts } from "./lib/tts.mjs";
 import { capGapReason } from "../engine/capGaps.js";
 import { buildFinancials } from "../engine/prowessFinancials.js";
 import { createBusinessText } from "./lib/businessText.mjs";
+import { createAgreement } from "./lib/agreement.mjs";
 import { createScoreHistory } from "./lib/scoreHistory.mjs";
 import { createComments } from "./lib/comments.mjs";
 import { createExtBots } from "./lib/extBots.mjs";
@@ -613,6 +614,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     if (!file) return { files: (await pool.query("select file, count(*)::int n, max(fetched_at)::date::text at from niftyindices_constituents group by 1 order by 1")).rows };
     return { rows: (await pool.query("select symbol, isin, company, industry from niftyindices_constituents where file = $1 order by company", [file])).rows };
   });
+  const agreement = createAgreement({ data, analysis, log });
+  r.get("/api/admin/agreement", async (req, _p, url) => { const u = await auth.web(req); if (!u.isAdmin) throw new HttpError(403, "admins only"); return url.searchParams.get("run") === "1" || !agreement.last() ? agreement.run() : agreement.last(); });
   const business = createBusinessText({ pool, log }), comments = createComments({ pool, community });
   r.post("/api/business-search", async (req) => { await auth.any(req); const b = await readJson(req, 5_000), words = (Array.isArray(b.words) ? b.words : [b.q]).map((x) => String(x || "").slice(0, 120)).filter(Boolean); if (!words.length) return { rows: [], searched: 0 }; return business.search(words, { market: ["India", "US"].includes(b.market) ? b.market : "", limit: Math.min(200, +b.limit || 60) }); });
   r.get("/api/comments", async (req, _, url) => comments.list(await auth.web(req), q(url, "topic", "")));
@@ -1269,6 +1272,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     timers.push(setInterval(guard("interviews", () => interviews.tick()), 10 * 60_000)); // a filed call shows within about ten minutes
     timers.push(setInterval(guard("score-history", () => scoreHistory.tick()), 3600_000));
     setTimeout(guard("score-history", () => scoreHistory.tick()), 200_000);
+    timers.push(setInterval(guard("agreement", () => agreement.run()), 24 * 3600_000));
+    setTimeout(guard("agreement", () => agreement.run()), 330_000);
     timers.push(setInterval(guard("orders", () => orders.tick()), 5 * 60_000));
     setTimeout(guard("interviews", () => interviews.tick()), 180_000);
     timers.push(setInterval(guard("news", () => news.ensureEdition()), 5 * 60_000));
