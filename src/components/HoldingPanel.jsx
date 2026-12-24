@@ -28,7 +28,7 @@ export function HoldingButtons({ sec, onOpen }) {
   );
 }
 
-const big = (v) => (v == null ? "—" : Math.abs(v) >= 1e7 ? (v / 1e7).toLocaleString("en-US", { maximumFractionDigits: 1 }) + " Cr" : Math.abs(v) >= 1e6 ? (v / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 }) + " M" : fmtNum(v, Math.abs(v) < 100 ? 2 : 0));
+const big = (v, cr = true) => (v == null ? "—" : !cr && Math.abs(v) >= 1e9 ? (v / 1e9).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " B" : cr && Math.abs(v) >= 1e7 ? (v / 1e7).toLocaleString("en-US", { maximumFractionDigits: 1 }) + " Cr" : Math.abs(v) >= 1e6 ? (v / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 }) + " M" : fmtNum(v, Math.abs(v) < 100 ? 2 : 0));
 const x = (v) => (v == null ? "—" : `${fmtNum(v, 1)}×`);
 const p1 = (v) => (v == null ? "—" : `${fmtNum(v, 1)}%`);
 
@@ -72,7 +72,7 @@ function Financials({ f }) {
         <span className="small muted">{t.currency || ""} · reported figures{f.updated_at ? ` · stored ${String(f.updated_at).slice(0, 10)}` : ""}</span></div>
       {!t.lines.length ? <div className="note">Nothing stored for this statement and period.</div> : (
         <div className="scroll-x"><table className="tbl"><thead><tr><th></th>{t.ttm && <th className="num" title={`The last four quarters added up, to ${t.ttm}`}>TTM</th>}{t.periods.map((p) => <th key={p} className="num">{p}</th>)}</tr></thead>
-          <tbody>{t.lines.map((l) => <tr key={l.key}><td>{l.label}</td>{t.ttm && <td className="num"><b>{l.ttm == null ? "—" : l.key.startsWith("eps") ? fmtNum(l.ttm) : big(l.ttm)}</b></td>}{l.values.map((v, i) => <td key={i} className="num">{l.key.startsWith("eps") ? fmtNum(v) : big(v)}</td>)}</tr>)}</tbody></table></div>)}
+          <tbody>{t.lines.map((l) => <tr key={l.key}><td>{l.label}</td>{t.ttm && <td className="num"><b>{l.ttm == null ? "—" : l.key.startsWith("eps") ? fmtNum(l.ttm) : big(l.ttm, t.currency === "INR")}</b></td>}{l.values.map((v, i) => <td key={i} className="num">{l.key.startsWith("eps") ? fmtNum(v) : big(v, t.currency === "INR")}</td>)}</tr>)}</tbody></table></div>)}
     </div>
   );
 }

@@ -51,6 +51,7 @@ test("strike scans: rows, previous open interest, ranking", () => {
   const ch = { underlying: "ABC", kind: "stock", spot: 100, lot: 50, expiries: [{ expiry: "2026-12-29", dte: 5, rows: [{ strike: 100, ce: leg(), pe: leg({ chgOi: -50, close: 2, px: 2 }) }, { strike: 120, ce: leg({ chgOi: 200 }), pe: { oi: 0, vol: 0 } }] }] };
   const r = strikeRows(ch); assert.equal(r.length, 3); const c = r[0]; assert.equal(c.oiChgPct, 0.5); assert.equal(c.volOi, 10); assert.equal(c.value, 2000 * 50 * 10); assert.equal(c.pxChg, 1.5);
   assert.deepEqual(runStrikeScan(r, "oiadd").map((x) => x.strike), [120, 100]); assert.equal(runStrikeScan(r, "oicut")[0].type, "Put"); assert.equal(runStrikeScan(r, "pxdown").length, 1); assert.equal(runStrikeScan(r, "far")[0].strike, 120); assert.equal(runStrikeScan(r, "oiadd", { type: "Put" }).length, 0);
+  const split = strikeRows({ ...ch, expiries: [{ expiry: "x", dte: 5, rows: Array.from({ length: 12 }, (_, i) => ({ strike: 90 + i, ce: leg({ oi: 100, chgOi: 100 }) })) }] }); assert.ok(split.every((x) => x.adjusted && x.chgOi == null)); assert.equal(runStrikeScan(split, "oiadd").length, 0);
   for (const s of STRIKE_SCANS) assert.ok(Array.isArray(runStrikeScan(r, s.key)));
 });
 

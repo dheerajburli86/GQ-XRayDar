@@ -10,6 +10,9 @@ export function strikeRows(chain, maxExpiries = 2) {
     out.push({ id: `${chain.underlying}|${ex.expiry}|${r.strike}|${k}`, und: chain.underlying, kind: chain.kind, expiry: ex.expiry, dte: ex.dte, strike: r.strike, type: k === "ce" ? "Call" : "Put", spot: chain.spot, px: l.px ?? null, pxChg: l.prevClose > 0 && l.vol > 0 && l.close > 0 ? l.close / l.prevClose - 1 : null,
       oi: l.oi, chgOi: l.chgOi ?? null, oiChgPct: prev > 0 && l.chgOi != null ? l.chgOi / prev : null, vol: l.vol || 0, volOi: prev > 0 ? (l.vol || 0) / prev : null, iv: l.iv ?? null, delta: l.g?.delta ?? null, dist, otm: dist == null ? null : k === "ce" ? dist > 0 : dist < 0, value: l.vol > 0 && l.px > 0 ? l.vol * chain.lot * l.px : 0 });
   }
+  // after a split or bonus every contract is renumbered: nothing was open "yesterday", so change figures mean nothing that day
+  const held = out.filter((r) => r.oi > 0), fresh = held.filter((r) => r.chgOi != null && r.oi - r.chgOi <= 0).length;
+  if (held.length >= 10 && fresh / held.length > 0.9) for (const r of out) { r.adjusted = true; r.chgOi = r.oiChgPct = r.pxChg = r.volOi = null; }
   return out;
 }
 const live = (r) => r.vol >= 100 && r.px >= 0.5;

@@ -167,6 +167,7 @@ function Strikes() {
   const [k, setK] = useState("oiadd"), [type, setType] = useState(""), [kind, setKind] = useState("stock"), [und, setUnd] = useState("");
   const hits = useMemo(() => (data ? runStrikeScan(data.rows, k, { type, kind, und }) : []), [data, k, type, kind, und]);
   const unds = useMemo(() => [...new Set((data?.rows || []).map((r) => r.und))].sort(), [data]);
+  const adj = useMemo(() => [...new Set((data?.rows || []).filter((r) => r.adjusted).map((r) => r.und))], [data]);
   if (error) return <Empty>The option chains could not be loaded. Please try again.</Empty>;
   if (loading || !data) return <Loading what="option chains" />;
   const s = STRIKE_SCANS.find((x) => x.key === k);
@@ -174,7 +175,7 @@ function Strikes() {
     <div className="card stack">
       <div className="row wrap" style={{ gap: 6 }}>{STRIKE_SCANS.map((x) => <button key={x.key} className={`btn sm ${x.key === k ? "primary" : ""}`} onClick={() => setK(x.key)}>{x.name}</button>)}</div>
       <div className="row wrap" style={{ gap: 12 }}><Seg value={kind} onChange={setKind} options={[{ value: "stock", label: "Stocks" }, { value: "index", label: "Indices" }, { value: "", label: "Both" }]} /><Seg value={type} onChange={setType} options={[{ value: "", label: "Calls and puts" }, { value: "Call", label: "Calls" }, { value: "Put", label: "Puts" }]} /><Select label="Underlying" value={und} allowEmpty="All" options={unds} onChange={(v) => setUnd(v || "")} /></div>
-      <p className="small muted" style={{ margin: 0 }}>{s.why} {hits.length.toLocaleString("en-IN")} contracts, session of {data.date}, the two nearest expiries of {data.n} underlyings.</p>
+      <p className="small muted" style={{ margin: 0 }}>{s.why} {adj.length > 0 && `${adj.join(", ")}: all contracts were new that day, as happens after a split or bonus, so no change figures. `}{hits.length.toLocaleString("en-IN")} contracts, session of {data.date}, the two nearest expiries of {data.n} underlyings.</p>
       <DataTable key={k} title={s.name} tableId="strike-scan" exportName={`strike_scan_${k}`} rows={hits.slice(0, 1000)} pageSize={50} columns={[
         { key: "und", label: "Underlying", value: (r) => r.und, render: (r) => <a href={href("dchain", { und: r.und })}>{r.und}</a> }, { key: "x", label: "Expiry", value: (r) => r.expiry }, { key: "k", label: "Strike", num: true, value: (r) => r.strike }, { key: "t", label: "Type", value: (r) => r.type, render: (r) => <Badge>{r.type}</Badge> },
         { key: "d", label: "Away from price", num: true, value: (r) => r.dist, render: (r) => fp(r.dist) }, { key: "p", label: "Premium", num: true, value: (r) => r.px, render: (r) => (r.px == null ? "—" : r.px.toFixed(2)) }, { key: "pc", label: "Premium change", num: true, value: (r) => r.pxChg, render: (r) => (r.pxChg == null ? "—" : fp(r.pxChg)) },

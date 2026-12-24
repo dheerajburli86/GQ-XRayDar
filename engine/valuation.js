@@ -74,6 +74,6 @@ export function statementTable(f, kind, period = "annual", n = 5) {
   const rows = (kind === "balance" ? realBalances(src) : kind === "cash" ? realCashFlows(src) : desc(src)).slice(0, n); // periods without a statement are left out, not shown as 0
   const lines = LINES[kind].map(([k, label]) => ({ key: k, label, values: rows.map((p) => num(p[k])) })).filter((l) => l.values.some((v) => v != null));
   // the last four quarters added up, beside the years (sales, profit, cash flow; a balance sheet is a moment, not a period)
-  if (period === "annual" && kind !== "balance") { const q = kind === "cash" ? fourCashQuarters(f) : desc(f?.[`${key}_q`]); if (q?.length >= 4 && q[0].date > (rows[0]?.date || "")) { for (const l of lines) l.ttm = sum4(q, l.key); if (lines.some((l) => l.ttm != null)) return { periods: rows.map((p) => p.date), ttm: q[0].date, currency: f?.reported_currency || rows[0]?.reportedCurrency || null, lines }; } }
+  if (period === "annual" && kind !== "balance") { const q = kind === "cash" ? fourCashQuarters(f) : desc(f?.[`${key}_q`]); if (q?.length >= 4 && q[0].date >= (rows[0]?.date || "")) { for (const l of lines) l.ttm = sum4(q, l.key); if (lines.some((l) => l.ttm != null)) return { periods: rows.map((p) => p.date), ttm: q[0].date, currency: f?.reported_currency || rows[0]?.reportedCurrency || null, lines }; } }
   return { periods: rows.map((p) => p.date), currency: f?.reported_currency || rows[0]?.reportedCurrency || null, lines };
 }
