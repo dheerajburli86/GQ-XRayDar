@@ -16,13 +16,13 @@ test("every step has a target, a title and words, and a known action", () => {
     assert.ok(t.steps.length >= 1, k);
     for (const s of t.steps) {
       assert.ok(s.target && s.title && s.body, `${k}: ${JSON.stringify(s)}`);
-      assert.ok(s.act == null || s.act === "click" || s.act.startsWith("type "), `${k}: ${s.act}`);
+      assert.ok(s.act == null || ["click", "toggle", "pick", "try", "sort", "zoom", "choose", "point"].includes(s.act) || s.act.startsWith("type "), `${k}: ${s.act}`);
     }
   }
 });
 
 test("a demonstration never presses something that saves, deletes, sends, buys or generates", () => {
-  for (const [k, t] of Object.entries(TOURS)) for (const s of t.steps) if (s.act === "click") assert.ok(!/btn:.*(save|delete|remove|send|buy|sell|generate|create|new|clear|place|reset|import|post|link)/i.test(s.target), `${k}: ${s.target}`);
+  for (const [k, t] of Object.entries(TOURS)) for (const s of t.steps) if (s.act && s.act !== "point") assert.ok(!/btn:.*(save|delete|remove|send|buy|sell|generate|create|new|clear|place|reset|import|post|link)/i.test(s.target), `${k}: ${s.target}`);
 });
 
 test("the words never give advice", () => {

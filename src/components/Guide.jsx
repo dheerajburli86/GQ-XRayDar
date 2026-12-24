@@ -4,7 +4,7 @@
 //   Show me     a step-by-step demonstration of any page: a pointer moves, presses and types on the real page
 // The words live in lib/guide/tours.js; the page's own ⓘ text opens every demonstration, so nothing is said twice.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { X, ArrowRight, ArrowLeft, CirclePlay, Volume2, VolumeX, MousePointer2, CornerDownLeft, Play, Pause, ListTree } from "lucide-react";
+import { X, ArrowRight, ArrowLeft, CirclePlay, Volume2, VolumeX, MousePointer2, CornerDownLeft, Play, Pause, ListTree, Check } from "lucide-react";
 import { useData } from "../data/store.jsx";
 import { useAccount } from "./Account.jsx";
 import { usePersistent, load, save } from "../lib/storage.js";
@@ -19,15 +19,20 @@ import { helpEntry } from "./HelpLayer.jsx";
 import { openAgent } from "./AgentPanel.jsx";
 import { useExtras, searchInstruments } from "../lib/instruments.js";
 import { GUIDE_PREFS, greeting, firstName, guideTo, startTour } from "../lib/guide/bus.js";
-import { findTarget, typeInto, press } from "../lib/guide/find.js";
+import { findTarget } from "../lib/guide/find.js";
+import { runStep, typeInto, askFor, RISKY } from "../lib/guide/runner.js";
 import { TOURS, tourKeyFor, searchGuide, routeOf } from "../lib/guide/tours.js";
+import { makeExample, clearExample } from "../lib/guide/example.js";
 import { loadInstrument } from "../lib/series.js";
-import { useLiveQuotes } from "../lib/live.js";
+import { api } from "../lib/server.js";
 import { fmtNum, fmtPct } from "../lib/format.js";
 import { speak, stopSpeaking } from "../lib/voice.js";
 import { marketClock } from "../lib/guide/clock.js";
 import "./guide.css";
 
+// The line beside the name on the opening page. The owner will give the words; blank until then.
+const ONE_LINER = "";
+const plainLink = typeof window !== "undefined" && !window.__gqDeepLink;
 const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const usable = (k, isAdmin) => !isHidden(k.split("?")[0]) && !isHidden(k) && !MENU_MINIMISED.has(k) && !NOT_IN_MENU.has(k) && (!ADMIN_ONLY.has(k) || isAdmin);
@@ -44,7 +49,8 @@ export function GuideLayer({ route }) {
   const acct = useAccount();
   const [prefs0, setPrefs] = usePersistent("guide.prefs", GUIDE_PREFS);
   const prefs = useMemo(() => ({ ...GUIDE_PREFS, ...(prefs0 || {}) }), [prefs0]);
-  const [open, setOpen] = useState(null);   // {q, hello} the welcome screen
+  // the welcome screen, {q, hello}. The plain link always opens on it, before any data has arrived (owner, 24 Dec 2026)
+  const [open, setOpen] = useState(() => (plainLink && { ...GUIDE_PREFS, ...(load("guide.prefs", {}) || {}) }.welcome === "full" ? { q: "", hello: true } : null));
   const [card, setCard] = useState(false);  // the small welcome card
   const [tour, setTour] = useState(null);   // {key, i, only}
   const [here, setHere] = useState(null);   // after "take me there": {key}
@@ -58,7 +64,7 @@ export function GuideLayer({ route }) {
       sessionStorage.setItem("gq.welcomed", "1");
     } catch { return; }
     if (prefs.welcome === "off") return;
-    if (prefs.welcome === "full" && !window.__gqDeepLink) setOpen({ q: "", hello: true }); else setCard(true);
+    if (prefs.welcome !== "full" || !plainLink) setCard(true);
   }, [ready, acct.serverOn, acct.me, acct.meError, prefs.welcome]);
 
   useEffect(() => {
@@ -79,9 +85,10 @@ export function GuideLayer({ route }) {
     const x = () => setOpen(null); window.addEventListener("gqta-guide-close", x); window.addEventListener("gqta-guide-open", o); window.addEventListener("gqta-tour", t); window.addEventListener("gqta-guide-to", g); window.addEventListener("keydown", k);
     return () => { window.removeEventListener("gqta-guide-close", x); window.removeEventListener("gqta-guide-open", o); window.removeEventListener("gqta-tour", t); window.removeEventListener("gqta-guide-to", g); window.removeEventListener("keydown", k); };
   }, [d]);
+  useEffect(() => { if (ready) clearExample(); }, [ready]); // left over from a page that was closed in the middle of a demonstration
   useEffect(() => { if (!here) return undefined; const t = setTimeout(() => setHere(null), 9000); return () => clearTimeout(t); }, [here]);
 
-  if (!ready) return null;
+  if (!ready) return open ? <Welcome d={d} acct={acct} route={route} hello={open.hello} q0={open.q} onClose={() => setOpen(null)} /> : null;
   const label = here ? labelOf(here.key) : "";
   return (
     <>
@@ -138,7 +145,7 @@ function Welcome({ d, acct, route, hello, q0, onClose }) {
   const [q, setQ] = useState(q0 || "");
   const [hi, setHi] = useState(0);
   const input = useRef(null), root = useRef(null);
-  const extras = useExtras(d.api);
+  const extras = useExtras(q ? d.api : null);
   const isAdmin = !!acct.me?.isAdmin;
   const sections = useMemo(() => applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings" && g !== "Admin"), prefs, {}).flatMap(([, items]) => items)
     .map(([k, , l, kids]) => ({ k, l, kids: (kids || []).filter(([c]) => usable(c, isAdmin)).map(([c, , cl]) => ({ k: c, l: cl })) })).filter((s) => s.k !== "home" && (s.kids.length || usable(s.k, isAdmin)))
@@ -154,7 +161,7 @@ function Welcome({ d, acct, route, hello, q0, onClose }) {
     const s = q.trim();
     if (!s) return [];
     const pages = searchGuide(s, (k) => !usable(k, isAdmin), glocomHidden()).slice(0, 7);
-    const st = searchInstruments(d, extras, s, "All", { limit: 5 }).filter((r) => r.kind === "sec").slice(0, 4).map((r) => ({ stock: true, id: r.id, label: r.label, sub: r.sub || "Stock page" }));
+    const st = !d.secs ? [] : searchInstruments(d, extras, s, "All", { limit: 5 }).filter((r) => r.kind === "sec").slice(0, 4).map((r) => ({ stock: true, id: r.id, label: r.label, sub: r.sub || "Stock page" }));
     const exact = st.find((r) => r.label.split(" · ")[0].toLowerCase() === s.toLowerCase());
     return exact ? [exact, ...pages, ...st.filter((x) => x !== exact)] : [...pages, ...st];
   }, [q, d, extras, isAdmin]);
@@ -171,17 +178,18 @@ function Welcome({ d, acct, route, hello, q0, onClose }) {
   return (
     <div className="g-welcome" role="dialog" aria-modal="true" aria-label="Welcome" ref={root} data-nohelp data-notitle>
       <div className="g-top">
-        <span className="g-brand"><Ray size={30} /> GQ XRayDar</span>
+        <span className="g-brand"><Ray size={34} spin /> GQ XRayDar</span>
         <span className="g-clock">{now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</span>
         <button className="g-skip" onClick={onClose}>{hello ? "Skip to the dashboard" : "Close"} <X size={16} /></button>
       </div>
       <div className="g-main">
         <div className="g-hello">
-          <h1>{hello ? <>{greeting(now)}{name ? <>,<br />{name}.</> : "."}</> : "Where to?"}</h1>
-          <p>{hello ? "What do you want to work on?" : "Pick a section, or type what you need. I'll take you there or show you how it works."}</p>
+          <h1>GQ XRayDar-</h1>
+          {ONE_LINER && <p>{ONE_LINER}</p>}
           <Plate d={d} />
         </div>
         <div className="g-ask">
+          <h2 className="g-where">{hello ? `${greeting(now)}${name ? `, ${name}` : ""}. Where to?` : "Where to?"}</h2>
           <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a section, a feature or a stock" aria-label="What do you want to work on?"
             onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setHi((x) => Math.min(hits.length, x + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHi((x) => Math.max(0, x - 1)); } else if (e.key === "Enter" && q.trim()) { e.preventDefault(); if (hits[hi]) go(hits[hi]); else ask(); } }} />
           <CornerDownLeft size={20} aria-hidden />
@@ -220,174 +228,244 @@ function Welcome({ d, acct, route, hello, q0, onClose }) {
   );
 }
 
-/** The market as an X-ray plate: a year of closes as hairlines, a beam passing over them. */
+/** The main indices of India and the US, one after another: a year of closes as an X-ray plate, the beam passing over it. */
+const SLIDE_MS = 6000, SLIDES = "gq.homeIndices"; // the last answer is kept, so the first slide is there at once next time
+function useHomeIndices(d) {
+  const [list, setList] = useState(() => { try { return JSON.parse(localStorage.getItem(SLIDES)) || []; } catch { return []; } });
+  const acct = useAccount(), ok = acct.serverOn && !!acct.session;
+  useEffect(() => {
+    if (!ok) return undefined;
+    let on = true;
+    const get = () => { if (!document.hidden) api("GET", "/api/home/indices").then((r) => { if (!on || !r?.indices?.length) return; setList(r.indices); try { localStorage.setItem(SLIDES, JSON.stringify(r.indices)); } catch { /* full */ } }).catch(() => {}); };
+    get(); const t = setInterval(get, 30000);
+    return () => { on = false; clearInterval(t); };
+  }, [ok]);
+  // no server (the demo): the indices the app has loaded itself
+  useEffect(() => {
+    if (acct.serverOn || !d.secs) return undefined;
+    let on = true;
+    const own = d.secs.filter((x) => x.assetClass === "Index" && !String(x.id).startsWith("h:")).slice(0, 6);
+    Promise.all(own.map((x) => loadInstrument(d.api, { kind: "sec", id: x.id }, d).then((y) => ({ id: x.id, name: x.name, market: x.country, closes: (y?.close || []).filter((v) => v > 0).slice(-250) })).catch(() => null))).then((r) => { if (on) setList(r.filter((x) => x?.closes.length > 30)); });
+    return () => { on = false; };
+  }, [acct.serverOn, d]);
+  return list;
+}
 function Plate({ d }) {
-  const sec = useMemo(() => { const us = d.settings.market === "US"; const list = us ? ["^GSPC", "I:SPX"] : ["NIFTY 50"]; return d.secs.find((s) => s.assetClass === "Index" && list.includes(s.symbol)) || d.secs.find((s) => s.assetClass === "Index" && !String(s.id).startsWith("h:")) || null; }, [d.secs, d.settings.market]);
-  const [c, setC] = useState(null);
-  useEffect(() => { let on = true; if (sec) loadInstrument(d.api, { kind: "sec", id: sec.id }, d).then((x) => { if (on) setC((x?.close || []).filter((v) => v > 0).slice(-250)); }).catch(() => {}); return () => { on = false; }; }, [sec, d]);
-  const live = useLiveQuotes(sec ? [sec.id] : []).quotes[sec?.id];
-  if (!sec || !c || c.length < 30) return null;
+  const list = useHomeIndices(d);
+  const [n, setN] = useState(0);
+  const [hold, setHold] = useState(false);
+  useEffect(() => { if (hold || list.length < 2) return undefined; const t = setTimeout(() => setN((x) => x + 1), SLIDE_MS); return () => clearTimeout(t); }, [n, hold, list.length]);
+  if (!list.length) return null;
+  const at = ((n % list.length) + list.length) % list.length, x = list[at], c = x.closes;
   const lo = Math.min(...c), hi = Math.max(...c), y = (v) => 8 + (1 - (v - lo) / (hi - lo || 1)) * 74;
-  const px = live?.price ?? c.at(-1), ch = live?.changePct ?? (c.at(-1) / c.at(-2) - 1) * 100, yr = (px / c[0] - 1) * 100;
+  const px = x.live?.price ?? c.at(-1), ch = x.live?.changePct ?? (c.at(-1) / c.at(-2) - 1) * 100, yr = (px / c[0] - 1) * 100;
   return (
-    <a className="g-plate" href={`#/stock/${sec.id}`} onClick={() => window.dispatchEvent(new Event("gqta-guide-close"))} title={`${sec.name}: the last year of closes`}>
-      <svg viewBox={`0 0 ${c.length} 100`} preserveAspectRatio="none" aria-hidden>{c.map((v, i) => <line key={i} x1={i + 0.5} x2={i + 0.5} y1={y(v)} y2={100} style={{ opacity: 0.1 + 0.5 * ((v - lo) / (hi - lo || 1)) }} />)}<polyline points={c.map((v, i) => `${i + 0.5},${y(v)}`).join(" ")} /></svg>
-      <span className="g-plate-t"><b>{sec.name.replace(/ \([A-Z]{3}\)$/, "")}</b><b className="g-plate-px">{fmtNum(px, 0)}</b><span className={ch >= 0 ? "up" : "dn"}>{fmtPct(ch, 2)} today</span><span className="g-sub" style={{ margin: 0 }}>{fmtPct(yr, 1)} in a year</span></span>
-    </a>
+    <div className="g-plate" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)} role="region" aria-roledescription="slideshow" aria-label="Main indices of India and the US">
+      <a key={x.id} className="g-plate-a" href={`#/stock/${x.id}`} onClick={() => window.dispatchEvent(new Event("gqta-guide-close"))} title={`${x.name}: the last year of closes. Click to open it.`}>
+        <svg viewBox={`0 0 ${c.length} 100`} preserveAspectRatio="none" aria-hidden>{c.map((v, i) => <line key={i} x1={i + 0.5} x2={i + 0.5} y1={y(v)} y2={100} style={{ opacity: 0.1 + 0.5 * ((v - lo) / (hi - lo || 1)) }} />)}<polyline points={c.map((v, i) => `${i + 0.5},${y(v)}`).join(" ")} /></svg>
+        <span className="g-plate-t"><b>{x.name}</b><b className="g-plate-px">{fmtNum(px, px < 100 ? 2 : 0)}</b><span className={ch >= 0 ? "up" : "dn"}>{fmtPct(ch, 2)} {x.live ? "today" : "last session"}</span><span className="g-sub" style={{ margin: 0 }}>{fmtPct(yr, 1)} in a year</span></span>
+      </a>
+      {list.length > 1 && <div className="g-dots"><button onClick={() => setN(at - 1)} aria-label="Previous index"><ArrowLeft size={14} /></button>{list.map((z, i) => <button key={z.id} className={`g-dot ${i === at ? "on" : ""}`} onClick={() => setN(i)} aria-label={z.name} title={z.name}><i /></button>)}<button onClick={() => setN(at + 1)} aria-label="Next index"><ArrowRight size={14} /></button></div>}
+    </div>
   );
 }
 
 /* ------------------------------------------------ demonstration ------------------------------------------------ */
-const secsFor = (t) => Math.max(4200, 1600 + t.length * 52);
+// Two ways to go through a page (owner, 24 Dec 2026):
+//   Do it with me   Ray uses each control, puts it back, and then it is the person's turn. Next stays shut until it is done.
+//   Watch           Ray goes through everything by himself, one after another, the controls inside every tab included.
+const secsFor = (t) => Math.max(2600, 900 + t.length * 34);
+const clean = (t) => String(t || "").replace(/ⓘ/g, "").replace(/\s+/g, " ").trim();
+const FRAME = "^.hm-host";
 
-/** Everything on the screen that has an explainer, as steps: "Explain everything here". */
-function stepsFromScreen() {
-  const out = [], seen = new Set(), H = innerHeight;
-  for (const el of document.querySelectorAll(".content .tabs button, .content .page-head h1, .content h2, .content h3, .content .kpi .l, .content .lbl-ctl, .content .seg button.on, .content th[data-help]")) {
-    const id = el.dataset.help; if (!id || id.startsWith("page:") || id.startsWith("fb:") || seen.has(id) || !el.offsetParent) continue;
-    const e = helpEntry(id, el.dataset.helpLabel); if (!e) continue;
-    seen.add(id); out.push({ el, title: e.title, body: `${e.what} ${e.how || ""}`.trim(), y: el.getBoundingClientRect().top });
-    if (out.length >= 40) break;
+/** Every control on the screen that the script has not covered yet, as steps. `seen` remembers what has been taken. */
+function controlsHere(seen, script, max = 40) {
+  const out = [], root = document.querySelector(".content");
+  const told = (script || []).flatMap((x) => (x.target || "").split("||")).map((t) => /^\s*(tab|btn|lab|in|seg|opt):(.+)$/.exec(t)?.[2].trim().toLowerCase()).filter(Boolean);
+  if (!root) return out;
+  const css = ".tabs button, .seg, .scanner-tabs, .layout-toggle, label.lbl-ctl, label.chk, input[type=search], input[type=text], input:not([type]), .tbl-wrap, .tvwrap, .btn";
+  for (const el of root.querySelectorAll(css)) {
+    if (out.length >= max) break;
+    if (el.closest(".backbar, .g-tour, .dropdown, [hidden]") || el.disabled) continue;
+    const r = el.getBoundingClientRect(); if (r.width < 8 || r.height < 8) continue;
+    const isTab = el.matches(".tabs button"), inSeg = !el.matches(".seg") && el.closest(".seg, .scanner-tabs, .layout-toggle");
+    if (inSeg || (el.matches("input") && el.closest("label.lbl-ctl, label.chk")) || el.closest("td")) continue;
+    const label = clean(el.matches("input") ? el.placeholder : el.matches(".seg, .scanner-tabs, .layout-toggle") ? [...el.querySelectorAll("button")].map((b) => clean(b.innerText)).filter(Boolean).slice(0, 4).join(", ") : el.matches(".tbl-wrap") ? el.querySelector(".tbl-title, h3")?.innerText || "The table" : el.matches(".tvwrap") ? "The chart" : el.matches("label") ? clean(el.innerText).split("\n")[0].slice(0, 46) : el.innerText).slice(0, 60);
+    if (!label || !/[\p{L}\p{N}]/u.test(label)) continue;
+    const id = `${isTab ? "tab" : el.tagName}:${label.toLowerCase()}`;
+    if (seen.has(id)) continue; seen.add(id);
+    if (label.toLowerCase().split(", ").some((l) => told.some((t) => l === t || (t.length > 3 && l.startsWith(t))))) continue; // the script has done this one
+    const hid = el.dataset.help || el.querySelector("[data-help]")?.dataset.help, e = hid && !hid.startsWith("fb:") ? helpEntry(hid, label) : null;
+    const act = isTab ? "click" : el.matches(".btn") ? (RISKY.test(label) || el.tagName === "A" ? "point" : "toggle") : null;
+    out.push({ el, find: isTab ? `tab:${label}` : null, act, title: e?.title || label, body: e ? `${e.what} ${e.how || ""}`.trim() : isTab ? `Opens ${label}.` : el.matches(".tbl-wrap") ? "Press a heading to sort by it. Press it again to turn the order round." : el.matches(".tvwrap") ? "Scroll to zoom, drag to go back in time, move over it to read a day." : el.matches(".seg, .scanner-tabs, .layout-toggle") ? "Pick one. The page changes straight away." : act === "point" ? "This one saves, sends or starts something, so Ray does not press it for you." : "Try it and see what changes.", extra: true });
   }
-  return out.sort((a, b) => Math.round(a.y / (H / 4)) - Math.round(b.y / (H / 4)));
+  return out;
 }
 
 function Player({ d, route, tour, prefs, setPrefs, onClose }) {
   const stock = useMemo(() => demoStock(d), [d]);
   const T = TOURS[tour.key];
   const name = labelOf(tour.key);
-  const [auto, setAuto] = useState(false);
-  const [screen, setScreen] = useState(null);
-  const steps = useMemo(() => {
-    if (screen) return screen;
+  const [seen] = useState(() => new Set());
+  const [mode, setMode] = useState(tour.only ? "do" : null); // null = the first card asks, then "do" or "watch"
+  const [paused, setPaused] = useState(false);
+  const [steps, setSteps] = useState(() => {
     const help = helpEntry(`page:${T?.help || tour.key.split("?")[0]}`) || helpEntry(`page:${tour.key}`);
-    const own = (T?.steps || []).filter((s) => !(glocomHidden() && /GLOCOM|LOCOM/i.test(`${s.title} ${s.body} ${s.target}`)));
-    if (tour.only) return own.length ? own : [{ target: "title", title: name, body: help?.what || "" }];
-    return [{ target: "title || ^.hm-host:not([hidden]) || ^.bb-where", title: name, body: help ? `${help.what} ${help.why}` : WHAT[tour.key] || "", intro: true }, ...own, { target: null, title: "That's the whole page", body: "Try it yourself now, or let me explain every label you can see on the screen.", end: true }];
-  }, [T, tour.key, tour.only, name, screen]);
+    const own = (T?.steps || []).filter((x) => !(glocomHidden() && /GLOCOM|LOCOM/i.test(`${x.title} ${x.body} ${x.target}`)));
+    if (tour.only) return own.length ? own : [{ target: "title", title: name, body: help?.what || "", act: "point" }];
+    return [{ target: `title || ${FRAME}:not([hidden]) || ^.bb-where`, title: name, body: help ? `${help.what} ${help.why}` : WHAT[tour.key] || "", intro: true }, ...own, { end: true }];
+  });
   const [i, setI] = useState(() => Math.max(0, Math.min(tour.i, steps.length - 1)));
   const s = steps[Math.min(i, steps.length - 1)];
-  const fill = (t) => String(t || "").replaceAll("{sym}", stock?.symbol || "RELIANCE").replaceAll("{name}", stock?.name || "the company").replaceAll("{id}", stock?.id || "");
+  const fill = useCallback((t) => String(t || "").replaceAll("{sym}", stock?.symbol || "RELIANCE").replaceAll("{name}", stock?.name || "the company").replaceAll("{id}", stock?.id || ""), [stock]);
   const [box, setBox] = useState(null);     // the lit area
   const [hand, setHand] = useState(null);   // the pointer
   const [tap, setTap] = useState(0);
-  const [miss, setMiss] = useState(false);
-  const [seek, setSeek] = useState(0);      // the page redrew and the lit thing went away: look for it again
-  const elRef = useRef(null), acted = useRef(new Set());
+  const [st, setSt] = useState({ s: "seek" }); // seek, missing, show, you, done + what the thing is
+  const [again, setAgain] = useState(0);
   const [startPage] = useState(() => routeOf(tour.key, stock));
+  const solo = mode === "watch";
+  const text = s.end ? "" : fill(s.body);
 
+  // nothing on the account yet: an example to go through, taken away again at the end (lib/guide/example.js)
+  useEffect(() => { document.body.classList.add("g-touring"); makeExample(tour.key, d); return () => { document.body.classList.remove("g-touring"); clearExample(); }; }, [tour.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // what the demonstration changes on your own charts is put back when it ends
-  const kept = useRef(null);
+  const kept = useRef(null), touched = useRef(false);
   useEffect(() => {
     if (T?.keep && !kept.current) kept.current = T.keep.map((k) => [k, load(k, undefined)]);
-    return () => { if (kept.current && acted.current.size) for (const [k, v] of kept.current) { if (v !== undefined && JSON.stringify(load(k, undefined)) !== JSON.stringify(v)) save(k, v); } };
+    return () => { if (kept.current && touched.current) for (const [k, v] of kept.current) { if (v !== undefined && JSON.stringify(load(k, undefined)) !== JSON.stringify(v)) save(k, v); } };
   }, [T]);
   useEffect(() => { if (!navMatches(startPage, parseHash()) && !tour.only) navigate(startPage); }, [tour.only, startPage]);
 
-  // find, light up, move the pointer, and (in a demonstration) press or type
+  // one step at a time: find it, light it, Ray does it, the person does it (lib/guide/runner.js)
   useEffect(() => {
-    let on = true;
-    setMiss(false);
-    (async () => {
-      let el = s.el?.isConnected ? s.el : null;
-      if (!s.end) for (let k = 0; k < (s.target?.startsWith("title") ? 40 : 22) && on && !el; k++) { el = findTarget(fill(s.target)); if (!el) { const p = steps[i - 1]; if (k === 3 && s.target?.includes(".dropdown") && p?.act?.startsWith("type ")) { const f = findTarget(fill(p.target)); if (f) { f.blur(); typeInto(f, fill(p.act.slice(5))); } } await wait(180); } }
-      if (!on) return;
-      elRef.current = el;
-      if (!el) { setBox(null); setHand(null); setMiss(!s.end && !!s.target && s.target !== "-" && !acted.current.has(i)); return; } // pressed and gone: it did its job
-      const r0 = el.getBoundingClientRect(), H = innerHeight;
-      if (r0.top < 90 || r0.bottom > H - 40) el.scrollIntoView({ block: r0.height > H * 0.6 ? "start" : "center", behavior: calm() ? "auto" : "smooth" });
-      await wait(calm() ? 30 : 380);
-      if (!on || !el.isConnected) return;
-      const r = el.getBoundingClientRect();
-      setHand({ x: r.left + Math.min(r.width * 0.6, r.width - 10, 220), y: r.top + Math.min(r.height * 0.6, 46) });
-      if (!s.act || !prefs.demo || acted.current.has(i)) return;
-      await wait(900);
-      if (!on || !el.isConnected) return;
-      acted.current.add(i); setTap((t) => t + 1);
-      await wait(180);
-      if (s.act === "click") press(el);
-      else if (s.act.startsWith("type ")) { const text = fill(s.act.slice(5)); for (let k = 1; k <= text.length && on; k++) { typeInto(el, text.slice(0, k)); await wait(calm() ? 0 : 70); } }
-    })();
-    return () => { on = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i, s, prefs.demo, seek]);
-
-  // the light follows the thing it is on (scrolling, loading, resizing)
-  useEffect(() => {
-    let raf, last = "";
-    const loop = () => {
-      const el = elRef.current;
-      if (el && el.isConnected && !s.end) { const r = el.getBoundingClientRect(), P = 6, b = [r.left - P, Math.max(r.top - P, 4), Math.min(r.width + 2 * P, innerWidth - 8), Math.min(r.height + 2 * P, innerHeight - 12)].map(Math.round); const k = b.join(); if (k !== last && r.width) { last = k; setBox({ x: b[0], y: b[1], w: b[2], h: b[3] }); } }
-      else if (last) { last = ""; setBox(null); }
-      if (el && !el.isConnected && !s.end) { elRef.current = null; setSeek((n) => n + 1); }
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [s]);
-
-  const lastStep = i >= steps.length - 1;
-  // Next before the pointer has pressed: press first, so the following steps have something to show
-  const next = useCallback(async () => {
-    const at = i, st = steps[at];
-    if (st?.act && prefs.demo && !acted.current.has(at)) {
-      acted.current.add(at);
-      const el = st.el?.isConnected ? st.el : findTarget(fill(st.target));
-      if (el) { setTap((t) => t + 1); if (st.act === "click") press(el); else typeInto(el, fill(st.act.slice(5))); await wait(220); }
+    setSt({ s: "seek" }); setTap(0);
+    if (s.end || s.intro) { // these two have nothing to do: the title is lit, that is all
+      setHand(null); setSt({ s: "done" });
+      if (s.end) { setBox(null); return undefined; }
+      return runStep({ find: () => findTarget(s.target), act: "point", show: false, calm: calm(), onBox: setBox, onHand: () => {}, onState: () => {} });
     }
-    setI(Math.min(steps.length - 1, at + 1));
-  }, [i, steps, prefs.demo]); // eslint-disable-line react-hooks/exhaustive-deps
-  const back = useCallback(() => setI((x) => Math.max(0, x - 1)), []);
-  const close = useCallback(() => { stopSpeaking(); onClose(); }, [onClose]);
-  useEffect(() => { if (s.end) { const done = load("guide.done", {}) || {}; if (!done[tour.key]) save("guide.done", { ...done, [tour.key]: Date.now() }); } }, [s, tour.key]);
-  useEffect(() => {
-    const h = (e) => {
-      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") && !acted.current.has(i);
-      if (e.key === "Escape") { e.stopPropagation(); close(); } else if (!typing && e.key === "ArrowRight") { e.preventDefault(); next(); } else if (!typing && e.key === "ArrowLeft") { e.preventDefault(); back(); }
-    };
-    window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true);
-  }, [next, back, close, i]);
-  // read aloud
-  const text = fill(s.body);
-  useEffect(() => { if (!prefs.voice) return undefined; speak(`${fill(s.title)}. ${text}`, { lang: load("agent.voiceLang", "en-IN") }); return () => stopSpeaking(); }, [i, prefs.voice, text]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!auto || lastStep) { if (lastStep) setAuto(false); return undefined; } const t = setTimeout(next, secsFor(text) + (s.act ? 1200 : 0)); return () => clearTimeout(t); }, [auto, i, lastStep, text, next, s]);
+    if (!mode) return undefined;
+    touched.current = true;
+    const opt = { act: s.act ? fill(s.act) : null, show: prefs.demo !== false || again > 0, solo, calm: calm(), sample: /name|title/i.test(s.target || "") ? "My first one" : stock?.symbol || "RELIANCE" };
+    const on = { onBox: setBox, onHand: (h) => { setHand(h); if (h.tap) setTap((t) => t + 1); }, onState: (x, info) => setSt({ s: x, ...info }) };
+    if (s.target?.startsWith("hm:")) return runInFrame({ ...opt, target: fill(s.target.slice(3)) }, on);
+    const prev = steps[i - 1]; let k = 0;
+    return runStep({ ...opt, ...on, el: s.el, find: () => {
+      const el = findTarget(fill(s.find || s.target));
+      // the list under a search box closes when it loses the keyboard: open it again
+      if (!el && s.target?.includes(".dropdown") && prev?.act?.startsWith("type ") && ++k % 5 === 4) { const f = findTarget(fill(prev.target)); if (f) { f.blur(); typeInto(f, f.value || fill(prev.act.slice(5))); } }
+      return el;
+    } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i, s, mode, again, prefs.demo]);
 
-  const away = !tour.only && !screen && startPage.split("/")[0].split("?")[0] !== route.page && !navMatches(startPage.split("?")[0], { ...route, query: {} }) && !(T?.also || []).includes(route.page);
-  // the card sits where it covers the least of what is lit
+  useEffect(() => { window.__gqStep = { key: tour.key, i, n: steps.length, state: st.s, kind: st.kind, target: s.target, title: s.title, end: !!s.end, intro: !!s.intro, solo }; }, [tour.key, i, steps.length, st, s, solo]); // read by the headless check
+  const go = useCallback((n) => setI(Math.max(0, Math.min(steps.length - 1, n))), [steps.length]);
+  const done = st.s === "done";
+  // a tab was opened: what is inside it comes next (when watching, or after "every other control")
+  const deep = useRef(false);
+  const next = useCallback(() => {
+    if (!s.end && !s.intro && (solo || deep.current) && (s.act === "click" || /^tab:/.test(s.target || "")) && !s.target?.startsWith("hm:")) {
+      const more = controlsHere(seen, T?.steps, solo ? 6 : 10);
+      if (more.length) { setSteps((L) => [...L.slice(0, i + 1), ...more, ...L.slice(i + 1)]); setI(i + 1); return; }
+    }
+    go(i + 1);
+  }, [s, solo, i, go, T, seen]);
+  const rest = () => { deep.current = true; const more = controlsHere(seen, T?.steps); if (!more.length) return false; setSteps((L) => [...L.slice(0, -1), ...more, L.at(-1)]); setI(steps.length - 1); return true; };
+  // done: a moment to see the tick, then on. Watching: long enough to read
+  useEffect(() => {
+    if (s.end || s.intro || paused || st.s === "seek" || st.s === "show" || st.s === "you") return undefined;
+    if (st.s === "missing" && !solo) return undefined;
+    const t = setTimeout(next, solo ? (st.s === "missing" ? 300 : secsFor(text)) : 1150);
+    return () => clearTimeout(t);
+  }, [st.s, s, solo, paused, next, text]);
+  // watching: the scripted part is over, carry on with everything else on the page, once
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!s.end) return undefined;
+    const was = load("guide.done", {}) || {}; if (!was[tour.key]) save("guide.done", { ...was, [tour.key]: Date.now() });
+    const t = setTimeout(() => { if (solo && !deep.current && tour.key !== "heatmap" && rest()) return; setLeft(tour.key === "heatmap" ? 0 : controlsHere(new Set(seen), T?.steps).length); }, 350);
+    return () => clearTimeout(t);
+  }, [s, tour.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const close = useCallback(() => { stopSpeaking(); onClose(); }, [onClose]);
+  useEffect(() => {
+    const h = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true);
+  }, [close]);
+  // read aloud
+  useEffect(() => { if (!prefs.voice || s.end) return undefined; speak(`${fill(s.title)}. ${text}`, { lang: load("agent.voiceLang", "en-IN") }); return () => stopSpeaking(); }, [i, prefs.voice, text]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const away = !tour.only && startPage.split("/")[0].split("?")[0] !== route.page && !navMatches(startPage.split("?")[0], { ...route, query: {} }) && !(T?.also || []).includes(route.page);
+  // the card sits where it covers the least of what is lit; drag it by its top to put it anywhere
   const cardRef = useRef(null);
   const [size, setSize] = useState({ w: 380, h: 230 });
+  const [moved, setMoved] = useState(null);
   useEffect(() => { const e = cardRef.current; if (e) { const r = { w: e.offsetWidth, h: e.offsetHeight }; if (Math.abs(r.w - size.w) > 2 || Math.abs(r.h - size.h) > 2) setSize(r); } }); // eslint-disable-line react-hooks/exhaustive-deps
-  // typing opens a list under the box: keep the card off it
-  const listH = s.act?.startsWith("type ") ? 300 : 0;
-  const pos = useMemo(() => placeCard(box && listH ? { ...box, h: box.h + listH } : box, size), [box, size, listH]);
-  const look = box ? (Math.atan2(box.y + box.h / 2 - (pos.top + 30), box.x + box.w / 2 - (pos.left + 30)) * 180) / Math.PI : 0;
+  const lit = useMemo(() => (box ? { x: Math.round(box.x - 6), y: Math.round(Math.max(box.y - 6, 4)), w: Math.round(Math.min(box.w + 12, innerWidth - 8)), h: Math.round(Math.min(box.h + 12, innerHeight - 12)) } : null), [box]);
+  const listH = s.act?.startsWith("type ") ? 300 : 0; // typing opens a list under the box: keep the card off it
+  const auto = useMemo(() => placeCard(lit && listH ? { ...lit, h: lit.h + listH } : lit, size), [lit, size, listH]);
+  const pos = moved && !auto.phone ? { left: Math.max(4, Math.min(innerWidth - size.w - 4, moved.x)), top: Math.max(4, Math.min(innerHeight - 60, moved.y)) } : auto;
+  const grab = (e) => {
+    if (auto.phone || e.target.closest("button")) return;
+    const r = cardRef.current.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    const mv = (m) => setMoved({ x: m.clientX - dx, y: m.clientY - dy }), up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  };
+  const look = lit ? (Math.atan2(lit.y + lit.h / 2 - (pos.top + 30), lit.x + lit.w / 2 - (pos.left + 30)) * 180) / Math.PI : 0;
+  const start = (m) => { if (tour.key === "heatmap") tellFrame({ type: "gq-open", tab: d.settings.market === "US" ? "us" : "india" }); setMode(m); setPaused(false); setI(1); };
+  const lights = s.intro || (mode && !s.end);
 
   return (
-    <div className="g-tour" data-nohelp data-notitle onMouseDown={(e) => e.preventDefault()}>
-      {box ? <div className="g-light" style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.w, height: box.h }} /> : <div className="g-dark" />}
-      {box && hand && <div className="g-hand" style={{ transform: `translate(${hand.x}px, ${hand.y}px)` }}><svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 3l16 7.2-6.8 2.3L10.6 20z" className="g-hand-p" /></svg>{tap > 0 && <i key={tap} className="g-ripple" />}</div>}
-      <div className="g-card" ref={cardRef} style={pos.phone ? undefined : { left: pos.left, top: pos.top }} role="dialog" aria-live="polite" aria-label={`Demonstration: ${name}`}>
-        <div className="g-card-top"><Ray size={36} talking={prefs.voice} look={look} /><div className="g-card-name">{screen ? `Everything on ${name}` : name}</div><span className="g-count">{Math.min(i + 1, steps.length)} of {steps.length}</span><button className="g-x" onClick={close} aria-label="End the demonstration"><X size={17} /></button></div>
+    <div className="g-tour" data-nohelp data-notitle>
+      {lit && lights ? <div className={`g-light ${st.s === "you" ? "you" : ""} ${done && !s.intro ? "ok" : ""}`} style={{ transform: `translate(${lit.x}px, ${lit.y}px)`, width: lit.w, height: lit.h }} /> : <div className="g-dark" />}
+      {lit && hand && lights && !s.intro && (solo || st.s === "show") && <div className="g-hand" style={{ transform: `translate(${hand.x}px, ${hand.y}px)` }}><svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 3l16 7.2-6.8 2.3L10.6 20z" className="g-hand-p" /></svg>{tap > 0 && <i key={tap} className="g-ripple" />}</div>}
+      <div className="g-card" ref={cardRef} style={auto.phone ? undefined : { left: pos.left, top: pos.top }} role="dialog" aria-live="polite" aria-label={`Demonstration: ${name}`}
+        onMouseDown={(e) => { if (!e.target.closest("button")) e.preventDefault(); }}>
+        <div className="g-card-top" onPointerDown={grab} title="Drag to move this card"><Ray size={36} talking={prefs.voice} look={look} /><div className="g-card-name">{name}</div>{!s.end && <span className="g-count">{Math.min(i + 1, steps.length - (tour.only ? 0 : 1))} of {steps.length - (tour.only ? 0 : 1)}</span>}<button className="g-x" onClick={close} aria-label="End the demonstration"><X size={17} /></button></div>
         <div className="g-bar"><i style={{ width: `${((i + 1) / steps.length) * 100}%` }} /></div>
-        {away ? <><b className="g-title">You've moved to another page</b><p>This demonstration is about {name}.</p><div className="g-btns"><button className="btn" onClick={close}>End</button><button className="btn g-next" onClick={() => navigate(startPage)}>Go back to it</button></div></> : <>
-          <b className="g-title">{fill(s.title)}</b>
-          <p>{text}</p>
-          {miss && <p className="g-miss">{T?.empty || "This part isn't on the screen right now. It shows once the page has something to put in it."}</p>}
-          {s.end ? (
-            <div className="g-btns wrap"><button className="btn" onClick={() => { const list = stepsFromScreen(); if (list.length) { setScreen(list); setI(0); } else close(); }}><ListTree size={15} /> Explain every label</button><button className="btn" onClick={() => { acted.current = new Set(); setI(0); }}>Watch again</button><button className="btn g-next" onClick={close}>Try it myself</button></div>
-          ) : (
+        {away ? <><b className="g-title">You've moved to another page</b><p>This demonstration is about {name}.</p><div className="g-btns"><button className="btn" onClick={close}>End</button><button className="btn g-next" onClick={() => navigate(startPage)}>Go back to it</button></div></>
+          : s.intro ? <><b className="g-title">{s.title}</b><p>{text}</p>
+            <div className="g-btns wrap"><button className="btn g-next" onClick={() => start("do")}><MousePointer2 size={15} /> Do it with me</button><button className="btn" onClick={() => start("watch")}><Play size={15} /> Watch Ray do it all</button></div></>
+          : s.end ? <><b className="g-title">That's {name}</b><p>{left ? `There ${left === 1 ? "is one more control" : `are ${left} more controls`} on the screen now.` : "You have been through everything on it."}</p>
+            <div className="g-btns wrap">{left > 0 && <button className="btn g-next" onClick={() => rest()}><ListTree size={15} /> Carry on with the rest</button>}<button className="btn" onClick={() => { deep.current = false; setSteps((L) => L.filter((x) => !x.extra)); setMode(solo ? "do" : "watch"); setI(1); }}>{solo ? "Now do it with me" : "Watch Ray do it all"}</button><button className={`btn ${left ? "" : "g-next"}`} onClick={close}>Finish</button></div></>
+          : <><b className="g-title">{fill(s.title)}</b><p>{text}</p>
+            {st.s === "missing" ? <p className="g-miss">{T?.empty || "This part isn't on the screen right now. It shows once the page has something to put in it."}</p>
+              : !solo && <p className={`g-turn ${st.s}`} role="status">{done ? <><Check size={16} /> Done</> : st.s === "you" ? <><MousePointer2 size={16} /> Your turn. {askFor(st.kind, st.label, st.kind === "type" && s.act ? fill(s.act.slice(5)) : "", st.part)}</> : st.s === "show" ? "Watch first, then it's your turn." : "One moment."}</p>}
             <div className="g-btns">
-              <button className="btn" onClick={back} disabled={i === 0} aria-label="Previous step"><ArrowLeft size={16} /></button>
-              <button className="btn g-next" onClick={lastStep ? close : next}>{lastStep ? "Done" : "Next"} {!lastStep && <ArrowRight size={16} />}</button>
+              <button className="btn" onClick={() => go(i - 1)} disabled={i <= (tour.only ? 0 : 1)} aria-label="Previous step"><ArrowLeft size={16} /></button>
+              {solo ? <button className="btn g-next" onClick={() => setPaused(!paused)}>{paused ? <><Play size={15} /> Carry on</> : <><Pause size={15} /> Pause</>}</button>
+                : st.s === "missing" ? <button className="btn g-next" onClick={next}>Skip this one <ArrowRight size={16} /></button>
+                : <button className="btn g-next" onClick={next} disabled={!done} title={done ? "" : "Do the step first"}>Next <ArrowRight size={16} /></button>}
+              {!solo && st.s === "you" && <button className="btn" onClick={() => setAgain(again + 1)}>Show me again</button>}
               <span className="grow" />
-              <button className="g-ico" onClick={() => setAuto(!auto)} aria-pressed={auto} title={auto ? "Pause" : "Play all steps by themselves"}>{auto ? <Pause size={16} /> : <Play size={16} />}</button>
               <button className="g-ico" onClick={() => setPrefs({ voice: !prefs.voice })} aria-pressed={prefs.voice} title={prefs.voice ? "Stop reading aloud" : "Read aloud"}>{prefs.voice ? <Volume2 size={16} /> : <VolumeX size={16} />}</button>
-              <button className="g-ico" onClick={() => setPrefs({ demo: !prefs.demo })} aria-pressed={prefs.demo} title={prefs.demo ? "Ray presses the buttons. Click to press them yourself." : "You press the buttons. Click to let Ray do it."}><MousePointer2 size={16} /></button>
-            </div>)}
-        </>}
+              {!solo && <button className="g-ico" onClick={() => { setMode("watch"); setPaused(false); }} title="Let Ray do the rest by himself"><Play size={16} /></button>}
+              {solo && <button className="g-ico" onClick={() => { setMode("do"); setPaused(false); }} title="I'll do it myself"><MousePointer2 size={16} /></button>}
+            </div></>}
       </div>
     </div>
   );
+}
+
+/** A step inside the heatmap, which is a page of its own in a frame: it runs the same runner and tells us where things are. */
+const hmFrame = () => document.querySelector(".hm-host:not([hidden]) iframe");
+const tellFrame = (m) => { const w = hmFrame(); if (w) try { w.contentWindow.postMessage(m, new URL(w.src).origin); } catch { /* not loaded yet */ } };
+function runInFrame(step, { onBox, onHand, onState }) {
+  const id = `${Date.now()}.${Math.random()}`;
+  let heard = false;
+  const at = (b) => { const w = hmFrame(); if (!w || !b) return null; const r = w.getBoundingClientRect(), k = r.width / (w.offsetWidth || r.width); return { ...b, x: r.left + b.x * k, y: r.top + b.y * k, ...(b.w != null ? { w: b.w * k, h: b.h * k } : {}) }; };
+  const h = (e) => {
+    const m = e.data; if (m?.type !== "hm-guide" || m.id !== id || e.source !== hmFrame()?.contentWindow) return;
+    heard = true;
+    if ("box" in m) onBox(at(m.box)); if (m.hand) onHand(at(m.hand)); if (m.state) onState(m.state, m.info || {});
+  };
+  window.addEventListener("message", h);
+  const ask = () => tellFrame({ type: "gq-guide", id, step });
+  ask(); const again = setInterval(() => { if (!heard) ask(); else clearInterval(again); }, 700);
+  const late = setTimeout(() => { if (!heard) onState("missing", {}); }, 15000);
+  return () => { clearInterval(again); clearTimeout(late); window.removeEventListener("message", h); tellFrame({ type: "gq-guide-stop", id }); };
 }
 
 function placeCard(b, { w, h }) {

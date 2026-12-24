@@ -175,6 +175,7 @@ function Features() {
         <Row label="GQ Agent button" help="The ✦ GQ Agent button in the top bar and under Central Command in the left menu."><Seg value={f.agentTab ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, agentTab: v === "on" })} /></Row>
         <Row label="GQ Chat button in the top bar"><Seg value={f.chatButton ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, chatButton: v === "on" })} /></Row>
         <Row label="Download and share buttons" help="PNG / PDF under View in the top bar."><Seg value={f.topTools ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, topTools: v === "on" })} /></Row>
+        <Row label="Resize any section" help="Drag the edge or the corner of a card, table or chart on any page. View in the top bar puts sizes back."><Seg value={f.resize ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={(v) => setF({ ...f, resize: v === "on" })} /></Row>
         <Row label="Back button" help="The big ← Back at the top of every page."><Seg value={f.backBar ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, backBar: v === "on" })} /></Row>
       </div>
     </div>

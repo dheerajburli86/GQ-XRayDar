@@ -1,0 +1,12 @@
+.sz-layer > * { position: fixed; z-index: 700; }
+.sz-x { width: 8px; cursor: col-resize; touch-action: none; } .sz-y { height: 8px; cursor: row-resize; touch-action: none; }
+.sz-x::after, .sz-y::after { content: ""; position: absolute; background: var(--ink); border-radius: 3px; opacity: 0; transition: opacity .12s; }
+.sz-x::after { top: calc(50% - 26px); height: 52px; width: 4px; left: 2px; } .sz-y::after { left: calc(50% - 26px); width: 52px; height: 4px; top: 2px; }
+.sz-x:hover::after, .sz-y:hover::after, .sz-drag .sz-x::after, .sz-drag .sz-y::after { opacity: 1; }
+.sz-xy { width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--muted); cursor: nwse-resize; padding: 0; touch-action: none; } .sz-xy:hover, .sz-drag .sz-xy { color: var(--panel); background: var(--ink); border-color: var(--ink); }
+.sz-menu { width: 206px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 11px; padding: 5px; box-shadow: 0 16px 44px rgba(0, 0, 0, .35); z-index: 710; }
+.sz-menu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border: 0; background: none; color: inherit; border-radius: 7px; text-align: left; cursor: pointer; font-size: calc(13px * var(--fs, 1)); } .sz-menu button:hover { background: var(--hover); }
+.sz-drag { user-select: none; } .sz-drag iframe { pointer-events: none; } .sz-drag.szd-x, .sz-drag.szd-x * { cursor: col-resize !important; } .sz-drag.szd-y, .sz-drag.szd-y * { cursor: row-resize !important; } .sz-drag.szd-xy, .sz-drag.szd-xy * { cursor: nwse-resize !important; }
+.sz-full { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none !important; max-height: none !important; z-index: 1300 !important; margin: 0 !important; border-radius: 0 !important; overflow: auto !important; background: var(--panel) !important; padding: 18px 22px !important; }
+.sz-exit { position: fixed; right: 18px; bottom: 18px; z-index: 1310; display: inline-flex; gap: 7px; align-items: center; background: var(--ink) !important; color: var(--panel) !important; }
+.sz-has-full .content { transform: none !important; }

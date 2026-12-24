@@ -22,6 +22,8 @@ const flagRecovery = (on) => { try { on ? sessionStorage.setItem(RECOVERY_KEY, "
 const flaggedRecovery = () => { try { return sessionStorage.getItem(RECOVERY_KEY) === "1"; } catch { return false; } };
 if (LINK_AT_LOAD.implicit) flagRecovery(true);
 
+const SIGNED_IN_HERE = (() => { try { return !!localStorage.getItem("gqta-auth"); } catch { return false; } })();
+
 export const useAccount = () => useContext(Ctx);
 
 export function AccountProvider({ children }) {
@@ -57,7 +59,9 @@ export function AccountProvider({ children }) {
   const value = { session, me, meError, serverOn: SERVER_ON, refreshMe, signOut, email: session?.user?.email || me?.email || null };
 
   if (LOGIN_REQUIRED) {
-    if (session === undefined) return <div className="loading-screen"><div className="box card">Checking sign-in…</div></div>;
+    // Signed in here before: open straight away while the session is confirmed (a second or less). If it turns out to be over,
+    // the sign-in screen takes over. Nothing private is on the opening page. Never signed in here: a blank moment, no message.
+    if (session === undefined) return SIGNED_IN_HERE && !tokenHash && !recovering ? <Ctx.Provider value={value}>{children}</Ctx.Provider> : null;
     const finishRecovery = () => { flagRecovery(false); setRecovering(false); setTokenHash(null); history.replaceState(null, "", window.location.pathname); };
     // a custom-template link: nothing is used up until the person presses the button (mail scanners only fetch, they never click)
     if (tokenHash && !(session && recovering)) return <ConfirmLink tokenHash={tokenHash} onVerified={() => { flagRecovery(true); setRecovering(true); }} onCancel={finishRecovery} />;

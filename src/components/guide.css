@@ -63,6 +63,13 @@
 .g-ico { background: none; border: 0; color: #8d8d95; cursor: pointer; padding: 6px; border-radius: 7px; display: inline-grid; place-items: center; } .g-ico:hover { color: #fff; background: #1d1d20; } .g-ico[aria-pressed="true"] { color: #fff; }
 .g-card :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
+.g-light.you { box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .55), 0 0 0 3px #22b35a, 0 0 34px rgba(34, 179, 90, .45); animation: g-you 1.5s infinite alternate ease-in-out; }
+@keyframes g-you { to { box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .55), 0 0 0 6px #22b35a, 0 0 46px rgba(34, 179, 90, .7); } }
+.g-light.ok { box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .4), 0 0 0 3px #22b35a; animation: none; }
+.g-card-top { cursor: grab; touch-action: none; } .g-card .g-next:disabled { background: #26262a; color: #8d8d95; border-color: #26262a; }
+.g-card .g-turn { display: flex; gap: 8px; align-items: flex-start; margin-top: 11px; padding: 9px 11px; border-radius: 10px; background: #1a1a1d; color: #b9b9c1; font-weight: 580; } .g-turn svg { flex: none; margin-top: 2px; }
+.g-card .g-turn.you { background: #0d3d20; color: #fff; } .g-card .g-turn.done { background: #22b35a; color: #000; }
+
 /* ---------- the Learn page and the page guide on Home ---------- */
 .learn-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; } .learn-prog { height: 6px; background: var(--line); border-radius: 6px; overflow: hidden; flex: 1 1 220px; } .learn-prog i { display: block; height: 100%; background: var(--ink); }
 .learn-sec { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); gap: 8px 28px; padding: 20px 0; border-top: 1px solid var(--line); } .learn-sec > h2 { display: flex; gap: 10px; align-items: flex-start; }
@@ -92,10 +99,19 @@
 @container (max-width: 640px) { .guide-w { grid-template-columns: 1fr; } .guide-w-secs { flex-direction: row; flex-wrap: wrap; } }
 
 .g-hello { display: flex; flex-direction: column; min-width: 0; }
-.g-plate { position: relative; margin-top: auto; padding-top: 34px; display: block; color: #fff; text-decoration: none; max-width: 620px; } .g-plate svg { width: 100%; height: clamp(110px, 24vh, 250px); display: block; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); }
-.g-plate line { stroke: #fff; stroke-width: .55; vector-effect: none; } .g-plate polyline { fill: none; stroke: #fff; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
-.g-plate::after { content: ""; position: absolute; top: 34px; bottom: 30px; width: 90px; left: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .22) 92%, #fff 98%, transparent); animation: g-beam 7s cubic-bezier(.4, 0, .6, 1) infinite; pointer-events: none; } .g-plate { overflow: hidden; }
+.g-plate { position: relative; margin-top: auto; padding-top: 34px; display: block; color: #fff; text-decoration: none; max-width: 620px; } .g-plate-a svg { width: 100%; height: clamp(110px, 24vh, 250px); display: block; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); }
+.g-plate-a line { stroke: #fff; stroke-width: .55; vector-effect: none; } .g-plate-a polyline { fill: none; stroke: #fff; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.g-plate-a::after { content: ""; position: absolute; top: 0; bottom: 30px; width: 90px; left: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .22) 92%, #fff 98%, transparent); animation: g-beam 7s cubic-bezier(.4, 0, .6, 1) infinite; pointer-events: none; }
 @keyframes g-beam { 0% { transform: translateX(-100px); } 62%, 100% { transform: translateX(640px); } }
 .g-plate-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 10px; font-size: calc(14px * var(--fs, 1)); } .g-plate-px { font-size: 1.5em; font-weight: 740; font-stretch: 110%; letter-spacing: -.02em; } .g-plate .up { color: #2cc566; } .g-plate .dn { color: #ff5c55; }
 @media (max-width: 1000px), (max-height: 640px) { .g-plate { display: none; } }
-@media (prefers-reduced-motion: reduce) { .g-plate::after { display: none; } }
+@media (prefers-reduced-motion: reduce) { .g-plate-a::after { display: none; } }
+
+/* the mark on the opening page: the beam keeps sweeping round, like a radar */
+.ray.spin .ray-eye { animation: ray-spin 4.5s linear infinite; transition: none; } .ray.spin .ray-lid { display: none; } @keyframes ray-spin { to { transform: rotate(360deg); } }
+.g-hello h1 { overflow-wrap: anywhere; }
+.g-ask { display: grid; } .g-ask .g-where { font-size: clamp(20px, 2vw, 32px); font-weight: 720; font-stretch: 116%; letter-spacing: -.03em; margin: 0 0 10px; color: #fff; } .g-ask > svg { top: auto; bottom: 18px; transform: none; }
+.g-plate-a { display: block; position: relative; overflow: hidden; color: #fff; text-decoration: none; animation: g-slide .55s cubic-bezier(.2, .8, .2, 1); } @keyframes g-slide { from { opacity: 0; transform: translateX(26px); } }
+.g-dots { display: flex; align-items: center; gap: 0; margin: 12px 0 0 -6px; flex-wrap: wrap; } .g-dots button { padding: 6px; color: #8d8d95; display: inline-grid; place-items: center; } .g-dots button:hover { color: #fff; }
+.g-dot i { width: 12px; height: 3px; border-radius: 3px; background: #45454b; display: block; transition: width .3s, background .3s; } .g-dot:hover i { background: #b9b9c1; } .g-dot.on i { width: 26px; background: #fff; }
+@media (prefers-reduced-motion: reduce) { .ray.spin .ray-eye, .g-plate-a { animation: none; } }

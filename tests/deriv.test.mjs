@@ -157,6 +157,12 @@ test("NSE file parsers: header by name, shares converted to contracts, ban list,
   assert.equal(d.options[0].oi, 100);
   assert.equal(d.futures[0].oi, 100);
   assert.equal(d.spot, 24100.5);
+  assert.equal(d.options[0].vol, 75 * 20, "volume is published in contracts: it is not divided by the lot");
+  // a file whose volume is in shares says so through the futures' value traded
+  const inShares = [head, ...lines.slice(1, 61), ...Array.from({ length: 20 }, (_, i) => `2026-11-13,2026-11-13,FO,NSE,STF,1,,S${i},,2026-11-27,2026-11-27,,,X,1,1,1,100,100,100,100,100,7500,750,1500,${100 * 1500},1,F1,75,`)];
+  assert.equal(parseFoBhavcopy(inShares.join("\n")).days.get("S3").futures[0].vol, 20);
+  const inLots = inShares.map((l) => l.replace(`,1500,${100 * 1500},`, `,1500,${100 * 1500 * 75},`));
+  assert.equal(parseFoBhavcopy(inLots.join("\n")).days.get("S3").futures[0].vol, 1500);
   assert.throws(() => parseFoBhavcopy("A,B\n1,2"), /missing/);
   assert.deepEqual(parseSecBan("Securities in Ban For Trade Date 14-NOV-2026:\n1,IDEA\n2,RBLBANK\n"), ["IDEA", "RBLBANK"]);
   const po = parseParticipantOi("Participant wise Open Interest\nClient Type,Future Index Long,Future Index Short\nFII,100,250\nTOTAL,1,1");

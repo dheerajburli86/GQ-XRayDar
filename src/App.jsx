@@ -20,6 +20,8 @@ import { resolveAudience, isRestricted, audiencePending, isInhouse, restrictedLi
 import { HeatmapHost } from "./components/HeatmapHost.jsx";
 import { NavIcon } from "./components/NavIcon.jsx";
 import { ScanMark } from "./components/Ray.jsx";
+import { SectionSizer } from "./components/SectionSizer.jsx";
+import { resetSizes, pageOf } from "./lib/sectionSize.js";
 import { GuideLayer } from "./components/Guide.jsx";
 import { openGuide, startTour } from "./lib/guide/bus.js";
 import { applyFont, savedFont } from "./lib/fonts.js";
@@ -314,11 +316,21 @@ function ViewMenu({ d, route, tools }) {
           <div className="view-row"><span>Text size</span><FontSizer /></div>
           {tools && <div className="view-row"><span>Download page</span><PageDownload route={route} asOf={d.info?.asOf} /></div>}
           <div className="view-row"><span>Explainers ⓘ</span><button className="btn sm help-toggle" onClick={() => window.dispatchEvent(new Event("gqta-help-toggle"))}>Show or hide</button></div>
+          <div className="view-row"><span>Section sizes</span><span className="row" style={{ gap: 6 }}><button className="btn sm" onClick={() => resetSizes(pageOf())} title="Drag the edge or the corner of any section to resize it">Reset this page</button><button className="btn sm" onClick={() => resetSizes()}>Reset all</button></span></div>
           <div className="view-row"><span>Latest data</span><button className="btn sm" onClick={() => { setOpen(false); d.reload(); }}><RotateCw size={13} aria-hidden /> Reload</button></div>
           <a className="btn" style={{ textAlign: "center" }} href={href("settings")} onClick={() => setOpen(false)}>All settings, fonts and colours</a>
         </div>)}
     </span>
   );
+}
+
+/** Pages that do not use the market data the app loads at the start. */
+const NO_DATA_PAGES = new Set(["heatmap", "community", "newstv", "telegram", "connect", "finxray", "dmf", "learn"]);
+/** In the page's own place while the market data is on its way (first visit, or a new run). */
+function Arriving({ d }) {
+  const p = d.state.progress;
+  if (d.state.phase === "error") return <div className="card" style={{ maxWidth: 560, margin: "10vh auto" }}><h2>The market data did not load</h2><p className="muted">{String(d.state.error?.message || d.state.error)}</p><button className="btn primary" onClick={() => d.reload()}>Try again</button></div>;
+  return <div className="arriving" role="status"><ScanMark /><div>{d.mode === "demo" ? `Building the demo data${p ? `: ${p.phase}` : ""}` : "Bringing in the market data"}</div></div>;
 }
 
 function Shell() {
@@ -451,23 +463,9 @@ function Shell() {
     setDragNav(null);
   };
 
-  if (d.state.phase === "loading") {
-    const p = d.state.progress;
-    const pct = p?.phase === "indices" ? 10 + (p.done / p.total) * 40 : p?.phase === "signals" ? 55 + (p.done / p.total) * 40 : p?.phase === "analytics" || p?.phase === "weight_watcher" ? 96 : 5;
-    return (
-      <div className="loading-screen"><div className="box card" style={{ textAlign: "center" }}>
-        <ScanMark />
-        <div className="ls-name">GQ XRayDar</div>
-        <div className="small muted" style={{ margin: "6px 0 16px" }}>{d.mode === "demo" ? "Building the demo universe with the full calculation engine…" : "Reading the markets…"}</div>
-        <div className="progress"><div style={{ width: `${pct}%` }} /></div>
-        <div className="small muted" style={{ marginTop: 8 }}>{p ? `${p.phase}${p.note ? ` · ${p.note}` : ""}` : "starting"}</div>
-      </div></div>
-    );
-  }
-  if (d.state.phase === "error") {
-    return <div className="loading-screen"><div className="box card"><h2>Could not load data</h2><div className="note warn">{String(d.state.error?.message || d.state.error)}</div>
-      <p className="small muted">Supabase mode reads the tas_* tables the calculation engine writes. See README → "Connect to the heatmap database".</p></div></div>;
-  }
+  // no loading page (owner, 24 Dec 2026): the menu and the opening page are there at once; a page that needs the market
+  // data shows a quiet mark in its own place until it arrives, and the pages that do not need it open right away
+  const waiting = !ready && !NO_DATA_PAGES.has(route.page);
 
   return (
     <div className={`shell ${collapsed ? "collapsed" : ""} ${drawer ? "drawer-open" : ""}`} style={collapsed ? undefined : { "--side-w": `${sideW}px` }}>
@@ -567,7 +565,7 @@ function Shell() {
           <button className="btn sm hamb" onClick={() => setDrawer(true)} title="Menu" aria-label="Menu"><Ic n="list" /></button>
           <CommandBar />
           <div className="grow" />
-          <span className="small muted m-hide tb-asof" title="Date of the last full analysis run (not a price date). Prices carry their own date on each page.">Analysis as of <b className="mono">{d.info?.asOf}</b></span>
+          <span className="small muted m-hide tb-asof" title="Date of the last full analysis run (not a price date). Prices carry their own date on each page.">{d.info?.asOf ? <>Analysis as of <b className="mono">{d.info.asOf}</b></> : "Reading the markets"}</span>
           <button type="button" className="gqagent-btn guide-btn" onClick={() => openGuide()} title="Ray, your guide: takes you to any section and shows you how it works (press ?)"><CirclePlay size={16} aria-hidden /><span className="gqchat-t">Guide me</span></button>
           {feat.agentTab && <button type="button" className="gqagent-btn" onClick={() => openAgent()} title="Ask the GQ Agent: questions about any stock, chart or market"><Sparkles size={16} aria-hidden /><span className="gqchat-t">GQ Agent</span></button>}
           {acct.me && feat.chatButton && <a className={`gqchat-btn ${route.page === "community" ? "on" : ""} ${unread > 0 ? "has-unread" : ""}`} href={href("community")} title={unread > 0 ? `GQ Chat: ${unread} unread message${unread > 1 ? "s" : ""}` : "GQ Chat: your chats, groups and rooms"}>
@@ -575,7 +573,7 @@ function Shell() {
           <ViewMenu d={d} route={route} tools={feat.topTools} />
           <AccountMenu />
         </div>
-        <ErrorBoundary silent><Tickers /></ErrorBoundary>
+        {ready && <ErrorBoundary silent><Tickers /></ErrorBoundary>}
         <DataWindow />
         <HeatmapHost on={route.page === "heatmap"} query={route.query} />
         <div className={`content ${route.page === "heatmap" ? "flush" : ""}`}>
@@ -588,15 +586,16 @@ function Shell() {
           )}
           <ErrorBoundary resetKey={route.path + retryKey}>
             <Suspense fallback={<Loading />}>
-              {route.page === "heatmap" ? null : <Page route={route} key={route.page + (route.args[0] || "") + retryKey} />}
+              {route.page === "heatmap" ? null : waiting ? <Arriving d={d} /> : <Page route={route} key={route.page + (route.args[0] || "") + retryKey} />}
             </Suspense>
           </ErrorBoundary>
         </div>
       </div>
-      {feat.agentTab && <ErrorBoundary silent><AgentPanel /></ErrorBoundary>}
+      {ready && feat.agentTab && <ErrorBoundary silent><AgentPanel /></ErrorBoundary>}
       <ErrorBoundary silent><HelpLayer /></ErrorBoundary>
+      <ErrorBoundary silent><SectionSizer /></ErrorBoundary>
       <ErrorBoundary silent><GuideLayer route={route} /></ErrorBoundary>
-      <ErrorBoundary silent><QuickLookHost /></ErrorBoundary>
+      {ready && <ErrorBoundary silent><QuickLookHost /></ErrorBoundary>}
       <ErrorBoundary silent><TelegramLinkWatcher /></ErrorBoundary>
     </div>
   );

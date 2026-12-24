@@ -2,6 +2,7 @@
 // private group chats and direct messages. People can share charts, their own screens / watchlists / formulas
 // (as a copy), files (images, PDFs, spreadsheets, documents up to 10 MB) and links. New messages arrive by
 // polling (every 3 s while a conversation is open), so it works through any proxy.
+import { FeatureList } from "../components/FeatureList.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, SERVER_ON, SERVER_URL } from "../lib/server.js";
 import { useAccount } from "../components/Account.jsx";
@@ -438,6 +439,7 @@ function Conversation({ roomId, threadId, me, onChanged }) {
   const [err, setErr] = useState(null);
   const [note, setNote] = useState(null);
   const [panel, setPanel] = useState(null); // members | settings | bot
+  const [view, setView] = useState("chat"); // a group with a feature list: chat | features
   const reload = useCallback(async () => { try { setInfo(await api("GET", `/api/rooms/${roomId}`)); } catch (e) { setErr(e.message); } }, [roomId]);
   useEffect(() => { setInfo(null); setErr(null); reload(); }, [reload]);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 6000); return () => clearTimeout(t); }, [note]);
@@ -456,6 +458,7 @@ function Conversation({ roomId, threadId, me, onChanged }) {
           <b>{info.name}{info.bot && <span className="wa-botdot" title="GQ Bot is in this chat"> 🤖</span>}</b>
           <div className="sub">{sub}</div>
         </div>
+        {info.features && <div className="seg">{[["chat", "Chat"], ["features", "Feature list"]].map(([k, l]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div>}
         {!info.myRole && info.visibility === "public" && <button className="btn sm primary" onClick={async () => { await api("POST", `/api/rooms/${roomId}/join`); await reload(); onChanged(); }}>Join</button>}
         {!isBoard && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}><Ic n="bot" /></button>}
         {!isBoard && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)"><Ic n="plug" /></button>}
@@ -463,7 +466,7 @@ function Conversation({ roomId, threadId, me, onChanged }) {
         {info.canManage && info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("settings")} title="Settings"><Ic n="gear" /></button>}
       </div>
       {note && <div className="wa-toast" role="status">{note}</div>}
-      {isBoard && !threadId ? <BoardTopics roomId={roomId} me={me} canManage={info.canManage} onInfo={setNote} />
+      {info.features && view === "features" ? <FeatureList roomId={roomId} onInfo={setNote} /> : isBoard && !threadId ? <BoardTopics roomId={roomId} me={me} canManage={info.canManage} onInfo={setNote} />
         : <Thread key={`${roomId}:${threadId || ""}`} roomId={roomId} parent={isBoard ? threadId : null} isBoard={isBoard} me={me} canManage={info.canManage} onInfo={setNote}
             canPost={!!info.myRole || info.visibility === "public"} onRead={onChanged} groupish={info.kind !== "dm"} bot={info.bot} botBy={botBy} canReact={!!info.myRole} />}
       {panel === "members" && <Members info={info} me={me} onClose={() => setPanel(null)} onChanged={async () => { await reload(); onChanged(); }} />}

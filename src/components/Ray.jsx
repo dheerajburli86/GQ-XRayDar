@@ -3,9 +3,9 @@ const BARS = [18, 30, 24, 38, 28, 44, 34, 26, 40, 50, 36, 30, 46, 38, 28, 42, 52
 export function ScanMark() {
   return <div className="scan" aria-hidden>{BARS.map((h, i) => <i key={i} style={{ left: `${(i / BARS.length) * 100}%`, height: h }} />)}</div>;
 }
-export function Ray({ size = 44, talking = false, look = 0 }) {
+export function Ray({ size = 44, talking = false, look = 0, spin = false }) {
   return (
-    <svg className={`ray ${talking ? "talking" : ""}`} width={size} height={size} viewBox="0 0 48 48" aria-hidden>
+    <svg className={`ray ${talking ? "talking" : ""} ${spin ? "spin" : ""}`} width={size} height={size} viewBox="0 0 48 48" aria-hidden>
       <circle cx="24" cy="24" r="22.5" className="ray-body" />
       <g className="ray-eye" style={{ transform: `rotate(${look}deg)`, transformOrigin: "24px 24px" }}>
         <circle cx="24" cy="24" r="12.5" className="ray-ring" />

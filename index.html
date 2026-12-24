@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0e7c3a" />
+    <meta name="theme-color" content="#000000" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -12,9 +12,22 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="XRayDar" />
     <title>GQ XRayDar</title>
+    <style>
+      /* first paint, before any script: the opening page's black and its name, so there is never a white or a loading screen */
+      html { background: #000; } html[data-theme="light"].inner { background: #fff; }
+      #boot { position: fixed; inset: 0; color: #fff; padding: clamp(80px, 12vh, 140px) clamp(18px, 4.4vw, 68px); font: 800 clamp(38px, 6.2vw, 104px)/.94 Archivo, "Helvetica Neue", Arial, sans-serif; letter-spacing: -.045em; }
+      html.inner #boot { display: none; }
+    </style>
+    <script>
+      try {
+        if (location.hash && !/^#\/?(home)?$/.test(location.hash)) document.documentElement.classList.add("inner");
+        document.documentElement.dataset.theme = (JSON.parse(localStorage.getItem("gqta.v1.settings") || "{}").theme === "light") ? "light" : "dark";
+      } catch (e) {}
+    </script>
+    __PRECONNECT__
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot" aria-hidden="true">GQ XRayDar-</div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

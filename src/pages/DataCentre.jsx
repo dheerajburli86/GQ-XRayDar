@@ -1,7 +1,7 @@
 // Data centre: security master, data health, calculation audit trail, FX,
 // corporate actions, methodology, integrations and the requirement trace.
-import { useMemo, useState } from "react";
-import { SERVER_ON } from "../lib/server.js";
+import { useEffect, useMemo, useState } from "react";
+import { SERVER_ON, api } from "../lib/server.js";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { PageHead, Tabs, Badge, Select, Loading } from "../components/ui.jsx";
@@ -152,6 +152,21 @@ function Method() {
   );
 }
 
+/** CMOTS: is it set up, and what does an endpoint return (server/lib/cmots.mjs). The token stays on the server. */
+function Cmots() {
+  const [st, setSt] = useState(null), [path, setPath] = useState(""), [out, setOut] = useState(null), [busy, setBusy] = useState(false);
+  useEffect(() => { if (SERVER_ON) api("GET", "/api/admin/cmots").then(setSt).catch(() => setSt(null)); }, []);
+  if (!st) return null;
+  const look = async () => { setBusy(true); try { setOut(await api("POST", "/api/admin/cmots", { path })); } catch (e) { setOut({ error: e.message }); } finally { setBusy(false); } };
+  return (
+    <div className="card stack">
+      <div className="row between"><b>CMOTS (India company data)</b><Badge kind={st.ready ? "g" : "r"}>{st.ready ? "set up" : "not set up"}</Badge></div>
+      {!st.ready ? <p className="small muted">{st.problem || <>It needs two settings on ta-server in Railway: <b>CMOTS_BASE_URL</b> (the address in their welcome mail) {st.address ? "is there" : "is missing"}, and <b>CMOTS_TOKEN</b> {st.token ? "is there" : "is missing"}. Then test any endpoint of theirs here.</>}</p>
+        : <><div className="row" style={{ gap: 8 }}><input className="input grow" value={path} onChange={(e) => setPath(e.target.value)} placeholder="Path of an endpoint, as written in their document" /><button className="btn primary" disabled={busy || !path.trim()} onClick={look}>{busy ? "Asking CMOTS" : "Test"}</button></div>
+          {out && (out.error ? <div className="note warn">{out.error}</div> : <><div className="small">Answer {out.status}{out.rows != null ? `, ${out.rows} rows` : ""}{out.fields?.length ? `. Fields: ${out.fields.join(", ")}` : ""}</div><pre className="small" style={{ overflow: "auto", maxHeight: 260 }}>{out.sample}</pre></>)}</>}
+    </div>);
+}
+
 function Integrations() {
   const d = useData();
   const glocomCount = d.rows.filter((r) => r.flat.glocom != null).length;
@@ -166,7 +181,7 @@ function Integrations() {
     ["Historical FX", "tas_fx_history", "Loaded by cli/fx-backfill.mjs from FMP (USD per unit; inverted pairs recorded)."],
   ];
   return (
-    <div className="grid g2">{items.map(([t, s, x]) => <div key={t} className="card"><div className="row between"><b>{t}</b><Badge kind={/connected|tas_|carry|via/.test(s) && !/not/.test(s) ? "g" : /demo|planned|needs/.test(s) ? "b" : "a"}>{s}</Badge></div><div className="small muted" style={{ marginTop: 4 }}>{x}</div></div>)}</div>
+    <div className="stack"><Cmots /><div className="grid g2">{items.map(([t, s, x]) => <div key={t} className="card"><div className="row between"><b>{t}</b><Badge kind={/connected|tas_|carry|via/.test(s) && !/not/.test(s) ? "g" : /demo|planned|needs/.test(s) ? "b" : "a"}>{s}</Badge></div><div className="small muted" style={{ marginTop: 4 }}>{x}</div></div>)}</div></div>
   );
 }
 

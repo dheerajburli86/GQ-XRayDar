@@ -279,7 +279,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     return r;
   }
   const manage = (user, r) => user.isAdmin || r.my_role === "owner" || r.my_role === "admin";
-  const roomOut = (r) => ({ id: r.id, kind: r.kind, name: r.name, description: r.description, visibility: r.visibility, createdAt: r.created_at, lastMsgAt: r.last_msg_at, myRole: r.my_role || null,
+  const roomOut = (r) => ({ id: r.id, kind: r.kind, name: r.name, description: r.description, visibility: r.visibility, createdAt: r.created_at, lastMsgAt: r.last_msg_at, myRole: r.my_role || null, ...(r.features_on ? { features: true } : {}),
     bot: r.bot_on ? { mode: r.bot_mode || "mention", by: r.bot_by || null, since: r.bot_since || null } : null });
 
   async function createRoom(user, { kind, name, description, visibility, members = [] }) {

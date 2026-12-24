@@ -1,6 +1,8 @@
 // The demonstrations: one per page, a step per control, tab or section. Every page's own ⓘ text (help/pages.js) is the
 // opening step, so these start with doing. One line per step:   target | action | title | words
-//   target: what the step lights up (lib/guide/find.js)   action: "-" look, "click" press it, "type ..." type into it
+//   target: what the step lights up (lib/guide/find.js); "hm:" = inside the heatmap's frame
+//   action: click, toggle, pick, type ..., try, sort, zoom, choose, point (lib/guide/runner.js); "-" = worked out from what the thing is
+// Ray does each one and puts it back, then the person has to do it before the next step opens.
 // {sym} / {name} / {id} = the stock used in the demonstration. A demonstration never saves, deletes, buys, sends or
 // generates anything; what it changes on your own charts (keep) is put back at the end.
 // tests/guideTours.test.mjs: every menu page has one. When a page's controls change, change its lines here.
@@ -12,12 +14,12 @@ const PAGE = { head: {}, src: String.raw`
 .learn-item | - | One row per page | Show me how starts the demonstration. Open goes straight to the page.
 
 @home | home
-btn:Customise | - | Make it yours | Customise opens the controls to add, remove and rearrange everything on this page.
-.home-w | - | Every box is a widget | Drag a widget by its title to move it. Drag any edge or corner to resize it.
+btn:Customise | toggle | Make it yours | Customise opens the controls to add, remove and rearrange everything on this page.
+.home-w | point | Every box is a widget | Drag a widget by its title to move it. Drag any edge or corner to resize it.
 .home-w .home-w-title | - | Titles and tools | Point at a widget to see its tools. Fit makes the box exactly as tall as what it holds.
-^.side | - | The menu | Every section lives here. A plus sign opens the pages inside a section. Drag entries to put them in your own order.
-^.topbar .cmd | - | Search anything | Type a stock, a page or a question. Press Ctrl and K together from any page to jump here.
-^.guide-btn | - | I'm always here | Press Guide me, or the ? key, whenever you want to go somewhere or see how something works.
+^.side | point | The menu | Every section lives here. A plus sign opens the pages inside a section. Drag entries to put them in your own order.
+^.topbar .cmd input | - | Search anything | Type a stock, a page or a question. Press Ctrl and K together from any page to jump here.
+^.guide-btn | point | I'm always here | Press Guide me, or the ? key, whenever you want to go somewhere or see how something works.
 
 @market | market?m=C:India
 .mb-seg | - | Pick a market | India, the US, or the whole world. Everything on the page changes with it.
@@ -31,7 +33,7 @@ btn:Download PDF | - | Take it with you | Saves this page as a PDF.
 @analysis?view=fa | analysis?view=fa
 .ac-mode.on || opt:Fundamental | - | Fundamental reading | This mode shows the business: accounts, valuation and similar companies. No price chart.
 in:Search a stock | type {sym} | Find a company | Start typing a name or symbol. A list appears as you type.
-.dropdown .it | click | Choose it | Pick the right one from the list. Its page opens in this mode.
+.dropdown .it | pick | Choose it | Pick the right one from the list. Its page opens in this mode.
 .stock-hero | - | The company at a glance | Name, sector, market value and the figures people quote most.
 tab:Financial analysis | click | The accounts | Profit and loss, balance sheet and cash flow, year by year or quarter by quarter.
 tab:Relative valuation | click | Against its peers | The same ratios for similar companies, so you can judge whether a price is high for this kind of business.
@@ -41,8 +43,8 @@ tab:Checks | click | Health checks | Red flags, scores for quality and distress,
 @analysis?view=ta | analysis?view=ta
 opt:Technical | - | Technical reading | This mode shows the price side: charts, indicators, ratings and relative strength.
 in:Search a stock | type {sym} | Find a stock | Start typing a name or symbol.
-.dropdown .it | click | Choose it | Its page opens with the chart first.
-btn:Indicators | click | Open the indicator list | Every indicator is added from here.
+.dropdown .it | pick | Choose it | Its page opens with the chart first.
+btn:Indicators | toggle | Open the indicator list | Every indicator is added from here.
 .cl-ind select || lab:Select indicator | - | Pick an indicator | Choose one, change its settings if you like, then press Add to chart. Press the small cross on a chip to take it off again.
 seg:Daily || seg:D | - | Change the candles | Each candle can be a day, a week, a month or longer. Longer candles hide the small noise.
 chart | - | Read the chart | Move over it to read any candle. Scroll to zoom, drag to move back in time.
@@ -52,7 +54,7 @@ tab:Weinstein | click | The stage | Which of four stages the stock is in, and wh
 @analysis?view=tf | analysis?view=tf
 opt:Techno | - | Both together | The chart on one side, the results on the other.
 in:Search a stock | type {sym} | Find a stock | Start typing a name or symbol.
-.dropdown .it | click | Choose it | The page opens with both halves.
+.dropdown .it | pick | Choose it | The page opens with both halves.
 .tf-left || chart | - | Price on the left | The same chart as Technical, with all its indicators.
 h:Financial results | - | Business on the right | Sales and profit by quarter or year, next to the price that reacted to them.
 seg:Side by side | - | Your layout | Put the halves side by side or one under the other.
@@ -61,9 +63,9 @@ seg:Side by side | - | Your layout | Put the halves side by side or one under th
 .stock-hero | - | Who this is | Name, sector, market value and the figures people quote most. About company tells you what it does.
 .sv-bar | - | Three ways to read it | Techno-Fundamental, Fundamental or Technical. Each shows only what that way needs.
 seg:1 chart | - | More than one chart | Two, three or four charts of the same stock side by side, each with its own candles.
-btn:Indicators | click | Add an indicator | Opens the list. Choose one, set it up, press Add to chart.
+btn:Indicators | toggle | Add an indicator | Opens the list. Choose one, set it up, press Add to chart.
 chart | - | The chart | Scroll to zoom, drag to look back. The button at the top right saves it as a picture.
-.returns-strip | - | How it has done | Returns over every period in one row.
+.returns-strip || .stock-hero | - | How it has done | Returns over every period in one row.
 tab:Financial analysis | click | The accounts | Profit and loss, balance sheet and cash flow.
 tab:Relative valuation | click | Its peers | Ratios of similar companies side by side.
 tab:Technical rating | click | The technical count | How many indicators lean up, down or neither.
@@ -93,7 +95,7 @@ tab:Ban list | click | The ban list | Stocks where the exchange has stopped new 
 tab:Participant | click | Who holds what | Foreign funds, Indian funds, brokers and retail clients, long and short.
 
 @dchain | dchain
-.page-head select || .cmd | - | Choose what to trade | Pick the index or stock, on NSE, BSE, commodities or currency.
+.content select | try | Choose what to trade | Pick the index or stock, on NSE, BSE, commodities or currency.
 lab:Expiry | - | Choose the expiry | The date the contracts end.
 tab:Chain | click | The chain | Calls on the left, puts on the right, strike prices in the middle. Longer bars mean more open contracts.
 .chain .atm || table | - | The money line | The highlighted row is the strike nearest today's price.
@@ -128,7 +130,7 @@ tab:Trade journal | click | Learn from trades | Notes and patterns from your own
 
 @drisk | drisk
 kpis || .empty | - | Your exposure | Add positions in the Strategy Builder first. Their combined risk then shows here.
-tabs | - | Each kind of risk | What-if prices, bad-day losses, hedges, size and limits.
+tabs || .empty || .content .card | - | Each kind of risk | What-if prices, bad-day losses, hedges, size and limits.
 
 @dexpiry | dexpiry
 kpis | - | The countdown | Days left, and the range the options are pricing in.
@@ -170,10 +172,10 @@ in:Screen name | - | Keep it | Give it a name and save. A saved screen can also 
 @signals | signals
 .mb-seg | - | Pick a market | India, the US or the world.
 lab:Only my stocks | - | Just yours | Show only stocks on your watchlists.
-.content .card | - | One card per event | New highs, breakouts, strong results, large deals. The rule is written under each title.
+.content .card | point | One card per event | New highs, breakouts, strong results, large deals. The rule is written under each title.
 
 @early | early
-.itree | - | Choose the ground | Click through markets and sectors to decide where to look.
+.itree | choose | Choose the ground | Click through markets and sectors to decide where to look.
 seg:Rank by | - | Decide what matters | Rank by the combined, technical or fundamental score, or by stage.
 table | - | New moves | Stocks that look close to the start of a trend, with the evidence for each.
 
@@ -186,7 +188,7 @@ tab:RSC signals | click | Turning points | Where strength against the market has
 
 @imbeti | imbeti
 .content .card || .empty | - | Ten questions | Each company has ten characteristics answered yes, no or unknown.
-table || .content select | - | Filter, don't rank | Pick the answers you want. There is no score here on purpose.
+table || .content select || .content .card | - | Filter, don't rank | Pick the answers you want. There is no score here on purpose.
 
 @grir | grir
 tab:Build | click | Build the pages | Upload a list, search a stock, or paste the details.
@@ -201,7 +203,7 @@ h:1 | - | Step 1 | The strongest regions come out on top.
 h:2 | - | Step 2 | Then the strongest countries inside them.
 h:3 | - | Step 3 | Then sectors, then industries. Click a row to choose your own path.
 h:5 || h:4 | - | The shortlist | The stocks left at the end of the funnel.
-btn:Reset | - | Start again | Returns to the automatic path.
+btn:Reset | point | Start again | Returns to the automatic path.
 
 @macro | macro?m=India
 .mb-seg | - | India or the world | Two views of rates, currencies and commodities.
@@ -214,10 +216,32 @@ chart || .empty | - | Index against breadth | One line is the index. The other i
 lab:Stocks with market cap | - | Which companies count | Leave out the small ones if you like.
 
 @heatmap | heatmap
-^.hm-host | - | The whole dashboard is here | Pick a tile: India, the US, Global, ETFs, indices, currencies, crypto or commodities.
-^.hm-host | - | Folders, then colours | Open a sector or a country, then its stocks. Green rose, red fell, and a deeper colour means a bigger move.
-^.hm-host | - | One stock | Click a tile for its chart, figures and accounts. The rail at the side takes you to its neighbours.
-^.hm-host | - | It remembers | Go to another page and come back: the heatmap is where you left it.
+hm:.fx-nav | try | Pick a market | India, the US, the world, then funds, indices, currencies, the scanners, crypto and commodities.
+hm:.fx-seg | try | Pick the period | From one day to everything we hold. Every colour and every order on the page follows it.
+hm:.fx-ctrls .fx-seg:nth-of-type(2) | try | Tiles or a table | The table puts every period side by side and sorts by any column.
+hm:.fx-cap-presets | try | Company size | Mega to nano. Everything below then counts only companies of that size. Press the same size again to clear it.
+hm:.fx-cap-slide | try | Or drag the size | Set your own smallest and largest company. You can also type both numbers in the boxes.
+hm:.fx-sizer | try | Bigger or smaller tiles | One slider for every tile. Reset brings back the normal size.
+hm:tile:Sectors | pick | Open the sectors | Each folder is one way to split the market: sectors, industries, funds, indices or every stock.
+hm:.fx-folders .fx-tile | pick | Open one sector | The colour is the sector's average move, counting big companies more. The line below it says how many rose and fell.
+hm:.fx-tiles .fx-tile | point | Its stocks | Best first. Green rose, red fell, and a deeper colour is a bigger move.
+hm:.fx-rail.left .fx-rail-list | choose | Go to a neighbour | The other sectors are on the left, so you can move across without going back.
+hm:.fx-tiles .fx-tile | pick | Open a stock | Press any tile for its own page.
+hm:.fx-dtop | point | One stock | The colour is today's move. The buttons at the top go to the one before and the one after.
+hm:.fx-chart | zoom | Its chart | Scroll to zoom. Click two days to measure the move between them.
+hm:.fx-kv | point | Key figures | Market value, today's range, the year's high and low, and volume on each exchange.
+hm:.fx-rets | point | Every return | One box for each period, in the same colours as the tiles.
+hm:.fx-fin-toggle | try | The accounts | Profit and loss, balance sheet and cash flow. Yearly or by quarter.
+hm:btn:← Back | pick | Back to the tiles | You return to where you were.
+hm:.fx-crumbs button | pick | Up to the top | The path above the tiles takes you back to any level.
+hm:tile:ETFs | pick | Funds and indices | The same idea for funds and for indices: a group first, then what is inside each one.
+hm:.fx-rail.right .fx-rail-list | choose | Look another way | The other views of this market are on the right.
+hm:nav:Technical Analysis | pick | The scanners | Averages, RSI, MACD and other scans over every market, ready to filter.
+hm:nav:Global | pick | The world | Pick a country first. Its stocks, funds and indices open in the same way.
+hm:nav:India | pick | Back to India | Green dots beside a market mean it is open now.
+hm:.fx-search-trigger | pick | Search everything | Any stock, fund, index, sector or industry. Ctrl and K together open it from anywhere.
+hm:.fx-pal-in input | type {sym} | Type a name | Results appear as you type. The chips above them narrow it to one market or one kind.
+hm:.fx-pal-row | pick | Open a result | Its own page opens at once. That is the whole dashboard, and it stays where you leave it.
 
 @portfolio | portfolio
 lab:Portfolio | - | Your portfolios | Keep as many as you like. Pick one here.
@@ -268,7 +292,7 @@ tab:Audit | click | Who did what | A permanent record of every action.
 kpis | - | Practice money | You start with pretend cash. Nothing here is real.
 in:Search stock | - | Pick something | Any stock or index.
 lab:Shares | - | How many | Type a number, then press Buy or Sell. It fills at the stored price.
-btn:Futures | - | Options too | Practise with futures and options.
+btn:Futures | click | Options too | Practise with futures and options.
 
 @idx?t=ex | idx?t=ex
 tab:Exchange indices | click | The famous ones | Nifty, Sensex, S&P 500 and the rest.
@@ -280,8 +304,8 @@ tab:GQ indices | click | Our own indices | Built by GQuants for countries, secto
 table | - | Pick one | See its level, how it is built and what is in it.
 
 @indices | indices
-.itree | - | The tree | World, then region, country, sector. Click a plus to open a branch.
 seg:All | - | Two ways to weigh | CW counts big companies more. EW counts every company the same.
+.itree | choose | The tree | World, then region, country, sector. Click a plus to open a branch.
 tab:Chart | click | Its history | From 2010 where prices exist.
 tab:Constituents | click | What is inside | Every member and its weight.
 tab:Provenance | click | How it was built | The rules and the date of the last calculation.
@@ -299,7 +323,7 @@ h:Broadening | - | Where it is widening | Markets where more companies are joini
 @ww | ww
 lab:View | - | Choose a group | Regions, countries, sectors or stocks inside a parent.
 chart | - | Share of the whole | A rising line means that part is taking a bigger share.
-btn:Next 10 | - | Too many lines? | Page through them ten at a time.
+btn:Next 10 | click | Too many lines? | Page through them ten at a time.
 table | - | The figures | Weight now, and how it changed.
 
 @etfperf | etfperf
@@ -325,7 +349,7 @@ tab:Compare | click | Side by side | Tick funds in the list and they line up her
 .coming-soon || title | - | Coming soon | Indian funds are ready now.
 
 @histimport | histimport
-in:Search | - | Pick the instrument | The stock, fund or index your file is about.
+in:Stock, index | - | Pick the instrument | The stock, fund or index your file is about.
 input[type=file] || .note | - | Choose the file | CSV or Excel with at least a date and a close. It is checked against our own prices before anything is added.
 
 @dmacro | dmacro?m=India
@@ -334,11 +358,11 @@ input[type=file] || .note | - | Choose the file | CSV or Excel with at least a d
 @briefs | briefs
 .mb-seg | - | Pick a market | India, the US or the world.
 seg:Daily | - | How far back | A day, a week or a month in words.
-.brief-board | - | The sector board | Green rose, red fell.
+.brief-board | point | The sector board | Green rose, red fell.
 .brief || h:Performance | - | The brief | Written from our own figures. Copy it or download it.
 
 @explorer | explorer
-.crumbs | - | Where you are | Start at the world and click your way down.
+.crumbs | point | Where you are | Start at the world and click your way down.
 seg:Region | - | Split it by | Region, country, sector or company size.
 seg:CW | - | How to weigh | Big companies count more, or everyone counts the same.
 chart | - | The lines | One for each part of what you chose.
@@ -354,7 +378,7 @@ table | - | The same in numbers | Sort by any column.
 in:date || lab:Date | - | Pick a day | The page then knows nothing after that date.
 kpis | - | The market that day | Level, mood and how many stocks were rising.
 in:Symbol | - | One stock | See how it looked on that day.
-btn:Reveal | - | Then look ahead | Decide first. This button shows what really happened next.
+btn:Reveal | pick | Then look ahead | Decide first. This button shows what really happened next.
 
 @glocom | glocom
 lab:Market | - | Pick a market | One country, or the world.
@@ -371,11 +395,11 @@ seg:Strong | - | Which basket | Strong, weak or neutral bands.
 h:Categories | - | Set the weights | Share the money between bands, or leave it equal.
 h:Growth of 1 | - | The result | What one unit would have become, against the benchmark. Costs are taken off, dividends are not included.
 h:Drawdown | - | The falls | How far it dropped from each high.
-btn:▶ Run | - | Every combination | Tests many weights and says plainly which held up.
+btn:▶ Run | pick | Every combination | Tests many weights and says plainly which held up.
 
 @rsgloloc | rsgloloc
 lab:Strategy | - | Pick a strategy | Sectors, countries or stocks.
-.content .card | - | This week's list | Strong, Watch or Out for each name, with model weights.
+.content .card | point | This week's list | Strong, Watch or Out for each name, with model weights.
 chart || table | - | Since 2010 | How the rules would have done. A back-test, not a promise.
 
 @breadth | breadth
@@ -393,7 +417,7 @@ table | - | Who moved it | How much of the index's move came from each part.
 h:Reverse CCR | - | Day by day | The end date stays put and the start steps back.
 
 @newstv | newstv
-.newstv-main || .content .card | - | Watch | Live news channels, played here.
+.newstv-main || .content .card | point | Watch | Live news channels, played here.
 tabs || seg:Live | - | Live or recorded | Live now, recent clips, or everything.
 
 @xasset | xasset
@@ -420,25 +444,25 @@ btn:Save as template | - | Keep your setup | Use the same look on any stock late
 @screens/RSIACC | screens/RSIACC/s:{id}
 in:Instrument | - | Pick the instrument | Or press C and type.
 seg:RSIMMA | - | Four screens in one | Switch between price strength and strength against a benchmark.
-.anl | - | Two windows | The same stock on two candle sizes. Price on top, RSI rows below.
+.anl | point | Two windows | The same stock on two candle sizes. Price on top, RSI rows below.
 seg:Daily | - | Change both candles | Pairs such as daily with weekly, or monthly with quarterly.
-btn:Averages only | - | Clear the clutter | Hides the price line and leaves the averages.
-btn:What-if price | - | Test a price | Type a price for tomorrow and see how every line would change. Nothing is saved to the data.
+btn:Averages only | toggle | Clear the clutter | Hides the price line and leaves the averages.
+btn:What-if price | toggle | Test a price | Type a price for tomorrow and see how every line would change. Nothing is saved to the data.
 btn:⤢ | - | Use the whole screen | Press Escape to come back.
 @screens/RSCACC | screens/RSCACC/s:{id}
 in:Instrument | - | Pick the instrument | Or press C and type.
-.anl | - | Strength against a benchmark | Rising means the stock is beating it. Falling means it is lagging.
+.anl | point | Strength against a benchmark | Rising means the stock is beating it. Falling means it is lagging.
 seg:Daily | - | Change both candles | Pairs such as daily with weekly.
-btn:Averages only | - | Clear the clutter | Leaves only the averages.
+btn:Averages only | toggle | Clear the clutter | Leaves only the averages.
 @screens/RSIMMA | screens/RSIMMA/s:{id}
 in:Instrument | - | Pick the instrument | Or press C and type.
-.anl | - | The ribbon | Twelve averages, six short and six long. When the short ones rise above the long ones the trend is up.
+.anl | point | The ribbon | Twelve averages, six short and six long. When the short ones rise above the long ones the trend is up.
 lab:Log scale | - | Fair distances | On a log scale the same percentage move looks the same size anywhere.
 btn:Indicators | - | Add your own | More panes below the first.
 @screens/RSCMMA | screens/RSCMMA/s:{id}
 in:Instrument | - | Pick the instrument | Or press C and type.
-.anl | - | The ribbon on relative strength | The same twelve averages, drawn on the stock divided by its benchmark.
-btn:Averages only | - | Clear the clutter | Leaves only the ribbon.
+.anl | point | The ribbon on relative strength | The same twelve averages, drawn on the stock divided by its benchmark.
+btn:Averages only | toggle | Clear the clutter | Leaves only the ribbon.
 
 @brp | brp
 in:Add a stock | - | Add names | Up to 30 stocks, ETFs or indices.
@@ -449,7 +473,7 @@ lab:Basket line | - | Your basket | One line for all of them together, with equa
 
 @tiles | tiles
 .tiles-builder | - | Say what you want | A country, a sector and how many. Then press Show tiles.
-btn:Or type | - | Or just type it | For example: top 8 US semiconductor companies.
+btn:Or type | toggle | Or just type it | For example: top 8 US semiconductor companies.
 seg:Daily | - | One candle for all | Change every tile at once, or each on its own.
 .layout-toggle | - | How many across | From one to four in a row.
 seg:Scrip | - | Move together | Zoom or change one, and the rest follow.
@@ -468,8 +492,8 @@ in:Layout name | - | Save the desk | Name it and load it again tomorrow.
 
 @indicators | indicators
 in:Search indicators | - | Find one | By name or by what it measures.
-btn:Essential | - | Start with these | Sorted by importance and by level.
-table || .content .card | - | What it tells you | With links to chart it or screen for it.
+btn:Essential | toggle | Start with these | Sorted by importance and by level.
+table || .content .card | point | What it tells you | With links to chart it or screen for it.
 lab:Capital | - | Position size | Enter your risk and your stop, and see how many shares fit.
 
 @scores | scores
@@ -503,7 +527,7 @@ btn:Ask | - | Send it | The answer comes with links to the pages it used.
 @backtest | backtest
 lab:Rule | - | Choose a rule | What has to happen on the chart.
 seg:Daily | - | On which candle | Daily, weekly or monthly.
-btn:Run | - | Test it | See how often it worked, and by how much.
+btn:Run | pick | Test it | See how often it worked, and by how much.
 tab:Signal scorecard | click | Every signal ranked | Their record side by side.
 tab:Custom | click | Entry and exit | Your own rules for both.
 tab:Walk-forward | click | Did it last? | Tuned on one period, tested on the next.

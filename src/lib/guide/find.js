@@ -36,13 +36,3 @@ export function findTarget(sel, root = document.querySelector(".content") || doc
   for (const s of sel.split("||")) { const e = one(s.trim(), root); if (e) return e; }
   return null;
 }
-/** Type into a React input as a person would. */
-export function typeInto(el, text) {
-  const set = Object.getOwnPropertyDescriptor(el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, "value").set;
-  el.focus({ preventScroll: true }); set.call(el, text); el.dispatchEvent(new Event("input", { bubbles: true }));
-}
-/** Press: the pickers listen to mousedown, everything else to click. */
-export function press(el) {
-  const r = el.getBoundingClientRect(), at = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + Math.min(r.height / 2, 14), button: 0 };
-  el.dispatchEvent(new MouseEvent("mousedown", at)); el.dispatchEvent(new MouseEvent("mouseup", at)); el.click();
-}

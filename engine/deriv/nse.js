@@ -67,13 +67,17 @@ export function parseFoBhavcopy(text, { segment = "FO" } = {}) {
       open: opt.open >= 0 ? num(c[opt.open]) : null, high: opt.high >= 0 ? num(c[opt.high]) : null, low: opt.low >= 0 ? num(c[opt.low]) : null, turnover: opt.turnover >= 0 ? num(c[opt.turnover]) : null });
   }
   const inShares = checked > 50 && divisible / checked >= 0.9;
+  // Volume has its own unit: NSE publishes it in contracts even where open interest is in shares (INFY 1080 CE, 23 Dec 2026:
+  // 981 traded, not 981 / 400). The futures say which: value traded / (price x volume) is the lot for contracts, 1 for shares.
+  const per = recs.filter((r) => r.tp.endsWith("F") && r.vol > 0 && r.close > 0 && r.turnover > 0 && r.lot > 1).map((r) => (r.turnover / (r.close * r.vol) < Math.sqrt(r.lot) ? 1 : 0));
+  const volInShares = per.length > 10 && per.reduce((a, b) => a + b, 0) / per.length > 0.5;
   const days = new Map();
   for (const r of recs) {
     const k = inShares && r.lot > 0 ? r.lot : 1;
     let d = days.get(r.und);
     if (!d) { d = { date, underlying: r.und, kind: r.tp.startsWith("ID") ? "index" : "stock", spot: null, lot: r.lot, futures: [], options: [] }; days.set(r.und, d); }
     if (r.spot > 0 && !d.spot) d.spot = r.spot;
-    const base = { expiry: r.expiry, open: r.open, high: r.high, low: r.low, close: r.close, settle: r.settle, prevClose: r.prevClose, oi: r.oi / k, chgOi: r.chgOi / k, vol: r.vol / k, turnover: r.turnover };
+    const base = { expiry: r.expiry, open: r.open, high: r.high, low: r.low, close: r.close, settle: r.settle, prevClose: r.prevClose, oi: r.oi / k, chgOi: r.chgOi / k, vol: volInShares && r.lot > 0 ? r.vol / r.lot : r.vol, turnover: r.turnover };
     if (r.tp.endsWith("F")) d.futures.push(base);
     else {
       if (!(r.oi > 0 || r.vol > 0)) continue; // a strike nobody holds or traded carries no information

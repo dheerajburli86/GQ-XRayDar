@@ -270,3 +270,14 @@ a.lvl-tile:hover .lvl-name { color: var(--text); text-decoration: underline; }
 [data-theme="dark"] { --wa-wall: #000; --wa-dots: rgba(255,255,255,.05); --wa-in: #18181a; --wa-out: #2b2b30; --wa-bot: #101a14; --wa-note: #1c1c1f; --wa-head: #0c0c0d; }
 [data-theme="light"] { --wa-wall: #f4f4f4; --wa-dots: rgba(0,0,0,.05); --wa-in: #fff; --wa-out: #e2e2e4; --wa-bot: #eef7f1; --wa-note: #ececee; --wa-head: #fff; }
 .wa-side-head { flex-wrap: wrap; gap: 6px 10px; }
+
+.arriving { display: grid; justify-items: center; gap: 14px; padding: 22vh 0 0; color: var(--muted); font-size: calc(14px * var(--fs, 1)); }
+
+/* the feature list inside a chat group */
+.fl { flex: 1; min-height: 0; display: flex; flex-direction: column; } .fl-top { padding: 14px 18px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); } .fl-n { line-height: 1.5; }
+.fl-list { flex: 1; min-height: 0; overflow: auto; padding: 6px 18px 24px; } .fl-sec { display: flex; gap: 10px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; color: inherit; cursor: pointer; padding: 12px 0 8px; font-size: calc(15px * var(--fs, 1)); } .fl-sec > span:first-child { width: 14px; }
+.fl-row { display: grid; grid-template-columns: calc(74px * var(--fs, 1)) minmax(0, 1fr) auto; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); align-items: start; } .fl-no { font-family: var(--font-mono, monospace); color: var(--muted); font-size: calc(12px * var(--fs, 1)); padding-top: 2px; } .fl-b { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; } .fl-s { display: grid; justify-items: end; gap: 4px; }
+@media (max-width: 760px) { .fl-row { grid-template-columns: minmax(0, 1fr) auto; } .fl-no { display: none; } }
+
+/* while a demonstration runs its own card explains things: the ⓘ cards stay out of the way */
+body.g-touring .help-pop { display: none; }

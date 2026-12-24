@@ -1,3 +1,6 @@
+import { createCmots } from "./lib/cmots.mjs";
+import { createFeatures, seedFeatures } from "./lib/features.mjs";
+import { homeIndices } from "./lib/homeIndices.mjs";
 import crypto from "node:crypto";
 import { stripGlocom } from "../engine/audienceFilter.js";
 // GQ Technical Analysis server (Railway, ONE replica is enough; two are safe).
@@ -587,6 +590,15 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.get("/api/newstv/search", async (req, _, url) => { await auth.any(req); return newsTv.search({ q: q(url, "q", ""), region: q(url, "region", ""), segment: q(url, "segment", ""), lang: q(url, "lang", ""), hours: +q(url, "hours", "72"), limit: +q(url, "limit", "25") }); });
   r.get("/api/newstv/channel", async (req, _, url) => { await auth.any(req); const c = await newsTv.channel(q(url, "key", "")); if (!c) throw new HttpError(404, "unknown channel"); return c; });
 
+  // ------------------------------------------------------------- the opening page's slideshow: a year of closes of the main indices
+  let homeIdx = null;
+  r.get("/api/home/indices", async (req) => {
+    await auth.any(req);
+    if (!homeIdx || Date.now() - homeIdx.at > 30 * 60_000) homeIdx = { at: Date.now(), list: await homeIndices(pool) };
+    const { quotes } = await live.getQuotes(homeIdx.list.map((x) => x.id)).catch(() => ({ quotes: {} }));
+    return { indices: homeIdx.list.map((x) => { const k = quotes?.[x.id]; return k?.price > 0 ? { ...x, live: { price: k.price, changePct: k.changePct } } : x; }) };
+  });
+
   // ------------------------------------------------------------- live quotes and intraday bars (web + agent)
   r.get("/api/live/status", async (req) => { await auth.any(req); return { ...live.status(), indices: liveIdx?.status() || null }; });
   r.get("/api/live/quotes", async (req, _, url) => {
@@ -784,6 +796,9 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
 
   // ------------------------------------------------------------- admin: roles and operations
+  const cmots = createCmots({ fetchImpl });
+  r.get("/api/admin/cmots", async (req) => { need(await auth.web(req), "admin"); return cmots.status(); });
+  r.post("/api/admin/cmots", async (req) => { need(await auth.web(req), "admin"); return cmots.look(String((await readJson(req, 5_000))?.path || "")); });
   r.get("/api/admin/users", async (req) => { need(await auth.web(req), "admin"); const { rows } = await pool.query(`select id, email, name, display_name, role, audience, created_at, created_via, last_seen_at, agent_access, telegram_chat_id is not null as telegram from tas_user order by created_at desc`); return rows.map((x) => { const role = cfg.adminEmails.includes(String(x.email).toLowerCase()) ? "admin" : x.role || "analyst"; return { ...x, role, agent_access: normaliseAccess(x.agent_access, { isAdmin: role === "admin" }) }; }); });
   r.patch("/api/admin/users/:id", async (req, { id }) => {
     const u = need(await auth.web(req), "admin");
@@ -955,6 +970,11 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.patch("/api/bots/:id", async (req, { id }) => extBots.update(await auth.web(req), id, await readJson(req, 5_000)));
   r.post("/api/bots/:id/token", async (req, { id }) => extBots.rotate(await auth.web(req), id));
   r.delete("/api/bots/:id", async (req, { id }) => extBots.remove(await auth.web(req), id));
+  const features = createFeatures({ pool, community });
+  if (cfg.jobsEnabled) setTimeout(() => seedFeatures(pool).catch((e) => console.warn(`[features] ${e.message}`)), 20_000).unref?.();
+  r.get("/api/rooms/:id/features", async (req, { id }) => features.list(await auth.web(req), id));
+  r.post("/api/rooms/:id/features", async (req, { id }) => features.add(await auth.web(req), id, await readJson(req, 10_000)));
+  r.patch("/api/rooms/:id/features/:fid", async (req, { id, fid }) => features.change(await auth.web(req), id, fid, await readJson(req, 10_000)));
   r.get("/api/rooms/:id/bots", async (req, { id }) => extBots.inRoom(await auth.web(req), id));
   r.post("/api/rooms/:id/bots", async (req, { id }) => extBots.addToRoom(await auth.web(req), id, (await readJson(req, 2_000)).botId));
   r.delete("/api/rooms/:id/bots/:botId", async (req, { id, botId }) => extBots.removeFromRoom(await auth.web(req), id, botId));
