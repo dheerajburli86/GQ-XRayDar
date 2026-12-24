@@ -2,7 +2,7 @@
 // The database posts every addition and every change of status in that group (migration 20261224000700).
 import { readFile } from "node:fs/promises";
 import { HttpError } from "./http.mjs";
-export const FEATURE_STATUS = ["Not started", "In progress", "In review", "Done", "Live", "Blocked"];
+export const FEATURE_STATUS = ["Not started", "In progress", "Work in progress", "In review", "Done", "Live", "Blocked"];
 const text = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 export function createFeatures({ pool, community }) {
   async function room(user, roomId) {
