@@ -8,6 +8,8 @@
 //   Telegram & summaries (3.19, 3.20) and the report card (6.5).
 // The same rule list lives in the account, so the server delivers it on
 // Telegram (and phone pop-ups) when connected; this page also previews it.
+import { SendChartButton } from "../components/SendToChat.jsx";
+import { cardPicture } from "../lib/cardPicture.js";
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { DescribeAlert } from "../components/DescribeAlert.jsx";
@@ -165,7 +167,7 @@ export default function Alerts({ route }) {
           <DataTable compact exportName="alerts" pageSize={25} rowKey={(x) => x.key} rows={inbox}
             columns={[{ key: "d", label: "As of", value: (x) => x.asOf }, { key: "r", label: "Rule", value: (x) => rules.find((r) => r.id === x.ruleId)?.name || x.ruleId },
               { key: "s", label: "Instrument", value: (x) => x.symbol, render: (x) => (x.id ? <StockLink sec={d.secById.get(x.id)} /> : <b>{x.symbol}</b>) },
-              { key: "det", label: "Detail", value: (x) => x.detail }, { key: "n", label: "", value: (x) => (x.read ? "" : "new"), render: (x) => (x.read ? "" : <Badge kind="g">new</Badge>) }]} />
+              { key: "det", label: "Detail", value: (x) => x.detail }, { key: "n", label: "", value: (x) => (x.read ? "" : "new"), render: (x) => (x.read ? "" : <Badge kind="g">new</Badge>) }, { key: "pic", label: "", export: false, value: () => null, render: (x) => <SendChartButton className="btn sm ghost" label="Share" tip="Send this alert as a picture" title={x.title || x.rule || "Alert"} getBlob={() => cardPicture({ title: x.symbol || x.title || x.rule || "Alert", sub: String(x.at || "").slice(0, 16).replace("T", " "), badge: x.rule || "Alert", lines: [x.detail || x.text || ""], foot: "GQ XRayDar alert · not advice" })} link={() => "#/alerts"} /> }]} />
         </div>
       </div>}
     </div>

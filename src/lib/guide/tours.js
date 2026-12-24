@@ -536,6 +536,11 @@ seg:Look at first | click | Where to start | Companies that pass three plain che
 lab:Period | - | How far back | From two days to a year.
 .iv-head || .empty | - | Open a line | The summary, the good points, the problems and a year of prices.
 
+@findco | findco
+tab:By what they make | click | Search by product | Type what the company makes, in plain words.
+tab:Themes | click | Ready-made themes | Defence, electric vehicles, solar and more.
+tab:Business groups | click | Families of companies | See a group such as Tata together, with its total size.
+
 @supply | supply
 in:Pick a company | - | Choose a company | Any stock we hold.
 btn:Make the map || btn:Look again || title | - | Make the map | It reads the company's own filings, then the web. It takes a minute or two.

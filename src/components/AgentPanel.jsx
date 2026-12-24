@@ -237,6 +237,8 @@ export function AgentPanel() {
   const [talk, setTalk] = useState(() => load("agent.talk", false) === true);
   const [vlang, setVlang] = useState(() => load("agent.voiceLang", "en-IN"));
   // the strict helper: answers only from what XRayDar holds, with no web search and no other project (tracker 20.2-01)
+  const [ansLang, setAnsLang] = useState(() => load("agent.ansLang", ""));
+  useEffect(() => { save("agent.ansLang", ansLang); }, [ansLang]);
   const [onlyData, setOnlyData] = useState(() => load("agent.onlyData", false) === true);
   useEffect(() => { save("agent.onlyData", onlyData); }, [onlyData]);
   const [voice, setVoice] = useState(() => load("agent.voice", ""));
@@ -301,7 +303,7 @@ export function AgentPanel() {
         entry.blocks = r.blocks; entry.source = "built-in";
       } else if (viaAgent) {
         const history = (fresh ? [] : hist).filter((h) => !h.pending).slice(-5).flatMap((h) => [{ role: "user", content: h.q }, { role: "assistant", content: h.text || (h.blocks || []).map((b) => b.text || (b.items || []).join("; ")).join("\n") }]);
-        const r = await api("POST", "/api/agent/chat", { message: text, history, context: ctx || pageContext, onlyData });
+        const r = await api("POST", "/api/agent/chat", { message: text, history, context: ctx || pageContext, onlyData, lang: ansLang });
         entry.source = r.source; entry.notice = r.notice;
         if (r.answer) entry.text = r.answer; else entry.blocks = r.blocks;
         // "open RELIANCE RSCMMA weekly": when the answer carries exactly one chart of this app, open it in place
@@ -369,6 +371,7 @@ export function AgentPanel() {
         <div className="note">The GQ Agent is not switched on for your account yet. An XRayDar admin can enable it and choose what it may read for you.</div>
       ) : <div className="stack" style={{ gap: 6 }}>
         <div className="row wrap small agent-voice" style={{ gap: 10 }}>
+          {viaAgent && <select value={ansLang} onChange={(e) => setAnsLang(e.target.value)} aria-label="Language of the answers" title="The language the answers are written in" style={{ fontSize: 12, padding: "1px 4px" }}>{[["", "Answer in English"], ["hi", "हिन्दी"], ["hinglish", "Hinglish"], ["bn", "বাংলা"], ["ta", "தமிழ்"], ["te", "తెలుగు"], ["mr", "मराठी"], ["gu", "ગુજરાતી"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}
           {usage?.limit && <span className="muted" title="Questions you can ask the GQ Agent each day; starts again at midnight India time">{usage.used} of {usage.limit} today</span>}
           {viaAgent && <label className="row" style={{ gap: 4 }} title="Answers come only from the data inside XRayDar: no web search and no other project"><input type="checkbox" checked={onlyData} onChange={(e) => setOnlyData(e.target.checked)} /> Only XRayDar data</label>}
           {ttsSupported() && <label className="row" style={{ gap: 4 }} title="Read every answer aloud"><input type="checkbox" checked={speakOn || talk} disabled={talk} onChange={(e) => setSpeakOn(e.target.checked)} /><Ic n="sound" /> Speak answers</label>}

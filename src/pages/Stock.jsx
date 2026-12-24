@@ -1,3 +1,4 @@
+import { Comments } from "../components/Comments.jsx";
 import { IndustryTags } from "../components/PeerTags.jsx";
 import { SixPillars, MomentumRead } from "../components/ScoreReads.jsx";
 import { Concalls } from "../components/Interviews.jsx";
@@ -298,6 +299,7 @@ export default function Stock({ route }) {
             <a className="small" href={href("backtest", { tab: "log", id })}>Full inflection history →</a>
           </div>}
           {curTab === "notes" && <div className="card"><h3>Research Notes</h3><NoteBox target={`sec:${id}`} label={sec.symbol} /></div>}
+          {curTab === "notes" && <Comments topic={`stock:${id}`} title={`Comments on ${sec.symbol}`} />}
           {curTab === "news" && <CompanyNews sec={sec} />}
           {curTab === "consensus" && <div className="card"><h3>Earnings Consensus Estimates</h3><div className="note">Coming soon. Analysts' consensus forecasts (revenue, EPS, target price, number of estimates and revisions) need a licensed estimates feed; this tab will fill once one is connected. Nothing is estimated in-house here.</div></div>}
         </>

@@ -1,5 +1,7 @@
 // Quarterly result cards (India, NSE filings): one card a result on the Results page, and the "Results" tab of the stock page with the quarters
 // side by side, the sales and profit charts and the company's own calendar and corporate actions. Maths: engine/results.js.
+import { SendChartButton } from "./SendToChat.jsx";
+import { cardPicture } from "../lib/cardPicture.js";
 import { AiReport } from "./AiReport.jsx";
 import { api, SERVER_ON } from "../lib/server.js";
 import { useMemo, useState } from "react";
@@ -49,6 +51,7 @@ export function ResultCard({ r, sec, showName = true }) {
       {(c.opm != null || c.npm != null || c.eps != null) && <div className="small" style={{ marginTop: 4 }}>{c.opm != null && <>Margin <b>{c.opm}%</b>{c.opmY != null && <span className="muted"> (was {c.opmY}%)</span>} · </>}{c.npm != null && <>Net <b>{c.npm}%</b> · </>}{c.eps != null && <>EPS <b>₹{c.eps}</b></>}</div>}
       {c.points.length > 0 && <ul className="small" style={{ margin: "6px 0 0", paddingLeft: 18 }}>{c.points.slice(0, 5).map((p) => <li key={p}>{p}</li>)}</ul>}
       <div className="small muted" style={{ marginTop: 4 }}>Filed {r.at.slice(0, 10)} {r.at.slice(11, 16)}{r.doc && <> · <a href={r.doc} target="_blank" rel="noreferrer">Open the filing</a></>}</div>
+      <SendChartButton className="btn sm ghost" label="Share as a picture" tip="Send this result as a picture to a chat or Telegram" title={`${r.symbol} ${QTR(r.qe)} result`} getBlob={() => cardPicture({ title: r.name || r.symbol, sub: `${r.symbol} · ${QTR(r.qe)} · ${r.cons ? "consolidated" : "standalone"} · filed ${r.at.slice(0, 10)}`, badge: c.verdict.label, tone: TONE[c.verdict.tone], rows: [[c.kind === "lender" ? "Total income" : "Sales", `₹${n0(c.revenue)} Cr`, c.revYoY == null ? "" : `${c.revYoY > 0 ? "+" : ""}${Math.round(c.revYoY)}% on the year`, c.revYoY], ["Net profit", `₹${n0(c.pat)} Cr`, c.pat > 0 && c.patY > 0 && c.patYoY != null ? `${c.patYoY > 0 ? "+" : ""}${Math.round(c.patYoY)}% on the year` : c.patY == null ? "" : `from ₹${n0(c.patY)} Cr`, c.pat - (c.patY ?? c.pat)], ...(c.opm != null ? [["Margin", `${c.opm}%`, c.opmY != null ? `was ${c.opmY}%` : "", 0]] : [])], lines: c.points.slice(0, 3), foot: "GQ XRayDar · from the company's NSE filing · not advice" })} link={() => (sec?.id || r.id ? `#/stock/${sec?.id || r.id}` : "#/results")} />
       {SERVER_ON && (sec?.id || r.id) && <Explain id={sec?.id || r.id} r={r} />}
     </div>
   );

@@ -53,6 +53,8 @@ import { createNewsTv } from "./lib/newsTv.mjs";
 import { createTts } from "./lib/tts.mjs";
 import { capGapReason } from "../engine/capGaps.js";
 import { buildFinancials } from "../engine/prowessFinancials.js";
+import { createBusinessText } from "./lib/businessText.mjs";
+import { createComments } from "./lib/comments.mjs";
 import { createExtBots } from "./lib/extBots.mjs";
 import { runXasset } from "../cli/xassetJob.mjs";
 import { runExtra } from "../cli/extraJob.mjs";
@@ -602,6 +604,13 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const aiReads = new RateLimiter(30, 24 * 3600_000), mapReads = new RateLimiter(12, 24 * 3600_000); // per person a day: each one costs money
   r.post("/api/interviews", async (req) => { await auth.web(req); const b = await readJson(req, 50_000); return interviews.list({ days: b.days, ids: Array.isArray(b.ids) ? b.ids.map(String) : null }); });
   r.post("/api/interviews/read", async (req) => { const u = await auth.web(req); const b = await readJson(req, 2_000); aiReads.check(`iv:${u.id}`); return interviews.read(String(b.id || "")); });
+  // ---- company search by business description, comments, own-stock corporate actions
+  const business = createBusinessText({ pool, log }), comments = createComments({ pool, community });
+  r.post("/api/business-search", async (req) => { await auth.any(req); const b = await readJson(req, 5_000), words = (Array.isArray(b.words) ? b.words : [b.q]).map((x) => String(x || "").slice(0, 120)).filter(Boolean); if (!words.length) return { rows: [], searched: 0 }; return business.search(words, { market: ["India", "US"].includes(b.market) ? b.market : "", limit: Math.min(200, +b.limit || 60) }); });
+  r.get("/api/comments", async (req, _, url) => comments.list(await auth.web(req), q(url, "topic", "")));
+  const commentRate = new RateLimiter(60, 3600_000);
+  r.post("/api/comments", async (req) => { const u = await auth.web(req), b = await readJson(req, 10_000); commentRate.check(`cm:${u.id}`); return comments.add(u, b.topic, b.text); });
+  r.post("/api/comments/:id/remove", async (req, { id }) => comments.hide(await auth.web(req), id));
   // ---- "Report a problem" (every page) and the admins' list
   const problemRate = new RateLimiter(20, 24 * 3600_000);
   r.post("/api/problems", async (req) => { const u = await auth.web(req), b = await readJson(req, 10_000), text = String(b.text || "").trim().slice(0, 2000); if (text.length < 5) throw new HttpError(400, "Please write what is wrong."); problemRate.check(`pr:${u.id}`);
@@ -847,6 +856,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const a = await auth.agent(req);
     return { linked: !!a.user, access: a.user ? a.user.agentAccess : null, audience: a.user ? a.user.audience : null };
   });
+  const LANGS = { hi: "Hindi", hinglish: "Hinglish (Hindi in English letters)", bn: "Bengali", ta: "Tamil", te: "Telugu", mr: "Marathi", gu: "Gujarati" };
   const agentDaily = Math.max(0, Number(process.env.AGENT_DAILY_LIMIT ?? 100) || 0); // questions a person a day; 0 = no limit; admins have none
   const agentUsage = async (u) => { const { rows } = await pool.query("select count(*)::int n from tas_ai_audit where user_id = $1 and kind = 'agent_chat' and at >= (date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')", [u.id]); return { used: rows[0]?.n || 0, limit: u.isAdmin ? null : agentDaily || null }; };
   r.get("/api/agent/usage", async (req) => agentUsage(await auth.web(req)));
@@ -866,7 +876,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const t0 = Date.now();
     const asker = b.onlyData === true && !u.guest ? { ...u, agentAccess: { ...u.agentAccess, sources: u.agentAccess.sources.filter((x) => x === "xraydar") } } : u;
     if (b.onlyData === true && !u.guest && !asker.agentAccess.sources.length) throw new HttpError(403, "Your account may not read XRayDar data through the agent.");
-    const out = await agentProxy.chat({ message: `${String(b.message).slice(0, 4000)}${b.onlyData === true ? "\n\n(Answer only from XRayDar's own data. If it does not hold the answer, say so.)" : ""}`, history: b.history, context: b.context, user: asker });
+    const out = await agentProxy.chat({ message: `${String(b.message).slice(0, 4000)}${b.onlyData === true ? "\n\n(Answer only from XRayDar's own data. If it does not hold the answer, say so.)" : ""}${LANGS[b.lang] ? `\n\n(Write the whole answer in ${LANGS[b.lang]}, in simple words. Keep company names, tickers and numbers as they are.)` : ""}`, history: b.history, context: b.context, user: asker });
     audit.ai({ userId: u.id || null, kind: "agent_chat", source: out.source, modelKey: out.source === "built-in" ? "assistant" : null, modelVersion: out.source === "gq-agent" ? "gq-agent (remote)" : null, params: { context: b.context ? { ...b.context, portfolio: b.context.portfolio ? "(sent, not kept)" : undefined } : null }, features: { message: String(b.message).slice(0, 4000) }, output: out.answer ? { answer: String(out.answer).slice(0, 8000) } : { blocks: out.blocks }, tookMs: Date.now() - t0 });
     return out;
   });

@@ -28,7 +28,7 @@ const NAV_RAW = [
   ["More", [
     ["briefs", "◫", "Markets", [["briefs", "✎", "Market Briefs"], ["xasset", "⊕", "Cross Asset Comparison"], ["explorer", "⇣", "Top Down Explorer"], ["rotation", "↻", "Sector Rotation"], ["timemachine", "⏪", "Market Time Machine"], ["glocom", "◫", "GLOCOM / LOCOM"], ["gport", "▦", "GLOCOM Category Portfolios"], ["rsgloloc", "⇅", "RS GloLoc Umbrella Strategy"], ["breadth", "▥", "Market Breadth"], ["breadthan", "▤", "Breadth Analyser (CCR)"], ["newstv", "📺", "News TV"]]],
     ["chart", "📈", "Charts", [["chart", "📈", "Chart Lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket Relative (BRP)"], ["tiles", "▦", "Multi-Tile Screen"], ["orb", "◐", "Opening Range and Sessions"], ["workspace", "⊞", "Multi-Chart Workspace"], ["indicators", "ƒ", "Indicator Library"]]],
-    ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["results", "₹", "India Results & Events"], ["filings", "🗎", "Company Filings & Big Deals"], ["interviews", "🎙", "Management Interviews"], ["supply", "⛓", "Supply Chain Map"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"], ["method", "ℹ", "How the Numbers Are Made"]]],
+    ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["results", "₹", "India Results & Events"], ["filings", "🗎", "Company Filings & Big Deals"], ["interviews", "🎙", "Management Interviews"], ["supply", "⛓", "Supply Chain Map"], ["findco", "⌕", "Find Companies"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"], ["method", "ℹ", "How the Numbers Are Made"]]],
     ["alerts", "◉", "My Work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research Notes"]]],
     ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"], ["finxray", "◈", "GQ FinXray"], ["connect", "⌁", "MCP Connector (Connect AI Apps)"]]],
   ]],
@@ -89,7 +89,7 @@ const PAGE_WORDS = {
   alerts: "alerts alert notifications", tasks: "tasks todo", portfolio: "portfolio manager holdings your portfolio manager", pms: "pms portfolio management system performance attribution risk factsheet nav", watchlists: "watchlists watchlist", paper: "practice portfolio paper trading", notes: "research notes notes",
   research: "ai research report equity report write report company analysis",
   results: "results quarterly results earnings result calendar board meeting ex-date dividend bonus split rights corporate actions season", signals: "daily signals signal feed today new highs breakouts oversold", sectorfund: "sector fundamentals median pe roe sector pe industry valuation", method: "methodology how numbers are made sources data method limits mistake correction about",
-  interviews: "management interviews ceo cfo md call transcript concall conference call what management said tone", supply: "supply chain map suppliers customers clients vendors who buys from",
+  interviews: "management interviews ceo cfo md call transcript concall conference call what management said tone", findco: "find companies business search what they make products themes theme business group groups house tata adani", supply: "supply chain map suppliers customers clients vendors who buys from",
   filings: "filings shareholding stake announcements special situations buyback open offer merger demerger delisting rights bonus split bulk block deals superstar investors nse", dmf: "mutual funds mf fund nav sip data", histimport: "import csv history older prices backfill upload index etf stock",dmacro: "macro data economy gdp inflation rates data series",
   community: "community chat messages rooms gq chat whatsapp groups direct", data: "data centre data center health", admin: "people access admin users",
 };
@@ -129,6 +129,7 @@ export const WHAT = {
   sectorfund: "Sector Fundamentals: the middle company of every sector on P/E, return on equity, growth, margins and debt.",
   method: "Where every number comes from, how fresh it is, how it is worked out, what it cannot tell you, and how to report a mistake.",
   interviews: "Management Interviews: TV interviews and call transcripts of listed companies, with the tone, the good points and the problems of each.",
+  findco: "Find Companies: search by what a company makes, open a theme such as defence or solar, or see a business group such as Tata together.",
   supply: "Supply Chain Map: the named customers and suppliers of a company, each marked Confirmed or Possible with its source.",
   filings: "Company Filings & Big Deals: buybacks, mergers, open offers and other special situations, filings of your watchlist stocks, and who bought or sold large blocks.",
   dmf: "India's mutual funds: returns for every period, rank in category, assets, expense ratio, fund houses, comparison and a monthly-investment check. US and Global are coming soon.",

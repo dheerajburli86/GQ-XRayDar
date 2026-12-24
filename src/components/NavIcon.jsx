@@ -5,7 +5,7 @@ import {
   Building2, Hexagon, Network, Boxes, ArrowLeftRight, Weight, Trophy, SquarePlus, PiggyBank, Upload, Database, Newspaper, FolderTree, RefreshCw, History, Grid3x3, PieChart,
   ArrowDownUp, Activity, Sigma, Tv, ChartCandlestick, AudioLines, Spline, ChartLine, LayoutDashboard, Clock, Grid2x2, SquareFunction, Star, FileText, CalendarDays, FolderOpen,
   Sparkles, FlaskRound, Info, Bell, SquareCheck, NotebookPen, MessagesSquare, Radio, Settings, ShieldCheck, Sprout, TrendingUp, Fingerprint, FileChartColumn, Zap, SlidersHorizontal,
-  Columns3, Waves, Blocks, Scale, CalendarClock, Siren, ScanSearch, Repeat, Milestone, Combine, IndianRupee, Globe, GraduationCap, Table2, PanelsTopLeft,
+  Columns3, Waves, Blocks, Scale, CalendarClock, Siren, ScanSearch, Search, Repeat, Milestone, Combine, IndianRupee, Globe, GraduationCap, Table2, PanelsTopLeft,
 } from "lucide-react";
 import { TelegramIcon } from "./TelegramIcon.jsx";
 
@@ -17,7 +17,7 @@ const ICONS = {
   idx: Hexagon, "idx?t=ex": Landmark, "idx?t=gq": Hexagon, indices: Network, indexsets: Boxes, ewcw: ArrowLeftRight, ww: Weight, etfperf: Trophy, myindex: SquarePlus, dmf: PiggyBank, histimport: Upload, dmacro: Database,
   briefs: Newspaper, explorer: FolderTree, rotation: RefreshCw, timemachine: History, glocom: Grid3x3, gport: Combine, rsgloloc: ArrowDownUp, breadth: Activity, breadthan: Sigma, newstv: Tv, xasset: Globe,
   chart: ChartCandlestick, "screens/RSIACC": AudioLines, "screens/RSCACC": AudioLines, "screens/RSIMMA": Spline, "screens/RSCMMA": Spline, brp: ChartLine, tiles: Grid2x2, orb: Clock, workspace: LayoutDashboard, indicators: SquareFunction,
-  scores: Star, research: FileText, results: CalendarDays, filings: FolderOpen, interviews: Mic, supply: Network, assistant: Sparkles, backtest: FlaskRound, method: Info, alerts: Bell, tasks: SquareCheck, notes: NotebookPen,
+  scores: Star, research: FileText, results: CalendarDays, filings: FolderOpen, interviews: Mic, supply: Network, findco: Search, assistant: Sparkles, backtest: FlaskRound, method: Info, alerts: Bell, tasks: SquareCheck, notes: NotebookPen,
   community: MessagesSquare, finxray: Radio, connect: Cable, settings: Settings, data: Database, admin: ShieldCheck, rupee: IndianRupee,
 };
 /** Market codes instead of flag emoji (Windows does not draw flags). */

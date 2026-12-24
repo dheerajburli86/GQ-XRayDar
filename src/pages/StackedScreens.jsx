@@ -29,6 +29,7 @@ import { decodeRef, encodeRef, useLastInstrument } from "../lib/instruments.js";
 import { PRICE_STYLES } from "../lib/chartStyle.js";
 import { sizeText } from "../lib/etfAum.js";
 import { loadInstrument, alignCurrency, defaultBenchmark } from "../lib/series.js";
+import { dropTest } from "../../engine/grir.js";
 import { usePersistent } from "../lib/storage.js";
 import { SendChartButton } from "../components/SendToChat.jsx";
 import { captureStack, savePng, savePdf } from "../lib/snapshot.js";
@@ -250,6 +251,9 @@ export default function StackedScreens({ route }) {
         </select>
         <button className={`btn sm ${v.avgOnly ? "primary" : ""}`} onClick={() => setV({ avgOnly: !v.avgOnly })} title="Hide every price / RSI / RSC line and keep only the averages">{v.avgOnly ? "Averages only: ON" : "Averages only"}</button>
         <Check checked={v.log} onChange={(x) => setV({ log: x })}>Log scale</Check>
+        <span className="row" style={{ gap: 4 }} title="GRIR layout in one click: averages only, log scale, two windows. The second button shows half-yearly instead of yearly when the stock has too few yearly candles for the averages (under 15)"><span className="small muted">GRIR</span>
+          <button className="btn sm" onClick={() => { setV({ avgOnly: true, log: true }); setTfs({ left: "W", right: "M" }); setRangeKey((k) => k + 1); }}>W | M</button>
+          <button className="btn sm" onClick={() => { setV({ avgOnly: true, log: true }); setTfs({ left: "Q", right: data?.inst ? (dropTest(data.inst, data.inst.time.at(-1), "Y").keep ? "Y" : "6M") : "Y" }); setRangeKey((k) => k + 1); }}>Q | Y or HY</button></span>
         <span className="small muted">RSI period</span>
         <input type="number" min="2" max="200" value={rsiPer} style={{ width: 56 }} title="RSI length in candles (blank = the RSI in Settings)"
           onChange={(e) => { const n = parseInt(e.target.value, 10); setRsiN(Number.isFinite(n) ? n : null); }} />

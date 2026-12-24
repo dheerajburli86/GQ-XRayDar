@@ -118,6 +118,7 @@ const pages = {
   method: page("method", () => import("./pages/Methodology.jsx")),
   interviews: page("interviews", () => import("./pages/Interviews.jsx")),
   supply: page("supply", () => import("./pages/SupplyChain.jsx")),
+  findco: page("findco", () => import("./pages/FindCompanies.jsx")),
   filings: page("filings", () => import("./pages/Filings.jsx")),
   dmf: page("dmf", () => import("./pages/MutualFunds.jsx")),
   histimport: page("histimport", () => import("./pages/HistoryImport.jsx")),

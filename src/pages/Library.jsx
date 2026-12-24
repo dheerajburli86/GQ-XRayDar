@@ -6,6 +6,8 @@ import { useAccount } from "../components/Account.jsx";
 import { Tabs, Empty, Badge } from "../components/ui.jsx";
 import { ShareDialog, Modal } from "../components/Share.jsx";
 import { SHARE_KINDS, VIS_LABEL, saveCopy, fmtWhen } from "../lib/community.js";
+import { Comments } from "../components/Comments.jsx";
+import { SharedPortfolio } from "../components/SharedPortfolio.jsx";
 import { useData } from "../data/store.jsx";
 
 export function ItemPreview({ kind, payload }) {
@@ -15,6 +17,7 @@ export function ItemPreview({ kind, payload }) {
   if (kind === "watchlists" && Array.isArray(payload.ids)) {
     return <div className="stack" style={{ gap: 4 }}><div className="small muted">{payload.ids.length} instruments</div><div className="row wrap" style={{ gap: 4 }}>{payload.ids.slice(0, 200).map((id) => <a key={id} className="chip" href={`#/stock/${encodeURIComponent(id)}`}>{sym(id)}</a>)}</div></div>;
   }
+  if (kind === "portfolios" && Array.isArray(payload.txs)) return <SharedPortfolio pf={payload} />;
   if (kind === "notes") return <div style={{ whiteSpace: "pre-wrap" }}>{payload.label ? <b>{payload.label}: </b> : null}{payload.text}</div>;
   if (kind === "screens" && Array.isArray(payload.conditions)) {
     return <div className="stack" style={{ gap: 4 }}>{payload.conditions.map((c, i) => <div key={i} className="mono small">{[c.field, c.op, c.value ?? c.value2 ?? ""].join(" ")}</div>)}{!payload.conditions.length && <div className="small muted">No conditions.</div>}</div>;
@@ -72,6 +75,7 @@ export function SharedItems() {
         <Modal title={`${open.kindLabel}: ${open.title}`} onClose={() => setOpen(null)} width={640}>
           <div className="small muted">Shared by {open.owner.name} · updated {fmtWhen(open.updatedAt)}</div>
           <ItemPreview kind={open.kind} payload={open.payload} />
+          <Comments topic={`share:${open.id}`} />
           <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" onClick={() => copy(open)}>Save a copy to my workspace</button></div>
         </Modal>
       )}

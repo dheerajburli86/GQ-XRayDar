@@ -15,6 +15,7 @@ import { DataTable } from "../components/DataTable.jsx";
 import { InstrumentPicker, fieldColumn, useFieldAdder } from "../components/pickers.jsx";
 import { TvChart, PALETTE } from "../components/TvChart.jsx";
 import { ShareButton } from "../components/Share.jsx";
+import { MissingSplits } from "../components/MissingSplits.jsx";
 import { MomentumMap } from "../components/MomentumMap.jsx";
 import { AllocationCharts } from "../components/AllocationCharts.jsx";
 import { PortfolioReview, DecisionJournal } from "../components/PortfolioReview.jsx";
@@ -274,6 +275,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       {openRows.length > 0 && <PortfolioAsk pf={pf} base={base} openRows={openRows} totals={t} perf={perf} hist={hist} bench={bench} />}
       <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "review", label: "Review" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "journal", label: "Decision journal" }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "charts", label: "Charts" }, { value: "compare", label: "Compare" }, { value: "everything", label: "All assets" }, { value: "talk", label: "Interviews" }, { value: "tm", label: "Time machine" }]} />
 
+      {["tx", "holdings"].includes(tab) && <MissingSplits pf={pf} put={put} labelOf={labelOf} />}
       {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} fxAt={fxAt} />}
       {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
       {tab !== "tx" && txs.length > 0 && !px && loading && <Loading what="prices" />}
