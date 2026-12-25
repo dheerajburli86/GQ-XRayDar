@@ -20,7 +20,7 @@ export function createFundHoldings({ env = process.env, pool, log = console.log,
     try {
       const end = monthEnd(now()); let files = 0;
       for (const s of FUND_SOURCES) {
-        const { rows: had } = await pool.query("select url, status, note, at from tas_mf_file where amc = $1 and d = $2", [s.amc, end.iso]), ok = new Set(had.filter((x) => x.status === "ok" || Date.now() - new Date(x.at) < 20 * 3600e3).map((x) => x.url));
+        const { rows: had } = await pool.query("select url, status, note, at from tas_mf_file where amc = $1 and d = $2", [s.amc, end.iso]), ok = new Set(had.filter((x) => x.status === "ok" || Date.now() - new Date(x.at) < (x.status === "error" ? 600e3 : 20 * 3600e3)).map((x) => x.url));
         if (had.some((x) => x.url.startsWith("page:") && ok.has(x.url) && x.note !== "0 files" && !had.some((y) => y.status === "error"))) continue;
         if (s.edge) {
           const u = `edge:${s.edge}:${end.iso}.xlsx`, base = String(env.SUPABASE_URL || "").replace(/\/$/, ""), key = env.SUPABASE_ANON_KEY; if (ok.has(u) || !base || !key) continue;
