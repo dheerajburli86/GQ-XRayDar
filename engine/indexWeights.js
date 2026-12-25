@@ -8,7 +8,7 @@ export function lastMonths(now, n = 2) { const out = []; for (let i = 1; i <= n;
 /** One spelling for an index name in a file, a stock list and our own list */
 const rawKey = (s) => txt(s).toLowerCase().replace(/^ind_/, "").replace(/\.(csv|xlsx?)$/, "").replace(/\b(index|list)\b|list$/g, " ").replace(/&/g, "and").replace(/[^a-z0-9]/g, "").replace(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(20)?\d\d$/, "").replace(/^cnx/, "nifty");
 // the same index under a short or older name
-const SAME = { nifty: "nifty50", niftyfinance: "niftyfinancialservices", niftyfinservice: "niftyfinancialservices", niftyinfra: "niftyinfrastructure", niftyconsumption: "niftyindiaconsumption", sensex: "bsesensex" };
+const SAME = { nifty: "nifty50", niftyfinance: "niftyfinancialservices", niftyfinservice: "niftyfinancialservices", niftyinfra: "niftyinfrastructure", niftyconsumption: "niftyindiaconsumption", sensex: "bsesensex", niftycapitalmarket: "niftycapitalmarkets" };
 export const indexKey = (s) => { const k = rawKey(s); return SAME[k] || k; };
 /** One table -> { index, rows: [{ symbol, name, industry, weight }] } or null when it is not a weights table */
 export function weightTable(rows, { file = "", sheet = "" } = {}) {

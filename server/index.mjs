@@ -649,6 +649,10 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const idxWeights = createIndexWeights({ pool, log, fetchImpl }), fundBook = createFundHoldings({ pool, log, fetchImpl });
   r.get("/api/index-weights", async (req, _p, url) => { await auth.any(req); const n = url.searchParams.get("index"); return n ? { rows: await idxWeights.get(n.slice(0, 120)) } : { indices: await idxWeights.list() }; });
   r.get("/api/mf/schemes", async (req) => { await auth.any(req); return { rows: await fundBook.schemes() }; });
+  // a month-end file someone downloaded from a fund house whose site gives nothing to a server; in-house only, it changes shared data
+  const needDesk = async (req) => { const u = await auth.web(req); if (!u.isAdmin && u.audience !== "inhouse") throw new HttpError(403, "in-house members only"); return u; };
+  r.get("/api/mf/houses", async (req) => { await needDesk(req); return fundBook.houses(); });
+  r.post("/api/mf/upload", async (req) => { const u = await needDesk(req), b = await readJson(req, 60_000_000), out = await fundBook.upload(b); if (out.applied) { audit.event({ userId: u.id, actor: u.email, category: "import", action: "fund_holdings", detail: { amc: out.amc, month: out.month, schemes: out.schemes.length, holdings: out.holdings } }); idxWeights.tick().catch((e) => log(`[index-weights] ${e.message}`)); } return out; });
   r.get("/api/mf/holdings", async (req, _p, url) => { await auth.any(req); return (await fundBook.holdings(q(url, "amc", "").slice(0, 80), q(url, "fund", "").slice(0, 200))) || { rows: [] }; });
   r.get("/api/mf/holders/:id", async (req, { id }) => { await auth.any(req); if (!UUID.test(id)) throw new HttpError(400, "not a company id"); return { rows: await fundBook.holders(id) }; });
   const agreement = createAgreement({ data, analysis, log });

@@ -8,6 +8,8 @@ import { PageHead, Seg, Select, Pct, Loading, Empty, Tabs } from "../components/
 import { DataTable } from "../components/DataTable.jsx";
 import { TvChart } from "../components/TvChart.jsx";
 import { FundHoldings, FundOverlap, WhoHolds } from "../components/FundHoldings.jsx";
+import { FundUpload } from "../components/FundUpload.jsx";
+import { isInhouse } from "../lib/audience.js";
 import DataSoon from "./DataSoon.jsx";
 import { MF_PERIODS, prepareFunds, categoryRanks, categoryTable, houseTable, adjustNav, compareGrowth, sipResult, rollingReturns, goalPlan } from "../../engine/mutualFunds.js";
 import { localToday as today } from "../lib/today.js";
@@ -41,15 +43,16 @@ function India() {
   return (
     <div className="page">
       <PageHead title="India Mutual Funds" sub={`${funds.length.toLocaleString("en-IN")} growth plans and ETFs · NAV to ${asOf || "—"} · average assets ${period || "—"}: ${cr(total)}`} />
-      <Tabs value={tab} onChange={(v) => { setTab(v); setOpen(null); }} tabs={[{ value: "funds", label: "All funds" }, { value: "cats", label: "Categories" }, { value: "houses", label: "Fund houses" }, { value: "who", label: "Who holds a stock" }, { value: "goal", label: "Goal planner" }, { value: "compare", label: `Compare (${chosen.length})` }]} />
+      <Tabs value={tab} onChange={(v) => { setTab(v); setOpen(null); }} tabs={[{ value: "funds", label: "All funds" }, { value: "cats", label: "Categories" }, { value: "houses", label: "Fund houses" }, { value: "who", label: "Who holds a stock" }, { value: "goal", label: "Goal planner" }, { value: "compare", label: `Compare (${chosen.length})` }, ...(isInhouse() ? [{ value: "add", label: "Add a holdings file" }] : [])]} />
       <div className="row wrap" style={{ gap: 10, margin: "10px 0" }}>
-        {tab !== "houses" && tab !== "compare" && tab !== "goal" && tab !== "who" && <Seg value={plan} onChange={setPlan} options={[{ value: "Direct", label: "Direct plans" }, { value: "Regular", label: "Regular plans" }]} />}
+        {tab !== "houses" && tab !== "compare" && tab !== "goal" && tab !== "who" && tab !== "add" && <Seg value={plan} onChange={setPlan} options={[{ value: "Direct", label: "Direct plans" }, { value: "Regular", label: "Regular plans" }]} />}
       </div>
       {open && byCode.has(open) && <FundCard key={open} r={byCode.get(open)} funds={funds} onClose={() => setOpen(null)} inCompare={chosen.includes(open)} toggle={() => toggle(open)} />}
       {tab === "funds" && <Funds rows={funds} plan={plan} chosen={chosen} toggle={toggle} onOpen={setOpen} />}
       {tab === "cats" && <Categories rows={all.filter((r) => r.group)} funds={funds} plan={plan} />}
       {tab === "houses" && <Houses rows={all} period={period} />}
       {tab === "who" && <WhoHolds />}
+      {tab === "add" && isInhouse() && <FundUpload />}
       {tab === "goal" && <Goal />}
       {tab === "compare" && <Compare rows={chosen.map((c) => byCode.get(c))} toggle={toggle} />}
       <p className="legend-note">Source: AMFI (daily NAV, scheme list, expense ratio, average assets for the quarter). Returns above one year are per year. NAVs are after costs and before tax. Funds that have closed are not listed, so past results of a category look better than they were. Past returns do not promise future returns.</p>

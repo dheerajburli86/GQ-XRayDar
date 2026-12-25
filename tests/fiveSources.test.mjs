@@ -118,3 +118,35 @@ test("a scheme name is read even when a long description follows it", () => {
   const H = ["Name", "ISIN", "Industry", "Value", "% to NAV"], a = ["A", "INE000A01010", "x", 1, 99], long = "investing across short term instruments ".repeat(6);
   for (const [t, want] of [[`Nippon India Ultra Short Term Fund (An open ended ultra-short scheme ${long})`, "Nippon India Ultra Short Term Fund"], [`HDFC Aggressive Hybrid Fund (An open-ended hybrid scheme ${long})`, "HDFC Aggressive Hybrid Fund"], ["TATA BALANCED ADVANTAGE FUND - An Open Ended Dynamic Scheme", "TATA BALANCED ADVANTAGE FUND"], ["An open ended equity scheme", "CODE"], ["DSP Flexi Cap Fund (Formerly DSP Opportunities Fund)", "DSP Flexi Cap Fund (Formerly DSP Opportunities Fund)"]]) assert.equal(readPortfolioSheet([[t], H, a], { sheet: "CODE" }).scheme, want);
 });
+
+test("a file added by hand must belong to the chosen fund house", async () => {
+  const { matchHouse, monthEndOf, HAND_SOURCES, FUND_SOURCES } = await import("../engine/fundSources.js");
+  const funds = [{ amc: "A", key: "a1" }, { amc: "A", key: "a2" }, { amc: "A", key: "a3" }, { amc: "B", key: "b1" }, { amc: "B", key: "b2" }];
+  assert.equal(matchHouse(["a1", "a2", "zz"], "A", funds).ok, true);
+  assert.deepEqual([matchHouse(["a1", "a2"], "B", funds).ok, matchHouse(["a1", "a2"], "B", funds).other], [false, "A"]);
+  assert.equal(matchHouse([], "A", funds).ok, false); assert.equal(matchHouse(["zz", "yy", "a1"], "A", funds).ok, false);
+  assert.equal(monthEndOf("2026-11-04"), "2026-11-30"); assert.equal(monthEndOf("2028-02-01"), "2028-02-29"); assert.equal(monthEndOf("2026-12-31"), "2026-12-31");
+  assert.ok(HAND_SOURCES.every((h) => /^https:/.test(h.page) && h.how && !FUND_SOURCES.some((s) => s.amc === h.amc)));
+});
+
+test("a file added by hand: checked without saving, saved all or nothing, wrong month and wrong house refused", async () => {
+  const { createFundHoldings } = await import("../server/lib/fundHoldings.mjs");
+  const { default: ExcelJS } = await import("exceljs");
+  const wb = new ExcelJS.Workbook();
+  for (const [name, date] of [["Alpha Fund", "November 30, 2026"], ["Beta Fund", "October 31, 2026"]]) {
+    const ws = wb.addWorksheet(name.slice(0, 5));
+    ws.addRows([[`Axis ${name}`], [`Monthly Portfolio Statement as on ${date}`], [], ["Name of the Instrument", "ISIN", "Industry", "Quantity", "Market Value (Rs. in Lakhs)", "% to Net Assets"],
+      ["HDFC Bank Limited", "INE040A01034", "Banks", 100, 600, 0.6], ["Infosys Limited", "INE009A01021", "IT - Software", 50, 390, 0.39], ["Grand Total", null, null, null, 1000, 1]]);
+  }
+  const data = Buffer.from(await wb.xlsx.writeBuffer()).toString("base64"), log = [];
+  const query = async (q) => { log.push(q.trim().slice(0, 40)); if (/to_regclass/.test(q)) return { rows: [{ t: "x" }] }; if (/distinct amc, fund/.test(q)) return { rows: [{ amc: "Axis Mutual Fund", fund: "Axis Alpha Fund" }, { amc: "Axis Mutual Fund", fund: "Axis Beta Fund" }, { amc: "UTI Mutual Fund", fund: "UTI Alpha Fund" }] }; return { rows: [] }; };
+  const pool = { query, connect: async () => ({ query, release() {} }) };
+  const h = createFundHoldings({ env: {}, pool, log: () => {}, now: () => new Date("2026-12-25T12:00:00Z") }), base = { files: [{ name: "axis.xlsx", data }], month: "2026-11-30" };
+  const r = await h.upload({ ...base, amc: "Axis Mutual Fund" });
+  assert.equal(r.ok, true); assert.deepEqual(r.schemes.map((x) => [x.scheme, x.holdings, x.known]), [["Axis Alpha Fund", 2, true]]); assert.match(r.skipped.join(), /2026-10-31, not 2026-11-30/);
+  assert.ok(!log.some((q) => /insert|delete/.test(q)), "a check saves nothing");
+  assert.equal((await h.upload({ ...base, amc: "Axis Mutual Fund", apply: true })).applied, true); assert.ok(log.indexOf("begin") < log.findIndex((q) => /^delete/.test(q)) && log.includes("commit"));
+  const n = log.length; await assert.rejects(h.upload({ ...base, amc: "UTI Mutual Fund", apply: true }), /look like Axis/); assert.ok(!log.slice(n).some((q) => /insert|delete/.test(q)));
+  await assert.rejects(h.upload({ ...base, amc: "Nobody" }), /choose the fund house/); await assert.rejects(h.upload({ ...base, amc: "Axis Mutual Fund", month: "2026-12-31" }), /month/);
+  await assert.rejects(h.upload({ amc: "Axis Mutual Fund", month: "2026-11-30", files: [{ name: "x.pdf", data: "" }] }), /only Excel/);
+});

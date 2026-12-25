@@ -31,3 +31,20 @@ export function portfolioLinks(html, page, match, iso, undated = false) {
 }
 /** The files of one month in a list the fund house answers with: only https addresses of a spreadsheet or ZIP, each once */
 export function pickedLinks(source, json, end) { return [...new Set((source.pick(json, end) || []).filter((u) => /^https:\/\/[^\s]+\.(xlsx?|zip)(\?|$)/i.test(String(u || ""))))]; }
+/** Fund houses whose site does not give its files to a server. A person downloads the month-end file there and adds it on the Mutual Funds page. */
+export const HAND_SOURCES = [
+  { amc: "ICICI Prudential Mutual Fund", page: "https://www.icicipruamc.com/media-center/downloads?currentTabFilter=OtherSchemeDisclosures", how: "Document Type: Monthly Portfolio Disclosures, Apply, then Download on the month you need." },
+  { amc: "Kotak Mahindra Mutual Fund", page: "https://www.kotakmf.com/Information/forms-and-downloads", how: "Portfolios: Consolidated & Fortnightly Portfolio, then the month-end file." },
+  { amc: "Axis Mutual Fund", page: "https://www.axismf.com/statutory-disclosures", how: "8. Portfolios, 1. Monthly Scheme Portfolios, pick the year and month, then Monthly Portfolio." },
+  { amc: "Bandhan Mutual Fund", page: "https://bandhanmutual.com/statutory-disclosures", how: "Disclosure of Detailed Scheme Portfolios, then Monthly and Half Yearly." },
+  { amc: "Edelweiss Mutual Fund", page: "https://www.edelweissmf.com/statutory/portfolio-of-schemes", how: "Monthly Portfolio and Risk-o-Meter, pick the month." },
+];
+/** The last day of a date's month */
+export const monthEndOf = (iso) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7), 0)).toISOString().slice(0, 10);
+/** Which funds of a house the names in a file belong to. `funds` = [{ amc, key }]; also says when the names fit another house better. */
+export function matchHouse(keys, amc, funds) {
+  const by = new Map(); for (const f of funds) { if (!by.has(f.amc)) by.set(f.amc, new Set()); by.get(f.amc).add(f.key); }
+  const hits = (a) => keys.filter((k) => by.get(a)?.has(k)).length, matched = hits(amc); let other = null, best = matched;
+  for (const a of by.keys()) { const n = a === amc ? 0 : hits(a); if (n > best) { best = n; other = a; } }
+  return { matched, of: keys.length, other, ok: keys.length > 0 && !other && matched / keys.length >= 0.6 };
+}
