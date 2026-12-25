@@ -6,7 +6,10 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 /** The month ends before `now`, newest first: { tag: "Nov2026", end: "2026-11-30" } */
 export function lastMonths(now, n = 2) { const out = []; for (let i = 1; i <= n; i++) { const e = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i + 1, 0)); out.push({ tag: `${MON[e.getUTCMonth()]}${e.getUTCFullYear()}`, end: e.toISOString().slice(0, 10) }); } return out; }
 /** One spelling for an index name in a file, a stock list and our own list */
-export const indexKey = (s) => txt(s).toLowerCase().replace(/^ind_/, "").replace(/\.(csv|xlsx?)$/, "").replace(/\b(index|list)\b|list$/g, " ").replace(/&/g, "and").replace(/[^a-z0-9]/g, "").replace(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(20)?\d\d$/, "").replace(/^cnx/, "nifty");
+const rawKey = (s) => txt(s).toLowerCase().replace(/^ind_/, "").replace(/\.(csv|xlsx?)$/, "").replace(/\b(index|list)\b|list$/g, " ").replace(/&/g, "and").replace(/[^a-z0-9]/g, "").replace(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(20)?\d\d$/, "").replace(/^cnx/, "nifty");
+// the same index under a short or older name
+const SAME = { nifty: "nifty50", niftyfinance: "niftyfinancialservices", niftyfinservice: "niftyfinancialservices", niftyinfra: "niftyinfrastructure", niftyconsumption: "niftyindiaconsumption", sensex: "bsesensex" };
+export const indexKey = (s) => { const k = rawKey(s); return SAME[k] || k; };
 /** One table -> { index, rows: [{ symbol, name, industry, weight }] } or null when it is not a weights table */
 export function weightTable(rows, { file = "", sheet = "" } = {}) {
   const h = rows.findIndex((r) => r.some((c) => /symbol/i.test(txt(c))) && r.some((c) => /weight/i.test(txt(c)))); if (h < 0) return null;

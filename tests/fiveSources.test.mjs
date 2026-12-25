@@ -59,3 +59,14 @@ test("weights job: funds fill what NSE does not publish, and the BSE 500 fills t
   const r = await createIndexWeights({ pool: { query, connect: async () => ({ query, release() {} }) }, log() {} }).tick();
   assert.equal(r.funds, 1); assert.deepEqual(ins.find((x) => x[0] === "BSE 200"), ["BSE 200", "derived", 200]); assert.deepEqual(ins[0].slice(0, 2), ["BSE 500", "fund"]);
 });
+
+test("one index under two names is one index", () => {
+  for (const [a, b] of [["Nifty", "Nifty 50"], ["ind_niftyfinancelist.csv", "Nifty Financial Services"], ["ind_niftyinfralist.csv", "Nifty Infrastructure"], ["Nifty Consumption", "Nifty India Consumption"]]) assert.equal(indexKey(a), indexKey(b));
+  assert.notEqual(indexKey("Nifty 500"), indexKey("Nifty 50")); assert.notEqual(indexKey("Nifty Next 50"), indexKey("Nifty 50"));
+});
+
+test("every return period on the PMS sector comparison is a real screen field", async () => {
+  const { readFileSync } = await import("node:fs"), src = readFileSync(new URL("../src/pages/Pms.jsx", import.meta.url), "utf8"), F = await import("../engine/fields.js");
+  const known = new Set(Object.values(F).flatMap((v) => (Array.isArray(v) ? v.map((x) => x?.key) : v instanceof Map ? [...v.keys()] : v && typeof v === "object" ? Object.keys(v) : [])));
+  const used = [...new Set(src.match(/\bret\d+[DWMY]\b/g))]; assert.ok(used.length >= 4); for (const k of used) assert.ok(known.has(k), k);
+});

@@ -15,11 +15,12 @@ export function IndexMembers() {
   const { data: idx, error } = useAsync(() => (SERVER_ON ? api("GET", "/api/index-members") : null), []);
   const { data: wl } = useAsync(() => (SERVER_ON ? api("GET", "/api/index-weights").catch(() => null) : null), []);
   const opts = useMemo(() => {
-    const files = (idx?.files || []).map((f) => ({ value: f.file, name: nice(f.file), n: f.n })), have = new Set(files.map((f) => indexKey(f.name)));
+    const proper = new Map((wl?.indices || []).map((x) => [indexKey(x.index_name), x.index_name]));
+    const files = (idx?.files || []).map((f) => ({ value: f.file, name: proper.get(indexKey(nice(f.file))) || nice(f.file), n: f.n })), have = new Set(files.map((f) => indexKey(f.name)));
     const more = (wl?.indices || []).filter((x) => !have.has(indexKey(x.index_name))).map((x) => ({ value: `w:${x.index_name}`, name: x.index_name, n: x.n }));
     return [...files, ...more].sort((a, b) => /^bse/i.test(a.name) - /^bse/i.test(b.name) || a.name.localeCompare(b.name, "en", { numeric: true }));
   }, [idx, wl]);
-  const cur = opts.find((o) => o.value === pick) || opts.find((o) => o.value === "ind_nifty50list.csv") || opts[0], file = cur && !cur.value.startsWith("w:") ? cur.value : null;
+  const cur = opts.find((o) => o.value === pick) || opts.find((o) => indexKey(o.name) === "nifty50") || opts[0], file = cur && !cur.value.startsWith("w:") ? cur.value : null;
   const { data } = useAsync(() => (file ? api("GET", `/api/index-members?file=${encodeURIComponent(file)}`) : null), [file]);
   const wName = useMemo(() => { if (!cur) return null; const k = indexKey(cur.name); return (wl?.indices || []).find((x) => indexKey(x.index_name) === k)?.index_name || null; }, [wl, cur]);
   const { data: ow } = useAsync(() => (wName ? api("GET", `/api/index-weights?index=${encodeURIComponent(wName)}`).catch(() => null) : null), [wName]);

@@ -104,7 +104,7 @@ function Body({ pf, d, asOf, tab }) {
       {tab === "attr" && <Attribution {...props} />}
       {tab === "limits" && <Limits {...props} />}
       {tab === "report" && <Factsheet {...props} />}
-      <div className="small muted">Methodology v{PMS_VERSION}: time-weighted returns chain-linked daily with cash flows at the close; prices are end-of-day closes converted to {m.base} at each day's rate; transaction fees recorded in the trades are included, management and performance fees are not modelled; benchmark is a price index (no dividends). Valuation date {m.endDay}.</div>
+      <div className="small muted">Methodology v{PMS_VERSION}: time-weighted returns chain-linked daily with cash flows at the close; prices are end-of-day closes converted to {m.base} at each day's rate; transaction fees recorded in the trades are included, management and performance fees are not modelled; the benchmark is a price index (no dividends) unless you pick one named "Total Return". Valuation date {m.endDay}.</div>
     </div>
   );
 }
@@ -355,7 +355,7 @@ function BrinsonCard({ m }) {
   const { openRows } = m;
   const countries = useMemo(() => { const c = new Map(); for (const r of openRows) if (r.sec?.country) c.set(r.sec.country, (c.get(r.sec.country) || 0) + (r.weight || 0)); return [...c.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0]); }, [openRows]);
   const [country, setCountry] = useState("");
-  const [per, setPer] = useState("ret1Y");
+  const [per, setPer] = useState("ret12M");
   const ctry = country || countries[0] || "";
   const [idx, setIdx] = useState("Nifty 500");
   const { data: wl } = useAsync(() => (SERVER_ON && ctry === "India" ? api("GET", "/api/index-weights").catch(() => null) : null), [ctry]);
@@ -373,7 +373,7 @@ function BrinsonCard({ m }) {
   return (
     <div className="card"><div className="row between wrap"><h3>Against The Market, By Sector</h3>
       <div className="row"><Select label="Market" value={ctry} options={countries.map((c) => ({ value: c, label: c }))} onChange={setCountry} />{names.length > 0 && <Select label="Against" value={official || ""} options={names} allowEmpty="Whole market" onChange={(v) => setIdx(v || "")} />}
-        <Seg value={per} onChange={setPer} options={[{ value: "ret1M", label: "1M" }, { value: "ret3M", label: "3M" }, { value: "ret6M", label: "6M" }, { value: "ret1Y", label: "1Y" }]} /></div></div>
+        <Seg value={per} onChange={setPer} options={[{ value: "ret1M", label: "1M" }, { value: "ret3M", label: "3M" }, { value: "ret6M", label: "6M" }, { value: "ret12M", label: "1Y" }]} /></div></div>
       {!res ? <Empty>No holdings with a price return and sector in this market.</Empty> : <>
         <div className="row wrap" style={{ gap: 18 }}>
           <Kpi label="Portfolio" value={pp(res.portfolio)} /><Kpi label={asOf ? official : "Market (cap-weighted)"} value={pp(res.benchmark)} /><Kpi label="Difference" value={pp(res.active)} />
