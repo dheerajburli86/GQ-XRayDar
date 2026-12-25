@@ -95,3 +95,9 @@ test("a workbook whose picture cannot be opened still gives its cells", async ()
   const bad = await z.generateAsync({ type: "nodebuffer" }); await assert.rejects(() => new X.Workbook().xlsx.load(bad), /anchors/);
   assert.deepEqual((await sheetsOf("a.xlsx", bad))[0].rows[1], ["X", "INE000A01010", 5]);
 });
+
+test("a scheme's own name is found under the fund house's lines, and side tables below the total are left out", () => {
+  const p = readPortfolioSheet([["Back to Index"], ["Motilal Oswal Asset Management Company Limited"], ["(Investment Manager for Motilal Oswal Mutual Fund)"], ["Motilal Oswal Midcap Fund"], ["Portfolio as on November 30, 2026"], ["Name of Instrument", "ISIN", "Industry", "Market Value (Rs. in Lakhs)", "% to Net Assets"],
+    ["A Ltd", "INE000A01010", "Banks", 100, 60], ["Alphabet Inc", "US02079K3059", "Software", 50, 39], ["GRAND TOTAL", "", "", 150, 100], ["Security in default", "INE111A07011", "", 5, 1469546102]]);
+  assert.equal(p.scheme, "Motilal Oswal Midcap Fund"); assert.deepEqual(p.rows.map((r) => r.isin), ["INE000A01010", "US02079K3059"]); assert.equal(p.total, 99);
+});
