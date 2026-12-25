@@ -30,8 +30,8 @@ import { speak, stopSpeaking } from "../lib/voice.js";
 import { marketClock } from "../lib/guide/clock.js";
 import "./guide.css";
 
-// The line beside the name on the opening page. The owner will give the words; blank until then.
-const ONE_LINER = "";
+// The owner's line under the name on the opening page (25 Dec 2026).
+const ONE_LINER = ["Markets have endless opportunities.", "XRayDar ensures you miss none."];
 const plainLink = typeof window !== "undefined" && !window.__gqDeepLink;
 const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -184,8 +184,8 @@ function Welcome({ d, acct, route, hello, q0, onClose }) {
       </div>
       <div className="g-main">
         <div className="g-hello">
-          <h1>GQ XRayDar-</h1>
-          {ONE_LINER && <p>{ONE_LINER}</p>}
+          <h1>GQ XRayDar</h1>
+          <p className="g-tag">{ONE_LINER[0]}<br />{ONE_LINER[1]}</p>
           <Plate d={d} />
         </div>
         <div className="g-ask">

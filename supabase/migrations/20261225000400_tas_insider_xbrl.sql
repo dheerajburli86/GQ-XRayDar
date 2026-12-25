@@ -1,4 +1,4 @@
--- NOT APPLIED YET (25 Dec 2026): waits for the owner's yes.
+-- Applied 25 Dec 2026, after the owner's yes.
 -- NSE moved insider-trade filings to XBRL on 5 May 2026 (circular NSE/CML/2026/12): the old per-company list ends on 28 April 2026. The new list
 -- (corporates-pit-gg) covers the whole market; every filing is one small XML with one block per trade. People's names are not kept, only their role.
 alter table public.tas_insider add column if not exists filing text;
