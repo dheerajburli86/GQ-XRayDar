@@ -37,8 +37,10 @@ export function pgSource(pool, { warmupDays = 400, minCalendarCount = 50, log = 
       return rows.map((r) => iv(r.d));
     },
     async securities() {
+      // an Indian ETF is stored under its ticker only ("SETFNIF50"): AMFI's scheme name says what it is, and the ETF type (gold, bonds, equity) is read from it
       const { rows } = await pool.query(
-        `select id::text, symbol, name, universe, type, sector, industry, country, region, currency, exchange, isin,
+        `select id::text, symbol, coalesce(case when universe = 'india_etfs' then (select m.name from tas_etf_aum a join tas_mf_scheme m on m.code::text = a.amfi_code::text
+                  where a.symbol = instruments.symbol and coalesce(m.name, '') <> '' limit 1) end, name) as name, universe, type, sector, industry, country, region, currency, exchange, isin,
                 is_active, market_cap_local, market_cap_currency, market_cap_usd, market_cap_inr, etf_category, finxray_sector, finxray_industry,
                 case when universe = 'us_stocks' then (select f.profile->>'industry' from fundamentals f where f.instrument_id = instruments.id limit 1) end as fmp_industry,
                 case when universe = 'us_stocks' then (select f.profile->>'country' from fundamentals f where f.instrument_id = instruments.id limit 1) end as fmp_country,

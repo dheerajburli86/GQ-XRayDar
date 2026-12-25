@@ -19,6 +19,8 @@ export async function filesIn(name, buf) {
   for (const f of Object.values(z.files)) if (!f.dir && /\.(csv|xlsx?|zip)$/i.test(f.name)) { const b = await f.async("nodebuffer"); if (b.length < 40e6) out.push(...(/\.zip$/i.test(f.name) ? await filesIn(f.name, b) : [{ name: f.name, buf: b }])); }
   return out;
 }
+/** What a ZIP holds, for the log when nothing in it could be read */
+async function namesIn(buf) { if (buf.subarray(0, 2).toString() !== "PK") return []; const { default: JSZip } = await import("jszip"); return Object.values((await JSZip.loadAsync(buf)).files).filter((f) => !f.dir).map((f) => f.name); }
 export function createIndexWeights({ pool, log = console.log, fetchImpl = fetch, now = () => new Date() }) {
   const ready = async () => (await pool.query("select to_regclass('public.tas_index_weight') t")).rows[0].t != null;
   async function tick() {
@@ -33,6 +35,7 @@ export function createIndexWeights({ pool, log = console.log, fetchImpl = fetch,
         await pool.query(`insert into tas_index_weight (index_name, d, symbol, name, industry, weight) select $1, $2, x.symbol, x.name, x.industry, x.weight from json_populate_recordset(null::tas_index_weight, $3::json) x on conflict (index_name, d, symbol) do update set weight = excluded.weight, name = excluded.name, industry = excluded.industry`, [t.index, m.end, JSON.stringify(t.rows)]); n += t.rows.length; idx++;
       }
       log(`[index-weights] ${m.tag}: ${idx} indices, ${n} weights${odd.length ? `; ${odd.length} tables not read, e.g. ${odd.slice(0, 2).join(" | ")}` : ""}`);
+      if (!idx) log(`[index-weights] ${m.tag}: ${buf.length} bytes, starts ${JSON.stringify(buf.subarray(0, 60).toString("latin1"))}; holds ${(await namesIn(buf)).slice(0, 25).join(" | ") || "no list"}`);
       if (idx) return { month: m.end, indices: idx };
     }
     log(`[index-weights] nothing read: ${last}`); return { error: last };

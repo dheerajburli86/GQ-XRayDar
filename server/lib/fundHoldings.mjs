@@ -21,7 +21,11 @@ export function createFundHoldings({ pool, log = console.log, fetchImpl = fetch,
       for (const s of FUND_SOURCES) {
         const { rows: had } = await pool.query("select url, status, at from tas_mf_file where amc = $1 and d = $2", [s.amc, end.iso]), ok = new Set(had.filter((x) => x.status === "ok" || Date.now() - new Date(x.at) < 20 * 3600e3).map((x) => x.url));
         if (had.some((x) => x.url.startsWith("page:") && ok.has(x.url))) continue;
-        let urls = []; try { urls = s.guess ? s.guess(end) : portfolioLinks((await download(s.page, { fetchImpl })).toString("utf8"), s.page, s.match, end.iso); } catch (e) { await mark(`page:${s.amc}:${end.iso}`, s.amc, end.iso, "page", e.message); log(`[fund-holdings] ${s.amc}: page ${e.message}`); continue; }
+        let urls = [];
+        try {
+          const html = s.guess ? "" : (await download(s.page, { fetchImpl })).toString("utf8"); urls = s.guess ? s.guess(end) : portfolioLinks(html, s.page, s.match, end.iso);
+          if (!urls.length) { const all = [...html.matchAll(/[^\s"'()<>\\]+\.(?:xlsx?|xlsb|zip|csv)/gi)].map((x) => x[0]); log(`[fund-holdings] ${s.amc}: no file for the month; page ${html.length} bytes, ${all.length} file links: ${[...all.slice(0, 4), ...all.slice(-2)].map((x) => x.slice(-140)).join(" | ")}`); }
+        } catch (e) { await mark(`page:${s.amc}:${end.iso}`, s.amc, end.iso, "page", e.message); log(`[fund-holdings] ${s.amc}: page ${e.message}`); continue; }
         await mark(`page:${s.amc}:${end.iso}`, s.amc, end.iso, "page", `${urls.length} files`);
         for (const u of urls.slice(0, 60)) { if (ok.has(u)) continue; try { files += await readFile(u, s.amc, end); } catch (e) { await mark(u, s.amc, end.iso, "error", e.message); log(`[fund-holdings] ${s.amc}: ${e.message}`); } await wait(1500); }
       }
