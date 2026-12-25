@@ -24,7 +24,7 @@ export function createFundHoldings({ env = process.env, pool, log = console.log,
         if (had.some((x) => x.url.startsWith("page:") && ok.has(x.url) && x.note !== "0 files" && !had.some((y) => y.status === "error"))) continue;
         if (s.edge) {
           const u = `edge:${s.edge}:${end.iso}.xlsx`, base = String(env.SUPABASE_URL || "").replace(/\/$/, ""), key = env.SUPABASE_ANON_KEY; if (ok.has(u) || !base || !key) continue;
-          try { files += await readFile(u, s.amc, end, await download(`${base}/functions/v1/${s.edge}`, { fetchImpl, body: { year: end.y, month: end.month }, headers: { authorization: `Bearer ${key}`, apikey: key } })); } catch (e) { await mark(u, s.amc, end.iso, "error", e.message); log(`[fund-holdings] ${s.amc}: ${e.message}`); }
+          try { files += await readFile(u, s.amc, end, await download(`${base}/functions/v1/${s.edge}`, { fetchImpl, body: { year: end.y, month: end.month }, headers: { authorization: `Bearer ${key}`, apikey: key, "x-region": "us-east-1" } })); } catch (e) { await mark(u, s.amc, end.iso, "error", e.message); log(`[fund-holdings] ${s.amc}: ${e.message}`); }
           continue;
         }
         let urls = [];

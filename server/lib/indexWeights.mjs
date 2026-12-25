@@ -12,7 +12,7 @@ export async function sheetsOf(name, buf) {
 }
 export async function download(url, { fetchImpl = fetch, maxBytes = 60e6, body = null, headers = {} } = {}) {
   const r = await fetchImpl(url, { signal: AbortSignal.timeout(90_000), headers: { "user-agent": "Mozilla/5.0 (compatible; GQ-XRayDar)", accept: "*/*", ...headers, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`); const b = Buffer.from(await r.arrayBuffer()); if (b.length > maxBytes) throw new Error("the file is too large"); return b;
+  if (!r.ok) throw new Error(`HTTP ${r.status}${body ? ` ${String(await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 120)}` : ""}`); const b = Buffer.from(await r.arrayBuffer()); if (b.length > maxBytes) throw new Error("the file is too large"); return b;
 }
 export async function filesIn(name, buf) {
   if (!/\.zip$/i.test(name) || buf.subarray(0, 2).toString() !== "PK") return [{ name, buf }];
