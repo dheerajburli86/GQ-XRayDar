@@ -53,7 +53,7 @@ export function secInCategory(s, cat) {
 }
 const extraInCategory = (x, cat) => cat === "All" || (cat === "Indices" && extraKind(x) === "published") || (cat === "GQ indices" && extraKind(x) === "gq") || (cat === "Derived indices" && extraKind(x) === "derived") || (cat === "Currency" && x.category === "Currency")
   || (cat === "Commodity" && x.category === "Commodity") || (cat === "US" && x.country === "United States") || (cat === "Europe" && x.region === "Europe")
-  || (cat === "India" && /INR/.test(x.symbol)) || (cat === "Japan" && /JPY/.test(x.symbol));
+  || (cat === "India" && (/INR/.test(x.symbol) || (extraKind(x) === "published" && x.country === "India"))) || (cat === "Japan" && (/JPY/.test(x.symbol) || (extraKind(x) === "published" && x.country === "Japan")));
 const houseIndexInCategory = (x, cat) => cat === "All" || cat === "GQ indices" || (cat === "India" && /C:India\b/.test(x.key)) || (cat === "US" && /C:United States\b/.test(x.key))
   || (cat === "Japan" && /C:Japan\b/.test(x.key)) || (cat === "Europe" && /R:Europe\b/.test(x.key));
 
@@ -103,6 +103,8 @@ export function searchInstruments(d, extras, q, cat = "All", { allowIndex = true
       out.push({ kind: "index", key: x.key, label: x.name, sub: `GQ house index L${x.level}` }); n++;
     }
   }
+  // nothing under the chosen category: look everywhere rather than show an empty list
+  if (s && !out.length && cat !== "All") return searchInstruments(d, extras, q, "All", { allowIndex, allowExtra, limit });
   return out.slice(0, limit + 20);
 }
 

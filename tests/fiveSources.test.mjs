@@ -70,3 +70,10 @@ test("every return period on the PMS sector comparison is a real screen field", 
   const known = new Set(Object.values(F).flatMap((v) => (Array.isArray(v) ? v.map((x) => x?.key) : v instanceof Map ? [...v.keys()] : v && typeof v === "object" ? Object.keys(v) : [])));
   const used = [...new Set(src.match(/\bret\d+[DWMY]\b/g))]; assert.ok(used.length >= 4); for (const k of used) assert.ok(known.has(k), k);
 });
+
+test("the benchmark search finds total-return lines under INDIA, and looks everywhere when a category has none", async () => {
+  const { searchInstruments } = await import("../src/lib/instruments.js"), d = { secs: [], indices: [] };
+  const x = [{ symbol: "GQTRI:Nifty 50", label: "Nifty 50 Total Return (INR)", category: "Index", country: "India" }, { symbol: "GQTRF:SPY", label: "S&P 500 Total Return (SPY fund) (USD)", category: "Index", country: "United States" }];
+  assert.deepEqual(searchInstruments(d, x, "total return", "India").map((r) => r.key), ["GQTRI:Nifty 50"]);
+  assert.deepEqual(searchInstruments(d, x, "s&p 500 total", "India").map((r) => r.key), ["GQTRF:SPY"]);
+});
