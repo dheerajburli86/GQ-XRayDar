@@ -4,7 +4,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 
 export default [
-  { ignores: ["dist", "node_modules", "engine/reference/**"] },
+  { ignores: ["dist", "node_modules", "engine/reference/**", "src/vendor/**"] },
   {
     files: ["**/*.{js,jsx,mjs}"],
     languageOptions: { ecmaVersion: 2022, sourceType: "module", globals: { ...globals.browser, ...globals.node, ...globals.worker }, parserOptions: { ecmaFeatures: { jsx: true } } },

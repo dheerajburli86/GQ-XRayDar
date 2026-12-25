@@ -5,6 +5,7 @@
 //     - their own shares, shares marked "everyone", and shares naming them;
 //     - rooms / boards / groups / DMs they belong to, plus public rooms and boards;
 //     - other people's display names (never their email address).
+import { stickerOk } from "./stickers.mjs";
 import { HttpError } from "./http.mjs";
 import { phoneEmail, isPhoneEmail } from "./phoneLogin.mjs";
 import { cleanUsername, cleanPhone, cleanAvatar, searchKind } from "./profile.mjs";
@@ -365,7 +366,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const { rows } = await q(
       `select r.*, m.role as my_role, m.last_read_id,
               (select count(*)::int from tas_message x where x.room_id = r.id and x.id > m.last_read_id and x.deleted_at is null and x.user_id is distinct from $1 and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1)) as unread,
-              (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', case when x.bot then 'GQ Bot' else coalesce(u.display_name, u.name) end, 'mine', x.user_id = $1, 'bot', x.bot)
+              (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when x.attachments->0->>'type' = 'sticker' then 'Sticker' when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', case when x.bot then 'GQ Bot' else coalesce(u.display_name, u.name) end, 'byId', x.user_id, 'mine', x.user_id = $1, 'bot', x.bot)
                  from tas_message x left join tas_user u on u.id = x.user_id where x.room_id = r.id and x.deleted_at is null and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1) order by x.id desc limit 1) as last,
               (select coalesce(u.display_name, u.name) from tas_room_member o join tas_user u on u.id = o.user_id where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_name,
               (select o.user_id from tas_room_member o where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_with,
@@ -403,6 +404,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
         if (p.length > 200_000) throw new HttpError(413, "that item is too large to send in a message; share it instead");
         return { type: "item", kind: a.kind, kindLabel: SHARE_KINDS[a.kind], title: clean(a.title, 160), payload: a.payload ?? null };
       }
+      if (t === "sticker") { if (!stickerOk(a)) throw new HttpError(400, "unknown sticker"); return { type: "sticker", pack: a.pack, id: a.id, name: clean(a.name, 60) }; }
       if (t === "share") return { type: "share", shareId: needUuid(a.shareId, "share"), title: clean(a.title, 160), kind: clean(a.kind, 40) };
       if (t === "file") return { type: "file", fileId: needUuid(a.fileId, "file"), name: clean(a.name, 200), mime: clean(a.mime, 100), size: Number(a.size) || 0 };
       if (t === "link") { const u = clean(a.url, 500); if (!/^https?:\/\//i.test(u) && !/^#\//.test(u)) throw new HttpError(400, "links must start with https://"); return { type: "link", url: u, title: clean(a.title, 160) }; }
@@ -421,8 +423,8 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   async function withReplies(rows, viewerId = null) {
     const ids = [...new Set(rows.map((x) => x.reply_to).filter(Boolean).map(Number))];
     if (!ids.length) return rows;
-    const { rows: ps } = await q(`select x.id, x.body, x.bot, (x.deleted_at is not null or exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $2::uuid)) as deleted_at, x.attachments, coalesce(eb.name, u.display_name, u.name) as author_name from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id where x.id = any($1::bigint[])`, [ids, viewerId]);
-    const by = new Map(ps.map((p) => [Number(p.id), { id: Number(p.id), author: p.bot ? "GQ Bot" : p.author_name || "Member", bot: !!p.bot, body: p.deleted_at ? "Message deleted" : String(p.body || ((p.attachments || []).length ? "📎 attachment" : "")).slice(0, 160) }]));
+    const { rows: ps } = await q(`select x.id, x.body, x.bot, (x.deleted_at is not null or exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $2::uuid)) as deleted_at, x.attachments, x.user_id, coalesce(eb.name, u.display_name, u.name) as author_name from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id where x.id = any($1::bigint[])`, [ids, viewerId]);
+    const by = new Map(ps.map((p) => [Number(p.id), { id: Number(p.id), author: p.bot ? "GQ Bot" : p.author_name || "Member", authorId: p.user_id || null, bot: !!p.bot, body: p.deleted_at ? "Message deleted" : String(p.body || (p.attachments?.[0]?.type === "sticker" ? "Sticker" : (p.attachments || []).length ? "📎 attachment" : "")).slice(0, 160) }]));
     return rows.map((x) => (x.reply_to ? { ...x, reply_preview: by.get(Number(x.reply_to)) || { id: Number(x.reply_to), author: "", body: "Message not found" } } : x));
   }
   async function messages(user, roomId, { after = 0, before = 0, parent = null, threads = false, limit = 60 } = {}) {

@@ -2,6 +2,8 @@
 // private group chats and direct messages. People can share charts, their own screens / watchlists / formulas
 // (as a copy), files (images, PDFs, spreadsheets, documents up to 10 MB) and links. New messages arrive by
 // polling (every 3 s while a conversation is open), so it works through any proxy.
+import { Sticker, StickerPicker } from "../components/Stickers.jsx";
+import { useChatLook, useNicknames, ChatLookDialog, NicknameDialog } from "../components/ChatLook.jsx";
 import Film from "../components/Film.jsx";
 import { FeatureList } from "../components/FeatureList.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -65,6 +67,7 @@ function Attachment({ a, onInfo }) {
   if (a.type === "item") {
     return <ItemAttachment a={a} onInfo={onInfo} />;
   }
+  if (a.type === "sticker") return <Sticker a={a} />;
   if (a.type === "share") return <div className="att card row between"><span>⇪ {a.title || "Shared item"}</span><a className="btn sm" href={href("community", { view: "shared" })}>Open shared items</a></div>;
   if (a.type === "link") return <div className="att"><a href={a.url} target={a.url.startsWith("#") ? undefined : "_blank"} rel="noopener noreferrer nofollow"><Ic n="link" /> {a.title || a.url}</a></div>;
   return null;
@@ -176,6 +179,8 @@ function DeleteDialog({ m, me, canManage, topic, onChoose, onClose }) {
 }
 function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onReply, onReact, reads, showAuthor = true, onJump }) {
   const mine = !m.bot && m.author.id === me;
+  const { name: nick } = useNicknames();
+  const onlySticker = !m.body && !m.title && m.attachments?.length > 0 && m.attachments.every((a) => a.type === "sticker");
   const [picker, setPicker] = useState(false);
   if (compact) { // a board topic in the topic list
     if (m.deleted) return null;
@@ -184,7 +189,7 @@ function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onRep
         <Avatar name={m.author.name} id={m.author.id} bot={m.bot} size={36} photo={avatarUrl(m.author.id, m.author.avatarV)} />
         <div className="mid">
           <div className="row between"><b>{m.title || "(no title)"}</b><span className="small muted">{listTime(m.lastReplyAt || m.createdAt)}</span></div>
-          <div className="small muted ellipsis">{m.author.name}: {(m.body || "").slice(0, 160)}</div>
+          <div className="small muted ellipsis">{nick(m.author.id, m.author.name)}: {(m.body || "").slice(0, 160)}</div>
           <div className="small muted">{m.replies ?? 0} {m.replies === 1 ? "reply" : "replies"}</div>
         </div>
         <button className="wa-icon" title="Delete topic" onClick={(e) => { e.stopPropagation(); onDelete(m); }}><Ic n="trash" /></button>
@@ -194,9 +199,9 @@ function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onRep
   if (m.deleted) return <div className={`wa-row ${mine ? "mine" : ""}`}><div className="wa-bubble deleted">🚫 {m.deletedBy === me ? "You deleted this message" : "This message was deleted"}</div></div>;
   return (
     <div className={`wa-row ${mine ? "mine" : ""}`} id={`msg-${m.id}`}>
-      <div className={`wa-bubble ${mine ? "mine" : m.bot ? "bot" : m.author?.ext ? "bot ext" : ""}`}>
-        {!mine && (showAuthor || m.bot || m.author?.ext) && <div className="wa-author" style={m.bot ? undefined : { color: colorOf(m.author.botId || m.author.id || m.author.name) }}>{m.bot ? "GQ Bot" : m.author?.ext ? `🔌 ${m.author.name}` : m.author.name}{m.author?.ext && <span className="wa-botlabel">bot</span>}</div>}
-        {m.replyTo && <button type="button" className="wa-quote" onClick={() => onJump?.(m.replyTo.id)}><b>{m.replyTo.bot ? "GQ Bot" : m.replyTo.author || "Message"}</b><span>{m.replyTo.body}</span></button>}
+      <div className={`wa-bubble ${mine ? "mine" : m.bot ? "bot" : m.author?.ext ? "bot ext" : ""} ${onlySticker ? "sticker" : ""}`}>
+        {!mine && (showAuthor || m.bot || m.author?.ext) && <div className="wa-author" style={m.bot ? undefined : { color: colorOf(m.author.botId || m.author.id || m.author.name) }}>{m.bot ? "GQ Bot" : m.author?.ext ? `🔌 ${m.author.name}` : nick(m.author.id, m.author.name)}{m.author?.ext && <span className="wa-botlabel">bot</span>}</div>}
+        {m.replyTo && <button type="button" className="wa-quote" onClick={() => onJump?.(m.replyTo.id)}><b>{m.replyTo.bot ? "GQ Bot" : nick(m.replyTo.authorId, m.replyTo.author) || "Message"}</b><span>{m.replyTo.body}</span></button>}
         {m.title && <div className="msg-title">{m.title}</div>}
         {m.body && <div className="wa-text">{m.bot ? <BotText text={m.body} /> : <Linkified text={m.body} />}</div>}
         {(m.attachments || []).map((a, i) => <Attachment key={i} a={a} onInfo={onInfo} />)}
@@ -205,7 +210,7 @@ function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onRep
           {onReply && <button type="button" title="Reply" onClick={() => onReply(m)}>↩</button>}
           {onReact && <button type="button" title="React" onClick={() => setPicker(!picker)}>☺</button>}
           {m.body && <button type="button" title="Copy text" onClick={() => copyText(m.body).then((ok) => onInfo(ok ? "Copied." : "Could not copy."))}>⧉</button>}
-          {mine && <button type="button" title="Edit" onClick={() => onEdit(m)}><Ic n="pen" /></button>}
+          {mine && !onlySticker && <button type="button" title="Edit" onClick={() => onEdit(m)}><Ic n="pen" /></button>}
           <button type="button" title="Delete" onClick={() => onDelete(m)}><Ic n="trash" /></button>
         </div>
         {picker && <div className="wa-react-pick" onMouseLeave={() => setPicker(false)}>{REACTIONS.map((e) => <button type="button" key={e} onClick={() => { setPicker(false); onReact(m, e); }}>{e}</button>)}</div>}
@@ -299,6 +304,12 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
   const acct = useAccount();
   const fileRef = useRef(null), taRef = useRef(null);
   const needTitle = isBoard && !parentId;
+  const { name: nick } = useNicknames();
+  const sendSticker = async (s) => { // one press sends it by itself; what is being typed stays
+    if (busy) return; setPop(null); setBusy(true);
+    try { onSent(await api("POST", `/api/rooms/${roomId}/messages`, { body: "", attachments: [s], parentId: parentId || undefined, replyTo: replyTo?.id || undefined })); onCancelReply?.(); }
+    catch (e) { onInfo(e.message); } finally { setBusy(false); }
+  };
   useEffect(() => { const t = taRef.current; if (t) { t.style.height = "auto"; t.style.height = `${Math.min(140, t.scrollHeight)}px`; } }, [text]);
   useEffect(() => { if (replyTo) taRef.current?.focus(); }, [replyTo]);
   const send = async () => {
@@ -342,11 +353,12 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
   const insert = (s) => { const t = taRef.current; if (!t) { setText((x) => x + s); return; } const a = t.selectionStart ?? text.length, b = t.selectionEnd ?? text.length; setText(text.slice(0, a) + s + text.slice(b)); setTimeout(() => { t.focus(); t.selectionStart = t.selectionEnd = a + s.length; }, 0); };
   return (
     <div className="wa-composer" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files?.length) onFiles(e.dataTransfer.files); }}>
-      {replyTo && <div className="wa-replybar"><div className="wa-quote"><b>{replyTo.bot ? "GQ Bot" : replyTo.author.name}</b><span>{replyTo.body || "attachment"}</span></div><button className="wa-icon" onClick={onCancelReply} title="Cancel reply">✕</button></div>}
+      {replyTo && <div className="wa-replybar"><div className="wa-quote"><b>{replyTo.bot ? "GQ Bot" : nick(replyTo.author.id, replyTo.author.name)}</b><span>{replyTo.body || (replyTo.attachments?.[0]?.type === "sticker" ? "Sticker" : "attachment")}</span></div><button className="wa-icon" onClick={onCancelReply} title="Cancel reply">✕</button></div>}
       {att.length > 0 && <div className="wa-atts">{att.map((a, i) => <span key={i} className="chip">{a.type === "file" ? `📄 ${a.name}` : a.type === "chart" ? `📈 ${a.title}` : `⇪ ${a.title}`}<button className="btn sm ghost" onClick={() => setAtt(att.filter((_, j) => j !== i))} aria-label="Remove">✕</button></span>)}</div>}
       {needTitle && <div className="wa-atts"><input placeholder="Topic title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} style={{ flex: 1 }} /></div>}
       <div className="wa-compose">
         <button type="button" className="wa-icon" title="Emoji" onClick={() => setPop(pop === "emoji" ? null : "emoji")}><Ic n="smile" /></button>
+        {!needTitle && <button type="button" className={`wa-icon ${pop === "sticker" ? "on" : ""}`} title="Stickers and GIFs" onClick={() => setPop(pop === "sticker" ? null : "sticker")}><Ic n="sticker" /></button>}
         <button type="button" className="wa-icon" title="Attach" onClick={() => setPop(pop === "attach" ? null : "attach")}><Ic n="clip" /></button>
         <input ref={fileRef} type="file" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; setPop(null); }} />
         <textarea ref={taRef} rows={1} placeholder={needTitle ? "What do you want to discuss?" : botOn ? "Type a message · @GQBot to ask the bot" : "Type a message"} value={text}
@@ -356,6 +368,7 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
         {acct.me?.shareBot && !isBoard && <button type="button" className="wa-icon" title="Message to Telegram" onClick={() => setTg({ text })}><TelegramIcon size={20} /></button>}
         <button type="button" className="wa-send" onClick={send} disabled={busy} title={needTitle ? "Post topic" : "Send (Enter)"} aria-label="Send">{busy ? "…" : "➤"}</button>
         {pop === "emoji" && <div className="wa-pop"><div className="wa-emoji">{EMOJIS.map((e) => <button type="button" key={e} onClick={() => insert(e)}>{e}</button>)}</div></div>}
+        {pop === "sticker" && <StickerPicker onPick={sendSticker} />}
         {pop === "attach" && (
           <div className="wa-pop wa-menu">
             <button type="button" onClick={() => fileRef.current?.click()}><Ic n="file" /> Document or picture <span className="small muted">(10 MB max)</span></button>
@@ -440,6 +453,9 @@ function Conversation({ roomId, threadId, me, onChanged }) {
   const [err, setErr] = useState(null);
   const [note, setNote] = useState(null);
   const [panel, setPanel] = useState(null); // members | settings | bot
+  const [renaming, setRenaming] = useState(null); // {id, name}
+  const [more, setMore] = useState(false); // on a phone the head buttons are a menu
+  const { name: nick } = useNicknames();
   const [view, setView] = useState("chat"); // a group with a feature list: chat | features
   const reload = useCallback(async () => { try { setInfo(await api("GET", `/api/rooms/${roomId}`)); } catch (e) { setErr(e.message); } }, [roomId]);
   useEffect(() => { setInfo(null); setErr(null); reload(); }, [reload]);
@@ -449,28 +465,35 @@ function Conversation({ roomId, threadId, me, onChanged }) {
   const isBoard = info.kind === "board";
   const botBy = info.bot ? info.members.find((x) => x.id === info.bot.by)?.name || "a member" : null;
   const canBot = info.myRole && !isBoard && (info.kind !== "room" || info.canManage);
-  const sub = info.kind === "dm" ? "Direct message" : `${info.memberCount} ${info.memberCount === 1 ? "member" : "members"}${info.description ? ` · ${info.description}` : ""}`;
+  const title = nick(info.with?.id, info.name);
+  const sub = info.kind === "dm" ? (title !== info.name ? info.name : "Direct message") : `${info.memberCount} ${info.memberCount === 1 ? "member" : "members"}${info.description ? ` · ${info.description}` : ""}`;
   return (
     <>
       <div className="wa-head">
         <a className="wa-icon wa-back" href={href("community")} title="All chats" aria-label="Back to all chats">←</a>
-        <Avatar name={info.name} id={info.with?.id || info.id} kind={info.kind === "dm" ? null : info.kind} size={38} photo={info.kind === "dm" ? avatarUrl(info.with?.id, info.with?.avatarV) : null} />
-        <div className="who" onClick={() => info.kind !== "dm" && setPanel("members")} role="button" tabIndex={0}>
-          <b>{info.name}{info.bot && <span className="wa-botdot" title="GQ Bot is in this chat"> 🤖</span>}</b>
+        <Avatar name={title} id={info.with?.id || info.id} kind={info.kind === "dm" ? null : info.kind} size={38} photo={info.kind === "dm" ? avatarUrl(info.with?.id, info.with?.avatarV) : null} />
+        <div className="who" onClick={() => (info.kind !== "dm" ? setPanel("members") : info.with && setRenaming(info.with))} title={info.kind === "dm" ? "Give a nickname" : "People in this chat"} role="button" tabIndex={0}>
+          <b>{title}{info.bot && <span className="wa-botdot" title="GQ Bot is in this chat"> 🤖</span>}</b>
           <div className="sub">{sub}</div>
         </div>
         {info.features && <div className="seg">{[["chat", "Chat"], ["features", "Feature list"]].map(([k, l]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div>}
         {!info.myRole && info.visibility === "public" && <button className="btn sm primary" onClick={async () => { await api("POST", `/api/rooms/${roomId}/join`); await reload(); onChanged(); }}>Join</button>}
-        {!isBoard && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}><Ic n="bot" /></button>}
-        {!isBoard && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)"><Ic n="plug" /></button>}
-        {info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("members")} title="People"><Ic n="users" /></button>}
-        {info.canManage && info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("settings")} title="Settings"><Ic n="gear" /></button>}
+        <button className="wa-icon wa-more" aria-label="More" aria-expanded={more} onClick={() => setMore(!more)}><Ic n="more" /></button>
+        <span className={`wa-tools ${more ? "open" : ""}`} onClick={() => setMore(false)}>
+          {!isBoard && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}><Ic n="bot" /></button>}
+          {!isBoard && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)"><Ic n="plug" /></button>}
+          {info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("members")} title="People"><Ic n="users" /></button>}
+          <button className="wa-icon" onClick={() => setPanel("look")} title="Wallpaper, letter size and typeface"><Ic n="palette" /></button>
+          {info.canManage && info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("settings")} title="Settings"><Ic n="gear" /></button>}
+        </span>
       </div>
       {note && <div className="wa-toast" role="status">{note}</div>}
       {info.features && view === "features" ? <FeatureList roomId={roomId} onInfo={setNote} /> : isBoard && !threadId ? <BoardTopics roomId={roomId} me={me} canManage={info.canManage} onInfo={setNote} />
         : <Thread key={`${roomId}:${threadId || ""}`} roomId={roomId} parent={isBoard ? threadId : null} isBoard={isBoard} me={me} canManage={info.canManage} onInfo={setNote}
             canPost={!!info.myRole || info.visibility === "public"} onRead={onChanged} groupish={info.kind !== "dm"} bot={info.bot} botBy={botBy} canReact={!!info.myRole} />}
-      {panel === "members" && <Members info={info} me={me} onClose={() => setPanel(null)} onChanged={async () => { await reload(); onChanged(); }} />}
+      {panel === "look" && <ChatLookDialog roomId={roomId} roomName={title} onClose={() => setPanel(null)} />}
+      {renaming && <NicknameDialog person={renaming} onClose={() => setRenaming(null)} />}
+      {panel === "members" && <Members onRename={setRenaming} info={info} me={me} onClose={() => setPanel(null)} onChanged={async () => { await reload(); onChanged(); }} />}
       {panel === "settings" && <RoomSettings info={info} onClose={() => setPanel(null)} onChanged={async (deleted) => { if (deleted) { navigate("community"); onChanged(); return; } await reload(); onChanged(); }} />}
       {panel === "ext" && <BotsInRoom info={info} onClose={() => setPanel(null)} onInfo={setNote} />}
       {panel === "bot" && <BotPanel info={info} botBy={botBy} canBot={canBot} access={acct.me?.agentAccess} onClose={() => setPanel(null)} onChanged={async () => { await reload(); onChanged(); }} onInfo={setNote} />}
@@ -589,7 +612,8 @@ function BoardTopics({ roomId, me, canManage, onInfo }) {
   );
 }
 
-function Members({ info, me, onClose, onChanged }) {
+function Members({ info, me, onClose, onChanged, onRename }) {
+  const { name: nick } = useNicknames();
   const [add, setAdd] = useState([]);
   const [msg, setMsg] = useState(null);
   const canAdd = info.canManage || (info.kind === "group" && info.myRole);
@@ -598,10 +622,11 @@ function Members({ info, me, onClose, onChanged }) {
     <Modal title={`People in ${info.name}`} onClose={onClose}>
       <div className="qt-list">{info.members.map((m) => (
         <div key={m.id} className="it">
-          <span>{m.name}{m.id === me ? " (you)" : ""} {m.role !== "member" && <Badge>{m.role}</Badge>}</span>
+          <span>{nick(m.id, m.name)}{nick(m.id, m.name) !== m.name && <span className="small muted"> ({m.name})</span>}{m.id === me ? " (you)" : ""} {m.role !== "member" && <Badge>{m.role}</Badge>}</span>
           <span className="row" style={{ gap: 4 }}>
             {info.myRole === "owner" && m.id !== me && m.role !== "owner" && <button className="btn sm ghost" onClick={() => act(() => api("PATCH", `/api/rooms/${info.id}/members/${m.id}`, { role: m.role === "admin" ? "member" : "admin" }))}>{m.role === "admin" ? "Remove admin" : "Make admin"}</button>}
             {info.canManage && m.id !== me && m.role !== "owner" && <button className="btn sm ghost" onClick={() => act(() => api("DELETE", `/api/rooms/${info.id}/members/${m.id}`))}>Remove</button>}
+            {m.id !== me && <button className="btn sm ghost" onClick={() => onRename({ id: m.id, name: m.name })}>Nickname</button>}
             {m.id !== me && <button className="btn sm ghost" onClick={async () => { const r = await api("POST", "/api/rooms/dm", { userId: m.id }); onClose(); navigate(`community/${r.id}`); }}>Message</button>}
           </span>
         </div>
@@ -725,6 +750,8 @@ export default function Community() {
   const [botsOpen, setBotsOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const [chip, setChip] = useState("all");
+  const [lookOpen, setLookOpen] = useState(false);
+  const { style: lookCss } = useChatLook(roomId), { name: nick } = useNicknames();
   const [profileOpen, setProfileOpen] = useState(false);
   const [myProfile, setMyProfile] = useState(null);
   useEffect(() => { if (acct.me) api("GET", "/api/me/profile").then(setMyProfile).catch(() => {}); }, [acct.me, profileOpen]);
@@ -734,7 +761,7 @@ export default function Community() {
 
   if (!SERVER_ON || !acct.me) return <>{!CHAT_ONLY && <PageHead title="GQ Chat" />}<Empty>{SERVER_ON ? "Sign in to join rooms, boards and chats." : "Chat needs the GQ server, which is not connected on this copy of the app."}</Empty></>;
   const me = acct.me.id;
-  const visible = (rooms || []).filter((r) => (!filter || (r.name || "").toLowerCase().includes(filter.toLowerCase()))
+  const visible = (rooms || []).filter((r) => (!filter || `${r.name || ""} ${nick(r.with?.id, "")}`.toLowerCase().includes(filter.toLowerCase()))
     && (chip === "all" || (chip === "unread" ? r.unread > 0 : chip === "bot" ? !!r.bot : r.kind === chip)));
   const totalUnread = (rooms || []).reduce((a, r) => a + (r.unread || 0), 0);
   return (
@@ -751,6 +778,7 @@ export default function Community() {
               <a className="wa-icon" href={href("community", { browse: "board" })} title="Browse message boards"><Ic n="board" /></a>
               <button className="wa-icon" title="Message to Telegram" onClick={() => setTgOpen(true)}><TelegramIcon size={20} /></button>
               <button className="wa-icon" title="My bots: connect your own bot (Grok or any other)" onClick={() => setBotsOpen(true)}><Ic n="plug" /></button>
+              <button className="wa-icon" title="Chat look: wallpaper, letter size and typeface" onClick={() => setLookOpen(true)}><Ic n="palette" /></button>
               <button className="wa-icon" title="New chat" onClick={() => setNewMenu(!newMenu)}><Ic n="pen" /></button>
               {newMenu && <div className="wa-pop wa-menu" style={{ top: 36, right: 0, left: "auto", bottom: "auto" }} onMouseLeave={() => setNewMenu(false)}>
                 {[["tg", "✈ Message to Telegram"], ["dm", "New message"], ["group", "New group"], ["room", "# New room"], ["board", "New board"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setNewMenu(false); if (k === "tg") setTgOpen(true); else setCreating(k); }}>{k === "tg" ? <><TelegramIcon size={14} /> Message to Telegram</> : l}</button>)}
@@ -762,17 +790,17 @@ export default function Community() {
           <div className="wa-list">
             {!rooms ? <div className="small muted" style={{ padding: 12 }}>Loading…</div> : visible.map((r) => (
               <a key={r.id} href={href(`community/${r.id}`)} className={`wa-item ${r.id === roomId ? "active" : ""}`}>
-                <Avatar name={r.name} id={r.with?.id || r.id} kind={r.kind === "dm" ? null : r.kind} size={46} photo={r.kind === "dm" ? avatarUrl(r.with?.id, r.with?.avatarV) : null} />
+                <Avatar name={nick(r.with?.id, r.name)} id={r.with?.id || r.id} kind={r.kind === "dm" ? null : r.kind} size={46} photo={r.kind === "dm" ? avatarUrl(r.with?.id, r.with?.avatarV) : null} />
                 <span className="mid">
-                  <span className="top"><span className="name">{r.name}{r.bot ? " 🤖" : ""}</span><span className={`time ${r.unread ? "new" : ""}`}>{listTime(r.last?.at || r.lastMsgAt)}</span></span>
-                  <span className="prev"><span>{r.last ? `${r.last.mine ? "You: " : r.last.by && r.kind !== "dm" ? `${r.last.by}: ` : r.last.bot ? "🤖 " : ""}${r.last.body}` : KIND_LABEL[r.kind]}</span>{r.unread > 0 && <span className="wa-badge">{r.unread > 99 ? "99+" : r.unread}</span>}</span>
+                  <span className="top"><span className="name">{nick(r.with?.id, r.name)}{r.bot ? " 🤖" : ""}</span><span className={`time ${r.unread ? "new" : ""}`}>{listTime(r.last?.at || r.lastMsgAt)}</span></span>
+                  <span className="prev"><span>{r.last ? `${r.last.mine ? "You: " : r.last.by && r.kind !== "dm" ? `${nick(r.last.byId, r.last.by)}: ` : r.last.bot ? "🤖 " : ""}${r.last.body}` : KIND_LABEL[r.kind]}</span>{r.unread > 0 && <span className="wa-badge">{r.unread > 99 ? "99+" : r.unread}</span>}</span>
                 </span>
               </a>
             ))}
             {rooms && !visible.length && <div className="small muted" style={{ padding: 12 }}>{rooms.length ? "Nothing matches." : "No conversations yet. Press ✎ to start one, or browse public rooms 🌐 and boards 📋."}</div>}
           </div>
         </aside>
-        <section className="wa-main">
+        <section className="wa-main" style={lookCss}>
           {browse && !roomId ? (
             <div className="stack" style={{ padding: 12, overflow: "auto" }}>
               <div className="row between"><b>Public {browse === "board" ? "boards" : "rooms"}</b><a className="btn sm ghost" href={href("community")}>Close</a></div>
@@ -788,6 +816,7 @@ export default function Community() {
             : <div className="wa-empty"><Film scene="chat" /><h2>{CHAT_ONLY ? "GQ Chat" : "GQ XRayDar chat"}</h2><div className="small">Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</div></div>}
         </section>
       </div>}
+      {lookOpen && <ChatLookDialog onClose={() => setLookOpen(false)} />}
       {tgOpen && <TelegramDirectDialog onClose={() => setTgOpen(false)} />}
       {botsOpen && <MyBots onClose={() => setBotsOpen(false)} />}
       {profileOpen && <ProfileDialog me={acct.me} profile={myProfile} onClose={() => setProfileOpen(false)} onSaved={() => acct.refreshMe?.()} />}

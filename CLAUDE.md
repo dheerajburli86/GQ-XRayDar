@@ -1243,3 +1243,18 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - Excel add-in: `public/excel/`, figures through `POST /v1/values`. Not yet opened in a real Excel.
 - **A new `cli/` file must be committed with the server change that imports it** (`git status` before pushing): on 25 Dec a missing one kept a deploy from starting.
 - Local end-to-end check: Postgres + PostgREST (GitHub release) + `AUTH_MODE=dev` + `VITE_DEV_EMAIL`, with samples copied from the live tables; stub the `cron` and `net` schemas first.
+
+## Code review and drawn pictures (added 2026-12-25, owner)
+
+- `tests/reviewFixes.test.mjs` pins what the review found. Alerts run each person inside their own try / catch and still send what was recorded; `barsMany` ignores ids without price rows (`h:`).
+- **A new way to filter or sort by a screen field must refuse GLOCOM fields for outside members** (`isGlocomField`, engine/audienceFilter.js): `stripGlocom` cleans the answer, not the question.
+- Repeated identical trades are real (an order filled in parts). `splitNew` (server/lib/tradeResolve.mjs) is the only de-duplication for trade imports, in the app and on the server.
+- Never run `npm audit fix --omit=dev` here: it removes the build tools.
+- **Pictures** = `src/components/Film.jsx`, an X-ray film drawn in SVG, black in both themes. Only on an empty page, a coming-soon page or a problem page; never beside data, one a page.
+
+## GQ Chat: look, nicknames, stickers (added 2026-12-25, owner)
+
+- `src/lib/chatLook.js` (wallpapers, letters, nicknames; tests `tests/chatLook.test.mjs`), `src/components/ChatLook.jsx`, `Stickers.jsx`, `chatLook.css`. Choices are synced docs `chat.look` / `chat.nicks` and seen by that person only; a person's own picture stays in the browser. A new wallpaper colour must pass the contrast test.
+- A sticker message is `{type: "sticker", pack, id}`: never an address. `server/lib/stickers.mjs` checks it (the server image has no `src/`, so shared code goes in `server/lib` or `engine/`).
+- Library: `public/stickers`, built by `scripts/gen_stickers.py`; licences in `LICENCES.txt` there and a credit line in the picker (CC BY 4.0 asks for it: keep it). Only sources free for commercial use: no GIPHY / Tenor / film clips.
+- `src/vendor/lottie_light.min.js` = lottie-web 5.13.0 (MIT), loaded when a moving picture comes into view.
