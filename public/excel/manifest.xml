@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="TaskPaneApp">
   <Id>6f0c1f0e-6d0b-4b7a-9a3c-5d1c7e2b9a41</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.0.1.0</Version>
   <ProviderName>GQuants</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="GQ XRayDar" />
   <Description DefaultValue="XRayDar figures, screens and series in Excel cells." />
-  <IconUrl DefaultValue="https://gq-xraydar.vercel.app/icon-192.png" />
-  <HighResolutionIconUrl DefaultValue="https://gq-xraydar.vercel.app/icon-512.png" />
+  <IconUrl DefaultValue="https://gq-xraydar.vercel.app/excel/icon-32.png" />
+  <HighResolutionIconUrl DefaultValue="https://gq-xraydar.vercel.app/excel/icon-64.png" />
   <SupportUrl DefaultValue="https://gq-xraydar.vercel.app/" />
   <AppDomains><AppDomain>https://gq-xraydar.vercel.app</AppDomain></AppDomains>
   <Hosts><Host Name="Workbook" /></Hosts>
@@ -33,11 +33,11 @@
             <OfficeTab id="TabHome">
               <Group id="XRayDarGroup">
                 <Label resid="Group.Label" />
-                <Icon><bt:Image size="16" resid="Icon" /><bt:Image size="32" resid="Icon" /><bt:Image size="80" resid="Icon" /></Icon>
+                <Icon><bt:Image size="16" resid="Icon16" /><bt:Image size="32" resid="Icon32" /><bt:Image size="80" resid="Icon80" /></Icon>
                 <Control xsi:type="Button" id="XRayDarPane">
                   <Label resid="Button.Label" />
                   <Supertip><Title resid="Button.Label" /><Description resid="Button.Tooltip" /></Supertip>
-                  <Icon><bt:Image size="16" resid="Icon" /><bt:Image size="32" resid="Icon" /><bt:Image size="80" resid="Icon" /></Icon>
+                  <Icon><bt:Image size="16" resid="Icon16" /><bt:Image size="32" resid="Icon32" /><bt:Image size="80" resid="Icon80" /></Icon>
                   <Action xsi:type="ShowTaskpane"><TaskpaneId>XRayDarPane</TaskpaneId><SourceLocation resid="Pane.Url" /></Action>
                 </Control>
               </Group>
@@ -47,7 +47,7 @@
       </Host>
     </Hosts>
     <Resources>
-      <bt:Images><bt:Image id="Icon" DefaultValue="https://gq-xraydar.vercel.app/icon-192.png" /></bt:Images>
+      <bt:Images><bt:Image id="Icon16" DefaultValue="https://gq-xraydar.vercel.app/excel/icon-16.png" /><bt:Image id="Icon32" DefaultValue="https://gq-xraydar.vercel.app/excel/icon-32.png" /><bt:Image id="Icon80" DefaultValue="https://gq-xraydar.vercel.app/excel/icon-80.png" /></bt:Images>
       <bt:Urls>
         <bt:Url id="Functions.Script.Url" DefaultValue="https://gq-xraydar.vercel.app/excel/functions.js" />
         <bt:Url id="Functions.Metadata.Url" DefaultValue="https://gq-xraydar.vercel.app/excel/functions.json" />
