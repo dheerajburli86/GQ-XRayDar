@@ -1289,5 +1289,5 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 
 - `tas_index_weight` has a `kind`: official (NSE's month-end ZIP, now PDFs, seven indices), fund (holdings of an index fund / ETF: every other NSE index and the BSE ones), derived (size indices inside the BSE 500, from the BSE 500 fund), estimate (BSE sector indices, whose caps are not applied). Always show `source`; never call anything but `official` official. The index companies sell the full official weights.
 - `engine/reference/bseMembers.js` holds BSE member lists of September 2026 and stops being used after 18 Dec 2026 (BSE changes its lists in June and December): load new lists, then move the dates.
-- Fund houses read: SBI (its page's own listing, a POST), HDFC, Nippon, DSP, Tata, PPFAS, Helios, Baroda BNP Paribas, Groww. A sheet dated in another month is skipped.
+- Fund houses read: SBI (through the Supabase function `source-probe`: SBI's site gives our server a 502), HDFC, Nippon, DSP, Tata, PPFAS, Helios, Baroda BNP Paribas, Groww. A sheet dated in another month is skipped.
 - `GQTRF:<fund>` series = total return outside India, from large index funds with dividends reinvested (FMP); after the fund's cost, so slightly below the index.

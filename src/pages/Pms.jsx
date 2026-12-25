@@ -19,7 +19,7 @@ import { allocation, concentration, rollingReturns, historyNeeded, monthlyTable 
 import { periodTable, calendarYears, monthStats, drawdownEpisodes, riskSuite, rollingRisk, returnHistogram, varTable, stressTable, liquidityProfile, checkPmsLimits, DEFAULT_LIMITS, pnlContribution, brinsonVsUniverse, PMS_VERSION } from "../../engine/pms.js";
 import { useAsync } from "../lib/useAsync.js";
 import { api, SERVER_ON } from "../lib/server.js";
-import { indexKey } from "../../engine/indexWeights.js";
+import { indexKey, symbolKey } from "../../engine/indexWeights.js";
 import { localToday as today } from "../lib/today.js";
 import { Ic } from "../components/Ic.jsx";
 
@@ -366,7 +366,7 @@ function BrinsonCard({ m }) {
     if (!ctry) return null;
     const hold = openRows.filter((r) => r.sec?.country === ctry && r.sec?.id != null).map((r) => ({ sector: sectorOf(r), weight: r.weight, ret: (d.rowById.get(r.sec.id)?.flat?.[per] ?? NaN) / 100 }));
     const uni = d.rows.filter((r) => r.sec?.country === ctry && r.sec?.assetClass === "Stock" && r.sec?.sector).map((r) => ({ sector: r.sec.sector, cap: capOf(r.sec), ret: (r.flat?.[per] ?? NaN) / 100 }));
-    if (asOf) { const w = new Map(ow.rows.map((r) => [r.symbol, r.weight])); const base = (x) => x.replace(/-(EQ|BE|BZ|ST|SM)$/, ""); return brinsonVsUniverse(hold, d.rows.filter((r) => r.sec?.country === "India" && r.sec.assetClass === "Stock" && r.sec.sector && w.has(base(r.sec.symbol))).map((r) => ({ sector: r.sec.sector, cap: w.get(base(r.sec.symbol)), ret: (r.flat?.[per] ?? NaN) / 100 }))); }
+    if (asOf) { const w = new Map(ow.rows.map((r) => [symbolKey(r.symbol), r.weight])), base = symbolKey; return brinsonVsUniverse(hold, d.rows.filter((r) => r.sec?.country === "India" && r.sec.assetClass === "Stock" && r.sec.sector && w.has(base(r.sec.symbol))).map((r) => ({ sector: r.sec.sector, cap: w.get(base(r.sec.symbol)), ret: (r.flat?.[per] ?? NaN) / 100 }))); }
     return brinsonVsUniverse(hold, uni);
   }, [openRows, d, ctry, per, asOf, ow]);
   const pp = (v) => `${(v * 100).toFixed(2)}%`;

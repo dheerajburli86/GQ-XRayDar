@@ -17,8 +17,9 @@ test("NSE's PDF: wrapped names, a missing gap before the industry, the date and 
   assert.equal(weightPdf("Constituents of NIFTY 50\nABC  Abc Ltd.  Power  1.00  2  40.00"), null, "a part of a table is not a table");
 });
 test("which index a fund copies", () => {
-  const T = { "DSP BSE Sensex Next 30 ETF": "bsesensexnext30", "HDFC BSE 500 INDEX FUND": "bse500", "Nippon India ETF BSE Sensex": "bsesensex", "Nippon India Index Fund - BSE Sensex Plan": "bsesensex", "Tata BSE Quality Index Fund": "bsequality", "NIPPON INDIA ETF NIFTY 50 BEES": "nifty50", "DSP Nifty Midcap 150 Qlty 50 Index Fund": "niftymidcap150qlty50", "HDFC NIFTY100 Low Volatility 30 Index Fund": "nifty100lowvolatility30", "Nippon India ETF Nifty IT": "niftyit" };
+  const T = { "DSP BSE Sensex Next 30 ETF": "bsesensexnext30", "HDFC BSE 500 INDEX FUND": "bse500", "Nippon India ETF BSE Sensex": "bsesensex", "Nippon India Index Fund - BSE Sensex Plan": "bsesensex", "Tata BSE Quality Index Fund": "bsequality", "NIPPON INDIA ETF NIFTY 50 BEES": "nifty50", "DSP Nifty Midcap 150 Qlty 50 Index Fund": "niftymidcap150quality50", "HDFC NIFTY100 Low Volatility 30 Index Fund": "nifty100lowvolatility30", "Nippon India ETF Nifty IT": "niftyit" };
   for (const [s, k] of Object.entries(T)) assert.equal(indexKey(fundIndex(s)), k, s);
+  assert.deepEqual(["TATA NIFTY FINANCIAL SERVICES INDEX FUND", "HDFC NIFTY PSU BANK ETF", "TATA BSE SELECT BUSINESS GROUPS INDEX FUND", "HDFC Nifty50 Value 20 ETF"].map(fundIndex), ["Nifty Financial Services", "Nifty PSU Bank", "BSE Select Business Groups", "Nifty 50 Value 20"]);
   for (const s of ["DSP Nifty SDL Plus G-Sec Sep 2027 50:50 Index Fund", "HDFC Nifty Metal ETF FOF", "HDFC Flexi Cap Fund", "DSP Nifty 10 Yr Benchmark G-Sec ETF", "HDFC NIFTY 1D RATE LIQUID ETF", "DSP Banking & Financial Services Fund"]) assert.equal(fundIndex(s), null, s);
 });
 test("fund holdings become weights that add up to 100; a part-cash fund is refused", () => {
@@ -32,7 +33,7 @@ test("an index inside the BSE 500 follows from it, only while its member list is
   assert.equal(x.rows.length, 100); assert.equal(x.kind, "derived"); assert.ok(Math.abs(x.rows.reduce((a, r) => a + r.weight, 0) - 100) < 0.01);
   const w = new Map(rows.map((r) => [r.symbol, r.weight])), [a, b] = [x.rows[0], x.rows.at(-1)]; assert.ok(Math.abs(a.weight / b.weight - w.get(a.symbol) / w.get(b.symbol)) < 0.01, "relative size is kept");
   assert.deepEqual(bseInside(rows, "2026-12-31"), []); assert.equal(BSE_BROAD["BSE 150 MidCap"].length, 150);
-  assert.equal(weightGap([{ symbol: "A", weight: 5 }], [{ symbol: "A", weight: 5.2 }]).toFixed(1), "0.2");
+  assert.equal(weightGap([{ symbol: "BAJAJ-AUTO", weight: 5 }], [{ symbol: "BAJAJ_AUTO", weight: 5.2 }]).toFixed(1), "0.2");
 });
 test("fund house pages: escaped links, version stamps, a name with no year, sheet codes", () => {
   const S = (n) => FUND_SOURCES.find((x) => x.amc.startsWith(n)), L = (n, html) => { const s = S(n); return portfolioLinks(html, s.page, s.match, "2026-11-30", s.undated); };
@@ -40,7 +41,7 @@ test("fund house pages: escaped links, version stamps, a name with no year, shee
   assert.equal(L("HDFC", `<a href="https://files.hdfcfund.com/s3fs-public/2026-12/Monthly%20HDFC%20BSE%20500%20ETF%20-%2030%20November%202026_0.xlsx?VersionId=YA5/c_x">`).length, 1);
   assert.equal(L("Baroda", `<a href="https://www.barodabnpparibasmf.in/assets/download_documents/Monthly_Portfolio_BOBBNPMF_30th_Nov_21254.xls"><a href="https://www.barodabnpparibasmf.in/assets/download_documents/Monthly_Portfolio_BOBBNPMF_31st_Oct_20254.xls">`).length, 1);
   assert.equal(L("Groww", `<a href="https://a.in/2026 -2027/Monthly Portfolio- Nov 30 2026.xlsx"><a href="https://a.in/2026 -2027/Fortnightly Portfolio- Nov 30, 2026.xlsx">`).length, 1);
-  assert.equal(L("SBI", `<a href="https://www.sbimf.com/docs/default-source/scheme-portfolios/all-schemes-monthly-portfolio---as-on-30th-november-2026178a56e5-b4b8-4f5f-9e4d-94d0d77aaa7c.xlsx?sfvrsn=1891a80e_2">`).length, 1);
+  assert.equal(L("HDFC", `<a href="https://files.hdfcfund.com/x/Monthly%20HDFC%20BSE%20500%20ETF%20-%2030%20November%202026.xlsx" title="Monthly HDFC BSE 500 ETF - 30 November 2026.xlsx">`).length, 1, "the link's own text is not a second file");
   const p = readPortfolioSheet([["BC", "IB01-Groww Large Cap Fund"], [null, "Portfolio as on 30-NOV-2026"], [null, "ISIN", "Name of Instrument", "Rating/Industry", "Quantity", "Market Value (In Rs. lakh)", "% To Net Assets"], [null, "INE040A01034", "HDFC Bank Limited", "Banks", 1, 100, 0.088]], { sheet: "IB01" });
   assert.deepEqual([p.scheme, p.date], ["Groww Large Cap Fund", "2026-11-30"]);
 });

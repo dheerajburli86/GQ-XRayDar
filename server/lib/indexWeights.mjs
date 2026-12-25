@@ -10,8 +10,8 @@ export async function sheetsOf(name, buf) {
   const { default: X } = await import("exceljs"), wb = new X.Workbook(); await wb.xlsx.load(buf);
   return wb.worksheets.map((ws) => { const rows = []; ws.eachRow({ includeEmpty: true }, (r) => rows.push((r.values || []).slice(1).map((c) => (c && typeof c === "object" ? (c.result ?? c.text ?? (c.richText ? c.richText.map((t) => t.text).join("") : c instanceof Date ? c.toISOString().slice(0, 10) : null)) : c ?? null)))); return { name: ws.name, rows }; });
 }
-export async function download(url, { fetchImpl = fetch, maxBytes = 60e6, body = null } = {}) {
-  const r = await fetchImpl(url, { signal: AbortSignal.timeout(90_000), headers: { "user-agent": "Mozilla/5.0 (compatible; GQ-XRayDar)", accept: "*/*", ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
+export async function download(url, { fetchImpl = fetch, maxBytes = 60e6, body = null, headers = {} } = {}) {
+  const r = await fetchImpl(url, { signal: AbortSignal.timeout(90_000), headers: { "user-agent": "Mozilla/5.0 (compatible; GQ-XRayDar)", accept: "*/*", ...headers, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`); const b = Buffer.from(await r.arrayBuffer()); if (b.length > maxBytes) throw new Error("the file is too large"); return b;
 }
 export async function filesIn(name, buf) {
@@ -51,21 +51,23 @@ export function createIndexWeights({ pool, log = console.log, fetchImpl = fetch,
   /** The other indices, from the funds that copy them. Runs after the funds' month-end files have been read. */
   async function fromFunds() {
     const { rows } = await pool.query(`select h.amc, h.scheme, h.d::text d, h.isin, h.name, h.industry, h.weight, i.symbol, case when (i.kite_token & 255) = 4 then i.kite_token >> 8 else i.kite_token_bse >> 8 end scrip
-      from tas_mf_holding h join (select amc, scheme, max(d) d from tas_mf_holding group by 1, 2) m using (amc, scheme, d) left join instruments i on i.id = h.instrument_id where h.scheme ~* 'nifty|bse|sensex'`);
+      from tas_mf_holding h join (select amc, scheme, max(d) d from tas_mf_holding group by 1, 2) m using (amc, scheme, d) left join lateral (select symbol, kite_token, kite_token_bse from instruments x where x.id = h.instrument_id or (h.instrument_id is null and x.universe = 'india_stocks' and x.is_active and h.isin ~ '^INE' and left(x.isin, 9) = left(h.isin, 9)) order by (x.id = h.instrument_id) desc nulls last limit 1) i on true where h.scheme ~* 'nifty|bse|sensex'`);
     const funds = new Map(); for (const r of rows) { const k = `${r.amc}|${r.scheme}`; if (!funds.has(k)) funds.set(k, { amc: r.amc, scheme: r.scheme, d: r.d, h: [] }); funds.get(k).h.push(r); }
     const by = new Map();
     for (const f of funds.values()) { const index = fundIndex(f.scheme), w = index && weightsFromFund(f.h); if (!w) continue; const off = Math.abs(f.h.reduce((a, x) => a + x.weight, 0) - 100), k = indexKey(index); const had = by.get(k); if (!had || f.d > had.d || (f.d === had.d && off < had.off)) by.set(k, { index, d: f.d, w, off, scheme: f.scheme }); }
-    const off = new Map((await pool.query("select distinct index_name, d::text d from tas_index_weight where kind = 'official'")).rows.map((r) => [indexKey(r.index_name), r.d])); let n = 0;
+    const off = new Map((await pool.query("select distinct index_name, d::text d from tas_index_weight where kind = 'official'")).rows.map((r) => [indexKey(r.index_name), r.d])); let n = 0; const kept = [];
     for (const [k, x] of by) {
       if (off.has(k)) { const { rows: o } = await pool.query("select symbol, weight from tas_index_weight where kind = 'official' and d = $1 and index_name = (select index_name from tas_index_weight where kind = 'official' and lower(regexp_replace(index_name, '[^A-Za-z0-9]', '', 'g')) = $2 limit 1)", [x.d, k]); if (o.length) log(`[index-weights] check: ${x.scheme} against NSE's own ${x.index}: largest gap ${weightGap(o, x.w).toFixed(2)} points`); continue; }
-      await save(x.index, x.d, x.w, "fund", `Holdings of ${x.scheme}`); n++;
+      await save(x.index, x.d, x.w, "fund", `Holdings of ${x.scheme}`); kept.push(x.index); n++;
     }
     const base = by.get("bse500"); let inside = 0;
     if (base) for (const t of bseInside(base.w, base.d)) {
       if (t.kind === "check") { const s = by.get(indexKey(t.index)); if (s) log(`[index-weights] check: ${t.index} worked out from the BSE 500 against ${s.scheme}: largest gap ${weightGap(s.w, t.rows).toFixed(2)} points`); continue; }
       if (by.has(indexKey(t.index))) continue; // a fund that copies the index itself is better
-      await save(t.index, base.d, t.rows, t.kind, `${t.kind === "derived" ? "Worked out" : "Estimated"} from ${base.scheme}`); inside++;
+      await save(t.index, base.d, t.rows, t.kind, `${t.kind === "derived" ? "Worked out" : "Estimated"} from ${base.scheme}`); kept.push(t.index); inside++;
     }
+    // a name we no longer use for the same month (another spelling, or an index that now has a better source) goes
+    if (kept.length) await pool.query("delete from tas_index_weight where kind <> 'official' and d >= $1 and not (index_name = any($2))", [[...by.values()].map((x) => x.d).sort().at(-1), kept]);
     log(`[index-weights] ${n} indices from funds, ${inside} worked out from the BSE 500`); return { funds: n, inside };
   }
   return {

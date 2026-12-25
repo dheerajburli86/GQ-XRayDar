@@ -1,5 +1,5 @@
 // Index weights: NSE Indices' month-end tables and PDFs, holdings of funds that copy an index, and what follows from them. Pure.
-import { BSE_BROAD, BSE_SECTORS, BSE_CHECK, BSE_MEMBERS_FROM, BSE_MEMBERS_UNTIL } from "./reference/bseMembers.js";
+import { BSE_CODE, BSE_BROAD, BSE_SECTORS, BSE_CHECK, BSE_MEMBERS_FROM, BSE_MEMBERS_UNTIL } from "./reference/bseMembers.js";
 export const INDEX_WEIGHTS_VERSION = 2;
 const txt = (c) => String(c ?? "").replace(/\s+/g, " ").trim(), num = (c) => { const t = txt(c).replace(/[,%]/g, ""); return /^-?\d*\.?\d+$/.test(t) ? +t : null; };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -43,13 +43,14 @@ export function fundIndex(scheme) {
   const bare = s.replace(HOUSE, ""), named = NAMED[bare.toLowerCase()]; if (named) return named;
   const n = bare.replace(/\b(exchange traded fund|index fund|etf|plan|bees)\b/gi, " ").replace(/^[\s-]+|[\s-]+$/g, "").replace(/\s+-\s+/g, " ").replace(/\s+/g, " ").trim();
   if (!/^(bse|nifty|sensex)/i.test(n) || n.length < 5) return null;
-  return n.replace(/^nifty/i, "Nifty").replace(/^bse/i, "BSE").replace(/^sensex/i, "BSE SENSEX").replace(/sensex/i, "SENSEX").replace(/\b(NEXT|PRIVATE|BANK|MIDCAP|SMALLCAP|HEALTHCARE|QUALITY|MOMENTUM|INDIA|VALUE|CONSUMPTION|REALTY|EQUAL|WEIGHT|LOW|VOLATILITY)\b/gi, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
+  const KEEP = /^(BSE|SENSEX|PSU|CPSE|IT|FMCG|FPI|ESG|EV|MNC|IPO|TMC|II)$/; // "REALTY" is shouting, "PSU" is a name
+  return n.replace(/^sensex/i, "BSE SENSEX").replace(/[A-Za-z]{2,}/g, (w) => (KEEP.test(w.toUpperCase()) ? w.toUpperCase() : /^[A-Z]+$/.test(w) ? w[0] + w.slice(1).toLowerCase() : w)).replace(/^nifty/i, "Nifty").replace(/^(Nifty) ?(?=\d)/, "$1 ").replace(/\bQlty\b/i, "Quality").replace(/^Nifty 50 Shariah/, "Nifty50 Shariah");
 }
 const scale = (rows) => { const t = rows.reduce((a, x) => a + x.weight, 0); return rows.map((x) => ({ ...x, weight: +((x.weight * 100) / t).toFixed(4) })).sort((a, b) => b.weight - a.weight); };
 /** A fund's holdings as index weights: shares only, cash left out, made to add up to 100. Null when the fund is not nearly all shares. */
 export function weightsFromFund(holdings) {
   const eq = holdings.filter((h) => /^INE/.test(h.isin) && h.weight > 0), t = eq.reduce((a, x) => a + x.weight, 0);
-  return eq.length < 5 || t < 97 || t > 104 ? null : scale(eq.map((h) => ({ symbol: h.symbol || h.isin, scrip: h.scrip ?? null, name: h.name || null, industry: h.industry || null, weight: h.weight })));
+  return eq.length < 5 || t < 97 || t > 104 ? null : scale(eq.map((h) => ({ symbol: h.symbol || h.isin, scrip: h.scrip ?? BSE_CODE[h.isin.slice(0, 9)] ?? null, name: h.name || null, industry: h.industry || null, weight: h.weight })));
 }
 /** Indices inside the BSE 500. They weigh companies by freely traded shares as the BSE 500 does, so their weights follow from its weights: exactly for the
  *  size indices, and only as an estimate for the sector ones (BSE may cap a company there). Uses the member lists only while they are in force. */
@@ -63,4 +64,6 @@ export function bseInside(rows500, date) {
   return out;
 }
 /** Largest gap between two sets of weights for the same index, in points */
-export function weightGap(a, b) { const m = new Map(a.map((x) => [x.symbol, x.weight])); let g = 0; for (const x of b) g = Math.max(g, Math.abs(x.weight - (m.get(x.symbol) ?? 0))); return g; }
+export function weightGap(a, b) { const m = new Map(a.map((x) => [symbolKey(x.symbol), x.weight])); let g = 0; for (const x of b) g = Math.max(g, Math.abs(x.weight - (m.get(symbolKey(x.symbol)) ?? 0))); return g; }
+/** One spelling of a trading symbol: "BAJAJ-AUTO", "BAJAJ_AUTO" and "BAJAJ-AUTO-BE" are one company */
+export const symbolKey = (x) => String(x || "").toUpperCase().replace(/-(EQ|BE|BZ|ST|SM)$/, "").replace(/[_-]/g, "");

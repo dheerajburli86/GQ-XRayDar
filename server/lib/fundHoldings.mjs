@@ -2,11 +2,11 @@
 import { FUND_SOURCES, monthEnd, portfolioLinks } from "../../engine/fundSources.js";
 import { readPortfolioSheet, schemeKey } from "../../engine/fundPortfolio.js";
 import { download, filesIn, sheetsOf } from "./indexWeights.mjs";
-export function createFundHoldings({ pool, log = console.log, fetchImpl = fetch, now = () => new Date(), wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export function createFundHoldings({ env = process.env, pool, log = console.log, fetchImpl = fetch, now = () => new Date(), wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let busy = false; const ready = async () => (await pool.query("select to_regclass('public.tas_mf_holding') t")).rows[0].t != null;
   const mark = (url, amc, d, status, note, schemes = null, rows = null) => pool.query("insert into tas_mf_file (url, amc, d, status, note, schemes, rows, at) values ($1,$2,$3,$4,$5,$6,$7,now()) on conflict (url) do update set status=excluded.status, note=excluded.note, schemes=excluded.schemes, rows=excluded.rows, at=now()", [url, amc, d, status, note ? String(note).slice(0, 400) : null, schemes, rows]);
-  async function readFile(url, amc, end) {
-    const name = url.split("?")[0].split("/").pop(), files = await filesIn(name, await download(url, { fetchImpl })); let ns = 0, nr = 0; const odd = [];
+  async function readFile(url, amc, end, buf = null) {
+    const name = url.split("?")[0].split("/").pop(), files = await filesIn(name, buf || await download(url, { fetchImpl })); let ns = 0, nr = 0; const odd = [];
     for (const f of files) for (const s of await sheetsOf(f.name, f.buf).catch((e) => { odd.push(`${f.name}: ${e.message}`); return []; })) {
       const p = readPortfolioSheet(s.rows, { sheet: s.name }); if (!p?.scheme) { odd.push(`${s.name}: ${JSON.stringify(s.rows.slice(0, 6)).slice(0, 160)}`); continue; }
       if (p.date && p.date.slice(0, 7) !== end.iso.slice(0, 7)) { odd.push(`${s.name}: dated ${p.date}`); continue; } // another month's sheet is never filed under this one
@@ -22,9 +22,14 @@ export function createFundHoldings({ pool, log = console.log, fetchImpl = fetch,
       for (const s of FUND_SOURCES) {
         const { rows: had } = await pool.query("select url, status, note, at from tas_mf_file where amc = $1 and d = $2", [s.amc, end.iso]), ok = new Set(had.filter((x) => x.status === "ok" || Date.now() - new Date(x.at) < 20 * 3600e3).map((x) => x.url));
         if (had.some((x) => x.url.startsWith("page:") && ok.has(x.url) && x.note !== "0 files" && !had.some((y) => y.status === "error"))) continue;
+        if (s.edge) {
+          const u = `edge:${s.edge}:${end.iso}.xlsx`, base = String(env.SUPABASE_URL || "").replace(/\/$/, ""), key = env.SUPABASE_ANON_KEY; if (ok.has(u) || !base || !key) continue;
+          try { files += await readFile(u, s.amc, end, await download(`${base}/functions/v1/${s.edge}`, { fetchImpl, body: { year: end.y, month: end.month }, headers: { authorization: `Bearer ${key}`, apikey: key } })); } catch (e) { await mark(u, s.amc, end.iso, "error", e.message); log(`[fund-holdings] ${s.amc}: ${e.message}`); }
+          continue;
+        }
         let urls = [];
         try {
-          const html = (await download(s.page, { fetchImpl, body: s.post ? s.post(end) : null })).toString("utf8"); urls = portfolioLinks(html, s.page, s.match, end.iso, s.undated);
+          const html = (await download(s.page, { fetchImpl })).toString("utf8"); urls = portfolioLinks(html, s.page, s.match, end.iso, s.undated);
           if (!urls.length) { const all = [...html.matchAll(/[^\s"'()<>\\]+\.(?:xlsx?|xlsb|zip|csv)/gi)].map((x) => x[0]); log(`[fund-holdings] ${s.amc}: no file for the month; page ${html.length} bytes, ${all.length} file links: ${[...all.slice(0, 4), ...all.slice(-2)].map((x) => x.slice(-140)).join(" | ")}`); }
         } catch (e) { await mark(`page:${s.amc}:${end.iso}`, s.amc, end.iso, "page", e.message); log(`[fund-holdings] ${s.amc}: page ${e.message}`); continue; }
         await mark(`page:${s.amc}:${end.iso}`, s.amc, end.iso, "page", `${urls.length} files`);
