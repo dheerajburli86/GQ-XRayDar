@@ -6,7 +6,14 @@ import { filedBytes, isFiledUrl } from "./filedDoc.mjs";
 import { pdfPages } from "./docAsk.mjs";
 const MONTHS = { JAN: "01", FEB: "02", MAR: "03", APR: "04", MAY: "05", JUN: "06", JUL: "07", AUG: "08", SEP: "09", OCT: "10", NOV: "11", DEC: "12" };
 export function reportRows(json) {
-  return (json?.data || []).filter((x) => isFiledUrl(x.fileName) && /\.pdf$/i.test(x.fileName)).map((x) => { const m = /^(\d\d)-([A-Z]{3})-(\d{4})/i.exec(x.broadcast_dttm || ""); return { year: `${x.fromYr}-${String(x.toYr).slice(-2)}`, url: x.fileName, size: x.attFileSize && x.attFileSize !== "-" ? x.attFileSize : null, filed: m ? `${m[3]}-${MONTHS[m[2].toUpperCase()]}-${m[1]}` : null, revised: /revis/i.test(x.submission_type || "") }; });
+  return (json?.data || []).filter((x) => isFiledUrl(x.fileName) && /\.(pdf|zip)$/i.test(x.fileName)).map((x) => { const m = /^(\d\d)-([A-Z]{3})-(\d{4})/i.exec(x.broadcast_dttm || ""); return { year: `${x.fromYr}-${String(x.toYr).slice(-2)}`, url: x.fileName, size: x.attFileSize && x.attFileSize !== "-" ? x.attFileSize : null, filed: m ? `${m[3]}-${MONTHS[m[2].toUpperCase()]}-${m[1]}` : null, revised: /revis/i.test(x.submission_type || "") }; });
+}
+/** Older reports are filed as a ZIP: the largest PDF inside is the report. */
+export async function pdfFromZip(buf, max = 80e6) {
+  const { default: JSZip } = await import("jszip"), z = await JSZip.loadAsync(buf), size = (f) => f._data?.uncompressedSize || 0;
+  const f = Object.values(z.files).filter((x) => !x.dir && /\.pdf$/i.test(x.name)).sort((a, b) => size(b) - size(a))[0];
+  if (!f) throw new Error("there is no PDF inside the file"); if (size(f) > max) throw new Error("the report is too large to read");
+  return f.async("nodebuffer");
 }
 export function createReportReader({ pool, fetchImpl = fetch, bytes = filedBytes, pages = pdfPages, wait = (ms) => new Promise((r) => setTimeout(r, ms)), maxDocs = 6 }) {
   const lists = new Map(), docs = new Map();
@@ -30,7 +37,7 @@ export function createReportReader({ pool, fetchImpl = fetch, bytes = filedBytes
     async open(url) {
       if (!isFiledUrl(url)) throw new HttpError(400, "Only documents filed with NSE can be opened by link. Upload the PDF instead.");
       if (docs.has(url)) return keep(url, docs.get(url));
-      return queued(async () => { if (docs.has(url)) return docs.get(url); let p; try { p = await pages(await bytes(url, { fetchImpl, maxBytes: 45e6 })); } catch (e) { throw new HttpError(502, `This report could not be read: ${e.message}.`); } return keep(url, { pages: p, readable: p.join("").length > 500 }); });
+      return queued(async () => { if (docs.has(url)) return docs.get(url); let p; try { const zip = /\.zip$/i.test(url), raw = await bytes(url, { fetchImpl, maxBytes: 45e6, kind: zip ? "zip" : "pdf" }); p = await pages(zip ? await pdfFromZip(raw) : raw); } catch (e) { throw new HttpError(502, `This report could not be read: ${e.message}.`); } return keep(url, { pages: p, readable: p.join("").length > 500 }); });
     },
     async upload(buf) {
       if (buf.subarray(0, 1024).indexOf("%PDF") < 0) throw new HttpError(400, "This is not a PDF.");

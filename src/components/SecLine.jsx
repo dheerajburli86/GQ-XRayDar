@@ -22,6 +22,6 @@ function SecModal({ sec, q, label, onClose }) {
   useEffect(() => { at.current?.scrollIntoView({ block: "center" }); }, [s]);
   return <Modal title={`${sec.symbol}: ${label}, ${q.end}`} onClose={onClose} width={900}>
     {!s ? <Loading what="the SEC filing" /> : s.err ? <Empty>{s.err}</Empty> : <div className="stack"><div className="small">{s.found ? `${s.form} filed with the SEC on ${s.filed}. The marked line carries this figure.` : s.why}{s.url && <> <a href={s.url} target="_blank" rel="noreferrer">Open the filing on sec.gov{s.found ? " at this line" : ""}</a></>}</div>
-      {s.found && <div style={{ maxHeight: "62vh", overflow: "auto" }}><table className="tbl" style={{ width: "100%" }}><tbody>{s.rows.map((r, i) => <tr key={i} ref={i === s.row ? at : null} style={i === s.row ? { background: "color-mix(in srgb, #facc15 30%, transparent)" } : undefined}>{r.map((c, j) => <td key={j} className={j ? "num" : ""} colSpan={r.length === 1 ? 6 : 1}>{c}</td>)}</tr>)}</tbody></table></div>}</div>}
+      {s.found && <div style={{ maxHeight: "62vh", overflow: "auto" }}><table className="tbl" style={{ width: "100%" }}><tbody>{s.rows.map((r, i) => <tr key={i} ref={i === s.row ? at : null} className={i === s.row ? "hit-row" : ""}>{r.map((c, j) => <td key={j} style={{ textAlign: j ? "right" : "left" }} colSpan={r.length === 1 ? 6 : 1}>{c}</td>)}</tr>)}</tbody></table></div>}</div>}
   </Modal>;
 }

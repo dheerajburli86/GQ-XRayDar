@@ -42,7 +42,7 @@ test("a document that cannot be read is written down as such and does not stop t
 });
 test("annual reports: only the exchange's own PDFs are listed or opened", async () => {
   const f = (fileName) => ({ fromYr: "2025", toYr: "2026", submission_type: "Revision", broadcast_dttm: "15-MAY-2026 23:48:30", fileName, attFileSize: "16.62 MB" });
-  const rows = reportRows({ data: [f("https://nsearchives.nseindia.in/annual_reports/a.pdf"), f("https://evil.example/a.pdf"), f("https://nsearchives.nseindia.com/a.zip")] });
+  const rows = reportRows({ data: [f("https://nsearchives.nseindia.in/annual_reports/a.pdf"), f("https://evil.example/a.pdf"), f("https://nsearchives.nseindia.com/a.doc")] });
   assert.deepEqual(rows, [{ year: "2025-26", url: "https://nsearchives.nseindia.in/annual_reports/a.pdf", size: "16.62 MB", filed: "2026-05-15", revised: true }]);
   const rr = createReportReader({ pool: {}, bytes: async () => Buffer.from("%PDF"), pages: async () => ["hello"] });
   await assert.rejects(rr.open("https://evil.example/a.pdf"), /filed with NSE/); assert.equal((await rr.open(rows[0].url)).pages.length, 1); await assert.rejects(rr.upload(Buffer.from("hello")), /not a PDF/);
@@ -73,4 +73,12 @@ test("the second listing stays in its own country's index and is left out of Glo
   assert.deepEqual([...one.series.get("CW|USD|C:United States").values], [...two.series.get("CW|USD|C:United States").values]);
   const g = computeWeightWatcher(one.memberships, { Taiwan: { region: "Asia", classification: "E" }, "United States": { region: "NA", classification: "D" } }).find((x) => x.parentKey === "G" && x.childType === "country"); assert.equal(g.children.length, 2);
   for (const c of g.children) assert.ok(c.weights.at(-1) > 30 && c.weights.at(-1) < 70);
+});
+
+import JSZip from "jszip";
+import { pdfFromZip } from "../server/lib/reportReader.mjs";
+test("a report filed as a ZIP: the largest PDF inside is read", async () => {
+  const z = new JSZip(); z.file("cover.pdf", "%PDF a"); z.file("x/Report.PDF", "%PDF the long one"); z.file("n.txt", "x".repeat(99));
+  assert.equal((await pdfFromZip(await z.generateAsync({ type: "nodebuffer" }))).toString(), "%PDF the long one");
+  await assert.rejects(pdfFromZip(await new JSZip().file("a.txt", "x").generateAsync({ type: "nodebuffer" })), /no PDF/);
 });
