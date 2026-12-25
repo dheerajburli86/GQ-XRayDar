@@ -17,6 +17,9 @@ import { capOf } from "../../engine/turnover.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { allocation, concentration, rollingReturns, historyNeeded, monthlyTable } from "../../engine/portfolio.js";
 import { periodTable, calendarYears, monthStats, drawdownEpisodes, riskSuite, rollingRisk, returnHistogram, varTable, stressTable, liquidityProfile, checkPmsLimits, DEFAULT_LIMITS, pnlContribution, brinsonVsUniverse, PMS_VERSION } from "../../engine/pms.js";
+import { useAsync } from "../lib/useAsync.js";
+import { api, SERVER_ON } from "../lib/server.js";
+import { indexKey } from "../../engine/indexWeights.js";
 import { localToday as today } from "../lib/today.js";
 import { Ic } from "../components/Ic.jsx";
 
@@ -337,7 +340,7 @@ function Attribution({ m }) {
   const bar = (l, key, label) => <div key={key} className="row" style={{ gap: 6, flexWrap: "nowrap" }}><span className="small" style={{ width: 130, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span><span className="bar-track"><span className={`bar-fill ${l.pnl >= 0 ? "pos" : "neg"}`} style={{ width: `${(Math.abs(l.pnl) / maxAbs) * 100}%` }} /></span><span className={`mono small ${signClass(l.pnl)}`} style={{ width: 110, textAlign: "right" }}>{money(l.pnl, base)}</span><span className="mono small muted" style={{ width: 54, textAlign: "right" }}>{l.share != null ? pu(l.share, 0) : "—"}</span></div>;
   return (
     <div className="stack">
-      <div className="note small"><b>Contribution of profit.</b> Each line's total P&L (unrealised + realised + dividends) as a share of the portfolio's total P&L, in {base}, since the first trade. A full Brinson allocation / selection split needs the benchmark's sector weights, which XRayDar does not hold for this benchmark yet.</div>
+      <div className="note small"><b>Contribution of profit.</b> Each line's total P&L (unrealised + realised + dividends) as a share of the portfolio's total P&L, in {base}, since the first trade. The split into sector choice and stock choice is below.</div>
       <div className="grid g2">
         <div className="card"><div className="row between"><h3>By Group</h3><Seg value={by} onChange={setBy} options={[{ value: "sector", label: "Sector" }, { value: "country", label: "Country" }, { value: "currency", label: "Currency" }]} /></div>{c.groups.map((g) => bar(g, g.key, g.key))}</div>
         <div className="card"><h3>By Holding</h3>{c.lines.filter((l) => l.pnl !== 0).map((l) => bar(l, l.ref, l.label))}</div>
@@ -354,25 +357,31 @@ function BrinsonCard({ m }) {
   const [country, setCountry] = useState("");
   const [per, setPer] = useState("ret1Y");
   const ctry = country || countries[0] || "";
+  const [idx, setIdx] = useState("Nifty 500");
+  const { data: wl } = useAsync(() => (SERVER_ON && ctry === "India" ? api("GET", "/api/index-weights").catch(() => null) : null), [ctry]);
+  const names = useMemo(() => (wl?.indices || []).map((x) => x.index_name), [wl]), official = ctry === "India" && idx ? names.find((n) => indexKey(n) === indexKey(idx)) || null : null;
+  const { data: ow } = useAsync(() => (official ? api("GET", `/api/index-weights?index=${encodeURIComponent(official)}`).catch(() => null) : null), [official]);
+  const asOf = official && ow?.rows?.length ? ow.rows[0].d : null;
   const res = useMemo(() => {
     if (!ctry) return null;
     const hold = openRows.filter((r) => r.sec?.country === ctry && r.sec?.id != null).map((r) => ({ sector: sectorOf(r), weight: r.weight, ret: (d.rowById.get(r.sec.id)?.flat?.[per] ?? NaN) / 100 }));
     const uni = d.rows.filter((r) => r.sec?.country === ctry && r.sec?.assetClass === "Stock" && r.sec?.sector).map((r) => ({ sector: r.sec.sector, cap: capOf(r.sec), ret: (r.flat?.[per] ?? NaN) / 100 }));
+    if (asOf) { const w = new Map(ow.rows.map((r) => [r.symbol, r.weight])); const base = (x) => x.replace(/-(EQ|BE|BZ|ST|SM)$/, ""); return brinsonVsUniverse(hold, d.rows.filter((r) => r.sec?.country === "India" && r.sec.assetClass === "Stock" && r.sec.sector && w.has(base(r.sec.symbol))).map((r) => ({ sector: r.sec.sector, cap: w.get(base(r.sec.symbol)), ret: (r.flat?.[per] ?? NaN) / 100 }))); }
     return brinsonVsUniverse(hold, uni);
-  }, [openRows, d, ctry, per]);
+  }, [openRows, d, ctry, per, asOf, ow]);
   const pp = (v) => `${(v * 100).toFixed(2)}%`;
   return (
     <div className="card"><div className="row between wrap"><h3>Against The Market, By Sector</h3>
-      <div className="row"><Select label="Market" value={ctry} options={countries.map((c) => ({ value: c, label: c }))} onChange={setCountry} />
+      <div className="row"><Select label="Market" value={ctry} options={countries.map((c) => ({ value: c, label: c }))} onChange={setCountry} />{names.length > 0 && <Select label="Against" value={official || ""} options={names} allowEmpty="Whole market" onChange={(v) => setIdx(v || "")} />}
         <Seg value={per} onChange={setPer} options={[{ value: "ret1M", label: "1M" }, { value: "ret3M", label: "3M" }, { value: "ret6M", label: "6M" }, { value: "ret1Y", label: "1Y" }]} /></div></div>
       {!res ? <Empty>No holdings with a price return and sector in this market.</Empty> : <>
         <div className="row wrap" style={{ gap: 18 }}>
-          <Kpi label="Portfolio" value={pp(res.portfolio)} /><Kpi label="Market (cap-weighted)" value={pp(res.benchmark)} /><Kpi label="Difference" value={pp(res.active)} />
+          <Kpi label="Portfolio" value={pp(res.portfolio)} /><Kpi label={asOf ? official : "Market (cap-weighted)"} value={pp(res.benchmark)} /><Kpi label="Difference" value={pp(res.active)} />
           <Kpi label="Sector allocation" value={pp(res.allocation)} /><Kpi label="Stock selection" value={pp(res.selection)} /><Kpi label="Interaction" value={pp(res.interaction)} />
         </div>
         <div className="table-wrap"><table className="tbl"><thead><tr><th>Sector</th><th className="num">Portfolio weight</th><th className="num">Market weight</th><th className="num">Portfolio return</th><th className="num">Market return</th><th className="num">Allocation</th><th className="num">Selection</th><th className="num">Interaction</th></tr></thead>
           <tbody>{res.rows.map((r) => <tr key={r.key}><td>{r.key}</td><td className="num">{pu(r.wp)}</td><td className="num">{pu(r.wb)}</td><td className="num">{r.wp > 0 ? pp(r.rp) : "—"}</td><td className="num">{r.wb > 0 ? pp(r.rb) : "—"}</td><td className="num mono">{pp(r.allocation)}</td><td className="num mono">{pp(r.selection)}</td><td className="num mono">{pp(r.interaction)}</td></tr>)}</tbody></table></div>
-        <div className="small muted">The market here is every stock of {ctry} held in XRayDar, weighted by market cap ({res.universe} stocks), not an official index (its sector weights are not held). Holdings are taken at today's weights and held for the whole period (buy-and-hold), price returns only, no dividends; it is an approximation, not your actual time-weighted result. {res.notHeld.length > 0 && `Sectors you do not hold: ${res.notHeld.join(", ")}. `}{res.notInUniverse.length > 0 && `Held sectors the market list does not have: ${res.notInUniverse.join(", ")}.`}</div></>}
+        <div className="small muted">{asOf ? `The benchmark is ${official} with NSE Indices' own company weights at ${asOf} (${res.universe} companies found), grouped into our sectors.` : `The market here is every stock of ${ctry} held in XRayDar, weighted by market cap (${res.universe} stocks), not an official index.`} Holdings are taken at today's weights and held for the whole period (buy-and-hold), price returns only, no dividends; it is an approximation, not your actual time-weighted result. {res.notHeld.length > 0 && `Sectors you do not hold: ${res.notHeld.join(", ")}. `}{res.notInUniverse.length > 0 && `Held sectors the market list does not have: ${res.notInUniverse.join(", ")}.`}</div></>}
     </div>
   );
 }

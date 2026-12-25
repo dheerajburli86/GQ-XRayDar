@@ -9,6 +9,7 @@ import { LineChart } from "./FundSvg.jsx";
 import { useState } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
 import { useAsync } from "../lib/useAsync.js";
+import { ReportFigure } from "./ReportFigure.jsx";
 import { Seg, Tabs } from "./ui.jsx";
 import { PeerComparison } from "./HoldingPanel.jsx";
 import { shareView, changeView, STATEMENT_VIEWS } from "../../engine/statementView.js";
@@ -18,13 +19,13 @@ const TABS = [
   ["ratios", "Ratios"], ["peers", "Peer comparison"], ["sum", "CMIE summaries"], ["holding", "Shareholding"], ["div", "Dividends"], ["co", "Company details"],
 ];
 
-function Grid({ t, first, src, docs }) {
+function Grid({ t, first, src, docs, trace }) {
   if (!t) return <div className="muted small">Not in the Prowess export for this company.</div>;
   return (
     <div style={{ overflowX: "auto" }}>
       <table className="tbl">
         <thead><tr><th>{first || ""}</th>{t.columns.map((c) => <th key={c} className="num">{docs?.get(periodEnd(c)) ? <a href={docs.get(periodEnd(c))} target="_blank" rel="noreferrer" title="Open the result the company filed for this period">{c}</a> : c}</th>)}</tr></thead>
-        <tbody>{t.rows.map((r) => <tr key={r.label}><td>{r.label}</td>{r.values.map((v, i) => <td key={i} className="num" title={v && src ? `${r.label}, ${t.columns[i]}. ${src}` : undefined}>{v ?? ""}</td>)}</tr>)}</tbody>
+        <tbody>{t.rows.map((r) => <tr key={r.label}><td>{r.label}</td>{r.values.map((v, i) => <td key={i} className="num" title={v && src ? `${r.label}, ${t.columns[i]}. ${src}` : undefined}>{trace && !/%|margin|payout|days|ratio/i.test(r.label) && Math.abs(cellNumber(v) ?? 0) >= 1 && /mar|dec|jun|sep|fy/i.test(t.columns[i]) ? <button type="button" className="fig-src" aria-label={`${r.label}, ${t.columns[i]}: find it in the annual report`} onClick={() => trace({ label: r.label, col: t.columns[i], value: cellNumber(v) })}>{v}</button> : v ?? ""}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );
@@ -33,8 +34,8 @@ function Grid({ t, first, src, docs }) {
 
 const BASE = { pnl: ["Sales", "Revenue"], quarters: ["Sales", "Revenue"], bs: ["Total Assets"], cf: [] };
 /** Amounts, share of sales (or of total assets), change on the column before. */
-function Viewed({ t, k, view, first, src, docs }) {
-  if (view === "amount" || !t) return <Grid t={t} first={first} src={src} docs={docs} />;
+function Viewed({ t, k, view, first, src, docs, trace }) {
+  if (view === "amount" || !t) return <Grid t={t} first={first} src={src} docs={docs} trace={trace} />;
   const v = view === "share" ? shareView(t, BASE[k]) : changeView(t);
   if (!v) return <div className="muted small">{view === "share" ? "This statement has no total to compare with." : "Needs at least two periods."}</div>;
   return <><div className="small muted" style={{ margin: "4px 0" }}>{view === "share" ? `Each line as a share of ${v.base}.` : `Each line against the ${k === "quarters" ? "quarter" : "year"} before.`}</div><Grid t={v} first="%" /></>;
@@ -62,7 +63,7 @@ function Summary({ s }) {
 export function CompanyFinancials({ sec }) {
   const [tab, setTab] = useState("pnl"); // opens on profit & loss, never on an empty "choose" state (meeting 2026-12-09)
   const [view, setView] = useState("amount");
-  const [detail, setDetail] = useState(false);
+  const [detail, setDetail] = useState(false), [fig, setFig] = useState(null);
   const { data: f, loading, error } = useAsync(() => (SERVER_ON && sec.country === "India" ? api("GET", `/api/financials/${encodeURIComponent(sec.id)}`) : null), [sec.id]);
   const d = useData(), [ccy, setCcy] = usePersistent("fin.ccy", "INR"), [mine, setMine] = usePersistent("fin.lines", []);
   const { data: fx } = useAsync(() => (ccy === "USD" && sec.country === "India" ? d.api.fxSeries("INR") : null), [ccy, sec.country]);
@@ -74,12 +75,12 @@ export function CompanyFinancials({ sec }) {
   const src = `Source: ${f?.source || "CMIE Prowess"}, ${f?.basis || "standalone"}, ${usd ? "$ million at that period's closing rate" : "₹ crore"}`, docs = new Map((filed || []).filter((r) => r.doc).map((r) => [r.qe, r.doc]));
   const body = {
     pnl: <>
-      <Viewed t={T.pnl_annual} k="pnl" view={view} first={unit} src={src} />
+      <Viewed t={T.pnl_annual} k="pnl" view={view} first={unit} src={src} trace={usd ? null : setFig} />
       {T.pnl_annual_detail && <div style={{ marginTop: 8 }}><button className="btn small" onClick={() => setDetail(!detail)}>{detail ? "Hide" : "Show"} CMIE annual detail</button>{detail && <Grid t={T.pnl_annual_detail} first="₹ Cr" />}</div>}
     </>,
     quarters: <Viewed t={T.pnl_quarterly} k="quarters" view={view} first={unit} src={src} docs={docs} />,
-    bs: <><Viewed t={T.balance_sheet} k="bs" view={view} first={unit} src={src} />{T.balance_sheet_quarterly && <><h4 style={{ margin: "12px 0 4px" }}>Half-yearly / quarterly balance sheet</h4><Grid t={T.balance_sheet_quarterly} first="₹ Cr" /></>}</>,
-    cf: <><Viewed t={T.cash_flow} k="cf" view={view === "share" ? "amount" : view} first={unit} src={src} />{T.contingent && <><h4 style={{ margin: "12px 0 4px" }}>Contingent liabilities</h4><Grid t={T.contingent} first="₹ Cr" /></>}</>,
+    bs: <><Viewed t={T.balance_sheet} k="bs" view={view} first={unit} src={src} trace={usd ? null : setFig} />{T.balance_sheet_quarterly && <><h4 style={{ margin: "12px 0 4px" }}>Half-yearly / quarterly balance sheet</h4><Grid t={T.balance_sheet_quarterly} first="₹ Cr" /></>}</>,
+    cf: <><Viewed t={T.cash_flow} k="cf" view={view === "share" ? "amount" : view} first={unit} src={src} trace={usd ? null : setFig} />{T.contingent && <><h4 style={{ margin: "12px 0 4px" }}>Contingent liabilities</h4><Grid t={T.contingent} first="₹ Cr" /></>}</>,
     filed: <AsFiled rows={filed} />,
     mine: <MyStatement tables={T} picks={Array.isArray(mine) ? mine : []} setPicks={setMine} unit={unit} src={src} />,
     ratios: <Grid t={T.growth} />,
@@ -104,7 +105,8 @@ export function CompanyFinancials({ sec }) {
       {error && <div className="muted small" style={{ padding: 8 }}>Financials could not be loaded: {String(error.message || error)}</div>}
       {f?.empty && <div className="muted small" style={{ padding: 8 }}>This company is not in the Prowess export.</div>}
       {f && !f.empty && tab && <div style={{ marginTop: 8 }}>{body}</div>}
-      {f && !f.empty && <div className="small muted" style={{ marginTop: 6 }}>{src}{T0.pnl_quarterly?.columns?.length ? `. Latest quarter held: ${T0.pnl_quarterly.columns.at(-1)}` : ""}. Hold the mouse over any figure to see its source; a quarter with a link opens the company's own filing.</div>}
+      {f && !f.empty && <div className="small muted" style={{ marginTop: 6 }}>{src}{T0.pnl_quarterly?.columns?.length ? `. Latest quarter held: ${T0.pnl_quarterly.columns.at(-1)}` : ""}. Hold the mouse over any figure to see its source; a quarter with a link opens the company's own filing. Click a yearly figure to find it in the company's annual report.</div>}
+      {fig && <ReportFigure sec={sec} {...fig} onClose={() => setFig(null)} />}
       {f?.notes?.length > 0 && <details style={{ marginTop: 8 }}><summary className="small muted">How these figures are built</summary><ul className="small muted">{f.notes.map((n, i) => <li key={i}>{n}</li>)}</ul></details>}
     </div>
   );

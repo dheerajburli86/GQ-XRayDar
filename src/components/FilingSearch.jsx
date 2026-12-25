@@ -7,6 +7,7 @@ import { usePersistent } from "../lib/storage.js";
 import { Empty, Loading, Select, StockLink } from "./ui.jsx";
 import { InstrumentPicker } from "./pickers.jsx";
 import { searchPages, REPORT_TOPICS } from "../../engine/pageSearch.js";
+import { offerChecks, looksLikeOffer } from "../../engine/offerChecks.js";
 const Marked = ({ t }) => <>{String(t).split(/(\[\[.*?\]\])/).map((p, i) => (p.startsWith("[[") ? <mark key={i}>{p.slice(2, -2)}</mark> : p))}</>;
 export function FilingSearch({ cats }) {
   const d = useData(), [text, setText] = useState(""), [ask, setAsk] = useState(""), [cat, setCat] = useState(""), [wls] = usePersistent("watchlists", {}), [wl, setWl] = useState("");
@@ -24,6 +25,7 @@ export function ReportReader() {
   const [ref, setRef] = useState(null), [doc, setDoc] = useState(null), [busy, setBusy] = useState(null), [err, setErr] = useState(null), [q, setQ] = useState(""), [page, setPage] = useState(null);
   const { data: list, error, loading } = useAsync(() => (ref?.id && SERVER_ON ? api("GET", `/api/reports/list/${ref.id}`) : null), [ref?.id]);
   const hits = useMemo(() => (doc ? searchPages(doc.pages, q) : []), [doc, q]);
+  const offer = useMemo(() => (doc?.readable && looksLikeOffer(doc.pages) ? offerChecks(doc.pages) : null), [doc]);
   const start = async (name, url, get) => { setBusy(name); setErr(null); setDoc(null); setPage(null); try { const r = await get(); setDoc({ ...r, name, url }); } catch (e) { setErr(e.message); } finally { setBusy(null); } };
   const upload = (f) => f && start(f.name, null, async () => { const r = await fetch(`${SERVER_URL}/api/reports/upload`, { method: "POST", headers: { "content-type": "application/pdf", ...(await authHeaders()) }, body: f }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "The PDF could not be read."); return j; });
   if (!SERVER_ON) return <Empty>Reading reports needs the server.</Empty>;
@@ -33,6 +35,8 @@ export function ReportReader() {
       {error ? <Empty>{error.message}</Empty> : loading ? <Loading what="the list of reports" /> : list && (!list.reports.length ? <Empty>NSE lists no annual report for this company.</Empty> : <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>{list.reports.map((r) => <button key={r.url} className={`btn sm ${doc?.url === r.url ? "primary" : ""}`} title={`Filed ${r.filed || ""}${r.size ? `, ${r.size}` : ""}`} disabled={!!busy} onClick={() => start(`${list.name}, annual report ${r.year}`, r.url, () => api("POST", "/api/reports/open", { url: r.url }))}>{r.year}{r.revised ? " (revised)" : ""}</button>)}</div>)}
       {busy && <div style={{ marginTop: 8 }}><Loading what={`${busy}. A long report takes up to a minute`} /></div>}{err && <Empty>{err}</Empty>}
       <div className="small muted" style={{ marginTop: 8 }}>An uploaded PDF is read for you and not kept.</div></div>
+    {offer && <div className="card"><h4 style={{ margin: "0 0 6px" }}>What To Read In This Offer Document</h4><div className="small muted">{offer.filter((c) => c.found).length} of {offer.length} subjects are in the document. Found by fixed rules, not by AI: read the page itself before you conclude anything. This is not a view on the issue.</div>
+      <div style={{ overflowX: "auto" }}><table className="tbl"><thead><tr><th>Subject</th><th>What the document says</th><th className="num">Page</th></tr></thead><tbody>{offer.map((c) => <tr key={c.key}><td style={{ whiteSpace: "normal", minWidth: 190 }}><b>{c.label}</b><div className="small muted">{c.why}</div></td><td className="small" style={{ whiteSpace: "normal", lineHeight: 1.55 }}>{c.found ? c.text : <span className="muted">Not found by these rules</span>}</td><td className="num">{c.page ? <button className="btn sm" onClick={() => { setQ(`"${c.text.split(" ").slice(0, 5).join(" ")}"`); setPage(c.page); }}>{c.page}</button> : "—"}{c.pages > 1 && <div className="small muted">{c.pages} pages</div>}</td></tr>)}</tbody></table></div></div>}
     {doc && <div className="card"><h4 style={{ margin: "0 0 6px" }}>{doc.name}</h4><div className="small muted">{doc.pages.length} pages.{!doc.readable && " It is a scan, so its words cannot be searched."}{doc.url && <> <a href={doc.url} target="_blank" rel="noreferrer">Open the filed document</a></>}</div>
       <input className="input" aria-label="Words to find in this report" style={{ width: "100%", margin: "8px 0" }} value={q} onChange={(e) => setQ(e.target.value)} placeholder='Words to find, or "exact words" in quotes' />
       <div className="row wrap" style={{ gap: 6 }}>{REPORT_TOPICS.map(([l, w]) => <button key={l} className="btn sm" onClick={() => { setQ(w); setPage(null); }}>{l}</button>)}</div>

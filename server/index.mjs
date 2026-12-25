@@ -53,6 +53,9 @@ import { runOptionBacktest, STRATEGIES } from "../engine/deriv/optionBacktest.js
 import { sectorKpis, KPI_KINDS } from "../engine/sectorKpis.js";
 import { overlap } from "../engine/etfOverlap.js";
 import { runThemeIndices } from "../cli/themeIndexJob.mjs";
+import { runIndexTotalReturn } from "../cli/indexTrJob.mjs";
+import { createIndexWeights } from "./lib/indexWeights.mjs";
+import { createFundHoldings } from "./lib/fundHoldings.mjs";
 import { createCallText } from "./lib/callText.mjs";
 import { createFilingText } from "./lib/filingText.mjs";
 import { createSecFilings } from "./lib/secFilings.mjs";
@@ -640,6 +643,12 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     if (!file) return { files: (await pool.query("select file, count(*)::int n, max(fetched_at)::date::text at from niftyindices_constituents group by 1 order by 1")).rows };
     return { rows: (await pool.query("select symbol, isin, company, industry from niftyindices_constituents where file = $1 order by company", [file])).rows };
   });
+  // official index weights and what mutual funds hold, both read from the publishers' own month-end files
+  const idxWeights = createIndexWeights({ pool, log, fetchImpl }), fundBook = createFundHoldings({ pool, log, fetchImpl });
+  r.get("/api/index-weights", async (req, _p, url) => { await auth.any(req); const n = url.searchParams.get("index"); return n ? { rows: await idxWeights.get(n.slice(0, 120)) } : { indices: await idxWeights.list() }; });
+  r.get("/api/mf/schemes", async (req) => { await auth.any(req); return { rows: await fundBook.schemes() }; });
+  r.get("/api/mf/holdings", async (req, _p, url) => { await auth.any(req); return (await fundBook.holdings(q(url, "amc", "").slice(0, 80), q(url, "fund", "").slice(0, 200))) || { rows: [] }; });
+  r.get("/api/mf/holders/:id", async (req, { id }) => { await auth.any(req); if (!UUID.test(id)) throw new HttpError(400, "not a company id"); return { rows: await fundBook.holders(id) }; });
   const agreement = createAgreement({ data, analysis, log });
   r.get("/api/admin/agreement", async (req, _p, url) => { const u = await auth.web(req); if (!u.isAdmin) throw new HttpError(403, "admins only"); return url.searchParams.get("run") === "1" || !agreement.last() ? agreement.run() : agreement.last(); });
   const business = createBusinessText({ pool, log }), comments = createComments({ pool, community });
@@ -1362,6 +1371,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     setTimeout(guard("score-history", () => scoreHistory.tick()), 200_000);
     timers.push(setInterval(guard("themes", () => runThemeIndices(pool, { data, business, log })), 24 * 3600_000));
     setTimeout(guard("themes", () => runThemeIndices(pool, { data, business, log })), 480_000);
+    for (const [name, fn, ms, first] of [["index-weights", () => idxWeights.tick(), 12 * 3600_000, 60_000], ["fund-holdings", () => fundBook.tick(), 12 * 3600_000, 200_000], ["index-tr", () => runIndexTotalReturn(pool, { log }), 6 * 3600_000, 260_000]]) { timers.push(setInterval(guard(name, fn), ms)); setTimeout(guard(name, fn), first); }
     timers.push(setInterval(guard("agreement", () => agreement.run()), 24 * 3600_000));
     setTimeout(guard("agreement", () => agreement.run()), 330_000);
     timers.push(setInterval(guard("orders", () => orders.tick()), 5 * 60_000));

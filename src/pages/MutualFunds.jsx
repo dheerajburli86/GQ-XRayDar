@@ -7,6 +7,7 @@ import { usePersistent } from "../lib/storage.js";
 import { PageHead, Seg, Select, Pct, Loading, Empty, Tabs } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { TvChart } from "../components/TvChart.jsx";
+import { FundHoldings, FundOverlap, WhoHolds } from "../components/FundHoldings.jsx";
 import DataSoon from "./DataSoon.jsx";
 import { MF_PERIODS, prepareFunds, categoryRanks, categoryTable, houseTable, adjustNav, compareGrowth, sipResult, rollingReturns, goalPlan } from "../../engine/mutualFunds.js";
 import { localToday as today } from "../lib/today.js";
@@ -40,14 +41,15 @@ function India() {
   return (
     <div className="page">
       <PageHead title="India Mutual Funds" sub={`${funds.length.toLocaleString("en-IN")} growth plans and ETFs · NAV to ${asOf || "—"} · average assets ${period || "—"}: ${cr(total)}`} />
-      <Tabs value={tab} onChange={(v) => { setTab(v); setOpen(null); }} tabs={[{ value: "funds", label: "All funds" }, { value: "cats", label: "Categories" }, { value: "houses", label: "Fund houses" }, { value: "goal", label: "Goal planner" }, { value: "compare", label: `Compare (${chosen.length})` }]} />
+      <Tabs value={tab} onChange={(v) => { setTab(v); setOpen(null); }} tabs={[{ value: "funds", label: "All funds" }, { value: "cats", label: "Categories" }, { value: "houses", label: "Fund houses" }, { value: "who", label: "Who holds a stock" }, { value: "goal", label: "Goal planner" }, { value: "compare", label: `Compare (${chosen.length})` }]} />
       <div className="row wrap" style={{ gap: 10, margin: "10px 0" }}>
-        {tab !== "houses" && tab !== "compare" && tab !== "goal" && <Seg value={plan} onChange={setPlan} options={[{ value: "Direct", label: "Direct plans" }, { value: "Regular", label: "Regular plans" }]} />}
+        {tab !== "houses" && tab !== "compare" && tab !== "goal" && tab !== "who" && <Seg value={plan} onChange={setPlan} options={[{ value: "Direct", label: "Direct plans" }, { value: "Regular", label: "Regular plans" }]} />}
       </div>
       {open && byCode.has(open) && <FundCard key={open} r={byCode.get(open)} funds={funds} onClose={() => setOpen(null)} inCompare={chosen.includes(open)} toggle={() => toggle(open)} />}
       {tab === "funds" && <Funds rows={funds} plan={plan} chosen={chosen} toggle={toggle} onOpen={setOpen} />}
       {tab === "cats" && <Categories rows={all.filter((r) => r.group)} funds={funds} plan={plan} />}
       {tab === "houses" && <Houses rows={all} period={period} />}
+      {tab === "who" && <WhoHolds />}
       {tab === "goal" && <Goal />}
       {tab === "compare" && <Compare rows={chosen.map((c) => byCode.get(c))} toggle={toggle} />}
       <p className="legend-note">Source: AMFI (daily NAV, scheme list, expense ratio, average assets for the quarter). Returns above one year are per year. NAVs are after costs and before tax. Funds that have closed are not listed, so past results of a category look better than they were. Past returns do not promise future returns.</p>
@@ -132,6 +134,7 @@ function FundCard({ r, funds, onClose, inCompare, toggle }) {
         <Rolling lines={[{ name: null, pts }]} />
       </div>
       {loading ? <Loading what="NAV history" /> : pts.length > 1 && <TvChart height={260} title={r.title} series={[{ id: "nav", type: "line", options: { color: "var(--ink)", lineWidth: 2, title: "NAV" }, data: pts.map((p) => ({ time: p.d, value: p.nav })) }]} />}
+      <FundHoldings r={r} />
       <div className="small muted">NAV history is daily for the last year and month-end before that.</div>
     </div>
   );
@@ -191,6 +194,7 @@ function Compare({ rows, toggle }) {
         {loading ? <Loading what="NAV history" /> : <TvChart height={340} series={g.lines.map((l, i) => ({ id: String(l.key), type: "line", options: { color: COLORS[i % COLORS.length], lineWidth: 2, title: name(l.key).slice(0, 28) }, data: l.points.map((p) => ({ time: p.d, value: p.v })) }))} />}
         <div className="small muted">Starts on the first day every chosen fund has a NAV.</div></div>
       {!loading && data?.length > 0 && <div className="card"><h3>Rolling Returns</h3><Rolling lines={data.map((x) => ({ name: name(x.key), pts: x.points }))} /></div>}
+      <FundOverlap rows={rows} />
       <div className="card" style={{ overflowX: "auto" }}><h3>Side by side</h3>
         <table className="tbl"><thead><tr><th />{rows.map((r, i) => <th key={r.code} style={{ color: COLORS[i % COLORS.length], minWidth: 150 }}>{label(r)} <button className="btn xs" aria-label={`Remove ${r.title}`} onClick={() => toggle(r.code)}>✕</button></th>)}</tr></thead>
           <tbody>{line.map(([l, f]) => <tr key={l}><td className="muted">{l}</td>{rows.map((r) => <td key={r.code} className="num">{f(r)}</td>)}</tr>)}</tbody></table></div>

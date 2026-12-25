@@ -1267,3 +1267,13 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - `src/lib/figureBasis.js` is the one place that words the basis and date of a fundamental figure; `fieldColumn` and `DataTable` use it by themselves.
 - Baskets (`engine/basket.js`) and the low / middle / high DCF (`dcfRange`) work only on what the user types: never ship a ready basket, weight or value.
 - Legal pages are static files in `public/legal` (a draft until a lawyer has read them). A deletion request is a `tas_problem` row with page `account-deletion`.
+
+## Ten items (added 2026-12-25, noon, owner)
+
+- **Official index weights**: `server/lib/indexWeights.mjs` reads NSE Indices' month-end ZIP (`indices_data<Mon><YYYY>.zip`) into `tas_index_weight`; a table is used only when it adds up to 100. Used by Indices > Who is in an index and by the PMS sector attribution (India, "Against").
+- **Mutual fund holdings**: `engine/fundSources.js` lists the fund houses whose page shows its files plainly; `fundPortfolio.js` reads SEBI's common layout, `engine/xls.js` old .xls files. Only houses on file are named on the page: never say "all funds". `tas_mf_file` says what could not be read and why.
+- **Total return**: `tas_nse_index_day` (pg_cron `tas-nse-index`, NSE's daily index file since 2012) -> `GQTRI:*` series. Only Nifty 50 is exact (dividend points); the others are labelled estimated.
+- **Offer documents** (`engine/offerChecks.js`): fixed word rules with the page; never good / bad. **Figures in annual reports** (`engine/reportFigure.js`): name and amount must stand on the same page.
+- `tas_company_description` was filled with unverified drafts (`verified_by` null) from the FMP profile, else the official industry.
+- 36 US-listed foreign companies got their price history from Yahoo's chart service (25 Dec 2026); the nightly US feed continues from there.
+- `india_link_check` also accepts CMIE's code-to-ISIN list and the face-value lists, so a stock that did not trade that day is not "unconfirmed".

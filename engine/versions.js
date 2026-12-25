@@ -63,6 +63,11 @@ export const MODEL_VERSIONS = {
   sectorResults: "1.0 same companies this year and last, summed per sector",
   delivery: "1.0 NSE + BSE delivered vs traded from exchange end-of-day files",
   fundSeries: "1.0 statements as formula series: annual stepped 90 days after year end, TTM lag 45 days",
+  fundPortfolio: "1.0 fund houses' own month-end files; overlap = the smaller weight of each shared ISIN",
+  indexWeights: "1.0 NSE Indices' month-end table, used only when the weights add up to 100",
+  indexTotalReturn: "1.0 Nifty 50 from NSE's dividend points; other indices estimated from the published dividend yield",
+  offerChecks: "1.0 seventeen fixed word rules on an offer document",
+  reportFigure: "1.0 the line's name and the amount must stand on the same page",
   weinstein: "1.0 weekly 30-week SMA stage (slope over 4 weeks, flat band 0.5%), Mansfield RS on a 52-week base vs country and country-sector index (joined on the calendar week), Stage 2A breakout (prior 12-week high, 1.5x 10-week volume, MRS > 0 rising), Stage 2B pullback (low within 3% of a rising SMA, bullish close, pullback week on below-average volume), top-down gate, score 0.6 / 0.4",
   consolidationBreakout: "1.1 yellow/red fan on log price, on RSC, on RSI (RSIMMA) and on RSI of RSC (RSAACC); first fan after a gap, >= 15 candles of history (calibrated on the owner's dated examples, 43 of 53)",
 };
