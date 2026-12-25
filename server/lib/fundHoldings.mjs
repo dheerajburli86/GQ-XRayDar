@@ -1,16 +1,16 @@
 // What India's mutual funds hold: each fund house's own month-end file, read once a month into tas_mf_holding. One file at a time, a pause between them.
 import { FUND_SOURCES, monthEnd, portfolioLinks, pickedLinks } from "../../engine/fundSources.js";
-import { readPortfolioSheet, schemeKey, FUND_PORTFOLIO_VERSION as V } from "../../engine/fundPortfolio.js";
+import { readPortfolioSheet, splitSchemes, schemeKey, FUND_PORTFOLIO_VERSION as V } from "../../engine/fundPortfolio.js";
 import { download, filesIn, sheetsOf } from "./indexWeights.mjs";
 export function createFundHoldings({ env = process.env, pool, log = console.log, fetchImpl = fetch, now = () => new Date(), wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let busy = false; const ready = async () => (await pool.query("select to_regclass('public.tas_mf_holding') t")).rows[0].t != null;
   const mark = (url, amc, d, status, note, schemes = null, rows = null) => pool.query("insert into tas_mf_file (url, amc, d, status, note, schemes, rows, at) values ($1,$2,$3,$4,$5,$6,$7,now()) on conflict (url) do update set status=excluded.status, note=excluded.note, schemes=excluded.schemes, rows=excluded.rows, at=now()", [url, amc, d, status, note ? String(note).slice(0, 400) : null, schemes, rows]);
   async function readFile(url, amc, end, buf = null) {
     const name = url.split("?")[0].split("/").pop(), files = await filesIn(name, buf || await download(url, { fetchImpl })); let ns = 0, nr = 0; const odd = [];
-    for (const f of files) for (const s of await sheetsOf(f.name, f.buf).catch((e) => { odd.push(`${f.name}: ${e.message}`); return []; })) {
-      const p = readPortfolioSheet(s.rows, { sheet: s.name }); if (!p?.scheme) { odd.push(`${s.name}: ${JSON.stringify(s.rows.slice(0, 6)).slice(0, 160)}`); continue; }
+    for (const f of files) for (const s of await sheetsOf(f.name, f.buf).catch((e) => { odd.push(`${f.name}: ${e.message}`); return []; })) for (const rows of splitSchemes(s.rows)) {
+      const p = readPortfolioSheet(rows, { sheet: s.name }); if (!p?.scheme) { odd.push(`${s.name}: ${JSON.stringify(s.rows.slice(0, 6)).slice(0, 160)}`); continue; }
       if (p.date && p.date.slice(0, 7) !== end.iso.slice(0, 7)) { odd.push(`${s.name}: dated ${p.date}`); continue; } // another month's sheet is never filed under this one
-      if (p.total > 130) { odd.push(`${s.name}: adds up to ${p.total}%, more than one scheme on the sheet: ${JSON.stringify(s.rows.filter((r) => r.some((c) => /isin|scheme/i.test(String(c ?? "")))).slice(0, 4)).slice(0, 300)} | ${JSON.stringify(s.rows.slice(3, 9)).slice(0, 500)}`); continue; }
+      if (p.total > 130) { odd.unshift(`${s.name}: adds up to ${p.total}%, several schemes together: ${JSON.stringify(rows.filter((r) => r.some((c) => /isin|scheme/i.test(String(c ?? "")))).slice(0, 4)).slice(0, 350)} | ${JSON.stringify(rows.slice(0, 12)).slice(0, 700)}`); continue; }
       const d = p.date || end.iso;
       await pool.query("delete from tas_mf_holding where amc = $1 and scheme = $2 and d = $3", [amc, p.scheme, d]); // a scheme's month is replaced as a whole
       await pool.query(`insert into tas_mf_holding (amc, scheme, d, isin, name, industry, weight, value_cr, instrument_id) select $1, $2, $3, x.isin, x.name, x.industry, x.weight, x."valueCr", i.id from json_to_recordset($4::json) x(isin text, name text, industry text, weight float8, "valueCr" float8) left join lateral (select id from instruments where isin = x.isin and universe = 'india_stocks' and is_active limit 1) i on true on conflict (amc, scheme, d, isin) do update set weight=excluded.weight, value_cr=excluded.value_cr, name=excluded.name, industry=excluded.industry, instrument_id=excluded.instrument_id`, [amc, p.scheme, d, JSON.stringify(p.rows)]); ns++; nr += p.rows.length;

@@ -101,3 +101,12 @@ test("a scheme's own name is found under the fund house's lines, and side tables
     ["A Ltd", "INE000A01010", "Banks", 100, 60], ["Alphabet Inc", "US02079K3059", "Software", 50, 39], ["GRAND TOTAL", "", "", 150, 100], ["Security in default", "INE111A07011", "", 5, 1469546102]]);
   assert.equal(p.scheme, "Motilal Oswal Midcap Fund"); assert.deepEqual(p.rows.map((r) => r.isin), ["INE000A01010", "US02079K3059"]); assert.equal(p.total, 99);
 });
+
+test("several schemes on one sheet come apart; one scheme stays as it is", async () => {
+  const { splitSchemes } = await import("../engine/fundPortfolio.js"), H = ["Name", "ISIN", "Industry", "Market Value (Lakhs)", "% to NAV"], a = ["A", "INE000A01010", "x", 1, 99], b = ["B", "INE000B01018", "x", 1, 98], D = ["Portfolio as on 30-Nov-2026"];
+  const names = (rows) => splitSchemes(rows).map((r) => { const p = readPortfolioSheet(r); return [p.scheme, p.rows.length, p.total]; }), want = [["UTI Flexi Cap Fund", 1, 99], ["UTI Mid Cap Fund", 1, 98]];
+  assert.deepEqual(names([["UTI Flexi Cap Fund"], D, H, a, ["Net Assets"], ["Notes on the fund"], ["UTI Mid Cap Fund"], D, H, b]), want);
+  assert.deepEqual(names([D, H, ["SCHEME: UTI Flexi Cap Fund"], a, ["SCHEME: UTI Mid Cap Fund"], b]), want);
+  assert.deepEqual(names([D, ["Scheme Name", ...H], ["UTI Flexi Cap Fund", ...a], ["UTI Mid Cap Fund", ...b]]), want);
+  const one = [["UTI Flexi Cap Fund"], H, a, b]; assert.equal(splitSchemes(one)[0], one);
+});

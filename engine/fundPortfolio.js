@@ -1,6 +1,6 @@
 // A mutual fund's month-end portfolio, read from the file the fund house publishes (SEBI's common layout: name, ISIN, industry or rating, quantity,
 // value, % of net assets). Only rows with an ISIN are kept; nothing is filled in. Pure.
-export const FUND_PORTFOLIO_VERSION = 3;
+export const FUND_PORTFOLIO_VERSION = 4;
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/, txt = (c) => String(c ?? "").replace(/\s+/g, " ").trim();
 const num = (c) => { if (typeof c === "number") return c; const t = txt(c).replace(/[,%₹]/g, "").replace(/[$^#@*]+$/, ""); return /^-?\d*\.?\d+$/.test(t) ? +t : null; };
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -10,6 +10,24 @@ export function dateIn(s) {
   let m = /(\d{1,2})(?:st|nd|rd|th)?[\s-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,.-]*(20\d\d|\d\d)(?!\d)/.exec(t), d, mo, y;
   if (m) [, d, mo, y] = m; else { m = /(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s-]*(\d{1,2})(?:st|nd|rd|th)?[\s,.-]+(20\d\d)/.exec(t); if (!m) return null; [, mo, d, y] = m; }
   y = +y < 100 ? 2000 + +y : +y; return +d >= 1 && +d <= 31 ? `${y}-${String(MON[mo]).padStart(2, "0")}-${String(+d).padStart(2, "0")}` : null;
+}
+const isHead = (r) => r.some((c) => /^isin\b/i.test(txt(c))) && r.some((c) => /%|percent/i.test(txt(c)) && /net|nav|aum|asset/i.test(txt(c)));
+const schemeLine = (r) => { const t = r.map(txt).filter(Boolean); return t.length <= 3 && t.some((c) => /^scheme(?: name)?\s*[:-]/i.test(c)) ? t.join(" ").replace(/^scheme(?: name)?\s*[:-]\s*/i, "") : null; };
+/** A sheet that holds several schemes, one under the other -> one sheet for each: by a scheme column, a heading row that comes again, or a "SCHEME: name" line.
+ *  A sheet with one scheme comes back as it is. */
+export function splitSchemes(rows) {
+  const heads = rows.flatMap((r, i) => (isHead(r) ? [i] : [])); if (!heads.length) return [rows];
+  const head = rows[heads[0]], col = head.findIndex((c) => /^scheme(?:[ _]?name)?$/i.test(txt(c)));
+  if (col >= 0) { const by = new Map(); for (const r of rows.slice(heads[0] + 1)) { const n = txt(r[col]); if (!n) continue; if (!by.has(n)) by.set(n, [[`Scheme: ${n}`], head]); by.get(n).push(r); } if (by.size > 1) return [...by.values()]; }
+  if (heads.length > 1) {
+    const iIsin = (h) => rows[h].findIndex((c) => /^isin\b/i.test(txt(c))), start = heads.map((h, k) => { if (!k) return 0; let i = h - 1; while (i > heads[k - 1] && !ISIN.test(txt(rows[i][iIsin(heads[k - 1])]).toUpperCase())) i--; return i + 1; });
+    return heads.map((h, k) => { // the title nearest to the heading is this scheme's; what stands above it can be the notes of the one before
+      let t = h - 1; while (t > start[k] && !rows[t].some((c) => /\b(fund|etf|fof|plan)\b/i.test(txt(c)) && txt(c).length < 160 && !/mutual fund[\s).]*$|open[- ]ended|investment manager/i.test(txt(c)))) t--;
+      return [...(k && t > start[k] ? rows.slice(t, h) : rows.slice(start[k], h)), ...rows.slice(h, start[k + 1] ?? rows.length)];
+    });
+  }
+  const marks = rows.flatMap((r, i) => (i > heads[0] - 6 && schemeLine(r) ? [i] : [])); if (marks.length < 2) return [rows];
+  return marks.map((m, k) => [[`Scheme: ${schemeLine(rows[m])}`], ...rows.slice(0, heads[0]).filter((r) => r.some((c) => dateIn(c))), head, ...rows.slice(m + 1, marks[k + 1] ?? rows.length).filter((r) => r !== head)]);
 }
 /** One sheet -> { scheme, date, rows: [{ isin, name, industry, weight, valueCr }], total } or null when it is not a portfolio */
 export function readPortfolioSheet(rows, { sheet = "" } = {}) {
@@ -22,7 +40,7 @@ export function readPortfolioSheet(rows, { sheet = "" } = {}) {
   for (const r of rows.slice(h + 1)) {
     if (out.size && r.some((c) => /^(grand total|(total )?net assets?)\b[^a-z]*$/i.test(txt(c)))) break; // what follows is notes and side tables, not the portfolio
     const isin = txt(r[iIsin]).toUpperCase(); if (!ISIN.test(isin)) continue;
-    const w = num(r[iPct]); if (w == null || Math.abs(w) > 101) continue;
+    const w = num(r[iPct]); if (w == null || w < 0 || w > 101) continue; // a minus is a short future on a share the fund also holds, listed under the same ISIN
     const v = iVal >= 0 ? num(r[iVal]) : null, had = out.get(isin);
     if (had) { had.weight += w; if (v != null) had.value = (had.value || 0) + v; } else out.set(isin, { isin, name: txt(r[iName >= 0 && iName !== iIsin ? iName : 0]).slice(0, 160) || isin, industry: iInd >= 0 ? txt(r[iInd]).slice(0, 80) || null : null, weight: w, value: v });
   }
