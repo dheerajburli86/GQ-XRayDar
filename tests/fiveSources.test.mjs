@@ -108,5 +108,12 @@ test("several schemes on one sheet come apart; one scheme stays as it is", async
   assert.deepEqual(names([["UTI Flexi Cap Fund"], D, H, a, ["Net Assets"], ["Notes on the fund"], ["UTI Mid Cap Fund"], D, H, b]), want);
   assert.deepEqual(names([D, H, ["SCHEME: UTI Flexi Cap Fund"], a, ["SCHEME: UTI Mid Cap Fund"], b]), want);
   assert.deepEqual(names([D, ["Scheme Name", ...H], ["UTI Flexi Cap Fund", ...a], ["UTI Mid Cap Fund", ...b]]), want);
+  assert.deepEqual(names([D, ["Scheme Name", ...H], ["UTI Flexi Cap Fund", ...a], ["TOTAL : UTI Flexi Cap Fund", "", "INE000A01010", "", 1, 0], ["UTI Mid Cap Fund", ...b]]), want);
+  assert.deepEqual(names([["TATA Flexi Cap Fund"], D, H, a, ["GRAND TOTAL"], ["Derivatives"], H, b]), [["TATA Flexi Cap Fund", 1, 99]]);
   const one = [["UTI Flexi Cap Fund"], H, a, b]; assert.equal(splitSchemes(one)[0], one);
+});
+
+test("a scheme name is read even when a long description follows it", () => {
+  const H = ["Name", "ISIN", "Industry", "Value", "% to NAV"], a = ["A", "INE000A01010", "x", 1, 99], long = "investing across short term instruments ".repeat(6);
+  for (const [t, want] of [[`Nippon India Ultra Short Term Fund (An open ended ultra-short scheme ${long})`, "Nippon India Ultra Short Term Fund"], [`HDFC Aggressive Hybrid Fund (An open-ended hybrid scheme ${long})`, "HDFC Aggressive Hybrid Fund"], ["TATA BALANCED ADVANTAGE FUND - An Open Ended Dynamic Scheme", "TATA BALANCED ADVANTAGE FUND"], ["An open ended equity scheme", "CODE"], ["DSP Flexi Cap Fund (Formerly DSP Opportunities Fund)", "DSP Flexi Cap Fund (Formerly DSP Opportunities Fund)"]]) assert.equal(readPortfolioSheet([[t], H, a], { sheet: "CODE" }).scheme, want);
 });
