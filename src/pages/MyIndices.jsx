@@ -1,5 +1,6 @@
 // User-built indices: pick any stocks, choose CW / EW / your own weights, and get
 // the index history and its Weight Watcher (each member's share over time).
+import { BasketPlan } from "../components/BasketPlan.jsx";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -31,7 +32,7 @@ export default function MyIndices() {
 
   return (
     <div>
-      <PageHead title="My indices" sub="Build an index from any stocks you choose. Its history and Weight Watcher are calculated by the same engine as the house indices.">
+      <PageHead title="My indices and baskets" sub="Build an index, basket or model portfolio from any stocks you choose, then see how many shares an amount buys. Its history and Weight Watcher are calculated by the same engine as the house indices.">
         <button className="btn primary" onClick={create}>+ New index</button>
       </PageHead>
       {!list.length ? <Empty>No indices yet. Press “New index”, then add stocks one by one or from a filter.</Empty> : (
@@ -73,7 +74,7 @@ function Editor({ d, idx, update, remove }) {
       const lastClose = ccy === "USD" ? close[close.length - 1] : close[close.length - 1] / majorCurrency(inst.currency).divisor;
       return { id: m.id, label: m.sec.symbol, time: inst.time, close, shares: cap > 0 && lastClose > 0 ? cap / lastClose : 0, weight: m.weight };
     }));
-    return buildCustomIndex(loaded, { method: idx.method });
+    return { ...buildCustomIndex(loaded, { method: idx.method }), last: new Map(loaded.map((m) => { const div = ccy === "USD" ? 1 : majorCurrency(d.secById.get(m.id).currency).divisor, price = m.close.at(-1) / div; return [m.id, { price, cap: (m.shares || 0) * price }]; })) };
   }, [key]);
 
   const rets = res?.dates?.length ? seriesReturns(res.dates, res.level) : null;
@@ -122,6 +123,7 @@ function Editor({ d, idx, update, remove }) {
         </div>
       )}
 
+      {res?.last && <BasketPlan members={members} method={idx.method} ccy={ccy === "USD" ? "USD" : [...ccys][0]} prices={res.last} name={idx.name} />}
       {loading && <Loading what="member prices" />}
       {error && <ErrorBox error={error} />}
       {res?.dates?.length > 0 && (

@@ -117,6 +117,7 @@ export function toSecurity(row, indiaMap = null) {
     universe,
     exchange: row.exchange || null,
     isin: row.isin || null,
+    homeCountry: row.fmp_country || null, // where a US-listed company says it is from (two-letter code)
     country,
     region: meta.region,
     classification: meta.classification,

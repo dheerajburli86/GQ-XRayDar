@@ -1,14 +1,16 @@
 // Insider trades (SEBI insider-trading disclosures) and large-shareholder disclosures (SAST Reg 29) as filed with NSE. Facts only. Pure.
-export const INSIDER_VERSION = 1;
-const MARKET = /^market (purchase|sale)$/i;
+export const INSIDER_VERSION = 2;
+const MARKET = /^(market (purchase|sale)|(block|bulk) deal)$/i;
 export const isBuy = (r) => /buy|purchase|acqui/i.test(r.side || "") || /purchase/i.test(r.mode || "");
 export const isSell = (r) => /sell|sale|dispos/i.test(r.side || "") || /sale/i.test(r.mode || "");
 /** Bought or sold with money on the exchange. Gifts, transfers inside a family, share options and pledges say little about a view. */
-export const onMarket = (r) => MARKET.test(String(r.mode || "").trim()) && !/pledge|revok|invok/i.test(r.side || "");
+/** A few filings say "Buy" and "Market Sale" for the same trade; which it was cannot be known, so they are shown but never counted. */
+export const unclear = (r) => isBuy(r) && isSell(r);
+export const onMarket = (r) => MARKET.test(String(r.mode || "").trim()) && !unclear(r) && !/pledge|revok|invok/i.test(r.side || "");
 const cr = (v) => (v >= 1e7 ? `₹${(v / 1e7).toFixed(v >= 1e8 ? 0 : 1)} Cr` : `₹${(v / 1e5).toFixed(1)} lakh`);
 export const who = (r) => (/promoter/i.test(r.cat || "") ? "A promoter" : /director/i.test(r.cat || "") ? "A director" : /kmp|key manag/i.test(r.cat || "") ? "A top manager" : /employee|designated/i.test(r.cat || "") ? "An employee" : /immediate|relative/i.test(r.cat || "") ? "A relative of an insider" : "An insider");
 export function insiderText(r) {
-  const verb = isBuy(r) ? "bought" : isSell(r) ? "sold" : "changed";
+  const verb = unclear(r) ? "filed a trade of" : isBuy(r) ? "bought" : isSell(r) ? "sold" : "changed";
   return `${who(r)} ${verb} ${Math.round(r.qty || 0).toLocaleString("en-IN")} shares${r.value > 0 ? ` worth ${cr(r.value)}` : ""}${onMarket(r) ? " on the market" : r.mode && r.mode !== "-" ? ` (${String(r.mode).toLowerCase()})` : ""}`;
 }
 /** One line per company: money bought minus sold on the market, biggest first. */

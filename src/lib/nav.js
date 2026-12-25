@@ -17,7 +17,7 @@ const NAV_RAW = [
     ["heatmap", "▦", "Heatmap"],
     ["portfolio", "₹", "Your Portfolio Manager & Watchlist", [["portfolio", "₹", "Your Portfolio Manager"], ["watchlists", "☰", "Watchlists"], ["pms", "▣", "PMS"], ["pmsledger", "▤", "PMS Ledger"], ["paper", "◈", "Practice Portfolio"]]],
   ]],
-  ["Indices", [["idx", "≋", "Indices", [["idx?t=ex", "🏛", "Exchange Indices"], ["idx?t=gq", "≋", "GQ Indices"], ["indices", "⌗", "CW / EW Hierarchy & Weights"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["etfperf", "◴", "ETF Fund Performance"], ["myindex", "✚", "My Indices"]]]]],
+  ["Indices", [["idx", "≋", "Indices", [["idx?t=ex", "🏛", "Exchange Indices"], ["idx?t=gq", "≋", "GQ Indices"], ["indices", "⌗", "CW / EW Hierarchy & Weights"], ["indexsets", "▧", "GQ Index and US ETF Index"], ["ewcw", "⇋", "EW vs CW (EWCW)"], ["ww", "◔", "Weight Watcher"], ["etfperf", "◴", "ETF Fund Performance"], ["myindex", "✚", "My Indices & Baskets"]]]]],
   // Data (owner, 2026-12-11): a section of its own, everything coming soon, each for India / US / Global
   ["Data", [
     ["dmf", "⛃", "Mutual Funds", [["dmf?m=India", "🇮🇳", "India"], ["dmf?m=US", "🇺🇸", "US"], ["dmf?m=Global", "🌐", "Global"]]],
@@ -78,7 +78,7 @@ const PAGE_WORDS = {
   settings: "settings preferences customise customize theme sound notifications menu order hide features sidebar",
   analysis: "analysis centre center stock analysis stocks stock search find look up symbol company name etf index", sectors: "sector analysis sectors industries india us global market cap weighted sector performance", macro: "macro india global economy rates yields fx currency rupee dollar oil gold", idx: "indices index exchange nifty sensex s&p gq indices methodology weights", home: "start home welcome", market: "market brief command centre center dashboard summary", learn: "learn tutorial tour demo guide help how to training academy walkthrough", explorer: "explorer top-down drill country sector industry", heatmap: "heatmap heat map treemap",
   xasset: "cross asset cross-asset bonds yields fx commodities", telegram: "telegram link bot", connect: "connect ai apps mcp connector claude chatgpt cursor grok api key", finxray: "gq finxray alerts whatsapp telegram notifications gquants", newstv: "news tv live television channels cnbc ndtv bloomberg republic video clips", indexsets: "index sets gq index us etf index fg etf index set", etfperf: "etf fund performance returns cagr drawdown benchmark aum", mktmacro: "market macro analytics breadth narrow rally 200 day average dma nifty s&p participation month end", indices: "indices cw ew house index",
-  ewcw: "ewcw ew cw equal weight cap weight participation", ww: "ww weight watcher weights", myindex: "my indices custom index",
+  ewcw: "ewcw ew cw equal weight cap weight participation", ww: "ww weight watcher weights", myindex: "my indices custom index basket baskets model portfolio",
   chart: "chart lab charts", "screens/RSIACC": "rsiacc rsi acc", "screens/RSCACC": "rscacc rsc acc", "screens/RSIMMA": "rsimma rsi mma", "screens/RSCMMA": "rscmma rsc mma",
   weinstein: "weinstein stage analysis mansfield relative strength rs stage 1 2 3 4 basing advancing topping declining 30 week sma breakout pullback 2a 2b top down",
   orb: "opening range orb breakout market sessions hours open close world markets", brp: "brp basket relative", tiles: "tiles multi tile multitile", workspace: "workspace multi chart multichart", indicators: "indicator library indicators",
@@ -151,7 +151,7 @@ export const WHAT = {
   indices: "Our own cap-weighted (CW) and equal-weighted (EW) indices for every country, sector and region.",
   ewcw: "Is the average stock (EW) beating the biggest stocks (CW)? Shows the gap over time.",
   ww: "Which stocks are gaining or losing weight inside their country-sector index.",
-  myindex: "Build your own index from stocks you pick.",
+  myindex: "Build your own index, basket or model portfolio from stocks you pick, and see the shares an amount buys.",
   chart: "One big chart with drawing tools, indicators, your own formulas and replay.",
   "screens/RSIACC": "Analyst-style charts with plain averages: price and RSI rows, two timeframes side by side.",
   "screens/RSCACC": "The same with relative strength: how a stock does against a benchmark.",

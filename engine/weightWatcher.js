@@ -37,6 +37,7 @@ const PARENTS = [
   ["globalIndustry", "country", (m) => `G|I:${m.gig || m.ig}`, (m, c) => c],
 ];
 
+const ACROSS = new Set(["region", "classification", "global", "globalIndustry"]); // parents that add countries together
 /**
  * memberships: [{country, date, latest, members:[{id, sector, ig, seg, capUsd}]}]
  * geo: country -> {region, classification}
@@ -84,7 +85,7 @@ export function computeWeightWatcher(memberships, geo, { minCoverage = 0.25, wbO
     };
     for (const [ptype, ctype, pk, ck] of PARENTS) {
       for (const m of ms.members) {
-        if (!(m.capUsd > 0)) continue;
+        if (!(m.capUsd > 0) || (m.second && ACROSS.has(ptype))) continue; // counted once, in the home market
         bump(pk(m, ms.country, g), ptype, ctype, ck(m, ms.country, g), m.capUsd, true);
       }
     }

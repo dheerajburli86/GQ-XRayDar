@@ -3,6 +3,9 @@
 // writes these into the audit log with each AI / model output.
 
 export const MODEL_VERSIONS = {
+  crossListing: "1.0 a company listed at home and in the US counts once in Global, regional and classification indices and Weight Watcher; country indices and GLOCOM bands unchanged",
+  secLine: "1.0 a figure is matched to its line in a 10-K / 10-Q by concept, period and value",
+  basket: "1.0 whole shares for an amount at the user's own weights",
   statements: "1.1 periods filed in a different currency from the rest are left out of every ratio",
   ivSolver: "1.1 Black-76 Newton with bisection fallback",
   greeks: "1.1 analytic generalised Black-Scholes, checked against finite differences",
@@ -10,7 +13,7 @@ export const MODEL_VERSIONS = {
   surface: "1.0 raw SVI per expiry with a Durrleman butterfly check",
   quoteHygiene: "1.0 end-of-day flags; IV suppressed on dead and below-intrinsic contracts",
   healthScores: "1.0 Piotroski (9 tests, all needed), Altman Z 1968, Beneish 8-variable M; latest annual statements; lenders not scored",
-  dcf: "1.0 ten years in two stages plus a terminal value, the reader's own inputs",
+  dcf: "2.0 low / middle / high from the reader's own numbers; 1.0 ten years in two stages plus a terminal value, the reader's own inputs",
   results: "1.0 result cards from NSE integrated filings: growth on the year and quarter, fixed rules for the label",
   buildup: "1.0 price / OI quadrants with volume and z-score confidence",
   writingBuying: "1.0 end-of-day premium / OI / IV inference, confidence capped at 0.8",

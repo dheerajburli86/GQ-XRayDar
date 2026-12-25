@@ -1,5 +1,6 @@
 // Sign-in gate and the signed-in account. Anyone may create an account (owner, 2026-11-24): email + password.
 // Accounts are created by the TA server already confirmed (no confirmation email), then the browser signs in.
+import { LegalLinks } from "./PrivacySettings.jsx";
 import { clearAccountData } from "../lib/storage.js";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { CHAT_ONLY } from "../lib/chatOnly.js";
@@ -239,6 +240,7 @@ export function SignIn() {
         <label className="stack" style={{ gap: 4 }}><span className="small muted">Code from the email (if it has one)</span>
           <div className="row"><input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} style={{ flex: 1 }} /><button type="button" className="btn sm" onClick={useCode} disabled={busy}>Use code</button></div></label>
       )}
+      {mode === "up" && <LegalLinks />}
       <div className="row between small">
         {mode === "forgot" ? <a href="#" onClick={(e) => { e.preventDefault(); go("in"); }}>Back to sign in</a> : <a href="#" onClick={(e) => { e.preventDefault(); go("forgot"); }}>Forgot password?</a>}
       </div>

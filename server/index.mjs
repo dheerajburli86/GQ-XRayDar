@@ -54,6 +54,9 @@ import { sectorKpis, KPI_KINDS } from "../engine/sectorKpis.js";
 import { overlap } from "../engine/etfOverlap.js";
 import { runThemeIndices } from "../cli/themeIndexJob.mjs";
 import { createCallText } from "./lib/callText.mjs";
+import { createFilingText } from "./lib/filingText.mjs";
+import { createSecFilings } from "./lib/secFilings.mjs";
+import { createReportReader } from "./lib/reportReader.mjs";
 import { createInterviews } from "./lib/interviews.mjs";
 import { createSupplyChain } from "./lib/supplyChain.mjs";
 import { createNewsTv } from "./lib/newsTv.mjs";
@@ -617,6 +620,16 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/calls/timeline", async (req) => { await auth.any(req); const b = await readJson(req, 50_000); return calls.timeline(Array.isArray(b.ids) ? b.ids.map(String) : [], b.days); });
   r.get("/api/calls/one", async (req, _p, url) => { await auth.any(req); return calls.one(url.searchParams.get("id")); });
   r.get("/api/calls/company/:id", async (req, { id }) => { await auth.any(req); return calls.company(id); });
+  // ---- words inside every filing, and annual reports / uploaded PDFs page by page
+  const filingText = createFilingText({ pool, log, fetchImpl }), reports = createReportReader({ pool, fetchImpl }), reportRate = new RateLimiter(20, 3600_000);
+  r.post("/api/filings/search", async (req) => { await auth.any(req); const b = await readJson(req, 50_000); return filingText.search({ q: b.q, ids: Array.isArray(b.ids) ? b.ids.map(String) : null, cat: b.cat }); });
+  r.get("/api/reports/list/:id", async (req, { id }) => { await auth.any(req); if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "not a company id"); return reports.list(id); });
+  r.post("/api/reports/open", async (req) => { const u = await auth.web(req), b = await readJson(req, 3_000); reportRate.check(`rp:${u.id}`); return reports.open(String(b.url || "")); });
+  r.post("/api/reports/upload", async (req) => {
+    const u = await auth.web(req); reportRate.check(`rp:${u.id}`); const parts = []; let n = 0;
+    for await (const c of req) { n += c.length; if (n > 45e6) throw new HttpError(413, "The PDF is larger than 45 MB."); parts.push(c); }
+    return reports.upload(Buffer.concat(parts));
+  });
   r.post("/api/interviews", async (req) => { await auth.web(req); const b = await readJson(req, 50_000); return interviews.list({ days: b.days, ids: Array.isArray(b.ids) ? b.ids.map(String) : null }); });
   r.post("/api/interviews/read", async (req) => { const u = await auth.web(req); const b = await readJson(req, 2_000); aiReads.check(`iv:${u.id}`); return interviews.read(String(b.id || "")); });
   // ---- company search by business description, comments, own-stock corporate actions
@@ -656,6 +669,11 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     for (const x of same) { try { if (!kpiCache.has(x.xbrl)) { const p = filedBytes(x.xbrl, { fetchImpl, kind: "xml", maxBytes: 5e6 }).then((b) => b.toString("utf8")).then((t) => sectorKpis(t, x.kind, { assets: x.useAssets })); kpiCache.set(x.xbrl, p); p.catch(() => kpiCache.delete(x.xbrl)); if (kpiCache.size > 800) kpiCache.delete(kpiCache.keys().next().value); } out.push({ qe: x.qe, cons: x.cons, kind: x.kind, rows: await kpiCache.get(x.xbrl) }); } catch (e) { log(`[kpis] ${x.xbrl}: ${e.message}`); } }
     if (same.length && !out.length) throw new HttpError(502, "The exchange did not hand over the result files just now.");
     return { quarters: out };
+  });
+  const secFilings = createSecFilings({ fetchImpl, log }), secRate = new RateLimiter(240, 3600_000);
+  r.get("/api/sec-line/:id", async (req, { id }, url) => {
+    const a = await auth.any(req); secRate.check(`sec:${a.user?.id || req.socket?.remoteAddress || "x"}`); const s = (await data.get()).secById.get(id); if (!s || s.country !== "United States") throw new HttpError(404, "no such US company");
+    return secFilings.line({ symbol: s.symbol, key: q(url, "key", ""), value: q(url, "value", ""), end: q(url, "end", ""), period: q(url, "period", "annual") });
   });
   const docCache = new Map();
   r.get("/api/filing-lines/:id", async (req, { id }, url) => {
@@ -826,7 +844,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
   r.get("/api/compare", async (req, _, url) => { await auth.any(req); return analysis.compare(q(url, "a"), q(url, "b")); });
   r.get("/api/chart-link", async (req, _p, url) => { await auth.any(req); return analysis.chartLink(Object.fromEntries(url.searchParams)); });
-  r.post("/api/screen", async (req) => { await auth.any(req); return analysis.screen(await readJson(req)); });
+  r.post("/api/screen", async (req) => { await auth.any(req); return analysis.screen(await readJson(req), { outside: outside(req) }); });
   // GRIR (IMB runs): one-step GRIR pages. Login (in-house), the agent secret (GQ agent / GrokBot) or an API token with the "grir" scope.
   const grir = createGrir({ pool, data, log });
   const grirAuth = async (req) => {
@@ -1047,7 +1065,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.get("/api/deriv/kite-callback", async (_req, _res, url) => ({ __raw: { status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: `<!doctype html><meta name="viewport" content="width=device-width"><body style="font-family:system-ui;padding:40px;max-width:560px"><h2 style="color:#16a34a">Kite app ${url.searchParams.get("status") === "success" ? "authorised" : "returned"}</h2><p>XRayDar's live derivatives feed will pick up the session automatically within a few minutes. You can close this tab.</p></body>` } }));
   r.post("/api/deriv/option-backtest", async (req) => {
     await auth.any(req); const b = await readJson(req, 5_000), n = (v, lo, hi, d) => (Number.isFinite(+v) && v !== "" ? Math.min(hi, Math.max(lo, +v)) : d);
-    if (!STRATEGIES[b.strategy]) throw new HttpError(400, "unknown strategy");
+    if (!Object.hasOwn(STRATEGIES, String(b.strategy))) throw new HttpError(400, "unknown strategy");
     const { rows } = await pool.query(`select und, kind, date::text date, spot, lot, data from tas_fo_chain where und = $1 order by date`, [String(b.und || "").slice(0, 40)]);
     return runOptionBacktest(rows, { strategy: b.strategy, offset: n(b.offset, 0.25, 20, 2), minDte: n(b.minDte, 1, 120, 5), maxDte: n(b.maxDte, 1, 200, 35), target: n(b.target, 0, 1000, 50), stop: n(b.stop, 0, 1000, 100), exitDte: n(b.exitDte, 0, 60, 0), slippage: n(b.slippage, 0, 10, 0.5), costs: b.costs !== false });
   });
@@ -1101,6 +1119,17 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const out = await community.setProfile(u, b);
     auth.forget?.(req);
     return out;
+  });
+  // a copy of what one account has saved, and the request to delete it (admins see it in People & Access with the problem reports)
+  r.get("/api/me/export", async (req) => {
+    const u = await auth.web(req); problemRate.check(`ex:${u.id}`);
+    const [{ rows: [me] }, docs, { rows: messages }] = await Promise.all([pool.query("select email, display_name, username, phone, created_at from tas_user where id = $1", [u.id]), userdata.allDocs(u.id), pool.query("select room_id, created_at, body from tas_message where user_id = $1 order by created_at", [u.id])]);
+    return { made: new Date().toISOString(), account: me, saved: docs, messages };
+  });
+  r.post("/api/me/delete-request", async (req) => {
+    const u = await auth.web(req), b = await readJson(req, 1_000); if (b.confirm !== "DELETE") throw new HttpError(400, "Type DELETE to confirm.");
+    const { rows } = await pool.query("select 1 from tas_problem where user_id = $1 and page = 'account-deletion' and status = 'open'", [u.id]); if (rows.length) return { ok: true, already: true };
+    await pool.query("insert into tas_problem (user_id, page, text) values ($1, 'account-deletion', 'This person asked for their account and saved data to be deleted.')", [u.id]); return { ok: true };
   });
   r.get("/api/me/profile", async (req) => community.profile(await auth.web(req)));
   // profile photos: no sign-in (an <img> cannot send one); the id is an unguessable uuid and ?v= busts the cache
@@ -1327,6 +1356,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     timers.push(setInterval(guard("glocom-daily", () => glocomDaily.tick()), 10 * 60_000));
     // hourly news edition for the home page widget (made on the first check after each clock hour starts)
     timers.push(setInterval(guard("call-text", () => calls.tick()), 90_000));
+    timers.push(setInterval(guard("filing-text", () => filingText.tick()), 45_000));
     timers.push(setInterval(guard("interviews", () => interviews.tick()), 10 * 60_000)); // a filed call shows within about ten minutes
     timers.push(setInterval(guard("score-history", () => scoreHistory.tick()), 3600_000));
     setTimeout(guard("score-history", () => scoreHistory.tick()), 200_000);

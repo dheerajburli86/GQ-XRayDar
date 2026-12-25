@@ -1,4 +1,5 @@
 import { EmptyFilm } from "./components/Film.jsx";
+import { StorageNotice } from "./components/PrivacySettings.jsx";
 import HelpLayer from "./components/HelpLayer.jsx";
 import { FontSizer } from "./components/FontSizer.jsx";
 import { Fragment, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
@@ -594,6 +595,7 @@ function Shell() {
               {route.page === "heatmap" ? null : waiting ? <Arriving d={d} /> : <Page route={route} key={route.page + (route.args[0] || "") + retryKey} />}
             </Suspense>
           </ErrorBoundary>
+          <StorageNotice />
           {ready && !["home", "heatmap", "screens", "tiles", "workspace", "chart", "learn"].includes(route.page) && <ErrorBoundary silent><PageFaq key={route.page} route={route} /><ReportProblem key={`p${route.page}`} /></ErrorBoundary>}
         </div>
       </div>

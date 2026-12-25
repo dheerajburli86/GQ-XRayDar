@@ -1258,3 +1258,12 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - A sticker message is `{type: "sticker", pack, id}`: never an address. `server/lib/stickers.mjs` checks it (the server image has no `src/`, so shared code goes in `server/lib` or `engine/`).
 - Library: `public/stickers`, built by `scripts/gen_stickers.py`; licences in `LICENCES.txt` there and a credit line in the picker (CC BY 4.0 asks for it: keep it). Only sources free for commercial use: no GIPHY / Tenor / film clips.
 - `src/vendor/lottie_light.min.js` = lottie-web 5.13.0 (MIT), loaded when a moving picture comes into view.
+
+## The seventeen (added 2026-12-25, morning, owner)
+
+- **Second listings** (`engine/crossListing.js`): a company listed at home and in the US counts once in Global, region and classification indices and in their Weight Watcher; `sec.homeListingId` marks the copy. Country indices and GLOCOM bands are NOT changed (RSGloLoc rests on the global bands). Two share classes of one US company (GOOG, GOOGL) still each carry the whole company's cap: a separate matter, not touched.
+- **Every filing is searchable**: `tas_filing_text` (server job, 5 PDFs every 45 s, newest first, `SKIP_TOPICS` left out), pages joined with form feeds so a hit names its page. `reportReader.mjs`: annual reports come from NSE's list THROUGH the database's `net.http_get` (NSE refuses our server); an uploaded DRHP is never stored.
+- **SEC lines** (`engine/secLine.js`, `secFilings.mjs`, `SecLine.jsx`): a US statement figure is matched by concept, period AND value in the inline XBRL; hover = preview, click = the filing's table. Set `SEC_USER_AGENT` if the SEC asks for a contact.
+- `src/lib/figureBasis.js` is the one place that words the basis and date of a fundamental figure; `fieldColumn` and `DataTable` use it by themselves.
+- Baskets (`engine/basket.js`) and the low / middle / high DCF (`dcfRange`) work only on what the user types: never ship a ready basket, weight or value.
+- Legal pages are static files in `public/legal` (a draft until a lawyer has read them). A deletion request is a `tas_problem` row with page `account-deletion`.

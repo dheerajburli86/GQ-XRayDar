@@ -1,5 +1,7 @@
 // One holding, without leaving the portfolio: financial statements, valuation ratios, sector comparables
 // and the technical picture, opened from small buttons next to the name (Shankar Sir, 2026-12-02).
+import { SecFigure, canTrace } from "./SecLine.jsx";
+import { figureBasis, TABLE_BASIS } from "../lib/figureBasis.js";
 import { useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -43,7 +45,7 @@ export function HoldingPanel({ sec, tab: first = "fin", price, onClose }) {
       <div className="row between wrap"><Tabs value={tab} onChange={setTab} tabs={HOLDING_TABS} />
         <span className="row" style={{ gap: 6 }}><a className="btn sm" href={href(`stock/${sec.id}`)}>Full stock page</a><a className="btn sm" href={href(`chart/${sec.id}`)}>Chart lab</a></span></div>
       <div style={{ maxHeight: "70vh", overflow: "auto" }}>
-        {tab === "fin" && (loading ? <Loading /> : <Financials f={f} />)}
+        {tab === "fin" && (loading ? <Loading /> : <Financials f={f} sec={sec} />)}
         {tab === "val" && (loading ? <Loading /> : <Valuation sec={sec} f={f} price={price} />)}
         {tab === "peers" && <Peers sec={sec} />}
         {tab === "tech" && <Technicals sec={sec} />}
@@ -57,10 +59,10 @@ export function HoldingPanel({ sec, tab: first = "fin", price, onClose }) {
 export function StatementsCard({ sec }) {
   const d = useData();
   const { data: f, loading } = useAsync(() => (d.api.fundamentals ? d.api.fundamentals(sec.id).catch(() => null) : null), [sec.id]);
-  return <div style={{ marginTop: 12 }}><h3>Statements</h3>{loading ? <div className="small muted">Loading statements…</div> : <Financials f={f} />}</div>;
+  return <div style={{ marginTop: 12 }}><h3>Statements</h3>{loading ? <div className="small muted">Loading statements…</div> : <Financials f={f} sec={sec} />}</div>;
 }
 
-function Financials({ f }) {
+function Financials({ f, sec }) {
   const [kind, setKind] = useState("income");
   const [period, setPeriod] = useState("annual");
   const t = useMemo(() => (f ? statementTable(f, kind, period, period === "annual" ? 5 : 8) : null), [f, kind, period]);
@@ -72,7 +74,8 @@ function Financials({ f }) {
         <span className="small muted">{t.currency || ""} · reported figures{f.updated_at ? ` · stored ${String(f.updated_at).slice(0, 10)}` : ""}</span></div>
       {!t.lines.length ? <div className="note">Nothing stored for this statement and period.</div> : (
         <div className="scroll-x"><table className="tbl"><thead><tr><th></th>{t.ttm && <th className="num" title={`The last four quarters added up, to ${t.ttm}`}>TTM</th>}{t.periods.map((p) => <th key={p} className="num">{p}</th>)}</tr></thead>
-          <tbody>{t.lines.map((l) => <tr key={l.key}><td>{l.label}</td>{t.ttm && <td className="num"><b>{l.ttm == null ? "—" : l.key.startsWith("eps") ? fmtNum(l.ttm) : big(l.ttm, t.currency === "INR")}</b></td>}{l.values.map((v, i) => <td key={i} className="num">{l.key.startsWith("eps") ? fmtNum(v) : big(v, t.currency === "INR")}</td>)}</tr>)}</tbody></table></div>)}
+          <tbody>{t.lines.map((l) => <tr key={l.key}><td>{l.label}</td>{t.ttm && <td className="num"><b>{l.ttm == null ? "—" : l.key.startsWith("eps") ? fmtNum(l.ttm) : big(l.ttm, t.currency === "INR")}</b></td>}{l.values.map((v, i) => { const shown = l.key.startsWith("eps") ? fmtNum(v) : big(v, t.currency === "INR"); return <td key={i} className="num">{v != null && canTrace(sec) ? <SecFigure sec={sec} label={l.label} q={{ key: l.key, value: v, end: t.periods[i], period }}>{shown}</SecFigure> : shown}</td>; })}</tr>)}</tbody></table></div>)}
+      {canTrace(sec) && <div className="small muted">Point at a figure to see its line in the company's own SEC filing. Click it to open the filing there.</div>}
     </div>
   );
 }
@@ -114,9 +117,9 @@ function Peers({ sec }) {
       <div className="row wrap"><Seg value={by} onChange={setBy} options={[...(sec.subIndustry ? [{ value: "sub", label: `Sub-industry: ${sec.subIndustry}` }] : []), { value: "industry", label: `Industry group: ${sec.industryGroup || "—"}` }, { value: "sector", label: `Sector: ${sec.sector || "—"}` }]} /><span className="small muted">{peers.n} stocks in {sec.country}; the {peers.top.length} largest are shown.</span></div>
       <div className="scroll-x"><table className="tbl"><thead><tr><th>Stock</th>{PEER_COLS.map(([k, l]) => <th key={k} className="num" style={{ cursor: "pointer" }} title="Sort by this column" onClick={() => setSortK(sortK === k ? null : k)}>{l}{sortK === k ? " ▼" : ""}</th>)}</tr></thead>
         <tbody>{shownRows.map((r) => <tr key={r.id} style={r.id === sec.id ? { fontWeight: 700, background: "rgba(22,163,74,.10)" } : null}>
-          <td><a href={href(`stock/${r.id}`)}>{r.sec.symbol}</a> <span className="small muted">{(r.sec.name || "").slice(0, 24)}</span></td>{PEER_COLS.map(([k]) => <td key={k} className="num">{cell(r, k)}</td>)}</tr>)}
+          <td><a href={href(`stock/${r.id}`)}>{r.sec.symbol}</a> <span className="small muted">{(r.sec.name || "").slice(0, 24)}</span></td>{PEER_COLS.map(([k]) => <td key={k} className="num" title={figureBasis(k, r.flat) || undefined}>{cell(r, k)}</td>)}</tr>)}
           <tr><td className="muted">Median of those shown</td>{PEER_COLS.map(([k]) => <td key={k} className="num muted">{k === "capUsd" ? "" : k.startsWith("ret") ? <Pct v={median(k)} /> : median(k) == null ? "—" : fmtNum(median(k), 1)}</td>)}</tr></tbody></table></div>
-      <div className="small muted">Peers are classified by the same sector / industry group the rest of XRayDar uses. Market caps: rupees for India, dollars elsewhere.</div>
+      <div className="small muted">Peers are classified by the same sector / industry group the rest of XRayDar uses. Market caps: rupees for India, dollars elsewhere. {TABLE_BASIS}</div>
     </div>
   );
 }

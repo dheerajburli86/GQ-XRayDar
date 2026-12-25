@@ -21,6 +21,7 @@ import { countryMeta, CAP_UNRELIABLE_COUNTRIES } from "./geography.js";
 import { IndexBuilder, indexKey, compactSeries } from "./indexEngine.js";
 import { computeWeightWatcher, wwTrend } from "./weightWatcher.js";
 import { analyzeSecurity, detectEvents, withForwardReturns } from "./signals.js";
+import { crossListed } from "./crossListing.js";
 import { Breadth } from "./breadth.js";
 import { rotation, regime, ewcw } from "./analytics.js";
 import { healthNumbers, isLender } from "./healthScores.js";
@@ -58,6 +59,8 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
   const rawRows = await source.securities();
   const indiaMap = source.indiaMap ? await source.indiaMap() : null;
   const secs = rawRows.filter(isAnalysableRow).map((r) => toSecurity(r, indiaMap));
+  // a company listed both at home and in the US counts once in whatever adds countries together (engine/crossListing.js)
+  { const second = crossListed(secs.filter((s) => s.assetClass === "Stock" && s.active !== false && !s.dormant).map((s) => ({ id: s.id, name: s.name, country: s.country, isin: s.isin, capUsd: s.capUsd, homeCountry: s.homeCountry }))); for (const s of secs) s.homeListingId = second.get(s.id) || null; progress("load", 0, 1, `second listings left out of cross-market indices: ${second.size}`); }
   { const c = applyIndiaClass(secs); progress("load", 0, 1, `India workbook classification: ${c.workbook} from the workbook, ${c.crosswalk} by crosswalk, ${c.label_map} by label map, ${c.none} unplaced`); }
   // an active row in a stock universe that is neither analysed nor marked as a non-company is a gap someone must see
   // (2026-11-25: Neogen, Tata Motors CV, Page Industries ... were dropped silently because the heatmap left their type blank)

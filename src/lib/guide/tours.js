@@ -340,7 +340,7 @@ lab:History | - | Old enough to judge | Hide funds with a short history.
 table || .empty | - | Compare funds | Returns, swings, deepest fall and the gap to the benchmark. Dividends are not included.
 
 @myindex | myindex
-btn:+ New index | - | Build one | Pick stocks and how to weigh them, and get a line you can chart and compare.
+btn:+ New index | - | Build one | Pick stocks and how to weigh them, and get a line you can chart and compare. Type an amount to see the shares it buys.
 .content .card || .empty | - | Your indices | They stay in your account and work on every chart.
 
 @dmf?m=India | dmf?m=India
@@ -525,6 +525,8 @@ tab:Dividends | click | Payouts and splits | With the date you must own the shar
 
 @filings | filings
 tab:Special | click | The rare ones | Buybacks, open offers, mergers and demergers.
+tab:Search inside filings | click | Find any words | Looks inside the documents themselves and opens the PDF at the right page.
+tab:Annual reports | click | Read a report | Pick a company and a year, or upload a DRHP. Every result shows its page.
 tab:New capacity | click | Who is building | New plants, expansions and spending plans from the last 90 days.
 tab:My watchlists | click | Your own stocks | Every filing from companies you follow.
 tab:All filings | click | Everything | Search by company or by words.

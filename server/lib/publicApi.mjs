@@ -19,6 +19,7 @@ import { decodeDay } from "../../engine/deriv/codec.js";
 import { enrichChain, surfaceGrid, termStructure, fitSvi, chainQuality } from "../../engine/deriv/chain.js";
 import { DERIV_PRESETS, DERIV_FIELDS, matches, confluence } from "../../engine/deriv/screen.js";
 import { MODEL_VERSIONS, ENGINE_VERSION } from "../../engine/versions.js";
+import { isGlocomField } from "../../engine/audienceFilter.js";
 import { FIELD } from "../../engine/fields.js";
 import { API_SCOPES } from "./tokens.mjs";
 
@@ -144,7 +145,7 @@ export function registerPublicApi({ r, pool, data, tokens, audit, analysis, news
     if (!items.length) throw new HttpError(400, "send {items: [[symbol, field], ...]}");
     const st = await data.get(), seen = new Map(), out = [];
     for (const it of items) {
-      const [ref, field] = [String(it?.[0] ?? "").trim(), String(it?.[1] ?? "").trim()], f = FIELD[field];
+      const [ref, field] = [String(it?.[0] ?? "").trim(), String(it?.[1] ?? "").trim()], f = Object.hasOwn(FIELD, field) && !(req.gqAudience === "outside" && isGlocomField(field)) ? FIELD[field] : null;
       if (!f) { out.push({ error: `unknown field ${field.slice(0, 40)}` }); continue; }
       if (!seen.has(ref)) { const c = await data.resolve(ref), exact = c.filter((x) => x.symbol?.toUpperCase() === ref.toUpperCase()), home = ["India", "United States"]; seen.set(ref, c.length === 1 ? c[0] : exact.length === 1 ? exact[0] : home.map((h) => exact.find((x) => x.country === h)).find(Boolean) || null); }
       const s = seen.get(ref), row = s && st.rowById.get(s.id);
@@ -152,7 +153,7 @@ export function registerPublicApi({ r, pool, data, tokens, audit, analysis, news
     }
     return { asOf: st.info?.asOf, values: out };
   }));
-  r.post("/v1/market/screen", call("market", async ({ req }) => { const { readJson } = await import("./http.mjs"); return analysis.screen(await readJson(req)); }));
+  r.post("/v1/market/screen", call("market", async ({ req }) => { const { readJson } = await import("./http.mjs"); return analysis.screen(await readJson(req), { outside: req.gqAudience === "outside" }); }));
 }
 
 /** WebSocket stream on the same HTTP server. Clients pass ?token=xr_... (browsers cannot set headers). */

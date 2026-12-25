@@ -2,6 +2,7 @@ import { inScope } from "../../engine/scope.js";
 import { useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { registerStockFields } from "./DataTable.jsx";
+import { figureBasis, isFundamental } from "../lib/figureBasis.js";
 import { FIELD, FIELDS, fieldValue } from "../../engine/fields.js";
 import { fmtField, signClass } from "../lib/format.js";
 import { Select, StockLink } from "./ui.jsx";
@@ -23,7 +24,8 @@ export function fieldColumn(key, opts = {}) {
   if (key === "capUsd") return { key, label: opts.label || "Market cap / AUM", num, title: "Market cap for stocks (rupees for India), AUM for ETFs", value: (r) => sizeValue(r.sec), render: (r) => <span>{sizeText(r.sec)}</span>, ...opts };
   return {
     key, label: opts.label || f.label, num, title: f.label, value: (r) => f.get(r),
-    render: (r) => { const v = f.get(r); return <span className={f.type === "pct" ? signClass(v) : ""}>{fmtField(f.type, v)}</span>; },
+    basis: isFundamental(key),
+    render: (r) => { const v = f.get(r); return <span className={f.type === "pct" ? signClass(v) : ""} title={(v != null && figureBasis(key, r.flat)) || undefined}>{fmtField(f.type, v)}</span>; },
     ...opts,
   };
 }

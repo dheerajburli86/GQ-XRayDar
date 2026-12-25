@@ -1,6 +1,6 @@
 // Discounted cash flow with the reader's own inputs (tracker 1.4-03). Ten years of free cash flow in two growth stages, then a steady rate for
 // ever. It answers "what is the company worth IF these numbers come true": the inputs are the reader's, not a forecast of ours.
-export const DCF_VERSION = 1;
+export const DCF_VERSION = 2;
 const ok = (v) => typeof v === "number" && Number.isFinite(v);
 
 /** i = {fcf, g1, g2, terminal, discount (fractions), netDebt, shares}. Growth runs at g1 for years 1-5 and moves evenly to g2 by year 10. */
@@ -31,4 +31,21 @@ export function dcfDefaults(fs, { india = false } = {}) {
   const rev = (a.revenue || []).filter(ok), n = Math.min(5, rev.length - 1), cg = n > 0 && rev[rev.length - 1 - n] > 0 && rev.at(-1) > 0 ? (rev.at(-1) / rev[rev.length - 1 - n]) ** (1 / n) - 1 : null;
   const g1 = Math.round(Math.min(0.2, Math.max(0, cg ?? 0.08)) * 200) / 200;
   return { fcf: last(a.fcf), fcfMedian: med((a.fcf || []).slice(-3)), revenueCagr: cg, years: n, g1, g2: Math.min(g1, 0.08), terminal: india ? 0.05 : 0.025, discount: india ? 0.12 : 0.09, debt: last(a.debt), cash: last(a.cash) };
+}
+
+/**
+ * Low, middle and high value from three sets of the reader's OWN numbers. middle = the DCF boxes; low and high change only what the reader says:
+ * d = { growth, discount } as fractions, taken off / added to the growth of both stages and the return wanted. Not a forecast and not a target.
+ */
+export function dcfRange(i, d = {}) {
+  const lo = { growth: -0.04, discount: 0.01, ...(d.low || {}) }, hi = { growth: 0.04, discount: -0.01, ...(d.high || {}) };
+  const at = (x) => { const inp = { ...i, g1: i.g1 + x.growth, g2: i.g2 + x.growth, discount: i.discount + x.discount }; return { inputs: inp, ...dcf(inp) }; };
+  const cases = { low: at(lo), mid: at({ growth: 0, discount: 0 }), high: at(hi) };
+  return { cases, change: { low: lo, high: hi } };
+}
+/** Where a price stands against the three values, in plain words. */
+export function placeInRange(price, { cases }) {
+  const v = ["low", "mid", "high"].map((k) => cases[k].perShare); if (!(price > 0) || v.some((x) => !ok(x))) return null;
+  const s = [...v].sort((a, b) => a - b);
+  return price < s[0] ? "below all three values" : price > s[2] ? "above all three values" : price < s[1] ? "between the low and the middle value" : "between the middle and the high value";
 }

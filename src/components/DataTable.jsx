@@ -2,6 +2,7 @@
 // Every table can be arranged by its user (owner 2026-12-08, "as TradingView"): show / hide and reorder columns in
 // "⚙ Columns", drag a header's right edge to change its width, and, where the page passes `addable`, add any screen
 // field as a column. The arrangement is saved to the user's account per table (tables.<id>).
+import { TABLE_BASIS } from "../lib/figureBasis.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isGlocomRestricted } from "../lib/audience.js";
 import { titleCase } from "../lib/titleCase.js";
@@ -178,6 +179,7 @@ export function DataTable({ title, columns: columnsIn, rows, pageSize = 50, init
           </tbody>
         </table>
       </div>
+      {shownCols.some((c) => c.basis) && <div className="small muted" data-nohelp>{TABLE_BASIS}</div>}
       {pages > 1 && (
         <div className="tbl-foot">
           <span>Page {p + 1} of {pages}</span>

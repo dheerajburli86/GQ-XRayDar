@@ -1,5 +1,6 @@
 // Dashboard settings (owner, Dec 2026): one place for how the app looks and behaves for this person. Everything here is
 // a saved preference (synced to the account where the key is in SYNC_KEYS); nothing changes market data or calculations.
+import { PrivacySettings } from "../components/PrivacySettings.jsx";
 import { useEffect, useState } from "react";
 import { isHidden } from "../lib/features.js";
 import { useData } from "../data/store.jsx";
@@ -18,7 +19,7 @@ import { DEFAULT_FEATURES, DEFAULT_LAUNCH } from "../lib/uiPrefs.js";
 
 const TABS = [
   { value: "look", label: "Appearance" }, { value: "menu", label: "Left menu" }, { value: "sound", label: "Notifications & sounds" },
-  { value: "home", label: "Home page" }, { value: "features", label: "Features" }, { value: "charts", label: "Charts & indicators" }, { value: "reset", label: "Reset" },
+  { value: "home", label: "Home page" }, { value: "features", label: "Features" }, { value: "charts", label: "Charts & indicators" }, { value: "privacy", label: "Privacy" }, { value: "reset", label: "Reset" },
 ];
 
 export default function Settings({ route }) {
@@ -35,6 +36,7 @@ export default function Settings({ route }) {
       {tab === "home" && <Home />}
       {tab === "features" && <Features />}
       {tab === "charts" && <div className="card"><IndicatorSettingsPanel /></div>}
+      {tab === "privacy" && <PrivacySettings />}
       {tab === "reset" && <Reset />}
       </div>
     </div>

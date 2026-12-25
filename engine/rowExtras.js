@@ -6,7 +6,7 @@ const r1 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) 
 const yoy = (a, b) => (ok(a) && ok(b) && b > 0 ? r1(((a - b) / b) * 100) : null); // no percentage from a loss or from nothing
 
 /** One entry of tas_row_extras() -> the screen fields of engine/fields.js. */
-export function extrasToFlat(x, today = new Date().toISOString().slice(0, 10)) {
+export function extrasToFlat(x, today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)) {
   if (!x) return null;
   const up = ok(x.dp) && ok(x.da) ? x.dp - x.da : null;
   return {

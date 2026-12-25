@@ -2,6 +2,8 @@
 // what the GQ Agent reads through the XRayDar tool, has its GLOCOM / LOCOM parts removed: keys that carry a band, rank
 // or rank move, and sentences that name GLOCOM or LOCOM. In-house members' answers are untouched.
 const KEY = /glocom|locom|rankjump|^band(code|move)?$|^prev(code|label)$/i;
+/** A screen field that carries a GLOCOM / LOCOM band or rank: an outside member may not read, filter or sort by it. */
+export const isGlocomField = (k) => KEY.test(String(k || "")) || /^(industry|sector)(glocom|rank)/i.test(String(k || ""));
 const WORD = /\b(GLOCOM|LOCOM)\b/i;
 const BAND = /\b(US 80 80|US 60 60|LTS 80|LTS 60|UW 30 30|UW 40 40|LTW 30|LTW 40|Neutral 40 60)\b/;
 

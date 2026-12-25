@@ -1,6 +1,7 @@
 // Analysis services shared by the HTTP API, the GQ agent tools, tasks and
 // digests. Everything here reads stored calculations; nothing is predicted and
 // nothing says buy, sell or hold.
+import { isGlocomField } from "../../engine/audienceFilter.js";
 import { capOf } from "../../engine/turnover.js";
 import { parseCommand } from "../../engine/nl.js";
 import { runScreen, FIELD, testCondition } from "../../engine/fields.js";
@@ -138,11 +139,12 @@ export function createAnalysis(data, cfg) {
     return { asOf: x.asOf, left: pick(x), right: pick(y), note: "Side-by-side stored metrics; not a recommendation." };
   }
 
-  async function screen({ query, conditions, scope = {}, sort, limit = 25, columns = [] }) {
+  async function screen({ query, conditions, scope = {}, sort, limit = 25, columns = [] }, { outside = false } = {}) {
     const st = await data.get();
     let conds = conditions || [], sc = scope, so = sort, lim = limit, understood = [];
     if (query) { const c = parseCommand(query, { securities: st.secs, countries: st.countries }); conds = [...conds, ...c.conditions]; sc = { ...c.scope, ...scope }; so = sort || c.sort; lim = c.limit || limit; understood = c.understood; }
-    for (const c of conds) if (!FIELD[c.field]) return { error: `unknown field ${c.field}; look keys up with /api/fields` };
+    if (outside && (conds.some((c) => isGlocomField(c.field)) || isGlocomField(so?.field) || columns.some(isGlocomField))) return { error: "that field is not available" };
+    for (const c of conds) if (!Object.hasOwn(FIELD, c.field)) return { error: `unknown field ${c.field}; look keys up with /api/fields` };
     // scope words as people (and models) write them: "US", "usa", "india", "it" sector in any case
     const pick = (v, list) => { if (v == null || v === "") return v; const x = String(v).trim().toLowerCase(); return list.find((o) => String(o).toLowerCase() === x) ?? v; };
     conds = conds.map((c) => (c.field === "country" && c.value && ["is", "is not"].includes(c.op) ? { ...c, value: pick(canonicalCountry(c.value) || c.value, st.countries) }

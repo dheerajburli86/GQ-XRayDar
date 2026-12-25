@@ -1,10 +1,10 @@
 // Where sales come from, by place and by product, as companies report it. Names differ from company to company; they are put into a few places by
 // fixed rules, and a name that fits none is "Not stated". Pure.
-export const REVENUE_MIX_VERSION = 1;
+export const REVENUE_MIX_VERSION = 2;
 export const PLACES = ["United States", "Rest of the Americas", "Europe", "China", "India", "Japan", "Rest of Asia", "Middle East & Africa", "Not stated"];
 const R = [
   [/^(u\.?\s?s\.?(\s?a\.?)?|usa|united states.*|domestic|us .*|.*\bunited states\b.*)$/i, "United States"], [/\b(north america|americas|canada|mexico|brazil|latin america|south america|argentina|chile)\b/i, "Rest of the Americas"],
-  [/\b(china|hong kong|taiwan)\b/i, "China"], [/\bindia\b/i, "India"], [/\bjapan\b/i, "Japan"], [/\b(asia|apac|korea|singapore|australia|vietnam|thailand|malaysia|indonesia|philippines|pacific)\b/i, "Rest of Asia"],
+  [/\b(china|hong kong)\b/i, "China"], [/\bindia\b/i, "India"], [/\bjapan\b/i, "Japan"], [/\b(asia|apac|taiwan|korea|singapore|australia|vietnam|thailand|malaysia|indonesia|philippines|pacific)\b/i, "Rest of Asia"],
   [/\b(europe|emea|uk|united kingdom|germany|france|italy|spain|netherlands|ireland|switzerland|euro|nordic|sweden|belgium|poland|russia)\b/i, "Europe"], [/\b(middle east|africa|israel|saudi|uae|emirates|turkey)\b/i, "Middle East & Africa"]];
 export function placeOf(name) { const n = String(name || "").replace(/\b(segment|region|member|geographic|operations?)\b/gi, "").replace(/[_]+/g, " ").trim(); if (/^(non|outside|other|rest|foreign|international)/i.test(n)) return /asia/i.test(n) ? "Rest of Asia" : /americ/i.test(n) ? "Rest of the Americas" : /europ|emea/i.test(n) ? "Europe" : "Not stated"; return R.find(([re]) => re.test(n))?.[1] || "Not stated"; }
 /** rows [{name, value}] -> [{name: place, value, share}] largest first. "North America" and "Americas" hold the US too, so they never count as US sales. */
