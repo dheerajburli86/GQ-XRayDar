@@ -110,6 +110,7 @@ test("several schemes on one sheet come apart; one scheme stays as it is", async
   assert.deepEqual(names([D, ["Scheme Name", ...H], ["UTI Flexi Cap Fund", ...a], ["UTI Mid Cap Fund", ...b]]), want);
   assert.deepEqual(names([D, ["Scheme Name", ...H], ["UTI Flexi Cap Fund", ...a], ["TOTAL : UTI Flexi Cap Fund", "", "INE000A01010", "", 1, 0], ["UTI Mid Cap Fund", ...b]]), want);
   assert.deepEqual(names([["TATA Flexi Cap Fund"], D, H, a, ["GRAND TOTAL"], ["Derivatives"], H, b]), [["TATA Flexi Cap Fund", 1, 99]]);
+  assert.deepEqual(names([["SCHEME CODE002STARTS"], ["UTI Flexi Cap Fund"], D, H, a, ["TOTAL : UTI Flexi Cap Fund"], H, b, ["SCHEME CODE003STARTS"], ["UTI Mid Cap Fund"], D, H, b]).map((x) => x[0]), ["UTI Flexi Cap Fund", "UTI Mid Cap Fund"]);
   const one = [["UTI Flexi Cap Fund"], H, a, b]; assert.equal(splitSchemes(one)[0], one);
 });
 

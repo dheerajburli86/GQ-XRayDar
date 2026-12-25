@@ -1,6 +1,6 @@
 // A mutual fund's month-end portfolio, read from the file the fund house publishes (SEBI's common layout: name, ISIN, industry or rating, quantity,
 // value, % of net assets). Only rows with an ISIN are kept; nothing is filled in. Pure.
-export const FUND_PORTFOLIO_VERSION = 6;
+export const FUND_PORTFOLIO_VERSION = 7;
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/, txt = (c) => String(c ?? "").replace(/\s+/g, " ").trim();
 const num = (c) => { if (typeof c === "number") return c; const t = txt(c).replace(/[,%₹]/g, "").replace(/[$^#@*]+$/, ""); return /^-?\d*\.?\d+$/.test(t) ? +t : null; };
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -13,6 +13,7 @@ export function dateIn(s) {
 }
 /** A title without the description behind it: "X Fund (An open ended scheme investing in ...)" -> "X Fund" */
 const bareTitle = (l) => l.replace(/\s*[([]?\s*(?:\b(?:an?|the)\s+)?\b(?:open|close)[- ]*ended\b[\s\S]*$/i, "").replace(/[\s([-]+$/, "").trim();
+const isTitle = (c) => { const x = txt(c), b = bareTitle(x); return b.length > 6 && b.length < 160 && /\b(fund|etf|fof|plan)\b/i.test(x) && !/mutual fund[\s).]*$|investment manager|^(grand )?total\b|^scheme code/i.test(x); };
 const isHead = (r) => r.some((c) => /^isin\b/i.test(txt(c))) && r.some((c) => /%|percent/i.test(txt(c)) && /net|nav|aum|asset/i.test(txt(c)));
 const schemeLine = (r) => { const t = r.map(txt).filter(Boolean); return t.length <= 3 && t.some((c) => /^scheme(?: name)?\s*[:-]/i.test(c)) ? t.join(" ").replace(/^scheme(?: name)?\s*[:-]\s*/i, "") : null; };
 /** A sheet that holds several schemes, one under the other -> one sheet for each: by a scheme column, a heading row that comes again, or a "SCHEME: name" line.
@@ -24,8 +25,8 @@ export function splitSchemes(rows) {
   if (heads.length > 1) {
     const iIsin = (h) => rows[h].findIndex((c) => /^isin\b/i.test(txt(c))), start = heads.map((h, k) => { if (!k) return 0; let i = h - 1; while (i > heads[k - 1] && !ISIN.test(txt(rows[i][iIsin(heads[k - 1])]).toUpperCase())) i--; return i + 1; });
     const parts = heads.map((h, k) => { // the title nearest to the heading is this scheme's; what stands above it can be the notes of the one before
-      let t = h - 1; while (t > start[k] && !rows[t].some((c) => /\b(fund|etf|fof|plan)\b/i.test(txt(c)) && bareTitle(txt(c)).length < 160 && !/mutual fund[\s).]*$|investment manager/i.test(txt(c)) && bareTitle(txt(c)).length > 6)) t--;
-      return { named: t > start[k] || (t === start[k] && rows[t]?.some((c) => /\b(fund|etf|fof|plan)\b/i.test(txt(c)))), rows: [...(k ? rows.slice(Math.max(t, start[k]), h) : rows.slice(start[k], h)), ...rows.slice(h, start[k + 1] ?? rows.length)] };
+      let t = h - 1; while (t >= start[k] && !rows[t].some(isTitle)) t--; const named = t >= start[k];
+      return { named, rows: [...(k && named ? rows.slice(t, h) : rows.slice(start[k], h)), ...rows.slice(h, start[k + 1] ?? rows.length)] };
     });
     const out = []; for (const [k, x] of parts.entries()) if (!k || x.named) out.push(x.rows); else out[out.length - 1] = out.at(-1).concat(x.rows); // a second table with no scheme name above it belongs to the scheme before
     return out.length > 1 ? out : [rows];
@@ -39,7 +40,7 @@ export function readPortfolioSheet(rows, { sheet = "" } = {}) {
   if (h < 0) return null;
   const head = rows[h].map(txt), col = (re) => head.findIndex((c) => re.test(c)), iIsin = col(/^isin\b/i), iPct = head.findIndex((c) => /%|percent/i.test(c) && /net|nav|aum|asset/i.test(c)), iName = col(/name|instrument|issuer|security/i), iInd = col(/industry|rating|sector/i), iVal = col(/(market|fair).*value|value.*(lakh|lac|crore|cr)/i);
   const above = rows.slice(0, h).map((r) => r.map(txt).filter(Boolean)), lines = above.flat();
-  const scheme = lines.map((l) => bareTitle(l).replace(/^(scheme name|name of the scheme|scheme)\s*[:-]\s*/i, "").replace(/^[A-Z]{2}\d{2}-/, "")).find((l) => /\b(fund|etf|scheme|fof|plan)\b/i.test(l) && !/mutual fund[\s).]*$/i.test(l) && !/investment manager|asset management|registered office|^back to/i.test(l) && !/^(monthly |half yearly |portfolio|statement|\(an open)/i.test(l) && l.length > 6 && l.length < 160 && !/open[- ]ended/i.test(l.slice(0, 25)));
+  const scheme = lines.map((l) => bareTitle(l).replace(/^(scheme name|name of the scheme|scheme)\s*[:-]\s*/i, "").replace(/^[A-Z]{2}\d{2}-/, "")).find((l) => /\b(fund|etf|scheme|fof|plan)\b/i.test(l) && !/mutual fund[\s).]*$/i.test(l) && !/investment manager|asset management|registered office|^back to|^(grand )?total\b|^scheme code/i.test(l) && !/^(monthly |half yearly |portfolio|statement|\(an open)/i.test(l) && l.length > 6 && l.length < 160 && !/open[- ]ended/i.test(l.slice(0, 25)));
   const date = lines.map(dateIn).find(Boolean) || null, out = new Map();
   for (const r of rows.slice(h + 1)) {
     if (out.size && r.some((c) => /^(grand total|(total )?net assets?)\b[^a-z]*$/i.test(txt(c)))) break; // what follows is notes and side tables, not the portfolio
