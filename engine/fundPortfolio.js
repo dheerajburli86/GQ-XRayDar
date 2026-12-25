@@ -17,7 +17,7 @@ export function readPortfolioSheet(rows, { sheet = "" } = {}) {
   if (h < 0) return null;
   const head = rows[h].map(txt), col = (re) => head.findIndex((c) => re.test(c)), iIsin = col(/^isin\b/i), iPct = head.findIndex((c) => /%|percent/i.test(c) && /net|nav|aum|asset/i.test(c)), iName = col(/name|instrument|issuer|security/i), iInd = col(/industry|rating|sector/i), iVal = col(/(market|fair).*value|value.*(lakh|lac|crore|cr)/i);
   const above = rows.slice(0, h).map((r) => r.map(txt).filter(Boolean)), lines = above.flat();
-  const scheme = lines.map((l) => l.replace(/^(scheme name|name of the scheme|scheme)\s*[:-]\s*/i, "")).find((l) => /\b(fund|etf|scheme|fof|plan)\b/i.test(l) && !/mutual fund\s*$/i.test(l) && !/^(monthly |half yearly |portfolio|statement|\(an open)/i.test(l) && l.length > 6 && l.length < 160 && !/open[- ]ended/i.test(l.slice(0, 25)));
+  const scheme = lines.map((l) => l.replace(/^(scheme name|name of the scheme|scheme)\s*[:-]\s*/i, "").replace(/^[A-Z]{2}\d{2}-/, "")).find((l) => /\b(fund|etf|scheme|fof|plan)\b/i.test(l) && !/mutual fund\s*$/i.test(l) && !/^(monthly |half yearly |portfolio|statement|\(an open)/i.test(l) && l.length > 6 && l.length < 160 && !/open[- ]ended/i.test(l.slice(0, 25)));
   const date = lines.map(dateIn).find(Boolean) || null, out = new Map();
   for (const r of rows.slice(h + 1)) {
     const isin = txt(r[iIsin]).toUpperCase(); if (!ISIN.test(isin)) continue;

@@ -54,6 +54,7 @@ import { sectorKpis, KPI_KINDS } from "../engine/sectorKpis.js";
 import { overlap } from "../engine/etfOverlap.js";
 import { runThemeIndices } from "../cli/themeIndexJob.mjs";
 import { runIndexTotalReturn } from "../cli/indexTrJob.mjs";
+import { runTrBenchmarks } from "../cli/trBenchmarksJob.mjs";
 import { createIndexWeights } from "./lib/indexWeights.mjs";
 import { createFundHoldings } from "./lib/fundHoldings.mjs";
 import { createCallText } from "./lib/callText.mjs";
@@ -1373,7 +1374,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     setTimeout(guard("score-history", () => scoreHistory.tick()), 200_000);
     timers.push(setInterval(guard("themes", () => runThemeIndices(pool, { data, business, log })), 24 * 3600_000));
     setTimeout(guard("themes", () => runThemeIndices(pool, { data, business, log })), 480_000);
-    for (const [name, fn, ms, first] of [["index-weights", () => idxWeights.tick(), 12 * 3600_000, 60_000], ["fund-holdings", () => fundBook.tick(), 12 * 3600_000, 200_000], ["index-tr", () => runIndexTotalReturn(pool, { log }), 6 * 3600_000, 260_000]]) { timers.push(setInterval(guard(name, fn), ms)); setTimeout(guard(name, fn), first); }
+    for (const [name, fn, ms, first] of [["index-weights", () => idxWeights.tick(), 12 * 3600_000, 60_000], ["fund-holdings", async () => { const r = await fundBook.tick(); if (!r?.skipped) await idxWeights.tick(); }, 12 * 3600_000, 150_000], ["tr-benchmarks", () => runTrBenchmarks(pool, { log, fetchImpl }), 12 * 3600_000, 280_000], ["index-tr", () => runIndexTotalReturn(pool, { log }), 6 * 3600_000, 260_000]]) { timers.push(setInterval(guard(name, fn), ms)); setTimeout(guard(name, fn), first); }
     timers.push(setInterval(guard("agreement", () => agreement.run()), 24 * 3600_000));
     setTimeout(guard("agreement", () => agreement.run()), 330_000);
     timers.push(setInterval(guard("orders", () => orders.tick()), 5 * 60_000));

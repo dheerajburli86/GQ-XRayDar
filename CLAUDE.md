@@ -1284,3 +1284,10 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - **Supply chain**: links have a heading (`grp`) and a third status, `unnamed`. A memorandum in the company's own filing is only Possible. The newest annual report is read too (pages that speak of customers / suppliers). Maps are still made only when someone presses the button.
 - **MCP**: seven more tools, still read-only (mood, industry strength, chart patterns, peers, interviews, supply chain, saved items). Tools that change something need the owner's decision first.
 - **Interviews**: tone counts, "Look at these right away" (`lookNow`, reasons shown), TV clips now share the 10-a-day AI readings. A real phone home-screen widget needs a native app; the installed web app has long-press shortcuts (manifest `shortcuts`). Analyst ratings need a paid licence.
+
+## Index weights, fund holdings and total return outside India (added 2026-12-25, evening)
+
+- `tas_index_weight` has a `kind`: official (NSE's month-end ZIP, now PDFs, seven indices), fund (holdings of an index fund / ETF: every other NSE index and the BSE ones), derived (size indices inside the BSE 500, from the BSE 500 fund), estimate (BSE sector indices, whose caps are not applied). Always show `source`; never call anything but `official` official. The index companies sell the full official weights.
+- `engine/reference/bseMembers.js` holds BSE member lists of September 2026 and stops being used after 18 Dec 2026 (BSE changes its lists in June and December): load new lists, then move the dates.
+- Fund houses read: SBI (its page's own listing, a POST), HDFC, Nippon, DSP, Tata, PPFAS, Helios, Baroda BNP Paribas, Groww. A sheet dated in another month is skipped.
+- `GQTRF:<fund>` series = total return outside India, from large index funds with dividends reinvested (FMP); after the fund's cost, so slightly below the index.

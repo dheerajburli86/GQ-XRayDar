@@ -1,0 +1,60 @@
+// The five data items of 25 Dec 2026: NSE weights from PDFs, BSE weights from funds, more fund houses, total return outside India.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { weightPdf, fundIndex, weightsFromFund, bseInside, weightGap, indexKey } from "../engine/indexWeights.js";
+import { BSE_BROAD, BSE_CHECK } from "../engine/reference/bseMembers.js";
+import { portfolioLinks, FUND_SOURCES } from "../engine/fundSources.js";
+import { readPortfolioSheet } from "../engine/fundPortfolio.js";
+import { dividendLift } from "../engine/reference/trBenchmarks.js";
+import { runTrBenchmarks } from "../cli/trBenchmarksJob.mjs";
+import { createIndexWeights } from "../server/lib/indexWeights.mjs";
+
+test("NSE's PDF: wrapped names, a missing gap before the industry, the date and a total of 100", () => {
+  const t = weightPdf(["Constituents of NIFTY 50", "November 30, 2026", "Index Mcap  Weightage", "Symbol  Security Name  Industry  Close Price", "(Rs. Crores)  (%)", "ADANIENT  Adani Enterprises Ltd.  Metals & Mining  2639.10  89237  20.74", "Adani Ports and Special Economic", "ADANIPORTS  Services  1854.00  144898  11.20", "Zone Ltd.", "M&M  Mahindra & Mahindra Ltd.  Automobile and Auto Components  3500.00  311852  18.06", "POWERGRID  Power Grid Corporation of India Ltd. Power  279.75  126331  25.00", "COALINDIA  Coal India Ltd.  Oil, Gas & Consumable Fuels  390.95  93400  25.00", "1"].join("\n"));
+  assert.deepEqual([t.index, t.date, t.rows.length], ["Nifty 50", "2026-11-30", 5]);
+  assert.deepEqual(t.rows.find((r) => r.symbol === "ADANIPORTS"), { symbol: "ADANIPORTS", name: null, industry: "Services", weight: 11.2 });
+  assert.deepEqual([t.rows[3].name, t.rows[3].industry], ["Power Grid Corporation of India Ltd.", "Power"]);
+  assert.equal(weightPdf("Constituents of NIFTY 50\nABC  Abc Ltd.  Power  1.00  2  40.00"), null, "a part of a table is not a table");
+});
+test("which index a fund copies", () => {
+  const T = { "DSP BSE Sensex Next 30 ETF": "bsesensexnext30", "HDFC BSE 500 INDEX FUND": "bse500", "Nippon India ETF BSE Sensex": "bsesensex", "Nippon India Index Fund - BSE Sensex Plan": "bsesensex", "Tata BSE Quality Index Fund": "bsequality", "NIPPON INDIA ETF NIFTY 50 BEES": "nifty50", "DSP Nifty Midcap 150 Qlty 50 Index Fund": "niftymidcap150qlty50", "HDFC NIFTY100 Low Volatility 30 Index Fund": "nifty100lowvolatility30", "Nippon India ETF Nifty IT": "niftyit" };
+  for (const [s, k] of Object.entries(T)) assert.equal(indexKey(fundIndex(s)), k, s);
+  for (const s of ["DSP Nifty SDL Plus G-Sec Sep 2027 50:50 Index Fund", "HDFC Nifty Metal ETF FOF", "HDFC Flexi Cap Fund", "DSP Nifty 10 Yr Benchmark G-Sec ETF", "HDFC NIFTY 1D RATE LIQUID ETF", "DSP Banking & Financial Services Fund"]) assert.equal(fundIndex(s), null, s);
+});
+test("fund holdings become weights that add up to 100; a part-cash fund is refused", () => {
+  const h = [...Array(10)].map((_, i) => ({ isin: `INE00000000${i}`, symbol: `S${i}`, weight: 9.9 }));
+  const w = weightsFromFund([...h, { isin: "INF000000001", weight: 1 }]); assert.equal(w.length, 10); assert.equal(+w.reduce((a, x) => a + x.weight, 0).toFixed(2), 100);
+  assert.equal(weightsFromFund(h.map((x) => ({ ...x, weight: 8 }))), null);
+});
+test("an index inside the BSE 500 follows from it, only while its member list is in force", () => {
+  const all = [...new Set([...Object.values(BSE_BROAD).flat(), ...BSE_CHECK["BSE SENSEX"]])], rows = all.map((c, i) => ({ symbol: `C${c}`, scrip: c, weight: 1 + (i % 7) }));
+  const out = bseInside(rows, "2026-11-30"), x = out.find((t) => t.index === "BSE 100");
+  assert.equal(x.rows.length, 100); assert.equal(x.kind, "derived"); assert.ok(Math.abs(x.rows.reduce((a, r) => a + r.weight, 0) - 100) < 0.01);
+  const w = new Map(rows.map((r) => [r.symbol, r.weight])), [a, b] = [x.rows[0], x.rows.at(-1)]; assert.ok(Math.abs(a.weight / b.weight - w.get(a.symbol) / w.get(b.symbol)) < 0.01, "relative size is kept");
+  assert.deepEqual(bseInside(rows, "2026-12-31"), []); assert.equal(BSE_BROAD["BSE 150 MidCap"].length, 150);
+  assert.equal(weightGap([{ symbol: "A", weight: 5 }], [{ symbol: "A", weight: 5.2 }]).toFixed(1), "0.2");
+});
+test("fund house pages: escaped links, version stamps, a name with no year, sheet codes", () => {
+  const S = (n) => FUND_SOURCES.find((x) => x.amc.startsWith(n)), L = (n, html) => { const s = S(n); return portfolioLinks(html, s.page, s.match, "2026-11-30", s.undated); };
+  assert.equal(L("Tata", String.raw`\"url\":\"https://www.tatamutualfund.com/system/files/2026-12/Monthly%20Portfolio%20as%20on%2030th%20November%202026.xlsx\",\"x\":\"https://www.tatamutualfund.com/system/files/2025-12/Monthly%20Portfolio%20as%20on%2030th%20November%202025.xlsx\"`).length, 1);
+  assert.equal(L("HDFC", `<a href="https://files.hdfcfund.com/s3fs-public/2026-12/Monthly%20HDFC%20BSE%20500%20ETF%20-%2030%20November%202026_0.xlsx?VersionId=YA5/c_x">`).length, 1);
+  assert.equal(L("Baroda", `<a href="https://www.barodabnpparibasmf.in/assets/download_documents/Monthly_Portfolio_BOBBNPMF_30th_Nov_21254.xls"><a href="https://www.barodabnpparibasmf.in/assets/download_documents/Monthly_Portfolio_BOBBNPMF_31st_Oct_20254.xls">`).length, 1);
+  assert.equal(L("Groww", `<a href="https://a.in/2026 -2027/Monthly Portfolio- Nov 30 2026.xlsx"><a href="https://a.in/2026 -2027/Fortnightly Portfolio- Nov 30, 2026.xlsx">`).length, 1);
+  assert.equal(L("SBI", `<a href="https://www.sbimf.com/docs/default-source/scheme-portfolios/all-schemes-monthly-portfolio---as-on-30th-november-2026178a56e5-b4b8-4f5f-9e4d-94d0d77aaa7c.xlsx?sfvrsn=1891a80e_2">`).length, 1);
+  const p = readPortfolioSheet([["BC", "IB01-Groww Large Cap Fund"], [null, "Portfolio as on 30-NOV-2026"], [null, "ISIN", "Name of Instrument", "Rating/Industry", "Quantity", "Market Value (In Rs. lakh)", "% To Net Assets"], [null, "INE040A01034", "HDFC Bank Limited", "Banks", 1, 100, 0.088]], { sheet: "IB01" });
+  assert.deepEqual([p.scheme, p.date], ["Groww Large Cap Fund", "2026-11-30"]);
+});
+test("total return outside India: dividends only add; a series that does not is left out", async () => {
+  const D = [...Array(600)].map((_, i) => new Date(Date.parse("2023-01-02") + i * 86400e3).toISOString().slice(0, 10)), plain = D.map((date) => ({ date, close: 100 })), total = D.map((date, i) => ({ date, close: 97 + (3 * i) / 599 }));
+  assert.ok(dividendLift(plain, total) > 1); assert.equal(dividendLift(total, plain.slice(0, 100)), null); assert.equal(dividendLift(total.map((x, i) => ({ ...x, close: 100 + i })), total), null);
+  const saved = [], pool = { query: async (sql, a) => { if (/insert/.test(sql)) saved.push(a); return { rows: [] }; } };
+  const fetchImpl = async (u) => ({ ok: true, json: async () => (/dividend-adjusted/.test(u) ? total.map((x) => ({ date: x.date, adjClose: x.close })) : plain) });
+  assert.equal(await runTrBenchmarks(pool, { key: "k", log() {}, fetchImpl, funds: [{ etf: "SPY", index: "S&P 500", region: "Americas", country: "United States" }] }), 1); assert.match(saved[0][1], /S&P 500 Total Return/);
+});
+test("weights job: funds fill what NSE does not publish, and the BSE 500 fills the indices inside it", async () => {
+  const codes = [...new Set([...Object.values(BSE_BROAD).flat(), ...BSE_CHECK["BSE SENSEX"]])], ins = [];
+  const h = codes.map((c, i) => ({ amc: "HDFC Mutual Fund", scheme: "HDFC BSE 500 ETF", d: "2026-11-30", isin: `INE${String(i).padStart(9, "0")}`, name: `C${c}`, industry: "X", weight: 100 / codes.length, symbol: `C${c}`, scrip: c }));
+  const query = async (sql, a) => (/information_schema/.test(sql) ? { rows: [{ t: true }] } : /max\(d\)::text d from tas_index_weight where kind/.test(sql) ? { rows: [{ d: "2999-01-01" }] } : /from tas_mf_holding/.test(sql) ? { rows: h } : (/insert into tas_index_weight/.test(sql) && ins.push([a[0], a[3], JSON.parse(a[2]).length]), { rows: [] }));
+  const r = await createIndexWeights({ pool: { query, connect: async () => ({ query, release() {} }) }, log() {} }).tick();
+  assert.equal(r.funds, 1); assert.deepEqual(ins.find((x) => x[0] === "BSE 200"), ["BSE 200", "derived", 200]); assert.deepEqual(ins[0].slice(0, 2), ["BSE 500", "fund"]);
+});

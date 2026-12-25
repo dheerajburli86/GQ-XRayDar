@@ -9,7 +9,8 @@ export function createFundHoldings({ pool, log = console.log, fetchImpl = fetch,
     const name = url.split("?")[0].split("/").pop(), files = await filesIn(name, await download(url, { fetchImpl })); let ns = 0, nr = 0; const odd = [];
     for (const f of files) for (const s of await sheetsOf(f.name, f.buf).catch((e) => { odd.push(`${f.name}: ${e.message}`); return []; })) {
       const p = readPortfolioSheet(s.rows, { sheet: s.name }); if (!p?.scheme) { odd.push(`${s.name}: ${JSON.stringify(s.rows.slice(0, 6)).slice(0, 160)}`); continue; }
-      const d = p.date && p.date.slice(0, 7) === end.iso.slice(0, 7) ? p.date : end.iso;
+      if (p.date && p.date.slice(0, 7) !== end.iso.slice(0, 7)) { odd.push(`${s.name}: dated ${p.date}`); continue; } // another month's sheet is never filed under this one
+      const d = p.date || end.iso;
       await pool.query(`insert into tas_mf_holding (amc, scheme, d, isin, name, industry, weight, value_cr, instrument_id) select $1, $2, $3, x.isin, x.name, x.industry, x.weight, x."valueCr", i.id from json_to_recordset($4::json) x(isin text, name text, industry text, weight float8, "valueCr" float8) left join lateral (select id from instruments where isin = x.isin and universe = 'india_stocks' and is_active limit 1) i on true on conflict (amc, scheme, d, isin) do update set weight=excluded.weight, value_cr=excluded.value_cr, name=excluded.name, industry=excluded.industry, instrument_id=excluded.instrument_id`, [amc, p.scheme, d, JSON.stringify(p.rows)]); ns++; nr += p.rows.length;
     }
     await mark(url, amc, end.iso, ns ? "ok" : "unread", odd.slice(0, 3).join(" | ") || null, ns, nr); log(`[fund-holdings] ${amc}: ${ns} schemes, ${nr} holdings${ns ? "" : ` (${odd[0] || "no table"})`}`); return ns;
@@ -19,15 +20,15 @@ export function createFundHoldings({ pool, log = console.log, fetchImpl = fetch,
     try {
       const end = monthEnd(now()); let files = 0;
       for (const s of FUND_SOURCES) {
-        const { rows: had } = await pool.query("select url, status, at from tas_mf_file where amc = $1 and d = $2", [s.amc, end.iso]), ok = new Set(had.filter((x) => x.status === "ok" || Date.now() - new Date(x.at) < 20 * 3600e3).map((x) => x.url));
-        if (had.some((x) => x.url.startsWith("page:") && ok.has(x.url))) continue;
+        const { rows: had } = await pool.query("select url, status, note, at from tas_mf_file where amc = $1 and d = $2", [s.amc, end.iso]), ok = new Set(had.filter((x) => x.status === "ok" || Date.now() - new Date(x.at) < 20 * 3600e3).map((x) => x.url));
+        if (had.some((x) => x.url.startsWith("page:") && ok.has(x.url) && x.note !== "0 files" && !had.some((y) => y.status === "error"))) continue;
         let urls = [];
         try {
-          const html = s.guess ? "" : (await download(s.page, { fetchImpl })).toString("utf8"); urls = s.guess ? s.guess(end) : portfolioLinks(html, s.page, s.match, end.iso);
+          const html = (await download(s.page, { fetchImpl, body: s.post ? s.post(end) : null })).toString("utf8"); urls = portfolioLinks(html, s.page, s.match, end.iso, s.undated);
           if (!urls.length) { const all = [...html.matchAll(/[^\s"'()<>\\]+\.(?:xlsx?|xlsb|zip|csv)/gi)].map((x) => x[0]); log(`[fund-holdings] ${s.amc}: no file for the month; page ${html.length} bytes, ${all.length} file links: ${[...all.slice(0, 4), ...all.slice(-2)].map((x) => x.slice(-140)).join(" | ")}`); }
         } catch (e) { await mark(`page:${s.amc}:${end.iso}`, s.amc, end.iso, "page", e.message); log(`[fund-holdings] ${s.amc}: page ${e.message}`); continue; }
         await mark(`page:${s.amc}:${end.iso}`, s.amc, end.iso, "page", `${urls.length} files`);
-        for (const u of urls.slice(0, 60)) { if (ok.has(u)) continue; try { files += await readFile(u, s.amc, end); } catch (e) { await mark(u, s.amc, end.iso, "error", e.message); log(`[fund-holdings] ${s.amc}: ${e.message}`); } await wait(1500); }
+        for (const u of urls.slice(0, 220)) { if (ok.has(u)) continue; try { files += await readFile(u, s.amc, end); } catch (e) { await mark(u, s.amc, end.iso, "error", e.message); log(`[fund-holdings] ${s.amc}: ${e.message}`); } await wait(1500); }
       }
       cache = null; return { schemes: files };
     } finally { busy = false; }
