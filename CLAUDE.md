@@ -1163,7 +1163,7 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 
 ## MCP connector (added 2026-12-24, owner)
 
-- Hosted at `<ta-server>/mcp` (`docs/MCP.md`): `server/lib/mcp.mjs` = protocol + OAuth, `server/lib/mcpTools.mjs` = 26 read-only tools, page `connect` (Community > Connect AI Apps, in-house only), tests `tests/mcp.test.mjs`. `plugins/mcp` is only a stdio bridge to it: never give it tools of its own.
+- Hosted at `<ta-server>/mcp` (`docs/MCP.md`): `server/lib/mcp.mjs` = protocol + OAuth, `server/lib/mcpTools.mjs` = 33 read-only tools, page `connect` (Community > Connect AI Apps, in-house only), tests `tests/mcp.test.mjs`. `plugins/mcp` is only a stdio bridge to it: never give it tools of its own.
 - OAuth keeps nothing in the database: client id, request and code are HMAC-signed notes (key derived from `TA_API_SECRET`); the result is an ordinary `tas_api_token` row. Changing `TA_API_SECRET` makes AI apps register again; live connections keep working.
 - Outside members are refused unless `MCP_OUTSIDE=1` (broker / exchange / CMIE licence questions are open). No live-price tool, for the same reason. No write tools.
 - A local end-to-end run needs only Postgres 16 (`initdb`), `scripts/local-integration.mjs`, the later migrations and `node cli/run.mjs` (about 70 s); then call the tools over HTTP.
@@ -1277,3 +1277,10 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - `tas_company_description` was filled with unverified drafts (`verified_by` null) from the FMP profile, else the official industry.
 - 36 US-listed foreign companies got their price history from Yahoo's chart service (25 Dec 2026); the nightly US feed continues from there.
 - `india_link_check` also accepts CMIE's code-to-ISIN list and the face-value lists, so a stock that did not trade that day is not "unconfirmed".
+
+## Sir's four items (added 2026-12-25, afternoon)
+
+- **One picture** (Market Macro Analytics > One picture, `MarketPoster.jsx`): always white. Mood there and in the MCP tool = `engine/moodTrend.js` (average of % above the 200-day EMA and % with weekly yellow averages above red); the Mood tab's five-part reading is a different, older number. Nifty 500 history is worked out on the server from today's members (`marketMood.mjs`, 8 s of SQL, kept 6 hours). Industry score = `scoreIndustries` (half strength, half EPS growth).
+- **Supply chain**: links have a heading (`grp`) and a third status, `unnamed`. A memorandum in the company's own filing is only Possible. The newest annual report is read too (pages that speak of customers / suppliers). Maps are still made only when someone presses the button.
+- **MCP**: seven more tools, still read-only (mood, industry strength, chart patterns, peers, interviews, supply chain, saved items). Tools that change something need the owner's decision first.
+- **Interviews**: tone counts, "Look at these right away" (`lookNow`, reasons shown), TV clips now share the 10-a-day AI readings. A real phone home-screen widget needs a native app; the installed web app has long-press shortcuts (manifest `shortcuts`). Analyst ratings need a paid licence.

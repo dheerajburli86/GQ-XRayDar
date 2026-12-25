@@ -4,12 +4,13 @@
 import { savePng, savePdf } from "./snapshot.js";
 import { localToday } from "./today.js";
 
-export async function pagePicture(el, { title = document.title, subtitle = "" } = {}) {
+export async function pagePicture(el, { title = document.title, subtitle = "", bare = false } = {}) {
   const { default: html2canvas } = await import("html2canvas");
-  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#ffffff";
+  const bg = bare ? "#ffffff" : getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#ffffff";
   const fg = getComputedStyle(document.documentElement).getPropertyValue("--text").trim() || "#000000";
-  const shot = await html2canvas(el, { backgroundColor: bg, scale: Math.min(2, window.devicePixelRatio || 1), useCORS: true, logging: false,
+  const shot = await html2canvas(el, { backgroundColor: bg, scale: bare ? 2 : Math.min(2, window.devicePixelRatio || 1), useCORS: true, logging: false,
     ignoreElements: (n) => n.hasAttribute?.("data-html2canvas-ignore") });
+  if (bare) return shot; // the page draws its own heading
   const k = shot.width / Math.max(1, el.getBoundingClientRect().width);
   const head = Math.round(32 * k);
   const out = document.createElement("canvas");
@@ -23,8 +24,8 @@ export async function pagePicture(el, { title = document.title, subtitle = "" } 
   return out;
 }
 
-export async function downloadPage(el, kind, { name = "gq_xraydar", title, subtitle } = {}) {
-  const c = await pagePicture(el, { title, subtitle });
+export async function downloadPage(el, kind, { name = "gq_xraydar", title, subtitle, bare } = {}) {
+  const c = await pagePicture(el, { title, subtitle, bare });
   const file = `${name.replace(/[^\w.-]+/g, "_").slice(0, 60)}_${localToday()}`;
   if (kind === "pdf") await savePdf(c, `${file}.pdf`, { footer: title || "GQ XRayDar" });
   else await savePng(c, `${file}.png`);

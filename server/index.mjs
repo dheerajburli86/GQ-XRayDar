@@ -61,6 +61,7 @@ import { createFilingText } from "./lib/filingText.mjs";
 import { createSecFilings } from "./lib/secFilings.mjs";
 import { createReportReader } from "./lib/reportReader.mjs";
 import { createInterviews } from "./lib/interviews.mjs";
+import { createMarketMood } from "./lib/marketMood.mjs";
 import { createSupplyChain } from "./lib/supplyChain.mjs";
 import { createNewsTv } from "./lib/newsTv.mjs";
 import { createTts } from "./lib/tts.mjs";
@@ -616,7 +617,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   setTimeout(() => { newsTv.list(); setTimeout(() => { const l = newsTv.list(); console.log(`[newstv] ${l.resolved}/${l.channels.length} channels resolved, ${l.live} live, ${l.channels.filter((c) => c.liveStatus === "unknown").length} live status unknown (YouTube bot check), ${l.pending} pending; not found: ${l.channels.filter((c) => c.unresolved).map((c) => `${c.handle} (${c.unresolved})`).join(", ") || "none"}`); console.log(`[newstv] probes ${newsTv.probes(["aljazeeraenglish", "skynews", "aajtak", "dwnews"])}`); }, 90_000).unref?.(); }, 20_000).unref?.();
   // management interviews and supply-chain maps: shared readings of public filings and clips
   const aiJson = createAiJson({ key: cfg.xaiKey, model: cfg.xaiModel, url: cfg.xaiUrl, fetchImpl });
-  const interviews = createInterviews({ pool, newsTv, data, ai: aiJson, log, fetchImpl }), supply = createSupplyChain({ pool, data, ai: aiJson, log, fetchImpl });
+  const interviews = createInterviews({ pool, newsTv, data, ai: aiJson, log, fetchImpl }), supply = createSupplyChain({ pool, data, ai: aiJson, log, fetchImpl, reports: { list: (id) => reports.list(id), open: (u) => reports.open(u) } }), moodSvc = createMarketMood({ pool, data });
   const aiReads = new RateLimiter(30, 24 * 3600_000), mapReads = new RateLimiter(12, 24 * 3600_000); // per person a day: each one costs money
   const calls = createCallText({ pool, log, fetchImpl });
   r.post("/api/calls/search", async (req) => { await auth.any(req); const b = await readJson(req, 50_000); return calls.search({ q: b.q, ids: Array.isArray(b.ids) ? b.ids.map(String) : null, days: b.days }); });
@@ -763,6 +764,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const K = ["capUsd", "pe", "roe", "netMargin", "operatingMargin", "revenueGrowthYoY", "epsGrowthYoY", "debtToEquity", "ret1M", "ret3M", "ret12M", "momentum", "scoreTech", "scoreFund", "ratingD", "weinStage", "pctFromHigh52"];
     return { asOf: st.info.asOf, columns: secs.map((s) => ({ symbol: s.symbol, name: s.name, country: s.country, sector: s.sector })), rows: K.map((k) => ({ field: FIELD[k]?.label || k, values: secs.map((s) => { const row = st.rowById.get(s.id); return row && FIELD[k] ? FIELD[k].get(row) ?? null : null; }) })), note: "Stored figures side by side; not a recommendation." };
   });
+  r.get("/api/market-mood", async (req, _p, url) => { await auth.web(req); return moodSvc.get(q(url, "scope", "nifty500")); });
   r.get("/api/supply/:id", async (req, { id }) => { await auth.web(req); return supply.get(id); });
   r.post("/api/supply/:id", async (req, { id }) => { const u = await auth.web(req); mapReads.check(`sc:${u.id}`); return supply.build(id, { force: u.role === "admin" && (await readJson(req, 2_000)).force === true }); });
   r.get("/api/newstv", async (req) => { await auth.any(req); return newsTv.list(); });
@@ -1304,7 +1306,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
 
   registerPublicApi({ r, pool, data, tokens, audit, analysis, newsTv, runImport, readJson });
   // MCP connector for Claude, ChatGPT, Cursor, Grok ... (server/lib/mcp.mjs, docs/MCP.md)
-  const mcp = createMcp({ cfg, pool, tokens, auth, audit, log, tools: createMcpTools({ pool, data, analysis, userdata, digests, news, newsTv }), outsideAllowed: (cfg.env || process.env).MCP_OUTSIDE === "1" });
+  const mcp = createMcp({ cfg, pool, tokens, auth, audit, log, tools: createMcpTools({ pool, data, analysis, userdata, digests, news, newsTv, moodSvc, interviews, supply }), outsideAllowed: (cfg.env || process.env).MCP_OUTSIDE === "1" });
   registerMcp(r, { mcp, auth, readJson });
 
   // ------------------------------------------------------------- HTTP plumbing

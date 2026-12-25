@@ -16,6 +16,10 @@ import { aggregate } from "../../engine/indicators.js";
 import { runLedger, holdings } from "../../engine/portfolio.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { SOURCES, METHODS, LIMITS } from "../../engine/methodologyText.js";
+import { industryMap, scoreIndustries, MOOD_BANDS } from "../../engine/marketPicture.js";
+import { lookNow } from "../../engine/interviews.js";
+import { PATTERN_INFO } from "../../engine/patterns.js";
+import { capOf } from "../../engine/turnover.js";
 import { findWatchlist } from "./userdata.mjs";
 
 const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d == null ? null : String(d).slice(0, 10));
@@ -30,7 +34,7 @@ const N = (description, extra = {}) => ({ type: "integer", description, ...extra
 const obj = (properties, required = []) => ({ type: "object", properties, required, additionalProperties: false });
 const REF = S("Stock, ETF or index: a symbol (RELIANCE, AAPL), a company name, or an XRayDar id. If the answer says it is ambiguous, call again with the id.");
 
-export function createMcpTools({ pool, data, analysis, userdata, digests, news, newsTv }) {
+export function createMcpTools({ pool, data, analysis, userdata, digests, news, newsTv, moodSvc = null, interviews = null, supply = null }) {
   /** One instrument, or a thrown list of candidates the assistant can choose from. */
   async function pick(ref, { country = null } = {}) {
     let c = await data.resolve(ref, 20);
@@ -160,6 +164,44 @@ export function createMcpTools({ pool, data, analysis, userdata, digests, news, 
       return { market, level, asOf: hist.dates.at(-1), returns_basis: "market-cap weighted, %", rows: allGroupRows(hist, clamp(sessions_back, 5, 1, 60)).map((x) => ({ rank: x.rank, of: x.of, group: x.name, band: x.label, colour: x.code != null ? glocomBand(x.code).name : null, stocks: x.n, return_1w: pctOf(x.w), return_6m: pctOf(x.m6), return_1y: pctOf(x.y), places_moved: x.jump, previous_band: x.prevLabel })) };
     });
 
+  const MKT = { India: "India", US: "United States", Global: null };
+  const inMarket = (st, market) => st.rows.filter((r) => r.sec.assetClass === "Stock" && !r.sec.dormant && (!MKT[market] || r.sec.country === MKT[market]));
+  if (moodSvc) tool("get_market_mood", "market", "Market mood", "One reading from 0 to 100 of how widely a market is doing well, with its past six months: the average of the share of stocks above their 200-day average and the share whose weekly yellow averages (3 to 15) stand above the red ones (30 to 60). It describes the last close and is not a forecast.",
+    obj({ market: S("Which stocks to count", { enum: ["nifty500", "india", "us", "global"], default: "nifty500" }) }),
+    async ({ market = "nifty500" }) => {
+      const m = await moodSvc.get(market), e = m.series.at(-1), step = m.series.filter((_, i) => (m.series.length - 1 - i) % 5 === 0);
+      return { market, stocks: m.basis, asOf: e.d, mood: r2(e.mood), reading: MOOD_BANDS.find(([x]) => e.mood < x)[1], above_200_day_average_pct: r2(e.above), yellow_above_red_pct: r2(e.yellow), columns: ["date", "mood", "above_200_day_pct", "yellow_above_red_pct"], history: step.map((x) => [x.d, r2(x.mood), r2(x.above), r2(x.yellow)]) };
+    });
+  tool("get_industry_strength", "market", "Industry strength", "Every industry of a market scored 0 to 100, strongest first: half relative strength (the middle company's rank and the share of companies whose strength line is rising), half EPS growth against the other industries.",
+    obj({ market: S("Market", { enum: Object.keys(MKT), default: "India" }), detail: S("Industries, or finer sub-industries (India and US)", { enum: ["industry", "finer"], default: "industry" }), min_size_usd: N("Leave out companies smaller than this, in US dollars", { default: 100000000 }) }),
+    async ({ market = "India", detail = "industry", min_size_usd }) => {
+      const st = await data.get(), min = clamp(min_size_usd, 1e8, 0, 1e13), by = !MKT[market] ? "gicsIndustryGroup" : detail === "finer" ? "subIndustry" : "industryGroup";
+      const l = scoreIndustries(industryMap(inMarket(st, market).filter((r) => !min || capOf(r.sec) >= min), { by })).reverse();
+      return { market, asOf: st.info.asOf, rows: l.map((x) => ({ industry: x.name, sector: x.sector, score: Math.round(x.score), companies: x.n, relative_strength: r2(x.rsPart), eps_growth_middle_pct: r2(x.eps), return_3m_middle_pct: r2(x.ret3M), above_200_day_average_pct: r2(x.above) })) };
+    });
+  tool("scan_chart_patterns", "market", "Scan for chart patterns", `Stocks showing a classical chart pattern on daily or weekly candles after the last nightly run. Patterns: ${Object.values(PATTERN_INFO).map((x) => x.label).join(", ")}. They are found by fixed rules and are not a forecast.`,
+    obj({ market: S("Market", { enum: Object.keys(MKT), default: "India" }), timeframe: S("Candles", { enum: ["D", "W"], default: "D" }), pattern: S("Part of a pattern's name; leave out for all"), state: S("Only those that have broken out or down, or still forming", { enum: ["any", "broke up", "broke down", "forming"], default: "any" }), limit: N("At most 100", { default: 30 }) }),
+    async ({ market = "India", timeframe = "D", pattern, state = "any", limit }) => {
+      const st = await data.get(), want = String(pattern || "").toLowerCase().trim(), k = `chartPattern${timeframe}`;
+      const hit = inMarket(st, market).filter((r) => { const t = String(r.flat[k] || "").toLowerCase(); return t && (!want || t.includes(want)) && (state === "any" || (state === "forming" ? t.includes("forming") : state === "broke up" ? r.flat[`chartPatternBreakUp${timeframe}`] === true : r.flat[`chartPatternBreakDown${timeframe}`] === true)); }).sort((a, b) => capOf(b.sec) - capOf(a.sec));
+      return { asOf: st.info.asOf, found: hit.length, rows: hit.slice(0, clamp(limit, 30, 1, 100)).map((r) => ({ id: r.id, symbol: r.sec.symbol, name: r.sec.name, patterns: r.flat[k], return_1m_pct: r2(r.flat.ret1M), rs_rank: r2(r.flat.rsRank) })) };
+    });
+  if (analysis.peers) tool("get_peers", "market", "Peers", "A company beside the five companies closest to it in size in its own industry: P/E, return on equity and one-year return.",
+    obj({ stock: REF }, ["stock"]), async ({ stock }) => { const s = await pick(stock); return analysis.peers(s.id); });
+  if (interviews) tool("get_management_interviews", "market", "Management interviews and calls", "What company managements said: TV clips and investor-call transcripts filed with NSE, each marked Positive, Mixed or Negative with a summary, good points and problems where it has been read, and a list of the companies to look at right away with the reason. TV clips are judged by title and description only.",
+    obj({ stock: S("One company; leave out for all"), tone: S("Only this tone", { enum: ["Positive", "Mixed", "Negative"] }), days: N("How far back, at most 365", { default: 14 }), limit: N("At most 60", { default: 25 }) }),
+    async ({ stock, tone, days, limit }) => {
+      const s = stock ? await pick(stock) : null, st = await data.get(), { items, note } = await interviews.list({ days: clamp(days, s ? 365 : 14, 1, 365), ids: s ? [s.id] : null });
+      const facts = (x) => { const f = st.rowById.get(x.instrumentId)?.flat || {}; return { epsGrowth: f.epsGrowthYoY ?? null, aboveAvg: f.above200 ?? null }; };
+      const rows = items.filter((x) => !tone || x.tone === tone).sort((a, b) => !!b.tone - !!a.tone);
+      return { found: rows.length, look_right_away: lookNow(items, facts).slice(0, 10).map(({ item, why }) => ({ symbol: item.symbol, name: item.name, tone: item.tone, why })), rows: rows.slice(0, clamp(limit, 25, 1, 60)).map((x) => ({ date: iso(x.at instanceof Date ? x.at : String(x.at)), symbol: x.symbol, name: x.name, kind: x.kind, title: x.title, tone: x.tone || "not read yet", summary: x.summary || null, good_points: x.positives, problems: x.negatives, source: x.url })), note };
+    });
+  if (supply) tool("get_supply_chain", "market", "Supply chain map", "Who a company sells to and buys from, under headings, each marked confirmed (named in its own filing), possible (a web page or a memorandum) or unnamed. Only maps already made are returned; a new one is made in the app.",
+    obj({ stock: REF }, ["stock"]), async ({ stock }) => {
+      const s = await pick(stock), m = await supply.get(s.id), row = (l) => ({ name: l.other, group: l.group, status: l.status, what: l.what, source: l.source, url: l.url, date: l.date });
+      return { company: m.name, symbol: m.symbol, made: m.run?.finishedAt || null, ...(m.run ? {} : { note: "No map has been made yet. Open Supply Chain Map in XRayDar and press Make the map." }), suppliers: m.links.filter((l) => l.side === "supplier").map(row), customers: m.links.filter((l) => l.side === "customer").map(row) };
+    });
+
   // ------------------------------------------------------------------ indices and series
   tool("find_series", "indices", "Find an index or series", "Find GQ house indices (cap-weighted CW and equal-weighted EW), exchange indices in local currency or USD, commodities, bond yields and currencies.",
     obj({ query: S("e.g. 'India IT', 'gold', 'KOSPI', 'semiconductor'"), limit: N("At most 60", { default: 25 }) }, ["query"]),
@@ -249,6 +291,12 @@ export function createMcpTools({ pool, data, analysis, userdata, digests, news, 
       if (!l) throw new HttpError(404, `no watchlist called "${name}"; yours: ${Object.values(lists).map((x) => x.name).join(", ") || "none yet"}`);
       const st = await data.get();
       return { name: l.name, asOf: st.info.asOf, rows: (l.ids || []).map((id) => { const s = st.secById.get(id), f = st.rowById.get(id)?.flat || {}, m = l.meta?.[id] || {}; return { id, symbol: s?.symbol || null, name: s?.name || null, country: s?.country, sector: s?.sector, ret1D: r2(f.ret1D), ret1M: r2(f.ret1M), ret3M: r2(f.ret3M), ret12M: r2(f.ret12M), weekly_trend: f.mmaW, rsi_weekly: r2(f.rsiW), stage: f.stage, target: m.target ?? null, stop: m.stop ?? null, note: m.note || null }; }) };
+    });
+  tool("get_my_saved_items", "personal", "My saved screens, alerts, notes and own indices", "What you saved in XRayDar: screens with their conditions, alert rules, notes or your own indices. Read only.",
+    obj({ kind: S("Which list", { enum: ["screens", "alerts", "notes", "custom_indices"] }) }, ["kind"]), async ({ kind }, { user }) => {
+      const doc = { screens: "screens", alerts: "alerts.rules", notes: "notes", custom_indices: "customIndices" }[kind], v = await userdata.getDoc(user.id, doc);
+      const list = Array.isArray(v) ? v : v && typeof v === "object" ? Object.entries(v).map(([k, x]) => (x && typeof x === "object" ? { key: k, ...x } : { key: k, value: x })) : [];
+      return { kind, count: list.length, rows: list.slice(0, 100) };
     });
   tool("get_my_portfolio", "personal", "My portfolio", "Your own portfolio at the last stored closing prices: holdings, weights, cost, profit and sector split. Nothing can be changed from here.",
     obj({ name: S("Portfolio name; leave out for the list of portfolios") }),

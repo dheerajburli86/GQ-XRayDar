@@ -70,3 +70,19 @@ export function lookFirst({ tone, epsGrowth, aboveAvg }) {
   const checks = [{ label: "Management sounded positive", ok: tone == null ? null : tone === "Positive" }, { label: "Profit per share is up on a year ago", ok: epsGrowth == null ? null : epsGrowth > 0 }, { label: "Price is above its 200-day average", ok: aboveAvg == null ? null : !!aboveAvg }];
   return { checks, pass: checks.every((c) => c.ok === true) };
 }
+
+/** Which readings need a look right away, and why. Three reasons, all facts already held: a negative tone; a tone that fell from the company's
+ *  previous reading; or management sounding positive while profit per share and the price both point down. Newest first, one line a company. */
+const TONE_RANK = { Negative: 0, Mixed: 1, Positive: 2 };
+export function lookNow(items, factsOf = () => ({})) {
+  const by = new Map(); for (const x of items) if (x.tone) { const k = x.instrumentId || x.symbol; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+  const out = [];
+  for (const l of by.values()) {
+    l.sort((a, b) => String(b.at).localeCompare(String(a.at))); const x = l[0], prev = l[1], f = factsOf(x) || {}, why = [];
+    if (x.tone === "Negative") why.push("Management sounded negative");
+    if (prev && TONE_RANK[x.tone] < TONE_RANK[prev.tone]) why.push(`Tone fell from ${prev.tone} to ${x.tone}`);
+    if (x.tone === "Positive" && f.epsGrowth != null && f.epsGrowth < 0 && f.aboveAvg === false) why.push("Sounded positive, but profit per share fell and the price is below its 200-day average");
+    if (why.length) out.push({ item: x, why });
+  }
+  return out.sort((a, b) => b.why.length - a.why.length || String(b.item.at).localeCompare(String(a.item.at)));
+}

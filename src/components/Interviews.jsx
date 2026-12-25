@@ -13,7 +13,7 @@ import { loadInstrument } from "../lib/series.js";
 import { capOf } from "../../engine/turnover.js";
 import { resultCard, QTR } from "../../engine/results.js";
 import { Kpi } from "./ui.jsx";
-import { lookFirst } from "../../engine/interviews.js";
+import { lookFirst, lookNow } from "../../engine/interviews.js";
 
 const KIND = { tv: "TV clip", transcript: "Call transcript", recording: "Call recording" };
 const TONE = { Positive: "g", Mixed: "a", Negative: "r" };
@@ -73,6 +73,8 @@ export function InterviewList({ ids = null, title = "Interviews and Calls", days
   const t = q.trim().toLowerCase();
   const items = useMemo(() => (data?.items || []).map((x) => mine[x.id] || x).filter((x) => { const s = d.secById.get(x.instrumentId); return !market || !s || s.country === market; }), [data, mine, d.secById, market]);
   const passes = useMemo(() => new Set(items.filter((x) => { const f = d.rowById.get(x.instrumentId)?.flat || {}; return lookFirst({ tone: x.tone, epsGrowth: f.epsGrowthYoY ?? null, aboveAvg: f.above200 ?? null }).pass; }).map((x) => x.id)), [items, d.rowById]);
+  const now = useMemo(() => lookNow(items, (x) => { const f = d.rowById.get(x.instrumentId)?.flat || {}; return { epsGrowth: f.epsGrowthYoY ?? null, aboveAvg: f.above200 ?? null }; }), [items, d.rowById]);
+  const count = (t) => items.filter((x) => (t ? x.tone === t : !x.tone && x.kind !== "recording")).length;
   const list = items.filter((x) => (!kind || x.kind === kind) && (!tone || x.tone === tone) && (first !== "look" || passes.has(x.id)) && (!t || `${x.symbol} ${x.name} ${x.title}`.toLowerCase().includes(t)));
   if (!SERVER_ON) return <Empty>Interviews need the TA server.</Empty>;
   if (error) return <Empty>Interviews could not be loaded. Please try again.</Empty>;
@@ -80,6 +82,8 @@ export function InterviewList({ ids = null, title = "Interviews and Calls", days
   return (
     <div className="card stack">
       <h3>{title}</h3>
+      {!ids && <div className="iv-board">{[["Positive", "pos"], ["Mixed", ""], ["Negative", "neg"]].map(([t, c]) => <button type="button" key={t} className={tone === t ? "on" : ""} aria-pressed={tone === t} onClick={() => setTone(tone === t ? "" : t)}><b className={c}>{count(t)}</b>{t}</button>)}<button type="button" onClick={() => setTone("")}><b>{count(null)}</b>Not read yet</button></div>}
+      {!ids && now.length > 0 && <div className="note warn"><b>Look at these right away</b><div className="iv-now">{now.slice(0, 8).map(({ item: x, why }) => <button type="button" key={x.id} onClick={() => { setTone(""); setKind(""); setFirst("all"); setQ(x.symbol); setOpen(x.id); }}><b>{x.symbol}</b><Tone t={x.tone} /><span className="small">{why.join(". ")}.</span></button>)}</div></div>}
       <div className="row wrap" style={{ gap: 10 }}>
         <Seg value={first} onChange={setFirst} options={[{ value: "all", label: "All" }, { value: "look", label: `Look at first (${passes.size})` }]} />
         <Select label="Period" value={String(days)} onChange={(v) => setDays(+v)} options={[2, 7, 14, 30, 120, 365].map((v) => ({ value: String(v), label: `Last ${v} days` }))} />

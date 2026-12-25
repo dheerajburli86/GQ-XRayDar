@@ -1,6 +1,8 @@
 // Supply Chain Map (tracker 21.3-05): suppliers on the left, the company in the middle, customers on the right. A solid line = Confirmed (named in the
 // company's own exchange filing), a dashed line = Possible (named by a web page). Every link opens its source.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isHidden } from "../lib/features.js";
+import { groupLinks } from "../../engine/supplyChain.js";
 import { useData } from "../data/store.jsx";
 import { api, SERVER_ON } from "../lib/server.js";
 import { navigate, href } from "../lib/router.js";
@@ -9,30 +11,35 @@ import { InstrumentPicker } from "../components/pickers.jsx";
 import { DataTable } from "../components/DataTable.jsx";
 import { StartTiles } from "../components/StartTiles.jsx";
 
-const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-function Diagram({ map, onPick }) {
-  const L = map.links.filter((l) => l.side === "supplier").slice(0, 14), R = map.links.filter((l) => l.side === "customer").slice(0, 14);
-  const n = Math.max(L.length, R.length, 3), H = n * 46 + 60, W = 1000, bw = 280, cy = H / 2;
-  const y = (i, len) => 40 + (H - 60) * ((i + 0.5) / len);
-  const box = (l, i, len, side) => {
-    const x = side === "L" ? 10 : W - bw - 10, yy = y(i, len), x1 = side === "L" ? x + bw : x, x2 = side === "L" ? W / 2 - 100 : W / 2 + 100, sure = l.status === "confirmed";
-    return (
-      <g key={`${side}${l.other}`} role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={() => onPick(l)} onKeyDown={(e) => e.key === "Enter" && onPick(l)}>
-        <path d={`M${x1},${yy} C${(x1 + x2) / 2},${yy} ${(x1 + x2) / 2},${cy} ${x2},${cy}`} fill="none" stroke={sure ? "var(--pos)" : "var(--muted)"} strokeWidth={sure ? 2 : 1.3} strokeDasharray={sure ? "" : "5 5"} />
-        <rect x={x} y={yy - 18} width={bw} height="36" rx="6" fill="var(--panel)" stroke={sure ? "var(--pos)" : "var(--line)"} strokeDasharray={sure ? "" : "4 4"} />
-        <text x={x + 10} y={yy - 2} fontSize="13" fontWeight="600" fill="var(--text)">{cut(l.other, 36)}</text>
-        <text x={x + 10} y={yy + 12} fontSize="10.5" fill="var(--muted)">{cut(l.what || (sure ? "Confirmed" : "Possible"), 48)}</text>
-        <title>{`${l.other}\n${sure ? "Confirmed" : "Possible"} · ${l.source}`}</title>
-      </g>);
-  };
+const ST = { confirmed: ["Confirmed", "g"], possible: ["Possible", "poss"], unnamed: ["Not named", ""] };
+const Status = ({ s }) => <span className={`badge ${ST[s]?.[1] || ""}`}>{ST[s]?.[0] || s}</span>;
+/** Suppliers on the left, the company in the middle, customers on the right; each side under its own headings. */
+function Diagram({ map, onPick, picked }) {
+  const box = useRef(null), [lines, setLines] = useState([]);
+  const S = groupLinks(map.links.filter((l) => l.side === "supplier")), C = groupLinks(map.links.filter((l) => l.side === "customer"));
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return undefined;
+    const draw = () => { const b = el.getBoundingClientRect(), m = el.querySelector(".sc-mid").getBoundingClientRect(), cy = m.top + m.height / 2 - b.top;
+      setLines([...el.querySelectorAll(".sc-box")].map((x) => { const r = x.getBoundingClientRect(), left = x.dataset.side === "supplier", x1 = (left ? r.right : r.left) - b.left, x2 = (left ? m.left : m.right) - b.left, y = r.top + r.height / 2 - b.top, mx = (x1 + x2) / 2; return { d: `M${x1},${y} C${mx},${y} ${mx},${cy} ${x2},${cy}`, st: x.dataset.st }; })); };
+    const ro = new ResizeObserver(draw); ro.observe(el); draw(); return () => ro.disconnect();
+  }, [map]);
+  const side = (title, groups, which) => (
+    <div className="sc-side"><h4>{title}</h4>
+      {!groups.length && <div className="small muted">None named in the sources read.</div>}
+      {groups.map((g) => <div key={g.name} className="stack" style={{ gap: 6 }}>{(groups.length > 1 || g.name !== "Other") && <div className="sc-grp">{g.name}</div>}
+        {g.items.map((l) => <button type="button" key={l.other} data-side={which} data-st={l.status} className={`sc-box${l.status === "unnamed" ? " un" : ""}${picked === l ? " on" : ""}`} onClick={() => onPick(l)}><span className="t"><span>{l.other}</span><Status s={l.status} /></span>{l.what && <span className="w" style={{ display: "block" }}>{l.what}</span>}</button>)}</div>)}
+    </div>);
   return (
-    <div style={{ overflowX: "auto" }}><svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", minWidth: 720 }} aria-label={`Suppliers and customers of ${map.name}`}>
-      <text x="10" y="18" fontSize="13" fontWeight="700" fill="var(--muted)">Suppliers ({L.length})</text><text x={W - 10} y="18" fontSize="13" fontWeight="700" textAnchor="end" fill="var(--muted)">Customers ({R.length})</text>
-      {L.map((l, i) => box(l, i, L.length, "L"))}{R.map((l, i) => box(l, i, R.length, "R"))}
-      <rect x={W / 2 - 100} y={cy - 28} width="200" height="56" rx="8" fill="var(--ink)" /><text x={W / 2} y={cy - 2} textAnchor="middle" fontSize="16" fontWeight="700" fill="var(--on-ink)">{map.symbol}</text><text x={W / 2} y={cy + 16} textAnchor="middle" fontSize="11" fill="var(--on-ink)">{cut(map.name, 30)}</text>
-    </svg></div>
+    <div className="sc-map" ref={box}>
+      <svg aria-hidden="true">{lines.map((l, i) => <path key={i} d={l.d} fill="none" stroke={l.st === "confirmed" ? "var(--pos)" : "var(--muted)"} strokeWidth={l.st === "confirmed" ? 1.6 : 1.1} strokeDasharray={l.st === "confirmed" ? "" : l.st === "possible" ? "5 5" : "2 4"} opacity=".75" />)}</svg>
+      {side(`Supplies ${map.symbol}`, S, "supplier")}
+      <div className="sc-mid"><b>{map.symbol}</b><div className="small" style={{ color: "inherit" }}>{map.name}</div></div>
+      {side(`Buys from or works with ${map.symbol}`, C, "customer")}
+    </div>
   );
 }
+/** A listed company opens on its relative strength chart (in-house) or its stock page. */
+const chartHref = (id) => (isHidden("screens") ? href(`stock/${id}`) : href(`screens/RSCMMA/s:${id}`));
 
 export default function SupplyChain({ route }) {
   const d = useData(), id = route.args[0] || null, sec = id ? d.secById.get(id) : null;
@@ -47,7 +54,7 @@ export default function SupplyChain({ route }) {
     return () => { on = false; clearTimeout(timer.current); };
   }, [sec?.id, asked]); // eslint-disable-line react-hooks/exhaustive-deps
   const build = async () => { setErr(null); try { const r = await api("POST", `/api/supply/${sec.id}`); if (r.fresh) setErr("This map was made in the last 7 days, so it is up to date."); else setAsked((v) => !v); } catch (e) { setErr(e.message); } };
-  const running = map?.run?.status === "running", links = (map?.links || []).filter((l) => only === "all" || l.status === "confirmed");
+  const running = map?.run?.status === "running", shown = useMemo(() => (map ? { ...map, links: map.links.filter((l) => only === "all" || l.status === "confirmed") } : null), [map, only]), links = shown?.links || [];
   return (
     <div className="page">
       <PageHead title="Supply Chain Map" sub="Who a company sells to and who it buys from. Every link says where it comes from, and whether the company itself has confirmed it.">
@@ -63,14 +70,15 @@ export default function SupplyChain({ route }) {
                 <span className="row wrap" style={{ gap: 8 }}>{map.links.length > 0 && <Seg value={only} onChange={setOnly} options={[{ value: "all", label: "All links" }, { value: "sure", label: "Confirmed only" }]} />}
                   <button className="btn sm primary" disabled={running} onClick={build}>{running ? "Reading documents… 1 to 3 minutes" : map.run ? "Look again" : "Make the map"}</button></span>
               </div>
-              {links.length ? <Diagram map={{ ...map, links }} onPick={setPick} /> : <Empty>{running ? "Reading the company's filings and searching the web. The map appears here by itself." : !map.run ? "No map yet. Press Make the map: it reads the company's order filings and call transcripts, then searches the web." : "No customer or supplier is named in the sources read."}</Empty>}
-              {pick && <div className="note small stack" style={{ gap: 4 }}><span><b>{pick.other}</b> is a {pick.side} · <span className={`badge ${pick.status === "confirmed" ? "g" : ""}`}>{pick.status === "confirmed" ? "Confirmed" : "Possible"}</span></span>{pick.what && <span>{pick.what}</span>}{pick.quote && <span className="muted">“{pick.quote}”</span>}<span><a href={pick.url} target="_blank" rel="noreferrer">{pick.source}</a>{pick.otherId && <> · <a href={href(`supply/${pick.otherId}`)}>Open its own map</a></>}</span></div>}
-              <div className="small muted">Solid green line: Confirmed, the name is in a document the company filed. Dashed line: Possible, named by a web page only. Click a box for its source.{map.run?.finishedAt ? ` Last made ${new Date(map.run.finishedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}: ${map.run.readable} of ${map.run.docs} filings could be read (scanned ones cannot).` : ""}</div>
+              {links.length ? <Diagram map={shown} onPick={setPick} picked={pick} /> : <Empty>{running ? "Reading the company's filings and searching the web. The map appears here by itself." : !map.run ? "No map yet. Press Make the map: it reads the company's order filings, agreements, call transcripts and newest annual report, then searches the web and government releases." : "No customer or supplier is named in the sources read."}</Empty>}
+              {pick && <div className="note small stack" style={{ gap: 4 }}><span><b>{pick.other}</b> is a {pick.side} · <Status s={pick.status} /></span>{pick.what && <span>{pick.what}</span>}{pick.quote && <span className="muted">“{pick.quote}”</span>}<span><a href={pick.url} target="_blank" rel="noreferrer">{pick.source}</a>{pick.otherId && <> · <a href={chartHref(pick.otherId)}>{isHidden("screens") ? "Open its stock page" : "Open its relative strength chart"}</a> · <a href={href(`supply/${pick.otherId}`)}>Open its own map</a></>}</span></div>}
+              <div className="small muted">Solid green line: Confirmed, the name is in a document the company filed. Dashed line: Possible, named only by a web page or in a memorandum. Not named: the filing describes the company but does not say who it is. Click a box for its source.{map.run?.finishedAt ? ` Last made ${new Date(map.run.finishedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}: ${map.run.readable} of ${map.run.docs} filings could be read (scanned ones cannot).` : ""}</div>
               {map.run?.status === "error" && <div className="note warn small">The last try did not finish: {map.run.note}</div>}
             </div>
             {links.length > 0 && <DataTable title="Every Link and Its Source" exportName={`supply_chain_${map.symbol}`} tableId="supply" rows={links} rowKey={(r) => `${r.side}${r.other}`} pageSize={40} columns={[
               { key: "other", label: "Company", value: (r) => r.other, render: (r) => (r.otherId && d.secById.get(r.otherId) ? <a href={href(`supply/${r.otherId}`)}>{r.other}</a> : r.other) }, { key: "side", label: "Role", value: (r) => (r.side === "customer" ? "Customer" : "Supplier") },
-              { key: "st", label: "Sure?", value: (r) => (r.status === "confirmed" ? "Confirmed" : "Possible"), render: (r) => <span className={`badge ${r.status === "confirmed" ? "g" : ""}`}>{r.status === "confirmed" ? "Confirmed" : "Possible"}</span> },
+              { key: "st", label: "Sure?", value: (r) => ST[r.status]?.[0], render: (r) => <Status s={r.status} /> }, { key: "grp", label: "Group", value: (r) => r.group || "" },
+              { key: "rs", label: "Chart", value: (r) => (r.otherId ? 1 : 0), render: (r) => (r.otherId && d.secById.get(r.otherId) ? <a href={chartHref(r.otherId)}>Open chart</a> : "—") },
               { key: "what", label: "What", w: 260, value: (r) => r.what || "", render: (r) => <span style={{ whiteSpace: "normal" }}>{r.what || "—"}</span> }, { key: "date", label: "Date", value: (r) => r.date || "" }, { key: "src", label: "Source", value: (r) => r.source, render: (r) => <a href={r.url} target="_blank" rel="noreferrer">{r.source}</a> }]} />}
           </>}
         </div>)}
