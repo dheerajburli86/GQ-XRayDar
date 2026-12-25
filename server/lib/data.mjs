@@ -125,6 +125,7 @@ export function createData(pool, log = console.log) {
     /** Daily bars for many instruments (split-adjusted). */
     async barsMany(ids, fromDate = "1990-01-01") {
       const out = new Map();
+      ids = ids.filter((x) => /^[0-9a-f-]{36}$/i.test(String(x))); // a house index (h:...) on a list has no price rows, and one such id used to fail the whole read
       if (!ids.length) return out;
       for (let i = 0; i < ids.length; i += 200) {
         const { rows } = await pool.query({

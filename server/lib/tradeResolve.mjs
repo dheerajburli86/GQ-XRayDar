@@ -25,7 +25,9 @@ export function tradeResolver(secs, { closeOf = null } = {}) {
     const tradable = hits.filter((x) => (x.assetClass || "Stock") !== "Index");
     if (tradable.length) hits = tradable;
     // one listing only, and its close is more than 5x away from the trade price: a different company with the same ticker
-    if (closeOf && price > 0 && hits.length === 1 && closeOf(hits[0].id) > 0 && Math.abs(Math.log(closeOf(hits[0].id) / price)) > Math.log(5)) return null;
+    // (not when the file names the exchange and the listing is on it: a share bought years ago can be 5x cheaper than today and is still that share)
+    const named = exchange && hits.length === 1 && ((/^(NSE|BSE)$/.test(exchange) && hits[0].country === "India") || (/^(NYSE|NASDAQ|AMEX|ARCA|NYSEARCA|BATS|CBOE|US)$/.test(exchange) && hits[0].country === "United States"));
+    if (closeOf && price > 0 && !named && hits.length === 1 && closeOf(hits[0].id) > 0 && Math.abs(Math.log(closeOf(hits[0].id) / price)) > Math.log(5)) return null;
     if (closeOf && price > 0 && hits.length > 1) {
       // listings whose last close is within 3x of the trade price; the closest one wins (prices move, currencies do not)
       const near = hits.map((x) => ({ x, c: closeOf(x.id) })).filter((o) => o.c > 0).map((o) => ({ ...o, d: Math.abs(Math.log(o.c / price)) })).filter((o) => o.d < Math.log(3)).sort((a, b) => a.d - b.d);
@@ -38,4 +40,18 @@ export function tradeResolver(secs, { closeOf = null } = {}) {
     if (!exchange) { const us = hits.filter((x) => x.country === "United States"); if (us.length && us.length < hits.length) hits = us; }
     return hits.length ? `s:${[...hits].sort(secRankCmp)[0].id}` : null;
   };
+}
+
+const sameTrade = (a, b) => a.date === b.date && a.type === b.type && a.ref === b.ref && Math.abs((+a.qty || 0) - (+b.qty || 0)) < 1e-6 && Math.abs((+a.price || 0) - (+b.price || 0)) <= Math.max(0.005, Math.abs(+b.price || 0) * 1e-4);
+/** What is not in the portfolio yet. An order filled in parts gives several rows with the same date, stock, quantity and price: they are separate
+ *  trades and all count (25 Dec 2026). The same trade seen in two files, or already booked, counts once: the most any one file shows, less what is held. */
+export function splitNew(clean, existing) {
+  const groups = [], fresh = [], dupes = [];
+  for (const t of clean) {
+    const { _i, _s, ...x } = t; let g = groups.find((y) => sameTrade(y.t, x));
+    if (!g) groups.push(g = { t: x, bySource: new Map(), have: existing.filter((e) => sameTrade(e, x)).length, taken: 0 });
+    g.bySource.set(_s || 0, (g.bySource.get(_s || 0) || 0) + 1);
+    if (g.taken + g.have < Math.max(...g.bySource.values())) { g.taken++; fresh.push(x); } else dupes.push(x);
+  }
+  return { fresh, dupes };
 }

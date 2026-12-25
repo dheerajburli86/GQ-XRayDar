@@ -18,6 +18,7 @@
 // anything is sent, so a crash or a second replica can never double-send.
 // A template rule's first evaluation is a silent seed: conditions that already
 // hold when the rule is created are recorded, not announced.
+import { istDate } from "../../engine/deriv/kiteLive.js";
 import { evaluateRule, describeRule, RULES } from "../../engine/rules.js";
 import { evaluateAlerts, newMatches, ruleSignature } from "../../engine/alerts.js";
 import { followedDeals } from "../../engine/deals.js";
@@ -154,6 +155,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
       if (u.settings?.alertsPaused || u.role === "viewer" || u.role === "disabled") continue;
       const rules = (Array.isArray(u.rules) ? u.rules : []).filter((r) => r.enabled !== false && DERIV_ALERT_RULES[r.rule]);
       const fired = [];
+      try {
       for (const r of rules) {
         const R = DERIV_ALERT_RULES[r.rule];
         const silent = !(await seeded(u.id, r.id));
@@ -175,7 +177,8 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           if (eventId && !silent) fired.push({ eventId, symbol: t.symbol, text: ev.text, value: ev.value, asOf: ev.session || ctx.dates[0], priority: r.priority || "normal", kind: "deriv" });
         }
       }
-      if (fired.length) { await deliver(u, fired); total += fired.length; }
+      } catch (e) { stats.errors.user = (stats.errors.user || 0) + 1; log(`[alerts] derivatives rules of ${u.id} stopped early: ${e.message}`); }
+      if (fired.length) { try { await deliver(u, fired); total += fired.length; } catch (e) { log(`[alerts] sending to ${u.id}: ${e.message}`); } }
     }
     stats.lastDeriv = { at: new Date().toISOString(), session: ctx.dates[0], fired: total };
     if (total) log(`[alerts] ${total} derivatives alert(s) delivered for session ${ctx.dates[0]}`);
@@ -194,7 +197,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
     if (!real.size) return out;
     if (events.result) { const { rows } = await pool.query(`select tas_results_since((now() at time zone 'Asia/Kolkata')::date - 2) x`).catch(() => ({ rows: [] })); out.results = (rows[0]?.x || []).filter((x) => real.has(x.id)).map((x) => ({ ...x, text: resultText(x) })); }
     if (events.deal) out.deals = (await recentDeals()).filter((x) => real.has(x.iid));
-    if (events.insider) out.insiders = (await pool.query(`select id, instrument_id::text iid, at::text, cat, side, mode, qty, value from tas_insider where instrument_id = any($1::uuid[]) and at > now() - interval '5 days' and mode ~* '^market (purchase|sale)$' and value >= 1000000`, [[...real]]).catch(() => ({ rows: [] }))).rows;
+    if (events.insider) out.insiders = (await pool.query(`select id, instrument_id::text iid, at::text, cat, side, mode, qty, value from tas_insider where instrument_id = any($1::uuid[]) and at > now() - interval '5 days' and mode ~* '^(market (purchase|sale)|(block|bulk) deal)$' and value >= 1000000`, [[...real]]).catch(() => ({ rows: [] }))).rows;
     if (events.pledge) out.pledges = (await pool.query(`select iid, seen, now_pct, was_pct from (select instrument_id::text iid, seen::text, pct_promoter now_pct, lag(pct_promoter) over (partition by instrument_id order by seen) was_pct from tas_pledge where instrument_id = any($1::uuid[])) q where seen::date > current_date - 5 and was_pct is not null and now_pct >= was_pct + 1`, [[...real]]).catch(() => ({ rows: [] }))).rows;
     return out;
   }
@@ -209,6 +212,8 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
       const rules = Array.isArray(u.rules) ? u.rules.filter((r) => r.enabled !== false) : [];
       const wls = u.watchlists || {};
       const fired = [];
+      // one person's broken rule or list item must not stop the people after them, and what was already recorded for this person is still sent
+      try {
       // ---- indicator rules (edge on the newest candle) ----
       const ind = rules.filter((r) => r.kind === "indicator" && RULES[r.rule]);
       const targets = new Map();
@@ -385,7 +390,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
         if (!keys.length) continue;
         const { rows: series } = await pool.query(`select symbol, dates, close from tas_extra_series where symbol = any($1)`, [keys]);
         for (const q of series) {
-          const move = weekMove(q, st.info.asOf > new Date().toISOString().slice(0, 10) ? st.info.asOf : new Date().toISOString().slice(0, 10));
+          const move = weekMove(q, st.info.asOf > istDate() ? st.info.asOf : istDate());
           if (!move || Math.abs(move.pct) < (+r.pct || 5)) continue;
           const text = materialText(NAMES[q.symbol] || q.symbol, move, touched(items, q.symbol));
           const eventId = await record(u.id, r.id, `raw:${q.symbol}`, `raw:${Math.floor(Date.parse(move.date) / 6048e5)}:${move.pct > 0 ? "up" : "down"}`, { kind: "raw", text, asOf: move.date });
@@ -433,7 +438,8 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           else for (const { eventId, m } of names) fired.push({ eventId, symbol: m.symbol, text: r.name || m.detail, asOf: m.asOf, priority: r.priority || "normal" });
         }
       }
-      if (fired.length) { await deliver(u, fired); total += fired.length; }
+      } catch (e) { stats.errors.user = (stats.errors.user || 0) + 1; log(`[alerts] rules of ${u.id} stopped early: ${e.message}`); }
+      if (fired.length) { try { await deliver(u, fired); total += fired.length; } catch (e) { log(`[alerts] sending to ${u.id}: ${e.message}`); } }
     }
     if (total) log(`[alerts] ${total} new alert(s) delivered`);
     let deriv = null;

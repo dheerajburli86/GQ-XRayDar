@@ -3,6 +3,8 @@
 // time-weighted and money-weighted returns, risk against a benchmark, allocation, income, realised gains by
 // financial year, rebalancing to targets, XRayDar signals for every holding, and broker CSV import.
 // All maths: engine/portfolio.js (tests/portfolio.test.mjs). Saved in the synced "portfolios" document.
+import { isInhouse } from "../lib/audience.js";
+import { EmptyFilm } from "../components/Film.jsx";
 import { holdingGeo } from "../../engine/reference/countryEtfs.js";
 import { fileToCsvText } from "../lib/readTable.js";
 import { makeCashTx, parseCashFlows, rejectedCsv, cashTemplateCsv, CASH_CURRENCIES, restateCash, cashTotals } from "../../engine/cashflows.js";
@@ -38,7 +40,7 @@ import { TrailingStops, TslCell, useTrailingStops } from "../components/Trailing
 import { marketOf } from "../../engine/intraday.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { makeFxAt, loadFxMap } from "../lib/pmsData.js";
-import { tradeResolver as sharedResolver } from "../../server/lib/tradeResolve.mjs";
+import { tradeResolver as sharedResolver, splitNew } from "../../server/lib/tradeResolve.mjs";
 import {
   TX_TYPES, TX_LABEL, cleanTxs, runLedger, holdings, valueHistory, xirr, flowsFromHistory, periodReturn, annualise, monthlyTable,
   riskStats, rollingReturns, historyNeeded, gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseTradesCsv,
@@ -127,18 +129,17 @@ export default function Portfolio() {
         {pf && <Select label="Show values in" value={pf.base || "INR"} options={BASES} onChange={changeBase} />}
         <input placeholder="New portfolio name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ width: 160 }} />
         <button className="btn sm primary" onClick={create} title="Add another portfolio: there is no limit on how many you keep">＋ New portfolio</button>
-        {!hasImb && <button className="btn sm" onClick={createImb} title="Creates the portfolio from the desk's two trade files (27 and 30 Nov 2026)">＋ {IMB_V7_NAME} (from the 2 trade files)</button>}
+        {!hasImb && isInhouse() && <button className="btn sm" onClick={createImb} title="Creates the portfolio from the desk's two trade files (27 and 30 Nov 2026)">＋ {IMB_V7_NAME} (from the 2 trade files)</button>}
         {pf && <ShareButton sourceKey="portfolios" item={pf.id} title={pf.name} />}
         {pf && <button className="btn sm" onClick={rename}>Rename</button>}
         {pf && (pf.txs || []).length > 0 && <button className="btn sm ghost" onClick={delAllTx} title="Delete every transaction of this portfolio in one go (asks twice)">Delete all transactions</button>}
         {pf && <button className="btn sm ghost" onClick={del} title="Delete this portfolio (asks twice)"><Ic n="trash" /> Delete portfolio</button>}
       </PageHead>
       {!pf ? (
-        <div className="card stack">
-          <b>Start a portfolio</b>
-          <div className="small">Give it a name above and press Create. Then add your trades one by one, or import a CSV: the Zerodha Console tradebook works as it is, and any file with date, symbol, buy / sell, quantity and price columns works too.</div>
-          <div className="small muted">Everything stays in your account. Sharing is off unless you choose who can see a portfolio.</div>
-        </div>
+        <div className="card"><EmptyFilm scene="portfolio" title="Start a portfolio">
+          <div className="small">Type a name above and press New portfolio. Then add your trades one by one, or import a file: the Zerodha Console tradebook works as it is, and so does any file with date, symbol, buy / sell, quantity and price columns.</div>
+          <div className="small muted">Everything stays in your account. Nobody sees a portfolio unless you share it.</div>
+        </EmptyFilm></div>
       ) : <PortfolioBody key={pf.id} pf={pf} put={put} tab={tab} setTab={setTab} changeBase={changeBase} pfs={pfs} setPfs={setPfs} />}
     </div>
   );
@@ -783,12 +784,15 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
   const parseAll = (files, text, dayFirst, date) => {
     const parts = [...files.map((f) => ({ text: f.text, date: f.date || date || null })), ...(text.trim() ? [{ text, date: date || null }] : [])];
     const rs = parts.map((x) => parseTradesCsv(x.text, resolve, { dayFirst, defaultDate: x.date }));
-    return { txs: rs.flatMap((r) => r.txs), missing: [...new Set(rs.flatMap((r) => r.missing))], skipped: rs.reduce((a, r) => a + r.skipped, 0), format: rs[0]?.format, errors: [...new Set(rs.flatMap((r) => r.errors || []))].slice(0, 5) };
+    return { txs: rs.flatMap((r, k) => r.txs.map((t) => ({ ...t, _s: k }))), missing: [...new Set(rs.flatMap((r) => r.missing))], skipped: rs.reduce((a, r) => a + r.skipped, 0), format: rs[0]?.format, errors: [...new Set(rs.flatMap((r) => r.errors || []))].slice(0, 5) };
   };
   const preview = () => setImp((x) => ({ ...x, preview: combine(parseAll(x.files, x.text, x.dayFirst, x.date), x.ai) }));
+  // trades of a file that are already booked are left out, so the same tradebook can be imported again (rows read by the server were checked there)
+  const toAdd = (txs) => { const mine = txs.filter((t) => t._s != null); return [...splitNew(mine, imp.replace ? [] : pf.txs || []).fresh, ...txs.filter((t) => t._s == null)]; };
+  const ready = imp.preview ? toAdd(imp.preview.txs) : [], held = imp.preview ? imp.preview.txs.length - ready.length : 0;
   const doImport = () => {
-    const add = imp.preview.txs.map((t) => ({ ...t, id: uid(), note: t.note || undefined }));
     const replace = !!imp.replace;
+    const add = ready.map((t) => ({ ...t, id: uid(), note: t.note || undefined }));
     if (replace && (pf.txs || []).length && !confirmTwice(`Replace all ${pf.txs.length} existing transactions of “${pf.name}” with the ${add.length} from the file?`)) return;
     // A portfolio whose trades are all in one currency is shown in that currency (owner 2026-12-03: a US fund showed INR)
     const all = replace ? add : [...(pf.txs || []), ...add];
@@ -863,9 +867,9 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
         {imp.reading && <div className="small">Reading the file… (PDFs and screenshots take a few seconds)</div>}
         <div className="row"><button className="btn sm" disabled={!imp.text.trim() && !imp.files.length && !imp.ai} onClick={preview}>Check the file</button>
           {imp.text.trim() && <button className="btn sm ghost" disabled={imp.reading} title="For a pasted email, contract note or any text that is not a table" onClick={() => readWithAi([], imp.text)}>Read pasted text with AI</button>}
-          {imp.preview && <span className="small">{imp.preview.format === "zerodha" ? "Zerodha tradebook. " : ""}{imp.preview.txs.length} transactions ready{imp.preview.missing.length ? `; not found: ${imp.preview.missing.slice(0, 12).join(", ")}${imp.preview.missing.length > 12 ? "…" : ""}` : ""}{imp.preview.skipped ? `; ${imp.preview.skipped} rows skipped` : ""}.</span>}
+          {imp.preview && <span className="small">{imp.preview.format === "zerodha" ? "Zerodha tradebook. " : ""}{ready.length} transactions ready{held ? `; ${held} already here, left out` : ""}{imp.preview.missing.length ? `; not found: ${imp.preview.missing.slice(0, 12).join(", ")}${imp.preview.missing.length > 12 ? "…" : ""}` : ""}{imp.preview.skipped ? `; ${imp.preview.skipped} rows skipped` : ""}.</span>}
           {imp.preview?.txs.length > 0 && (pf.txs || []).length > 0 && <label className="small"><input type="checkbox" checked={!!imp.replace} onChange={(e) => setImp((x) => ({ ...x, replace: e.target.checked }))} /> Replace the {pf.txs.length} existing transactions</label>}
-          {imp.preview?.txs.length > 0 && <button className="btn sm primary" onClick={doImport}>{imp.replace ? "Replace with" : "Add"} {imp.preview.txs.length} {imp.replace ? "" : `to “${pf.name}”`}</button>}
+          {ready.length > 0 && <button className="btn sm primary" onClick={doImport}>{imp.replace ? "Replace with" : "Add"} {ready.length} {imp.replace ? "" : `to “${pf.name}”`}</button>}
         </div>
         {imp.preview?.errors?.length > 0 && <div className="small muted">{imp.preview.errors.join(" · ")}</div>}
         <div className="small muted">Fills of one stock on one day and side are merged at their average price. Futures and options are left out (not equity holdings). PDFs, screenshots (you can also paste one into the box) and emails are read by AI: check the rows before adding. A screenshot of holdings with no dates uses the Trade date above.</div>

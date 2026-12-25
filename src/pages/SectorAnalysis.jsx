@@ -2,6 +2,7 @@
 // weights at the Dec 9 2026 meeting): every sector of India, the US or the world on one table: its cap-weighted return,
 // how many of its stocks are in an uptrend, its GLOCOM / LOCOM band (in-house members only) and its leaders.
 // India and US use the sectors the dashboard publishes for them; Global uses GICS, as every cross-market view does.
+import Film from "../components/Film.jsx";
 import { useMemo } from "react";
 import { useData } from "../data/store.jsx";
 import { navigate, href } from "../lib/router.js";
@@ -25,7 +26,7 @@ const HS = ["1W", "1M", "3M", "6M", "12M"];
 const SECTORAL_READY = false;
 
 export default function SectorAnalysis({ route }) {
-  if (!SECTORAL_READY) return <div className="stack"><div className="card coming-soon"><div className="cs-badge">Coming soon</div><h1>Sectoral</h1><p className="muted">Sector and industry performance for India, the US and the world, with returns weighted by market cap.</p></div></div>;
+  if (!SECTORAL_READY) return <div className="stack"><div className="card coming-soon"><Film scene="soon" /><div className="cs-badge">Coming soon</div><h1>Sectoral</h1><p className="muted">Sector and industry performance for India, the US and the world, with returns weighted by market cap.</p></div></div>;
   return <SectorAnalysisLive route={route} />;
 }
 

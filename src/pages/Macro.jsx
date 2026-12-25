@@ -2,6 +2,7 @@
 // Every number is a stored series: exchange indices (price_history), house indices, cross-asset funds (tas_xasset),
 // chart-only series such as US yields and the dollar index (tas_extra_series) and FX fixings (tas_fx). Nothing is
 // estimated here; a series the database does not hold is listed as missing, never filled.
+import Film from "../components/Film.jsx";
 import { IndiaMacro } from "../components/IndiaMacro.jsx";
 import { MacroCalendar } from "../components/MacroCalendar.jsx";
 import { useMemo, useState } from "react";
@@ -69,7 +70,7 @@ function MacroSoon({ m }) {
     <div className="stack">
       <MarketBar value={m} options={[{ value: "India", label: "India" }, { value: "Global", label: "Global" }]} onChange={(v) => navigate("macro", { m: v })} />
       <div className="card coming-soon">
-        <div className="cs-badge">Coming soon</div>
+        <Film scene="soon" /><div className="cs-badge">Coming soon</div>
         <h1>{m} Macro</h1>
         <p className="muted">{m === "India" ? "Interest rates, inflation, growth, the rupee, oil and gold, and how they move Indian shares." : "US and world interest rates, the dollar and other currencies, commodities, bonds and the main world indices."} This section is being prepared and will open here.</p>
       </div>

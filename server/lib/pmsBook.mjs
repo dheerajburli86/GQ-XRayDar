@@ -1,5 +1,6 @@
 // The figures of a portfolio that need its history (cash, drawdown, volatility, tracking error, days to sell), worked out on the server for the limit
 // alerts with the same engine functions the PMS page uses. One result a portfolio and data date is kept, so the alert tick stays light.
+import crypto from "node:crypto";
 import { runLedger, holdings, valueHistory, gridReturns } from "../../engine/portfolio.js";
 import { riskSuite, liquidityProfile } from "../../engine/pms.js";
 import { majorCurrency } from "../../engine/fx.js";
@@ -34,7 +35,7 @@ export function createPmsBook({ pool, data }) {
   }
   /** -> {cashWeight, drawdown, vol, te, illiquidDays} (null where it cannot be worked out), or null. */
   return async function figures(userId, pf, st) {
-    const key = `${userId}|${pf.id}`, stamp = `${st.info.asOf}|${pf.txs?.length || 0}|${pf.base}|${pf.benchmark}|${JSON.stringify(pf.txs || []).length}`, hit = kept.get(key);
+    const key = `${userId}|${pf.id}`, stamp = `${st.info.asOf}|${pf.txs?.length || 0}|${pf.base}|${pf.benchmark}|${crypto.createHash("md5").update(JSON.stringify(pf.txs || [])).digest("hex")}`, hit = kept.get(key);
     if (hit?.stamp === stamp) return hit.v;
     const v = await build(pf, st).catch(() => null);
     if (kept.size > 500) kept.delete(kept.keys().next().value);

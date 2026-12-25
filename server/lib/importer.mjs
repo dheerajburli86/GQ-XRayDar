@@ -14,7 +14,8 @@
 import { istDate } from "../../engine/deriv/kiteLive.js";
 import { parseTradesCsv, cleanTxs, parseDate } from "../../engine/portfolio.js";
 import { normaliseList, addToList, setMeta } from "../../engine/watchlist.js";
-import { tradeResolver } from "./tradeResolve.mjs";
+import { tradeResolver, splitNew } from "./tradeResolve.mjs";
+export { splitNew };
 import { parseWatchlistImport } from "./watchlistImport.mjs";
 import { findWatchlist } from "./userdata.mjs";
 
@@ -157,7 +158,6 @@ async function addFile(out, { name, type, buf }, fileDate) {
 }
 
 // ---------------------------------------------------------------- portfolios
-const sameTrade = (a, b) => a.date === b.date && a.type === b.type && a.ref === b.ref && Math.abs((+a.qty || 0) - (+b.qty || 0)) < 1e-6 && Math.abs((+a.price || 0) - (+b.price || 0)) <= Math.max(0.005, Math.abs(+b.price || 0) * 1e-4);
 
 /** Parse every source into transactions; the AI reads a source the CSV parser cannot. */
 export async function readTrades(sources, { resolve, ai, dayFirst = true, date = null }) {
@@ -174,7 +174,7 @@ export async function readTrades(sources, { resolve, ai, dayFirst = true, date =
       r = parseTradesCsv(csv, resolve, { ...opts, dayFirst: false });
       via = "ai";
     }
-    txs.push(...r.txs); r.missing.forEach((m) => missing.add(m)); skipped += r.skipped; skippedOther += r.skippedOther || 0;
+    txs.push(...r.txs.map((t) => ({ ...t, _s: used.length }))); r.missing.forEach((m) => missing.add(m)); skipped += r.skipped; skippedOther += r.skippedOther || 0;
     for (const e of r.errors || []) errors.push(`${s.label}: ${e}`);
     used.push({ source: s.label, via, trades: r.txs.length });
   }
@@ -195,8 +195,7 @@ export async function importPortfolio({ userId, body, userdata, secs, ai, labelO
   const target = findPf(Array.isArray(pfs0) ? pfs0 : []);
   if (!target && !name) throw Object.assign(new Error(`say which portfolio: ${(pfs0 || []).map((p) => p.name).join(", ") || "you have none yet (give a name to create one)"}`), { status: 400 });
   const existing = target?.txs || [];
-  const fresh = [], dupes = [];
-  for (const t of clean) { const { _i, ...x } = t; (existing.some((e) => sameTrade(e, x)) || fresh.some((e) => sameTrade(e, x)) ? dupes : fresh).push(x); }
+  const { fresh, dupes } = splitNew(clean, existing);
   const show = (t) => ({ date: t.date, type: t.type, ref: t.ref, symbol: labelOf(t.ref), qty: t.qty, price: t.price, fees: t.fees, amount: t.amount });
   const summary = {
     portfolio: target ? target.name : name, willCreate: !target, trades: fresh.map(show), duplicates: dupes.map(show), notFound: read.missing, skippedRows: read.skipped, skippedOptionsOrFx: read.skippedOther,
@@ -208,9 +207,9 @@ export async function importPortfolio({ userId, body, userdata, secs, ai, labelO
   let pfName = summary.portfolio;
   await userdata.updateDoc(userId, "portfolios", (cur) => {
     const list = Array.isArray(cur) ? cur : [];
-    const add = fresh.map((t) => ({ ...t, id: uid(), note: t.note || `imported ${today()}` }));
     const hit = findPf(list);
-    if (hit) { pfName = hit.name; return list.map((p) => (p === hit ? { ...p, txs: [...(p.txs || []).filter((e) => !add.some((x) => sameTrade(e, x))), ...add] } : p)); }
+    const add = splitNew(clean, hit?.txs || []).fresh.map((t) => ({ ...t, id: uid(), note: t.note || `imported ${today()}` })); // counted again on the copy being written
+    if (hit) { pfName = hit.name; return list.map((p) => (p === hit ? { ...p, txs: [...(p.txs || []), ...add] } : p)); }
     return [...list, { id: uid(), name, base: body.base || "INR", benchmark: null, targets: {}, txs: add, createdAt: new Date().toISOString() }];
   }, []);
   return { ...summary, portfolio: pfName, applied: true, note: `${fresh.length} trade${fresh.length === 1 ? "" : "s"} added to “${pfName}”.` };

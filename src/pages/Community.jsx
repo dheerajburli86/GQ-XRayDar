@@ -2,6 +2,7 @@
 // private group chats and direct messages. People can share charts, their own screens / watchlists / formulas
 // (as a copy), files (images, PDFs, spreadsheets, documents up to 10 MB) and links. New messages arrive by
 // polling (every 3 s while a conversation is open), so it works through any proxy.
+import Film from "../components/Film.jsx";
 import { FeatureList } from "../components/FeatureList.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, SERVER_ON, SERVER_URL } from "../lib/server.js";
@@ -784,7 +785,7 @@ export default function Community() {
               ))}
             </div>
           ) : roomId ? <Conversation key={roomId} roomId={roomId} threadId={threadId} me={me} onChanged={refresh} />
-            : <div className="wa-empty"><div style={{ fontSize: 46 }}><Ic n="chat" /></div><h2>{CHAT_ONLY ? "GQ Chat" : "GQ XRayDar chat"}</h2><div className="small">Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</div></div>}
+            : <div className="wa-empty"><Film scene="chat" /><h2>{CHAT_ONLY ? "GQ Chat" : "GQ XRayDar chat"}</h2><div className="small">Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</div></div>}
         </section>
       </div>}
       {tgOpen && <TelegramDirectDialog onClose={() => setTgOpen(false)} />}

@@ -1,3 +1,4 @@
+import { EmptyFilm } from "./components/Film.jsx";
 import HelpLayer from "./components/HelpLayer.jsx";
 import { FontSizer } from "./components/FontSizer.jsx";
 import { Fragment, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
@@ -609,11 +610,9 @@ function Shell() {
 /** An in-house page opened by an outside member (by link or bookmark). */
 function NotAvailable() {
   return (
-    <div className="card stack" style={{ maxWidth: 560 }}>
-      <h2 style={{ margin: 0 }}>This Page Is Not Available</h2>
+    <div className="card"><EmptyFilm scene="locked" title="This Page Is Not Available" action={<a className="btn primary" href={href("home")}>Go to Home</a>}>
       <div className="muted">This page is not part of your plan. Use the left menu, or return to the home page.</div>
-      <div><a className="btn primary" href={href("home")}>Go to Home</a></div>
-    </div>
+    </EmptyFilm></div>
   );
 }
 

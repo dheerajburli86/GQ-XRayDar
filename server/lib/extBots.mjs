@@ -188,7 +188,7 @@ export function createExtBots({ pool, community, fetchFn = fetch, log = console.
     for (const b of rows) {
       if (msg.author?.botId === b.id) continue; // never echo a bot's own message back to it
       const body = JSON.stringify({ type: "message", bot: { id: b.id, name: b.name }, message: { ...msg, room: { id: roomId, name: room?.name || "Direct message", kind: room?.kind } } });
-      fetchFn(b.webhook_url, { method: "POST", headers: { "content-type": "application/json", "x-gq-signature": signBody(b.webhook_secret, body), "x-gq-event": "message" }, body, signal: AbortSignal.timeout(6000) })
+      fetchFn(b.webhook_url, { method: "POST", redirect: "error", headers: { "content-type": "application/json", "x-gq-signature": signBody(b.webhook_secret, body), "x-gq-event": "message" }, body, signal: AbortSignal.timeout(6000) })
         .then((r) => q(`update tas_ext_bot set last_webhook_error = $2 where id = $1`, [b.id, r.ok ? null : `HTTP ${r.status}`]))
         .catch((e) => { q(`update tas_ext_bot set last_webhook_error = $2 where id = $1`, [b.id, String(e.message).slice(0, 200)]).catch(() => {}); log(`[bots] webhook ${b.name}: ${e.message}`); });
     }

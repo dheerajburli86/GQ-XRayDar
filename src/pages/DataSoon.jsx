@@ -1,4 +1,5 @@
 // Data section (owner, 2026-12-11): Mutual Funds and Macro Data, each for India / US / Global. Both coming soon.
+import Film from "../components/Film.jsx";
 import { href } from "../lib/router.js";
 
 const WHAT = {
@@ -13,7 +14,7 @@ export default function DataSoon({ route }) {
   return (
     <div className="stack">
       <div className="card coming-soon">
-        <div className="cs-badge">Coming soon</div>
+        <Film scene="soon" /><div className="cs-badge">Coming soon</div>
         <h1>{m ? `${m} ${title}` : title}</h1>
         <p className="muted">{text}</p>
         <div className="seg">{MARKETS.map((x) => <a key={x} className={`btn sm ${x === m ? "primary" : ""}`} href={href(route.page, { m: x })}>{x}</a>)}</div>
