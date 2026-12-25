@@ -77,3 +77,12 @@ test("the benchmark search finds total-return lines under INDIA, and looks every
   assert.deepEqual(searchInstruments(d, x, "total return", "India").map((r) => r.key), ["GQTRI:Nifty 50"]);
   assert.deepEqual(searchInstruments(d, x, "s&p 500 total", "India").map((r) => r.key), ["GQTRF:SPY"]);
 });
+
+test("fund houses that answer with a list: only this month's spreadsheets and ZIPs are taken", async () => {
+  const { pickedLinks, monthEnd } = await import("../engine/fundSources.js"), e = monthEnd(new Date("2026-12-25")), S = (n) => FUND_SOURCES.find((s) => s.amc === n);
+  assert.deepEqual(pickedLinks(S("UTI Mutual Fund"), { rows: [{ month: "November", year: "2026", url: "https://x.net/a/p_30.11.2026.zip?VersionId=1" }, { month: "October", year: "2026", url: "https://x.net/o.zip" }] }, e), ["https://x.net/a/p_30.11.2026.zip?VersionId=1"]);
+  assert.deepEqual(pickedLinks(S("Mirae Asset Mutual Fund"), { Data: [{ Title: "Portfolio Details as on 30th November 2026 for Mirae Asset Large Cap Fund", URL: "/docs/a_nov2026.xlsx" }, { Title: "Portfolio Details as on 31st October 2026 for Mirae Asset Large Cap Fund", URL: "/docs/a_oct2026.xlsx" }] }, e), ["https://www.miraeassetmf.co.in/docs/a_nov2026.xlsx"]);
+  assert.deepEqual(pickedLinks(S("Invesco Mutual Fund"), [{ Name: "A", OctUrl: "https://i.com/o.xlsx", NovUrl: "https://i.com/n.xlsx?sfvrsn=1" }, { Name: "B", NovUrl: "" }], e), ["https://i.com/n.xlsx?sfvrsn=1"]);
+  assert.match(S("Aditya Birla Sun Life Mutual Fund").names(e)[0], /\/2026\/30112026_abslmf_monthlydisclosure\.zip$/); assert.match(S("Motilal Oswal Mutual Fund").names(monthEnd(new Date("2027-01-10")))[0], /\/2027\/jan\/Scheme%20Portfolio%20Details%20December%202026\.xlsx$/);
+  const h = S("HSBC Mutual Fund"); assert.deepEqual(h.links('<a href="-/media/Files/portfolios/document-30112026/a-30-nov-2026">x</a><a href="-/media/Files/portfolios/document-31102026/a-31-oct-2026">y</a><a href="-/media/Files/portfolio-allocation-and-composition/document-30112026/b">z</a>', h.page, e), ["https://www.assetmanagement.hsbc.co.in/en/mutual-funds/investor-resources/-/media/Files/portfolios/document-30112026/a-30-nov-2026"]);
+});

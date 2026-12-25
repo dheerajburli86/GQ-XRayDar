@@ -27,7 +27,7 @@ test("a fund house's sheet gives the scheme, the date and the holdings, whatever
 test("only the month asked for is taken from a page, never a fortnightly list", () => {
   const html = `<a href="/x/NIMF-MONTHLY-PORTFOLIO-30-Nov-26.xls">a</a><a href="/x/NIMF-FORTNIGHTLY-PORTFOLIO-30-Nov-26.xls">b</a><a href="/x/NIMF-MONTHLY-PORTFOLIO-31-Oct-26.xls">c</a><a href="https://t.in/Monthly%20Portfolio%20as%20on%2030th%20November%202026.xlsx">d</a>`;
   assert.deepEqual(portfolioLinks(html, "https://n.in/p", /MONTHLY.?PORTFOLIO|Monthly%20Portfolio/i, "2026-11-30"), ["https://n.in/x/NIMF-MONTHLY-PORTFOLIO-30-Nov-26.xls", "https://t.in/Monthly%20Portfolio%20as%20on%2030th%20November%202026.xlsx"]);
-  assert.deepEqual([monthEnd(new Date("2026-12-25T00:00:00Z")).iso, monthEnd(new Date("2026-12-25T00:00:00Z")).month], ["2026-11-30", "November"]); assert.ok(FUND_SOURCES.every((s) => s.amc && (s.edge || (s.page && s.match))));
+  assert.deepEqual([monthEnd(new Date("2026-12-25T00:00:00Z")).iso, monthEnd(new Date("2026-12-25T00:00:00Z")).month], ["2026-11-30", "November"]); assert.ok(FUND_SOURCES.every((s) => s.amc && (s.edge || s.names || (s.list && s.pick) || (s.page && (s.match || s.links)))));
 });
 test("an old Excel file is read cell by cell", async () => {
   const b = fs.readFileSync(new URL("./fixtures/portfolio.xls", import.meta.url)); assert.ok(isXls(b)); const s = readXls(b); assert.equal(s[0].name, "FLEXI"); const p = readPortfolioSheet(s[0].rows);

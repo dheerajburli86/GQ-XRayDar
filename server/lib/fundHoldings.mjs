@@ -1,5 +1,5 @@
 // What India's mutual funds hold: each fund house's own month-end file, read once a month into tas_mf_holding. One file at a time, a pause between them.
-import { FUND_SOURCES, monthEnd, portfolioLinks } from "../../engine/fundSources.js";
+import { FUND_SOURCES, monthEnd, portfolioLinks, pickedLinks } from "../../engine/fundSources.js";
 import { readPortfolioSheet, schemeKey } from "../../engine/fundPortfolio.js";
 import { download, filesIn, sheetsOf } from "./indexWeights.mjs";
 export function createFundHoldings({ env = process.env, pool, log = console.log, fetchImpl = fetch, now = () => new Date(), wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
@@ -29,8 +29,12 @@ export function createFundHoldings({ env = process.env, pool, log = console.log,
         }
         let urls = [];
         try {
-          const html = (await download(s.page, { fetchImpl })).toString("utf8"); urls = portfolioLinks(html, s.page, s.match, end.iso, s.undated);
-          if (!urls.length) { const all = [...html.matchAll(/[^\s"'()<>\\]+\.(?:xlsx?|xlsb|zip|csv)/gi)].map((x) => x[0]); log(`[fund-holdings] ${s.amc}: no file for the month; page ${html.length} bytes, ${all.length} file links: ${[...all.slice(0, 4), ...all.slice(-2)].map((x) => x.slice(-140)).join(" | ")}`); }
+if (s.names) { for (const u of s.names(end)) { try { files += await readFile(u, s.amc, end, await download(u, { fetchImpl })); await mark(`page:${s.amc}:${end.iso}`, s.amc, end.iso, "page", "1 files"); urls = null; break; } catch (e) { if (!/HTTP 40[34]/.test(e.message)) throw e; } } if (urls) throw new Error("no file under the usual names"); continue; }
+          if (s.list) { for (const q of [s.list(end)].flat()) urls.push(...pickedLinks(s, JSON.parse((await download(q.url, { fetchImpl, body: q.body || null })).toString("utf8")), end)); urls = [...new Set(urls)]; if (!urls.length) log(`[fund-holdings] ${s.amc}: no file for the month in its list`); }
+          else {
+            const html = (await download(s.page, { fetchImpl })).toString("utf8"); urls = s.links ? s.links(html, s.page, end) : portfolioLinks(html, s.page, s.match, end.iso, s.undated);
+            if (!urls.length) { const all = [...html.matchAll(/[^\s"'()<>\\]+\.(?:xlsx?|xlsb|zip|csv)/gi)].map((x) => x[0]); log(`[fund-holdings] ${s.amc}: no file for the month; page ${html.length} bytes, ${all.length} file links: ${[...all.slice(0, 4), ...all.slice(-2)].map((x) => x.slice(-140)).join(" | ")}`); }
+          }
         } catch (e) { await mark(`page:${s.amc}:${end.iso}`, s.amc, end.iso, "page", e.message); log(`[fund-holdings] ${s.amc}: page ${e.message}`); continue; }
         await mark(`page:${s.amc}:${end.iso}`, s.amc, end.iso, "page", `${urls.length} files`);
         for (const u of urls.slice(0, 220)) { if (ok.has(u)) continue; try { files += await readFile(u, s.amc, end); } catch (e) { await mark(u, s.amc, end.iso, "error", e.message); log(`[fund-holdings] ${s.amc}: ${e.message}`); } await wait(1500); }
