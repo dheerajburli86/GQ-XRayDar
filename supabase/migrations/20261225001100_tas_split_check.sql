@@ -15,3 +15,16 @@ begin
   end loop; return n;
 end $f$;
 revoke all on function public.tas_split_scan(text, date, int, int) from public, anon, authenticated;
+-- Restates the bars before every confirmed split (price / factor, volume x factor), keeping the old bar first. A stock is done once: a bar already in the backup is not touched again.
+create or replace function public.tas_split_apply(p_uni text) returns table (stocks int, bars int) language plpgsql set search_path = public set statement_timeout = '170s' as $f$
+begin
+  return query
+  with s as (select instrument_id, d, split_factor f from tas_split_check where universe = p_uni and split_factor > 0 and note is distinct from 'done'),
+  h as (select p.*, (select exp(sum(ln(s.f))) from s where s.instrument_id = p.instrument_id and s.d > p.date) k from price_history p where p.instrument_id in (select instrument_id from s)),
+  b as (insert into tas_split_backup (instrument_id, date, row, factor) select instrument_id, date, jsonb_build_object('open', open, 'high', high, 'low', low, 'close', close, 'volume', volume, 'last_price', last_price), k from h where k is not null on conflict do nothing returning instrument_id, date, factor),
+  u as (update price_history p set open = round(p.open / b.factor, 6), high = round(p.high / b.factor, 6), low = round(p.low / b.factor, 6), close = round(p.close / b.factor, 6), last_price = round(p.last_price / b.factor, 6), volume = round(p.volume * b.factor)::bigint
+    from b where p.instrument_id = b.instrument_id and p.date = b.date returning p.instrument_id)
+  select count(distinct instrument_id)::int, count(*)::int from u;
+  update tas_split_check set note = 'done' where universe = p_uni and split_factor > 0;
+end $f$;
+revoke all on function public.tas_split_apply(text) from public, anon, authenticated;
