@@ -3,11 +3,21 @@
 import { isXls, readXls } from "../../engine/xls.js";
 import { weightTable, weightPdf, lastMonths, indexKey, fundIndex, weightsFromFund, bseInside, weightGap } from "../../engine/indexWeights.js";
 const BASE = "https://www.niftyindices.com/Indices_-_Market_Capitalisation_and_Weightage/";
+/** The same workbook without pictures, links and table frames: some files carry a picture the Excel reader cannot open. The cells are untouched. */
+async function plainXlsx(buf) {
+  const { default: JSZip } = await import("jszip"), z = await JSZip.loadAsync(buf);
+  for (const n of Object.keys(z.files)) {
+    if (/^xl\/(drawings|media|tables|charts|comments)|^xl\/worksheets\/_rels\//i.test(n)) z.remove(n);
+    else if (/^xl\/worksheets\/[^/]+\.xml$/i.test(n)) z.file(n, (await z.file(n).async("string")).replace(/<(drawing|legacyDrawing|legacyDrawingHF|picture)\b[^>]*\/>/g, "").replace(/<(hyperlinks|tableParts)\b[\s\S]*?<\/\1>/g, "").replace(/<(hyperlinks|tableParts)\b[^>]*\/>/g, ""));
+  }
+  return z.generateAsync({ type: "nodebuffer" });
+}
 export async function sheetsOf(name, buf) {
   if (/\.csv$/i.test(name)) return [{ name, rows: buf.toString("utf8").split(/\r?\n/).map((l) => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map((m) => m[1].replace(/^"|"$/g, "").replace(/""/g, '"').trim())) }];
   if (isXls(buf)) return readXls(buf);
   if (buf.subarray(0, 2).toString() !== "PK") return [];
-  const { default: X } = await import("exceljs"), wb = new X.Workbook(); await wb.xlsx.load(buf);
+  const { default: X } = await import("exceljs"); let wb = new X.Workbook();
+  try { await wb.xlsx.load(buf); } catch { wb = new X.Workbook(); await wb.xlsx.load(await plainXlsx(buf)); }
   return wb.worksheets.map((ws) => { const rows = []; ws.eachRow({ includeEmpty: true }, (r) => rows.push((r.values || []).slice(1).map((c) => (c && typeof c === "object" ? (c.result ?? c.text ?? (c.richText ? c.richText.map((t) => t.text).join("") : c instanceof Date ? c.toISOString().slice(0, 10) : null)) : c ?? null)))); return { name: ws.name, rows }; });
 }
 export async function download(url, { fetchImpl = fetch, maxBytes = 60e6, body = null, headers = {} } = {}) {

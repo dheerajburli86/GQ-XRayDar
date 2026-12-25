@@ -1,6 +1,6 @@
 // A mutual fund's month-end portfolio, read from the file the fund house publishes (SEBI's common layout: name, ISIN, industry or rating, quantity,
 // value, % of net assets). Only rows with an ISIN are kept; nothing is filled in. Pure.
-export const FUND_PORTFOLIO_VERSION = 1;
+export const FUND_PORTFOLIO_VERSION = 2;
 const ISIN = /^IN[A-Z0-9]{9}\d$/, txt = (c) => String(c ?? "").replace(/\s+/g, " ").trim();
 const num = (c) => { if (typeof c === "number") return c; const t = txt(c).replace(/[,%₹]/g, "").replace(/[$^#@*]+$/, ""); return /^-?\d*\.?\d+$/.test(t) ? +t : null; };
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };

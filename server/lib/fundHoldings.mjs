@@ -1,6 +1,6 @@
 // What India's mutual funds hold: each fund house's own month-end file, read once a month into tas_mf_holding. One file at a time, a pause between them.
 import { FUND_SOURCES, monthEnd, portfolioLinks, pickedLinks } from "../../engine/fundSources.js";
-import { readPortfolioSheet, schemeKey } from "../../engine/fundPortfolio.js";
+import { readPortfolioSheet, schemeKey, FUND_PORTFOLIO_VERSION as V } from "../../engine/fundPortfolio.js";
 import { download, filesIn, sheetsOf } from "./indexWeights.mjs";
 export function createFundHoldings({ env = process.env, pool, log = console.log, fetchImpl = fetch, now = () => new Date(), wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let busy = false; const ready = async () => (await pool.query("select to_regclass('public.tas_mf_holding') t")).rows[0].t != null;
@@ -10,18 +10,20 @@ export function createFundHoldings({ env = process.env, pool, log = console.log,
     for (const f of files) for (const s of await sheetsOf(f.name, f.buf).catch((e) => { odd.push(`${f.name}: ${e.message}`); return []; })) {
       const p = readPortfolioSheet(s.rows, { sheet: s.name }); if (!p?.scheme) { odd.push(`${s.name}: ${JSON.stringify(s.rows.slice(0, 6)).slice(0, 160)}`); continue; }
       if (p.date && p.date.slice(0, 7) !== end.iso.slice(0, 7)) { odd.push(`${s.name}: dated ${p.date}`); continue; } // another month's sheet is never filed under this one
+      if (p.total > 130) { odd.push(`${s.name}: adds up to ${p.total}%, more than one scheme on the sheet: ${JSON.stringify(s.rows.filter((r) => r.some((c) => /isin|scheme/i.test(String(c ?? "")))).slice(0, 4)).slice(0, 300)} | ${JSON.stringify(s.rows.slice(3, 9)).slice(0, 500)}`); continue; }
       const d = p.date || end.iso;
       await pool.query(`insert into tas_mf_holding (amc, scheme, d, isin, name, industry, weight, value_cr, instrument_id) select $1, $2, $3, x.isin, x.name, x.industry, x.weight, x."valueCr", i.id from json_to_recordset($4::json) x(isin text, name text, industry text, weight float8, "valueCr" float8) left join lateral (select id from instruments where isin = x.isin and universe = 'india_stocks' and is_active limit 1) i on true on conflict (amc, scheme, d, isin) do update set weight=excluded.weight, value_cr=excluded.value_cr, name=excluded.name, industry=excluded.industry, instrument_id=excluded.instrument_id`, [amc, p.scheme, d, JSON.stringify(p.rows)]); ns++; nr += p.rows.length;
     }
-    await mark(url, amc, end.iso, ns ? "ok" : "unread", odd.slice(0, 3).join(" | ") || null, ns, nr); log(`[fund-holdings] ${amc}: ${ns} schemes, ${nr} holdings${ns ? "" : ` (${odd[0] || "no table"})`}`); return ns;
+    await mark(url, amc, end.iso, ns ? "ok" : "unread", odd.length || !ns ? `v${V} ${odd.slice(0, 3).join(" | ")}` : null, ns, nr); log(`[fund-holdings] ${amc}: ${ns} schemes, ${nr} holdings${ns ? "" : ` (${String(odd[0] || "no table").slice(0, 900)})`}`); return ns;
   }
   async function tick() {
     if (busy || !(await ready())) return { skipped: true }; busy = true;
     try {
       const end = monthEnd(now()); let files = 0;
       for (const s of FUND_SOURCES) {
-        const { rows: had } = await pool.query("select url, status, note, at from tas_mf_file where amc = $1 and d = $2", [s.amc, end.iso]), ok = new Set(had.filter((x) => x.status === "ok" || Date.now() - new Date(x.at) < (x.status === "error" ? 600e3 : 20 * 3600e3)).map((x) => x.url));
-        if (had.some((x) => x.url.startsWith("page:") && ok.has(x.url) && x.note !== "0 files" && !had.some((y) => y.status === "error"))) continue;
+        const { rows: had } = await pool.query("select url, status, note, at, schemes, rows from tas_mf_file where amc = $1 and d = $2", [s.amc, end.iso]), again = (x) => !String(x.note || "").startsWith(`v${V} `) && (x.status === "unread" || (x.status === "ok" && x.rows > 1000 * (x.schemes || 1))), // the reader has learnt something since
+          ok = new Set(had.filter((x) => !again(x)).filter((x) => x.status === "ok" || Date.now() - new Date(x.at) < (x.status === "error" ? 600e3 : 20 * 3600e3)).map((x) => x.url));
+        if (had.some((x) => x.url.startsWith("page:") && ok.has(x.url) && x.note !== "0 files" && !had.some((y) => y.status === "error" || again(y)))) continue;
         if (s.edge) {
           const u = `edge:${s.edge}:${end.iso}.xlsx`, base = String(env.SUPABASE_URL || "").replace(/\/$/, ""), key = env.SUPABASE_ANON_KEY; if (ok.has(u) || !base || !key) continue;
           try { files += await readFile(u, s.amc, end, await download(`${base}/functions/v1/${s.edge}`, { fetchImpl, body: { year: end.y, month: end.month }, headers: { authorization: `Bearer ${key}`, apikey: key, "x-region": "us-east-1" } })); } catch (e) { await mark(u, s.amc, end.iso, "error", e.message); log(`[fund-holdings] ${s.amc}: ${e.message}`); }

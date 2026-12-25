@@ -86,3 +86,12 @@ test("fund houses that answer with a list: only this month's spreadsheets and ZI
   assert.match(S("Aditya Birla Sun Life Mutual Fund").names(e)[0], /\/2026\/30112026_abslmf_monthlydisclosure\.zip$/); assert.match(S("Motilal Oswal Mutual Fund").names(monthEnd(new Date("2027-01-10")))[0], /\/2027\/jan\/Scheme%20Portfolio%20Details%20December%202026\.xlsx$/);
   const h = S("HSBC Mutual Fund"); assert.deepEqual(h.links('<a href="-/media/Files/portfolios/document-30112026/a-30-nov-2026">x</a><a href="-/media/Files/portfolios/document-31102026/a-31-oct-2026">y</a><a href="-/media/Files/portfolio-allocation-and-composition/document-30112026/b">z</a>', h.page, e), ["https://www.assetmanagement.hsbc.co.in/en/mutual-funds/investor-resources/-/media/Files/portfolios/document-30112026/a-30-nov-2026"]);
 });
+
+test("a workbook whose picture cannot be opened still gives its cells", async () => {
+  const { default: X } = await import("exceljs"), { default: JSZip } = await import("jszip"), { sheetsOf } = await import("../server/lib/indexWeights.mjs");
+  const wb = new X.Workbook(), ws = wb.addWorksheet("A"); ws.addRow(["Name", "ISIN", "% to NAV"]); ws.addRow(["X", "INE000A01010", 5]);
+  ws.addImage(wb.addImage({ buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"), extension: "png" }), "D1:E2");
+  const z = await JSZip.loadAsync(await wb.xlsx.writeBuffer()); for (const n of Object.keys(z.files)) if (/^xl\/drawings\//.test(n)) z.remove(n);
+  const bad = await z.generateAsync({ type: "nodebuffer" }); await assert.rejects(() => new X.Workbook().xlsx.load(bad), /anchors/);
+  assert.deepEqual((await sheetsOf("a.xlsx", bad))[0].rows[1], ["X", "INE000A01010", 5]);
+});
