@@ -1,11 +1,13 @@
 """GQ XRayDar API: the one address the dashboard talks to.
 
 Browser -> this service -> ta-server (private network) and the market database (read only, key held here)."""
+import asyncio
 import json
 import logging
 import re
 import sys
 import time
+import traceback
 import uuid
 from contextlib import asynccontextmanager
 
@@ -13,7 +15,9 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse
 
 from . import data, proxy
@@ -42,20 +46,81 @@ def setup_logs() -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
+def where(e: BaseException) -> str:
+    """File, line and function of an error, never its text: the text can hold somebody's data."""
+    f = [x for x in traceback.extract_tb(e.__traceback__) if "/app/" in x.filename] or traceback.extract_tb(e.__traceback__)
+    return f"{f[-1].filename.rsplit('/', 1)[-1]}:{f[-1].lineno} {f[-1].name}" if f else ""
+
+
+def shape(path: str) -> str:
+    return IDS.sub("/:x", path)[:160]
+
+
+class Guard:
+    """Outermost of our own code: address limit, security headers, one log line, and no inside of an error to the caller.
+    Plain ASGI, not @app.middleware: that one puts a queue in front of every streamed answer and loses the browser's leaving."""
+
+    def __init__(self, app, by_ip: RateLimiter, ip_of):
+        self.app, self.by_ip, self.ip_of = app, by_ip, ip_of
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        rid, t0, path, status = uuid.uuid4().hex[:12], time.monotonic(), scope["path"], 0
+
+        async def out(message) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+                h = MutableHeaders(scope=message)
+                for k, v in SECURITY.items():
+                    h[k] = v
+                h.setdefault("cache-control", "no-store")
+                h.setdefault("content-security-policy", "default-src 'none'; frame-ancestors 'none'")
+                h["x-request-id"] = rid
+            await send(message)
+
+        try:
+            if path != "/livez" and scope["method"] != "OPTIONS" and not self.by_ip.allow(self.ip_of(Request(scope))):
+                await JSONResponse({"error": "too many requests; slow down", "message": "too many requests; slow down"}, 429, headers={"retry-after": "30"})(scope, receive, out)
+            else:
+                await self.app(scope, receive, out)
+        except ClientDisconnect:
+            status = 499  # the person closed the page
+        except Exception as e:  # the caller gets a number to quote, never the inside of the error
+            log.info(json.dumps({"id": rid, "error": type(e).__name__, "at": where(e), "path": shape(path)}))
+            if status:
+                raise  # half of the answer is out: break the connection, so that the browser does not take it for whole
+            await JSONResponse({"error": "internal error", "message": "internal error", "id": rid}, 500)(scope, receive, out)
+        finally:
+            if path not in ("/livez", "/health"):
+                # no address, name, email, login or search words: only what is needed to see that it works
+                log.info(json.dumps({"id": rid, "m": scope["method"], "path": shape(path), "s": status, "ms": round((time.monotonic() - t0) * 1000)}))
+
+
+def http_client(total: float, connections: int) -> httpx.AsyncClient:
+    # retries: only when the connection itself could not be made, so nothing is ever sent twice
+    return httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(retries=2, limits=httpx.Limits(max_connections=connections, max_keepalive_connections=40)),
+                             timeout=httpx.Timeout(total, connect=10, pool=10), follow_redirects=False, trust_env=False)
+
+
 def create_app(settings: Settings | None = None, client: httpx.AsyncClient | None = None) -> FastAPI:
     s = settings or get_settings()
     setup_logs()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        c = client or httpx.AsyncClient(limits=httpx.Limits(max_connections=300, max_keepalive_connections=60), follow_redirects=False)
-        app.state.client = c
-        app.state.sessions = Sessions(c, s.upstream_url, s.session_ttl)
+        # separate pools: a slow database cannot use up the connections of chat and login, nor the other way round
+        up, db = client or http_client(310, 300), client or http_client(60, 100)
+        app.state.up, app.state.db = up, db
+        app.state.sessions = Sessions(up, s.upstream_url, s.session_ttl, s.bad_login_per_min)
+        app.state.cleaned = data.Cleaned(s.clean_cache)
         yield
         if client is None:
-            await c.aclose()
+            await up.aclose()
+            await db.aclose()
 
-    app = FastAPI(title="GQ XRayDar API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="GQ XRayDar API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan, redirect_slashes=False)
     by_ip, by_user, logins = RateLimiter(s.ip_per_min), RateLimiter(s.user_per_min), RateLimiter(s.login_per_min)
 
     def ip_of(request: Request) -> str:
@@ -71,28 +136,7 @@ def create_app(settings: Settings | None = None, client: httpx.AsyncClient | Non
         limit(by_user, m.id)
         return m
 
-    @app.middleware("http")
-    async def guard(request: Request, call_next):
-        rid, t0 = uuid.uuid4().hex[:12], time.monotonic()
-        path = request.url.path
-        try:
-            if path != "/livez" and request.method != "OPTIONS" and not by_ip.allow(ip_of(request)):
-                res = JSONResponse({"error": "too many requests; slow down"}, 429, headers={"retry-after": "30"})
-            else:
-                res = await call_next(request)
-        except Exception as e:  # noqa: BLE001  the caller gets a number to quote, never the inside of the error
-            log.info(json.dumps({"id": rid, "error": type(e).__name__, "path": IDS.sub("/:x", path)}))
-            res = JSONResponse({"error": "internal error", "id": rid}, 500)
-        for k, v in SECURITY.items():
-            res.headers[k] = v
-        res.headers.setdefault("cache-control", "no-store")
-        res.headers.setdefault("content-security-policy", "default-src 'none'; frame-ancestors 'none'")
-        res.headers["x-request-id"] = rid
-        if path not in ("/livez", "/health"):
-            # no address, name, email, login or search words: only what is needed to see that it works
-            log.info(json.dumps({"id": rid, "m": request.method, "path": IDS.sub("/:x", path), "s": res.status_code, "ms": round((time.monotonic() - t0) * 1000)}))
-        return res
-
+    app.add_middleware(Guard, by_ip=by_ip, ip_of=ip_of)
     # added last, so it is outermost: errors made above carry the CORS headers too
     app.add_middleware(CORSMiddleware, allow_origins=s.origins, allow_credentials=False, allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
                        allow_headers=["authorization", "content-type", "accept", "prefer", "range", "range-unit", "accept-profile", "content-profile", "x-client-info", "apikey", "x-retry-count"],
@@ -112,25 +156,31 @@ def create_app(settings: Settings | None = None, client: httpx.AsyncClient | Non
 
     @app.get("/health")
     async def health(request: Request):
-        try:
-            r = await request.app.state.client.get(f"{s.upstream_url}/livez", timeout=8)
-            ok = r.status_code == 200
-        except httpx.HTTPError:
-            ok = False
-        return JSONResponse({"ok": ok}, 200 if ok else 503)
+        async def works(client: httpx.AsyncClient, url: str, **kw) -> bool:
+            try:
+                return (await client.get(url, timeout=8, **kw)).status_code in (200, 206)
+            except httpx.HTTPError:
+                return False
+
+        st, k = request.app.state, s.data_key.get_secret_value()
+        features_ok, data_ok = await asyncio.gather(works(st.up, f"{s.upstream_url}/livez"),
+                                                    works(st.db, f"{s.data_url}/rest/v1/tas_calc_run?select=run_id&limit=1", headers={"apikey": k, "authorization": f"Bearer {k}"}))
+        ok = features_ok and data_ok
+        return JSONResponse({"ok": ok, "features": features_ok, "data": data_ok}, 200 if ok else 503)
 
     @app.api_route("/data/rest/v1/{path:path}", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
     async def market_data(request: Request, path: str):
         m = await signed_in(request)
-        return await data.read(request, request.app.state.client, s.data_url, s.data_key.get_secret_value(), path, m)
+        return await data.read(request, request.app.state.db, s.data_url, s.data_key.get_secret_value(), path, m, request.app.state.cleaned)
 
     @app.api_route("/api/{path:path}", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
     async def features(request: Request, path: str):
         full = f"/api/{path}"
         if proxy.LOGIN_ROUTES.match(full):
             limit(logins, ip_of(request))
-        if not proxy.is_public(request.method, full):
+        # by the address as sent, which is what ta-server will read
+        if not proxy.is_public(request.method, request.scope["raw_path"].decode("ascii", "replace")):
             await signed_in(request)
-        return await proxy.forward(request, request.app.state.client, s.upstream_url, ip_of(request), s.max_body)
+        return await proxy.forward(request, request.app.state.up, s.upstream_url, ip_of(request), s.max_body)
 
     return app

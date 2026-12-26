@@ -108,7 +108,7 @@ export function createSupabaseApi() {
     return p;
   };
   // transient network failures (a dropped connection, a 5xx from the edge) are retried twice
-  const RETRY = /fetch|network|timeout|timed out|502|503|504|ECONN|terminated/i;
+  const RETRY = /fetch|network|timeout|timed out|502|503|504|ECONN|terminated|try again/i;
   async function withRetry(fn) {
     for (let i = 0; ; i++) {
       try { return await fn(); }

@@ -58,6 +58,8 @@ export function createAuth(cfg, pool, fetchImpl = fetch) {
     let r;
     try { r = await fetchImpl(`${cfg.authUrl}/auth/v1/user`, { headers: { apikey: cfg.authAnonKey, authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) }); }
     catch { throw new HttpError(503, "could not verify the login right now; try again in a moment"); }
+    // a sign-in service that is busy or down says nothing about the login: do not tell the person that it has ended
+    if (r.status === 429 || r.status >= 500) throw new HttpError(503, "could not verify the login right now; try again in a moment");
     if (!r.ok) throw new HttpError(401, "session expired; sign in again");
     const u = await r.json();
     if (!allowed(u.email)) throw new HttpError(403, `${u.email} is not allowed to use this app`);

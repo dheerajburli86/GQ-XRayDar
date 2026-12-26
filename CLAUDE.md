@@ -1302,3 +1302,4 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - A new `/api` route that must work without a login goes on `PUBLIC` in `backend/app/proxy.py`, with its reason.
 - Addresses shown to people for their own programs (`/v1`, `/mcp`, bots) use `PUBLIC_API_URL` (ta-server), never `SERVER_URL`.
 - **New tables and functions are closed to the page by default** (26 Dec 2026, heatmap repo `20261226_lock_public_access.sql`: the public key could write to the price tables). In the migration of a new page table write `grant select on public.<table> to anon, authenticated;` (a function: `grant execute`), and add it to `TABLES` / `FUNCTIONS`.
+- Checked end to end on 26 Dec 2026 (every menu page through it, in-house and outside; ta-server stopped; load): keep answers packed, keep the login grace, and give a new table that carries GLOCOM a line in `MAY_CARRY_GLOCOM`.
