@@ -1308,3 +1308,5 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 
 - LOCOM rates every industry of the file (API, CDMO ...) on all its stocks; its index (`C:India|A:<industry>`, `W:<sector>|I:<industry>`) and Weight Watcher used only stocks above USD 250M, so 38 of them started years later, rested on one stock or stood still. While fewer than `eligibility.wbIndustryMinStocks` (3) pass, that industry alone uses every listed stock of the file with a cap (`low` in indexEngine.js, `membership.small` for Weight Watcher). Sector, country and wider indices, and stored memberships, keep the 250M rule. Methodology 1.7.0.
 - The file's sectors and industries are house index rows too (`h:CW|LCL|C:India|A:API`, rupees, read against the India index): Indices > GQ indices > India industries. The LOCOM page links each group to its index and Weight Watcher.
+
+- **Kite's demerger gap** (26 Dec 2026): Kite adjusted some 2015-17 demergers / rights only before 1 Jan 2015. CG Power, Mastek and TCI are repaired in `tas_price_repair` (814 bars). Same pattern seen, not repaired: PTL, VSSL, ASHIMASYN, MOHITIND (small).
