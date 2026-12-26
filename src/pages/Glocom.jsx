@@ -5,7 +5,7 @@ import { api, downloadFromServer, SERVER_ON } from "../lib/server.js";
 import { TvChart } from "../components/TvChart.jsx";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
-import { navigate } from "../lib/router.js";
+import { navigate, href } from "../lib/router.js";
 import { PageHead, Select, Seg, Loading, Empty, Pct, StockLink } from "../components/ui.jsx";
 import { fieldColumn, watchColumn } from "../components/pickers.jsx";
 import { DataTable } from "../components/DataTable.jsx";
@@ -178,7 +178,10 @@ function GroupDetail({ hist, name, market, level, rows, onClose }) {
         </div>
       )}
       <div className="card">
-        <div className="row between"><h3>{name}</h3><button className="btn sm" onClick={onClose}>Close</button></div>
+        <div className="row between"><h3>{name}</h3><span className="row" style={{ gap: 6 }}>
+          {market === "C:India GQ" && <a className="btn sm" href={href("idx", { t: "gq", k: level === "industry" ? "ind" : "sec", id: `h:CW|LCL|C:India|${level === "industry" ? "A" : "W"}:${name}` })}>Index</a>}
+          {market === "C:India GQ" && <a className="btn sm" href={href("ww", { view: level === "industry" ? "WAI#stock" : "WBS#stock", parent: `C:India|${level === "industry" ? "A" : "W"}:${name}` })}>Weight Watcher</a>}
+          <button className="btn sm" onClick={onClose}>Close</button></span></div>
         <div className="small muted" style={{ marginBottom: 6 }}>Every change of rank or band, newest first.</div>
         {!tl.length ? <div className="small muted">No change in the stored window.</div> : (
           <div style={{ maxHeight: 240, overflow: "auto" }}>

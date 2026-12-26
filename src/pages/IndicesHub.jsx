@@ -89,19 +89,22 @@ function ExchangeIndices({ d, q }) {
   );
 }
 
+const KINDS = [["all", "All", () => true], ["mkt", "Markets", (k) => !/\|[SWA]:/.test(k)], ["sec", "Sectors", (k) => /\|[SW]:/.test(k)], ["ind", "India industries", (k) => /\|A:/.test(k)]];
 function GqIndices({ d, q }) {
   const [txt, setTxt] = useState("");
-  const rows = useMemo(() => d.rows.filter((r) => r.sec.universe === "house_indices" && (!txt || `${r.sec.name} ${r.sec.symbol}`.toLowerCase().includes(txt.toLowerCase()))), [d.rows, txt]);
+  const kind = KINDS.find(([k]) => k === q.k) || KINDS[0];
+  const rows = useMemo(() => d.rows.filter((r) => r.sec.universe === "house_indices" && kind[2](String(r.id)) && (!txt || `${r.sec.name} ${r.sec.symbol}`.toLowerCase().includes(txt.toLowerCase()))), [d.rows, txt, kind]);
   const keyOf = (r) => String(r.id).replace(/^h:/, "");
   const sel = rows.find((r) => r.id === q.id) || rows.find((r) => keyOf(r) === "CW|USD|G") || rows[0];
   const info = (r) => { try { return `${indexDescription(keyOf(r))} Code ${indexCode(keyOf(r))}.`; } catch { return "GQ house index."; } };
   return (
     <>
-      <div className="row"><input className="input" placeholder="Filter: India, Financials, EW, Large ..." value={txt} onChange={(e) => setTxt(e.target.value)} style={{ width: 280 }} /><span className="small muted">{rows.length} GQ indices with stored analysis · every level, sector and size: <a href={href("indices")}>CW / EW hierarchy</a></span></div>
+      <div className="row wrap"><Seg value={kind[0]} options={KINDS.map(([value, label]) => ({ value, label }))} onChange={(v) => navigate("idx", { t: "gq", k: v })} />
+        <input className="input" placeholder="Filter: API, CDMO, India, Financials ..." value={txt} onChange={(e) => setTxt(e.target.value)} style={{ width: 280 }} /><span className="small muted">{rows.length} GQ indices with stored analysis · every level, sector and size: <a href={href("indices")}>CW / EW hierarchy</a></span></div>
       {sel && <ChartCard title={sel.sec.name} loadKey={sel.id} info={info(sel)} links={isHidden("indices") ? null : <a className="btn sm" href={href("indices", { key: keyOf(sel) })} title="Members and their CW / EW weights">Weights & members</a>}
         load={async () => { const s = await d.api.indexSeries(keyOf(sel)); return s ? { time: s.dates, close: s.level } : null; }} />}
       <div className="card">
-        <DataTable rows={rows} exportName="GQ indices" selectedId={sel?.id} onRowClick={(r) => navigate("idx", { t: "gq", id: r.id })} pageSize={100} columns={[
+        <DataTable rows={rows} exportName="GQ indices" selectedId={sel?.id} onRowClick={(r) => navigate("idx", { t: "gq", k: kind[0], id: r.id })} pageSize={100} columns={[
           { key: "n", label: "Index", value: (r) => r.sec.name, render: (r) => <span className="row" style={{ gap: 4 }}><b>{r.sec.name}</b><Info text={info(r)} /></span> },
           { key: "c", label: "Code", value: (r) => { try { return indexCode(keyOf(r)); } catch { return r.sec.symbol; } } },
           { key: "l", label: "Level", num: true, value: (r) => r.flat.close, render: (r) => fmtNum(r.flat.close, 0) },

@@ -4,10 +4,12 @@
 // with their hash, on every calculation run so a series can always be traced
 // back to the rules that produced it.
 
+// 1.7.0 (2026-12-26): an industry of that file with fewer than 3 stocks above the size minimum uses all its listed stocks with a cap, so its index
+//   and Weight Watcher reach back as far as its LOCOM rating; the file's sectors and industries are analysed as index rows too.
 // 1.6.0 (2026-12-22): the same file's industries with sectors ignored (C:India|A:<industry>), for indices and Weight Watcher.
 // 1.5.0 (2026-12-21): GQ Class indices for India from the owner's classification file (C:India|W:<sector>[|I:<industry>]).
 export const METHODOLOGY = Object.freeze({
-  version: "1.6.0",
+  version: "1.7.0",
 
   // History window the index engine builds from. [C]
   startDate: "2010-01-01", // owner (Nov 2026): Weight Watcher and indices from 2010 (was 2015)
@@ -38,6 +40,7 @@ export const METHODOLOGY = Object.freeze({
     // Minimum market cap at each rebalance: a flat USD 250M for every global stock (owner / Alok Sir, 2026-11-26,
     // replacing 1B developed / 200M emerging). Not applied to countries without a reliable cap (India: equal-weight).
     minCapUsd: { developed: 2.5e8, emerging: 2.5e8 },
+    wbIndustryMinStocks: 3, // industries of the owner's India file only: below this many stocks above minCapUsd, every listed stock with a cap is used
     maxCapMultiple: 100,  // nor more than 100x the stock's own cap at its last bar
   },
 

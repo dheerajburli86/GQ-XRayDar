@@ -187,6 +187,8 @@ export class IndexBuilder {
 
       // ---- eligibility + cap segments at the rebalance close (point in time) ----
       const elig = [];
+      // stocks of the owner's India file that pass everything except size: used only by an industry that would otherwise be nearly empty (below)
+      const low = [];
       for (const s of stocks) {
         if (s.first > start - m.eligibility.minListingDays) { if (s.last >= start && s.first <= start) this.stats.excluded.notListed++; continue; }
         if (s.last < start) continue;
@@ -203,8 +205,12 @@ export class IndexBuilder {
         // an estimate above the largest company there has ever been, or more than maxCapMultiple
         // times the stock's own cap at its last bar, is a share-count change, not a market cap
         const minCap = cls === "Emerging Markets" ? m.eligibility.minCapUsd?.emerging : m.eligibility.minCapUsd?.developed;
-        if (minCap > 0 && capU < minCap) { this.stats.excluded.belowMinCap++; continue; }
         const capLastU = s.shares * s.close[s.last] * s.fxOwn[s.last];
+        if (minCap > 0 && capU < minCap) {
+          this.stats.excluded.belowMinCap++;
+          if (s.sec.wbPlacements?.length && !(capLastU > 0 && capU > m.eligibility.maxCapMultiple * capLastU)) low.push({ s, capU });
+          continue;
+        }
         if (capU > m.eligibility.maxCapUsd || (capLastU > 0 && capU > m.eligibility.maxCapMultiple * capLastU)) {
           this.stats.excluded.capImplausible++;
           (this.capImplausible ||= []).push({ id: s.sec.id, date: dates[start], capUsd: Math.round(capU) });
@@ -222,7 +228,7 @@ export class IndexBuilder {
         const f = total > 0 ? cum / total : 1;
         cum += e.capU;
         const seg = f < bp.large ? "Large" : f < bp.mid ? "Mid" : f < bp.small ? "Small" : null;
-        if (!seg) { this.stats.excluded.micro++; continue; }
+        if (!seg) { this.stats.excluded.micro++; if (e.s.sec.wbPlacements?.length) low.push(e); continue; }
         e.seg = seg;
         members.push(e);
       }
@@ -278,6 +284,30 @@ export class IndexBuilder {
           if (iN) put(`${cS}|A:${flatName(ind)}`); // sectors ignored: the set `done` keeps a stock listed under two sectors counted once
         }
       }
+      // LOCOM rates an industry of the file on ALL its stocks, but only a few may pass the size minimum: the index then rested on one stock, started
+      // years after the LOCOM history, or stood still. While fewer than wbIndustryMinStocks pass, that industry (and only it) uses every listed
+      // stock of the file with a market cap; sector, country and wider indices keep the minimum.
+      const small = new Map(); // id -> { s, keys } the below-minimum stocks actually used, for Weight Watcher
+      if (low.length) {
+        const byScope = new Map();
+        for (const e of low) for (const [sc, ind] of e.s.sec.wbPlacements) {
+          const sN = wbName(sc), iN = wbName(ind);
+          if (!sN || !iN) continue;
+          for (const sk of [`${cS}|W:${sN}|I:${iN}`, `${cS}|A:${flatName(ind)}`]) { if (!byScope.has(sk)) byScope.set(sk, new Set()); byScope.get(sk).add(e.s); }
+        }
+        for (const [sk, set] of byScope) {
+          let c = wbCells.get(sk);
+          if ((c?.mem.length || 0) >= (m.eligibility.wbIndustryMinStocks ?? 0)) continue;
+          if (!c) { c = { sector: null, seg: null, mem: [], GL: 1, GU: 1, loc: [loc(sk)], hi: [] }; wbCells.set(sk, c); }
+          for (const s of set) {
+            c.mem.push({ s, VL: 1, VU: 1 });
+            if (!small.has(s.sec.id)) small.set(s.sec.id, { s, keys: [] });
+            small.get(s.sec.id).keys.push(sk);
+          }
+        }
+      }
+      const smallAt = (t) => [...small.values()].filter(({ s }) => s.last >= t && s.close[t] > 0).map(({ s, keys }) => ({ id: s.sec.id, keys, capUsd: s.shares * s.close[t] * s.fxOwn[t] }));
+      if (small.size && !capless) this.memberships[this.memberships.length - 1].small = smallAt(start);
       const allCells = [...cells.values(), ...wbCells.values()];
       for (const c of allCells) {
         c.n0 = c.mem.length;
@@ -351,7 +381,7 @@ export class IndexBuilder {
           if (x.s.last < end || !(x.s.close[end] > 0)) continue;
           latestMembers.push({ id: x.s.sec.id, sector: c.sector, ig: x.s.sec.industryGroup, gs: x.s.sec.gicsSector || c.sector, gig: x.s.sec.gicsIndustryGroup || x.s.sec.industryGroup, second: !!x.s.sec.homeListingId, seg: c.seg, capUsd: x.s.shares * x.s.close[end] * x.s.fxOwn[end] });
         }
-        this.memberships.push({ country, date: dates[end], idx: end, latest: true, members: latestMembers });
+        this.memberships.push({ country, date: dates[end], idx: end, latest: true, members: latestMembers, ...(small.size ? { small: smallAt(end) } : {}) });
       }
     }
 

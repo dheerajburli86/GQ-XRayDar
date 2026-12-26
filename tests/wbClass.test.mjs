@@ -122,3 +122,31 @@ test("LOCOM groups from the owner's file: once per industry and sector, others l
   assert.equal(ind.groups.API.w[0], 0.1);
   assert.deepEqual(Object.keys(sec.groups).sort(), ["Chemicals", "Healthcare"]);
 });
+
+test("an industry with fewer than 3 stocks above the size minimum uses all its listed stocks; nothing wider changes", () => {
+  const { dates, mk } = universe();
+  const API = ["Healthcare", "API"], BIG = ["Healthcare", "Pharma"];
+  const up = [10, 10, 11, 12, 12, 13, 13, 14], flat = [8, 8, 8, 8, 8, 8, 8, 8];
+  const stocks = [mk("big", up, 1000, [API]), mk("s1", flat, 50, [API]), mk("s2", flat, 40, [API]), mk("p1", up, 900, [BIG]), mk("p2", up, 900, [BIG]), mk("p3", up, 900, [BIG]), mk("p4", flat, 30, [BIG]), mk("x", flat, 20, null)];
+  const fx = buildFxTable(dates, { EUR: { dates, usd: dates.map(() => 1) } });
+  const run = (min3) => {
+    const m = { ...METHODOLOGY, eligibility: { ...METHODOLOGY.eligibility, minListingDays: 0, minCapUsd: { developed: 200, emerging: 200 }, wbIndustryMinStocks: min3 }, capBreakpoints: { large: 0.7, mid: 0.85, small: 1.01 } };
+    const b = new IndexBuilder({ dates, rebalanceIdx: [1, 5], fx, methodology: m });
+    b.addCountry("India", "EUR", stocks, "Asia", "Emerging Markets");
+    return b;
+  };
+  const old = run(0), b = run(3), n = (x, k) => x.series.get(k)?.n[6];
+  assert.equal(n(old, "EW|LCL|C:India|A:API"), 1); assert.equal(n(b, "EW|LCL|C:India|A:API"), 3);
+  assert.equal(n(b, "EW|LCL|C:India|W:Healthcare|I:API"), 3);
+  assert.equal(n(b, "EW|LCL|C:India|A:Pharma"), 3, "enough large ones: the small one stays out");
+  for (const k of ["CW|LCL|C:India", "CW|LCL|C:India|W:Healthcare", "CW|LCL|C:India|S:Others"]) assert.deepEqual([...b.series.get(k).values], [...old.series.get(k).values], k);
+  assert.ok(b.memberships.every((x) => x.members.every((y) => ["big", "p1", "p2", "p3"].includes(y.id))), "stored members keep the minimum");
+  const geo = { India: { region: "Asia", classification: "Emerging Markets" } }, wbOf = new Map(stocks.map((s) => [s.sec.id, s.sec.wbPlacements]));
+  const ww = computeWeightWatcher(b.memberships, geo, { wbOf }), g = (p, c) => ww.find((x) => x.parentKey === p && x.childType === c);
+  assert.deepEqual(g("C:India|A:API", "stock").children.map((c) => c.key).sort(), ["big", "s1", "s2"]);
+  for (const [p, c] of [["C:India|A", "wbFlatIndustry"], ["C:India|A:API", "stock"], ["C:India|W:Healthcare", "wbIndustry"], ["C:India|W:Healthcare|I:API", "stock"]]) {
+    const grp = g(p, c), t = grp.dates.length - 1;
+    assert.ok(Math.abs(grp.children.reduce((a, x) => a + (x.weights[t] || 0), 0) - 100) < 1e-3, `${p} adds up to 100`);
+  }
+  assert.match(indexDescription("CW|LCL|C:India|A:API"), /fewer than 3 stocks/);
+});

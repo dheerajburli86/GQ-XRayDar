@@ -113,6 +113,17 @@ export function computeWeightWatcher(memberships, geo, { minCoverage = 0.25, wbO
         }
       }
     }
+    // industries the index engine fills with stocks below the size minimum (ms.small, see indexEngine.js): the same stocks count here, in those
+    // industries and in the lists of industries, so an industry with an index always has a weight
+    for (const m of ms.small || []) {
+      if (!(m.capUsd > 0)) continue;
+      const C = ms.country; let inAll = false; const inSector = new Set();
+      for (const sk of m.keys) {
+        const flat = /\|A:(.*)$/.exec(sk), wi = /\|W:([^|]*)\|I:(.*)$/.exec(sk);
+        if (flat) { bump(`C:${C}|A`, "countryWbFlat", "wbFlatIndustry", flat[1], m.capUsd, !inAll); inAll = true; bump(sk, "wbFlatIndustry", "stock", m.id, m.capUsd, true); }
+        else if (wi) { bump(`C:${C}|W:${wi[1]}`, "wbSector", "wbIndustry", wi[2], m.capUsd, !inSector.has(wi[1])); inSector.add(wi[1]); bump(sk, "wbSectorIndustry", "stock", m.id, m.capUsd, true); }
+      }
+    }
   }
   const out = [];
   for (const grp of groups.values()) {

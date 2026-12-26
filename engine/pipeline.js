@@ -140,7 +140,9 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
   const ewcwRows = [], regimeRows = {};
   const house = new Map(); // house indices to analyse as rows: key -> {meta, lite}
   const houseKey = (r) => ((r.family === "CW" && r.ccy === "USD") || (r.family === "EW" && r.country && CAP_UNRELIABLE_COUNTRIES.has(r.country) && r.ccy === "LCL"))
-    && /^(G|R:[^|]+|M:[^|]+|C:[^|]+(\|S:[^|]+)?)$/.test(r.scopeKey || "");
+    && /^(G|R:[^|]+|M:[^|]+|C:[^|]+(\|S:[^|]+)?)$/.test(r.scopeKey || "")
+    // the owner's India file: its sectors and its industries (API, CDMO ...), in rupees
+    || r.family === "CW" && r.ccy === "LCL" && /^C:[^|]+\|[WA]:[^|]+$/.test(r.scopeKey || "");
   const keepKey = (k) => k.startsWith("CW|LCL|C:") || /^CW\|USD\|(G|R:|M:)/.test(k) || /^EW\|USD\|(G|R:|M:)$/.test(k) || /^EW\|LCL\|C:[^|]*$/.test(k)
     || (k.startsWith("EW|LCL|C:") && [...CAP_UNRELIABLE_COUNTRIES].some((c) => k.startsWith(`EW|LCL|C:${c}`)));
   async function drainSeries() {
@@ -409,13 +411,17 @@ export async function runPipeline(source, sink, { methodology = METHODOLOGY, onP
     const bG = toBench(retained.get(indexKey("CW", "USD", "G")));
     for (const [key, { meta, lite }] of house) {
       const b = { time: lite.dates, open: lite.level, high: lite.level, low: lite.level, close: lite.level, volume: null };
-      const an = analyzeSecurity(b, lite.level, lite.level, { country: bG, countrySector: null, region: bG, global: bG }, { divisor: 1 }, m);
-      if (!an) continue;
       const scope = meta.scopeKey || "G";
       const country = scope.startsWith("C:") ? scope.slice(2).split("|")[0] : null;
+      const own = /\|[WA]:/.test(scope); // an industry / sector of the owner's file: rupee levels, read against India, and in dollars against the world
+      const rate = own ? fx(meta.currencyCode).rate : null;
+      const usd = own ? lite.level.map((v, k) => v * rate[dIdx.get(lite.dates[k])]) : lite.level;
+      const bOwn = own ? toBench(retained.get(indexKey("CW", "LCL", `C:${country}`))) : bG;
+      const an = analyzeSecurity(b, usd, lite.level, { country: bOwn, countrySector: null, region: bG, global: bG }, { divisor: 1 }, m);
+      if (!an) continue;
       const sec = { id: `h:${key}`, symbol: houseSymbol(key), name: meta.name, universe: "house_indices", exchange: "GQ", isin: null, country: country || "Global",
         region: scope.startsWith("R:") ? scope.slice(2).split("|")[0] : country ? geo[country]?.region ?? null : null, classification: scope.startsWith("M:") ? scope.slice(2) : country ? geo[country]?.classification ?? null : null,
-        geoAssigned: true, currency: meta.ccy === "LCL" ? "LCL" : "USD", currencyMajor: meta.ccy === "LCL" ? "LCL" : "USD", currencyDivisor: 1, countryCurrency: null,
+        geoAssigned: true, currency: own ? meta.currencyCode : meta.ccy === "LCL" ? "LCL" : "USD", currencyMajor: own ? meta.currencyCode : meta.ccy === "LCL" ? "LCL" : "USD", currencyDivisor: 1, countryCurrency: null,
         sector: scope.includes("|S:") ? scope.split("|S:")[1] : null, industryGroup: null, industry: null, classSource: "house_index", capLocal: null, capCurrency: null, capUsd: null, capSegment: null,
         assetClass: "Index", active: true };
       const x = { id: sec.id, snap: an.snapshot, f: null, ww: null, glocom: null, eti: null, capUsdNow: null, sharesEst: null, turnoverUsd: null };

@@ -35,7 +35,7 @@ export function indexDescription(key) {
   if (p.cap) parts.push(`limited to the ${p.cap.toLowerCase()}-cap size segment`);
   if (p.tech) parts.push(`${p.tech === "Technology" ? "technology" : "non-technology"} names only`);
   const w = p.family === "CW" ? "Each stock is weighted by its (estimated, constant-share) market capitalisation" : "Every stock carries the same weight at each rebalance";
-  return `${parts.join(", ")}. ${w}; ${p.ccy === "LCL" ? "returns in the local currency" : "returns in US dollars"}. Eligibility: flat USD 250M minimum cap; rebalanced as the methodology states.`;
+  return `${parts.join(", ")}. ${w}; ${p.ccy === "LCL" ? "returns in the local currency" : "returns in US dollars"}. Eligibility: flat USD 250M minimum cap${p.flat || (p.wb && p.industry) ? "; while fewer than 3 stocks pass it, every listed stock of this industry with a market cap is used" : ""}; rebalanced as the methodology states.`;
 }
 
 export const describeLevel = (key) => LEVEL_LABEL[levelOf(parseIndexKey(key).scopeKey)];
