@@ -1,5 +1,5 @@
 // Cross-asset series (tas_xasset): shared by the Cross-Asset page and the home widget.
-import { createClient } from "@supabase/supabase-js";
+import { dataClient } from "../data/dataClient.js";
 import { DATA_SOURCE } from "../data/api.js";
 import { XASSETS, XASSET_CLASSES } from "../../engine/crossAsset.js";
 
@@ -17,7 +17,7 @@ async function load() {
     return XASSETS.map((a, i) => { let p = 100; const vol = { Equities: 0.011, REITs: 0.013, Commodities: 0.014, Crypto: 0.035, Currencies: 0.005, "Fixed income": 0.006 }[a.cls]; const beta = a.cls === "Equities" || a.cls === "REITs" ? 0.8 : a.cls === "Crypto" ? 0.5 : a.cls === "Fixed income" ? -0.2 : 0.1;
       return { key: a.key, label: a.label, cls: a.cls, source: "demo", dates, close: dates.map((_, k) => (p *= Math.exp(vol * (0.6 * common[a.cls][k] + beta * mkt[k] + 0.5 * g()) + 0.0002 * (i % 3)))) }; });
   }
-  const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+  const sb = dataClient();
   const { data, error } = await sb.from("tas_xasset").select("key,label,asset_class,source,currency,dates,close,updated_at");
   if (error) throw new Error(error.message);
   const order = new Map(XASSETS.map((a, i) => [a.key, i]));

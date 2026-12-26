@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Loading, Kpi, Seg } from "../components/ui.jsx";
 import { DataTable } from "../components/DataTable.jsx";
-import { SERVER_ON, SERVER_URL, api } from "../lib/server.js";
+import { SERVER_ON, PUBLIC_API_URL, api } from "../lib/server.js";
 import { useAccount } from "../components/Account.jsx";
 import { CAPABILITIES, CAPABILITY_LEVELS, EXCHANGES, EXCHANGE_RULES } from "../../engine/deriv/capabilities.js";
 import { MODEL_VERSIONS, ENGINE_VERSION } from "../../engine/versions.js";
@@ -67,7 +67,7 @@ export function Access() {
             <button className="btn sm primary" onClick={async () => { try { setMade(await api("POST", "/api/tokens", draft)); load(); } catch (e) { setMsg(e.message); } }}>Create token</button>
           </div>
           {made && <div className="note"><b>Copy this token now; it is not shown again:</b><div className="mono" style={{ wordBreak: "break-all", margin: "6px 0" }}>{made.token}</div>
-            <pre className="mono small" style={{ whiteSpace: "pre-wrap" }}>{`import requests\nH = {"Authorization": "Token ${made.token}"}\nrequests.get("${SERVER_URL}/v1/deriv/chain/NIFTY", headers=H).json()\n# stream: wss://${SERVER_URL.replace(/^https?:\/\//, "")}/v1/stream?token=${made.token}`}</pre></div>}
+            <pre className="mono small" style={{ whiteSpace: "pre-wrap" }}>{`import requests\nH = {"Authorization": "Token ${made.token}"}\nrequests.get("${PUBLIC_API_URL}/v1/deriv/chain/NIFTY", headers=H).json()\n# stream: wss://${PUBLIC_API_URL.replace(/^https?:\/\//, "")}/v1/stream?token=${made.token}`}</pre></div>}
           {msg && <div className="note warn small">{msg}</div>}
           <DataTable compact rows={tk.tokens} exportName="api-tokens" columns={[{ key: "n", label: "Name", value: (t) => t.name }, { key: "p", label: "Token", value: (t) => `${t.prefix}…` }, { key: "s", label: "Scopes", value: (t) => t.scopes.join(", ") }, { key: "r", label: "Rate / min", num: true, value: (t) => t.rate_per_min }, { key: "u", label: "Calls", num: true, value: (t) => +t.uses }, { key: "l", label: "Last used", value: (t) => (t.last_used_at ? new Date(t.last_used_at).toLocaleString() : "—") }, { key: "st", label: "", value: (t) => (t.revoked_at ? "revoked" : "active"), render: (t) => (t.revoked_at ? <Badge>revoked</Badge> : <a style={{ cursor: "pointer" }} onClick={async () => { if (confirm(`Revoke ${t.name}?`)) { await api("DELETE", `/api/tokens/${t.id}`); load(); } }}>revoke</a>) }]} />
           <DataTable compact rows={tk.endpoints.map((e, i) => ({ ...e, id: i }))} exportName="api-endpoints" columns={[{ key: "m", label: "Method", value: (e) => e.method }, { key: "p", label: "Path", value: (e) => e.path, render: (e) => <span className="mono">{e.path}</span> }, { key: "s", label: "Scope", value: (e) => e.scope }, { key: "d", label: "What", value: (e) => e.desc }]} />

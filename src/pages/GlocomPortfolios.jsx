@@ -1,7 +1,7 @@
 // GLOCOM / LOCOM category portfolios: strong, weak (long only) and neutral baskets of indices / ETFs, weekly vs
 // monthly rebalancing, editable category and index weights, point-in-time back-test. Maths: engine/glocomPortfolio.js.
 import { useMemo, useRef, useState, useEffect } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { dataClient } from "../data/dataClient.js";
 import { PageHead, Seg, Select, Loading, ErrorBox, Empty, Check } from "../components/ui.jsx";
 import { TvChart } from "../components/TvChart.jsx";
 import { useAsync } from "../lib/useAsync.js";
@@ -35,7 +35,7 @@ async function loadUniverse(uk) {
     const common = dates.map(() => g());
     out = Array.from({ length: 13 }, (_, k) => { let p = 100; const bench = k === 12; return { key: bench ? "BENCH" : `D${k}`, label: bench ? "Demo benchmark" : `Demo index ${k + 1}`, bench, dates, close: dates.map((_, i) => (p *= Math.exp(0.0002 + 0.008 * (0.7 * common[i] + 0.7 * g()) + (k - 6) * 0.00005))) }; });
   } else {
-    const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+    const sb = dataClient();
     const { data, error } = await sb.from("tas_gp_series").select("key,label,is_bench,dates,close,updated_at").eq("universe", uk);
     if (error) throw new Error(error.message);
     out = data.map((r) => ({ key: r.key, label: r.label, bench: r.is_bench, dates: r.dates, close: r.close, updated: r.updated_at }));

@@ -1326,7 +1326,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
       const m = r.match(req.method, url.pathname);
       if (!m) return send(res, 404, { error: "not found" }, req);
-      if (url.pathname !== "/health" && url.pathname !== "/livez") limiter.check(req.headers["x-telegram-user"] || req.headers.authorization || req.socket.remoteAddress);
+      if (url.pathname !== "/health" && url.pathname !== "/livez") limiter.check(req.headers["x-telegram-user"] || req.headers.authorization || req.headers["x-real-ip"] || req.socket.remoteAddress);
       const t0 = Date.now();
       const key = `${req.method} ${url.pathname.replace(/\/(\d+|[0-9a-f-]{36}|[A-Z0-9&_-]{2,30})(?=\/|$)/g, "/:x")}`;
       const st = httpStats.get(key) || { n: 0, errors: 0, ms: [] };

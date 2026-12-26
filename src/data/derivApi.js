@@ -1,6 +1,6 @@
 // Derivatives data for the web app: tas_fo_* tables in Supabase mode, a
 // synthetic generator (same calculations) in demo mode.
-import { createClient } from "@supabase/supabase-js";
+import { dataClient } from "./dataClient.js";
 import { DATA_SOURCE } from "./api.js";
 import { decodeDay } from "../../engine/deriv/codec.js";
 import { liveApi } from "../lib/derivLive.js";
@@ -8,10 +8,9 @@ import { liveApi } from "../lib/derivLive.js";
 /** BSE F&O, MCX and currency underlyings (BFO:SENSEX, MCX:CRUDEOIL ...) are stored by the live feed, not the NSE files. */
 const isKiteOnly = (und) => String(und || "").includes(":");
 
-const env = import.meta.env;
 let inst = null;
 export function getDerivApi() {
-  if (!inst) inst = DATA_SOURCE === "demo" ? demoDeriv() : supabaseDeriv(createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY, { auth: { persistSession: false } }));
+  if (!inst) inst = DATA_SOURCE === "demo" ? demoDeriv() : supabaseDeriv(dataClient());
   return inst;
 }
 

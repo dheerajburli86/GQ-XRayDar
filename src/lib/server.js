@@ -12,9 +12,15 @@ import { merge3, same } from "../../server/lib/merge3.mjs";
 import { markDirty, clearDirty, isDirty, dirtyBase } from "./syncDirty.js";
 
 const env = import.meta.env;
-export const SERVER_URL = (env.VITE_TA_SERVER_URL || "").replace(/\/$/, "");
+const trim = (u) => (u || "").replace(/\/$/, "");
+// The FastAPI backend (backend/): features and market data through one address, with the login on every request and no database key in the
+// browser. Without VITE_API_URL the page talks to ta-server and the database directly, as before.
+export const API_URL = trim(env.VITE_API_URL);
+export const SERVER_URL = API_URL || trim(env.VITE_TA_SERVER_URL);
+// Where other programs connect (bots, /v1 with an API key, /mcp): always ta-server itself.
+export const PUBLIC_API_URL = trim(env.VITE_TA_SERVER_URL) || SERVER_URL;
 export const SERVER_ON = !!SERVER_URL;
-const SB_ON = !!(env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY) && env.VITE_DATA_SOURCE !== "demo";
+const SB_ON = !!(API_URL || (env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY)) && env.VITE_DATA_SOURCE !== "demo";
 // Sign-in has its own Supabase project (owner, 2026-11-25), apart from the heatmap's data project above.
 const AUTH_URL = env.VITE_AUTH_SUPABASE_URL || env.VITE_SUPABASE_URL;
 const AUTH_KEY = env.VITE_AUTH_SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
@@ -26,7 +32,7 @@ export const auth = SB_ON ? createClient(AUTH_URL, AUTH_KEY, { auth: { persistSe
 
 export const emailAllowed = (email) => ALLOWED_DOMAINS.includes(String(email || "").toLowerCase().split("@")[1] || "");
 
-async function token() {
+export async function token() {
   if (!auth) return null;
   const { data } = await auth.getSession();
   return data.session?.access_token || null;

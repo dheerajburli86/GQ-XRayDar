@@ -1,12 +1,12 @@
 // Connect your own bot (a Grok bot or any program) to GQ Chat. "My bots" creates a bot and shows its token once;
 // in a conversation, 🔌 adds one of your bots there. A bot then receives every message of that chat and can reply.
 import { useCallback, useEffect, useState } from "react";
-import { api, SERVER_URL } from "../lib/server.js";
+import { api, PUBLIC_API_URL } from "../lib/server.js";
 import { Modal } from "./Share.jsx";
 import { copyText } from "../lib/exporters.js";
 import { Ic } from "./Ic.jsx";
 
-const base = () => SERVER_URL;
+const base = () => PUBLIC_API_URL;
 
 function TokenBox({ token, secret }) {
   const [msg, setMsg] = useState("");

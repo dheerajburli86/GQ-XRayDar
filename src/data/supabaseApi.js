@@ -7,7 +7,7 @@ import { canonicalIndustryGroup } from "../../engine/reference/industryAliases.j
 import { etfType, ETF_TYPES } from "../../engine/etfType.js";
 const ETF_TYPES_SET = new Set(ETF_TYPES);
 import { CAP_UNRELIABLE_COUNTRIES } from "../../engine/geography.js";
-import { createClient } from "@supabase/supabase-js";
+import { dataClient } from "./dataClient.js";
 import { rerateHistory } from "../../engine/glocom.js";
 import { METHODOLOGY } from "../../engine/methodology.js";
 import { applyCorporateActions, applyPriceRepairs, removeBadPrints, cutAtTickerReuse } from "../../engine/quality.js";
@@ -20,8 +20,8 @@ const PAGE = Number(import.meta.env.VITE_PAGE_ROWS) || 1000;
 // Crypto is hidden for now (owner, 2026-11-20): see HIDE_CRYPTO in src/lib/features.js
 import { HIDE_CRYPTO } from "../lib/features.js";
 import { houseSymbol } from "../../engine/houseSymbol.js";
-export function createSupabaseApi(url, key) {
-  const sb = createClient(url, key, { auth: { persistSession: false } });
+export function createSupabaseApi() {
+  const sb = dataClient();
 
   // Pages are fetched in parallel (PostgREST caps a response at PAGE rows, so a 29k-row table is 29 requests).
   // The first page also returns the row count; the rest go out PAR at a time and are joined in order.

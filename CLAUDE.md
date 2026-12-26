@@ -1294,3 +1294,10 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - `readPortfolioSheet` / `splitSchemes`: bump `FUND_PORTFOLIO_VERSION` when they change and every file is read again (about 16 minutes). After a change check that schemes add up to about 100% and that names match `tas_mf_scheme`; an old wrong name stays until it is deleted.
 - `GQTRF:<fund>` series = total return outside India, from large index funds with dividends reinvested (FMP); after the fund's cost, so slightly below the index.
 - **The five houses that refuse servers are added by hand** (Mutual Funds > Add a holdings file, in-house only; `HAND_SOURCES`, `/api/mf/upload`): check first, save on a second press, all or nothing. `matchHouse` refuses a file whose scheme names are not that house's; a sheet of another month is not used. `hand:` rows in `tas_mf_file` are never re-read by a new reader version (the file is not kept): after such a change ask for the file again.
+
+## FastAPI backend (added 2026-12-26, owner)
+
+- `backend/` (Railway service `api`, `Dockerfile.api`, docs/BACKEND.md) is the address the browser uses when `VITE_API_URL` is set: login on every request, `/api/*` passed to ta-server over the private network, `/data/*` = read-only market data with the key held on the server. Features stay in ta-server.
+- The page opens the database only through `src/data/dataClient.js`. A new table goes on `TABLES` in `backend/app/data.py`; after adding a screen field run `node scripts/gen_backend_lists.mjs`. `tests/backendLists.test.mjs` checks both.
+- A new `/api` route that must work without a login goes on `PUBLIC` in `backend/app/proxy.py`, with its reason.
+- Addresses shown to people for their own programs (`/v1`, `/mcp`, bots) use `PUBLIC_API_URL` (ta-server), never `SERVER_URL`.
