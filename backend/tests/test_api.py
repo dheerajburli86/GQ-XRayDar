@@ -163,3 +163,10 @@ def test_one_login_check_for_many_requests(ctx):
 def test_body_limit(ctx):
     c, _ = ctx
     assert c.post("/api/x", headers={"authorization": IN, "content-length": "999999999"}, content=b"x").status_code == 413
+
+
+def test_functions_work_the_way_supabase_js_calls_them(ctx):
+    c, seen = ctx
+    r = c.post("/data/rest/v1/rpc/tas_holders", headers={"authorization": IN, "content-profile": "public"}, json={"a": 1})
+    assert r.status_code == 206 and up(seen)[0].content == b'{"a":1}'
+    assert c.post("/data/rest/v1/rpc/tas_holders", headers={"authorization": IN, "content-profile": "auth"}, json={}).status_code == 400

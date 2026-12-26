@@ -15,7 +15,15 @@ const env = import.meta.env;
 const trim = (u) => (u || "").replace(/\/$/, "");
 // The FastAPI backend (backend/): features and market data through one address, with the login on every request and no database key in the
 // browser. Without VITE_API_URL the page talks to ta-server and the database directly, as before.
-export const API_URL = trim(env.VITE_API_URL);
+// Trial: while only VITE_API_TRIAL_URL is set, opening the site with ?backend=new uses the backend in that browser alone (?backend=old goes back).
+function trialUrl() {
+  try {
+    const want = new URLSearchParams(window.location.search).get("backend");
+    if (want === "new" || want === "old") localStorage.setItem("gq.backend", want);
+    return localStorage.getItem("gq.backend") === "new" ? trim(env.VITE_API_TRIAL_URL) : "";
+  } catch { return ""; }
+}
+export const API_URL = trim(env.VITE_API_URL) || trialUrl();
 export const SERVER_URL = API_URL || trim(env.VITE_TA_SERVER_URL);
 // Where other programs connect (bots, /v1 with an API key, /mcp): always ta-server itself.
 export const PUBLIC_API_URL = trim(env.VITE_TA_SERVER_URL) || SERVER_URL;

@@ -16,6 +16,7 @@ Login checked against ta-server (cached 60 s, only a hash of the token kept); on
 
 ## Settings (Railway only, never in git)
 `UPSTREAM_URL`, `DATA_URL`, `DATA_KEY`, `APP_ORIGINS`. They refer to ta-server's own variables, so a key is changed in one place.
+`VITE_API_TRIAL_URL` alone lets one browser try it: `https://gq-xraydar.vercel.app/?backend=new` (`?backend=old` goes back).
 On Vercel `VITE_API_URL` switches the dashboard to this backend; removing it and redeploying goes back to the direct way.
 
 ## Work on it

@@ -22,7 +22,7 @@ tas_security tas_snapshot tas_ww tas_xasset
 FUNCTIONS = frozenset("tas_holder_changes tas_holders tas_results_expected tas_results_since tas_row_extras".split())
 INHOUSE_TABLES = frozenset({"tas_glocom_group"})
 MAY_CARRY_GLOCOM = frozenset({"tas_snapshot", "tas_events", "tas_extra_series"})
-PASS_UP = ("accept", "prefer", "range", "range-unit", "content-type", "accept-profile")
+PASS_UP = ("accept", "prefer", "range", "range-unit", "content-type")
 PASS_DOWN = ("content-type", "content-range", "range-unit", "preference-applied")
 
 
@@ -47,7 +47,7 @@ async def read(request: Request, client: httpx.AsyncClient, url: str, key: str, 
         raise HTTPException(403, "in-house members only")
     params = request.query_params.multi_items()
     check_query(params, member)
-    if any(h in request.headers for h in ("content-profile",)) or request.headers.get("accept-profile", "public") != "public":
+    if any(request.headers.get(h, "public") != "public" for h in ("accept-profile", "content-profile")):
         raise HTTPException(400, "not available")
     body = b""
     if request.method == "POST":
