@@ -630,7 +630,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // ---- words inside every filing, and annual reports / uploaded PDFs page by page
   const filingText = createFilingText({ pool, log, fetchImpl }), reports = createReportReader({ pool, fetchImpl }), reportRate = new RateLimiter(20, 3600_000);
   // ---- AI reports with checked sources (engine/aiReading.js): made once, shown to everybody
-  const companyDocs = createCompanyDocs({ pool, data, reports, fetchImpl, log, appUrl: cfg.appUrl }), aiBook = createAiReadings({ pool, data, ai: aiJson, docs: companyDocs, filingText, reports, news, log, fetchImpl, appUrl: cfg.appUrl, onCards: () => onNewCard() });
+  const companyDocs = createCompanyDocs({ pool, data, reports, fetchImpl, log, appUrl: cfg.appUrl }), aiBook = createAiReadings({ pool, data, ai: aiJson, docs: companyDocs, filingText, news, log, fetchImpl, appUrl: cfg.appUrl, onCards: () => onNewCard() });
   let onNewCard = () => {}; const kindOk = (u, kind) => { if (!AI_KINDS[kind]) throw new HttpError(400, "unknown report"); if (AI_KINDS[kind].inhouse && u?.audience === "outside") throw new HttpError(403, "in-house members only"); };
   const refId = async (b) => { if (b.id) return String(b.id); if (b.ref) { const c = await data.resolve(String(b.ref)); if (!c?.length) throw new HttpError(404, `no company found for "${b.ref}"`); return c[0].id; } throw new HttpError(400, "Pick a company first."); };
   r.get("/api/ai-read", async (req, _p, url) => { const a = await auth.any(req), kind = q(url, "kind", ""); kindOk(a.user || a, kind); return aiBook.get(kind, q(url, "id", "") || await refId({ ref: q(url, "ref", "") })); });

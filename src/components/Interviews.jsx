@@ -2,7 +2,7 @@
 // Used by the page, the home widget and the portfolio's Interviews tab. A reading is a summary of what was said, never advice.
 import { useEffect, useMemo, useState } from "react";
 import { AiReport } from "./AiReport.jsx";
-import { AskFilings } from "./AskFilings.jsx";
+import { AskSources } from "./AskSources.jsx";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { api, SERVER_ON } from "../lib/server.js";
@@ -132,7 +132,7 @@ export function Concalls({ sec }) {
   return (
     <div className="stack">
       {bank && <BankStrip r={bank} />}
-      <AskFilings sec={sec} />
+      <AskSources sec={sec} />
       {!first ? <Empty>No call transcript, recording or TV interview of this company in the last year. Not every company files one with NSE.</Empty> : <>
         <div className="card"><h3>Latest Call</h3><InterviewCard item={first} onRead={() => reload()} /></div>
         {items.length > 1 && <InterviewList ids={[sec.id]} title="All Calls And Interviews" days={365} />}</>}

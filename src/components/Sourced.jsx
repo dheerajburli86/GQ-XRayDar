@@ -1,10 +1,11 @@
 // AI reports with their sources: the small numbered marks that open the exact words, the waiting state, and one view per kind of report.
 // Everything shown was checked on the server: a sentence whose words were not found in a document never gets here (engine/aiReading.js).
-import { useEffect, useRef, useState } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
 import { AiReport } from "./AiReport.jsx";
 import { Badge, Empty } from "./ui.jsx";
 import { DataTable } from "./DataTable.jsx";
+import { TRAITS } from "../../engine/aiReading.js";
 import "./sourced.css";
 export const fmtDay = (x) => (x ? new Date(x).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
 const own = (u) => { try { const x = new URL(u, location.href); return x.origin === location.origin || x.hash.startsWith("#/") && !/^https?:\/\/(?!.*xraydar)/i.test(u); } catch { return false; } };
@@ -32,7 +33,7 @@ export function useReading(kind, id, { auto = false } = {}) {
   return { ...s, make };
 }
 const WAIT = { walk: "It reads several calls and compares them: three to five minutes.", ipo: "The offer document is hundreds of pages: two to four minutes.", ask: "" };
-export function Reading({ kind, id, title, about, View, where, auto = false }) {
+export function Reading({ kind, id, title, about, view, where, auto = false }) {
   const r = useReading(kind, id, { auto }), working = ["due", "busy"].includes(r.status);
   if (!SERVER_ON) return <Empty>This needs the TA server.</Empty>;
   return <div className="card stack ai-read" style={{ gap: 10 }}>
@@ -41,7 +42,7 @@ export function Reading({ kind, id, title, about, View, where, auto = false }) {
     {r.status === "load" ? <div className="small muted">Looking…</div> : working ? <div className="note" role="status"><span className="ai-dot" /> {r.status === "busy" ? "Reading the documents." : "In the line."} {WAIT[kind] || "This takes one to three minutes."} You can leave this page; it will be here when you come back.</div>
       : r.status === "error" ? <div className="note warn">It could not be made: {r.note}. <button className="btn sm" onClick={() => r.make(true)}>Try again</button></div>
         : !r.data ? <div><button className="btn primary" onClick={() => r.make()}>Make it</button></div> : null}
-    {r.data && <><View d={r.data} />
+    {r.data && <>{createElement(view, { d: r.data })}
       {(r.data.docs?.length > 0) && <details className="small"><summary>What was read ({r.data.docs.length})</summary><ul style={{ margin: "6px 0", paddingLeft: 18 }}>{r.data.docs.map((x, i) => <li key={i}>{x.url ? <a href={own(x.url) ? x.url.slice(x.url.indexOf("#/")) : x.url} target={own(x.url) ? undefined : "_blank"} rel="noreferrer">{x.kind}</a> : x.kind}{x.date ? `, ${fmtDay(x.date)}` : ""}</li>)}{(r.data.unread || []).map((x, i) => <li key={`u${i}`} className="muted">{x.kind}{x.date ? `, ${fmtDay(x.date)}` : ""}: could not be read ({x.why})</li>)}</ul></details>}
       <div className="small muted">Every sentence rests on the words behind its number. {r.data.partial ? "The documents are long, so only the first part was read. " : ""}Open the source before relying on it. Not advice.</div>
       <AiReport where={where || title} answer={JSON.stringify(r.data).slice(0, 5000)} /></>}
@@ -67,7 +68,6 @@ export function TraitsView({ d }) {
     <div className="trait-groups">{d.groups.map((x) => <button key={x.group} className={`trait-g${g === x.group ? " on" : ""}`} onClick={() => setG(x.group)}><span>{x.group}</span><b>{x.avg ?? "–"}</b><span className="small muted">{x.marked} of {x.of}</span></button>)}</div>
     <div>{d.traits.filter((t) => t.group === g || traitGroup(t.key) === g).map((t) => <div key={t.key} className="trait"><b className="mono">{t.score}</b><i style={{ width: `${t.score * 10}%` }} /><span><b>{traitWhat(t.key)}</b><br />{t.text} <Src list={t.src} /></span></div>)}</div></>;
 }
-import { TRAITS } from "../../engine/aiReading.js";
 const T = new Map(TRAITS.map((t) => [t.key, t])), traitGroup = (k) => T.get(k)?.group, traitWhat = (k) => { const w = T.get(k)?.what || k; return w[0].toUpperCase() + w.slice(1); };
 export const ReportView = ({ d }) => <><p className="ai-lead">{d.summary}</p>{d.sections.map((s) => <section key={s.title}><h4>{s.title}</h4><Points list={s.points} /></section>)}</>;
 export function IpoView({ d }) {

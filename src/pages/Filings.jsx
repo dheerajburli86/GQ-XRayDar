@@ -38,8 +38,8 @@ const TONE = { High: "r", Medium: "a", Low: "" };
 const Stock = ({ r }) => { const d = useData(), s = d.secById.get(r.instrument_id); return s ? <StockLink sec={s} /> : <span>{r.symbol}</span>; };
 
 /** One plain sentence about a filing, written by AI on request and then shared by everybody. */
-function OneLine({ id }) {
-  const [s, setS] = useState(null);
+function OneLine({ id, line }) {
+  const [s, setS] = useState(line ? { line } : null);
   if (s?.line) return <div style={{ marginTop: 4 }}><b>{s.line}</b> <span className="small muted">Written by AI</span></div>;
   return <div><button className="btn sm ghost" disabled={s === "busy"} onClick={async () => { setS("busy"); try { setS(await api("POST", "/api/filing-line", { id })); } catch (e) { setS({ err: e.message }); } }}>{s === "busy" ? "Reading…" : "In one line"}</button>{s?.err && <span className="small neg"> {s.err}</span>}</div>;
 }
@@ -57,7 +57,7 @@ function FilingList({ mode }) {
   const { data, loading, error } = useAsync(() => (d.api.filings ? d.api.filings({ since: ago(days), cats: cat ? [cat] : mode === "special" ? SPECIAL : mode === "capex" ? ["Business update", "Acquisition", "Investor meet / press", "Other"] : null, ids: mode === "mine" ? ids : null }) : []), [d.api, days, cat, mode, mode === "mine" ? ids.join() : ""]);
   const t = q.trim().toLowerCase();
   const read = useMemo(() => (data || []).filter((r) => mode !== "capex" || isCapex(r.text)).map((r) => { const cap = d.secById.get(r.instrument_id)?.capLocal; const x = impactOf(r, cap ? cap / 1e7 : null); return { ...r, cat: x.cat, imp: x }; }), [data, mode, d.secById]);
-  const rows = read.filter((r) => (!imp || r.imp.level === imp) && (!t || `${r.symbol} ${r.name} ${r.text}`.toLowerCase().includes(t)));
+  const rows = read.filter((r) => (!imp || r.imp.level === imp) && (!t || `${r.symbol} ${r.name} ${r.text} ${r.ai_line || ""}`.toLowerCase().includes(t)));
   if (mode === "mine" && !ids.length) return <Empty>No Indian stocks on your watchlists yet. Add some on the Watchlists page and their filings will show here.</Empty>;
   if (error) return <Empty>Filings could not be loaded. Please try again.</Empty>;
   return (
@@ -74,7 +74,7 @@ function FilingList({ mode }) {
         { key: "name", label: "Company", value: (r) => r.name }, { key: "cat", label: "Kind", value: (r) => r.cat, render: (r) => <span className="badge">{r.cat}</span> },
         { key: "imp", label: "Impact", value: (r) => ({ High: 3, Medium: 2, Low: 1 })[r.imp.level], render: (r) => <span className={`badge ${TONE[r.imp.level]}`} title={r.imp.why}>{r.imp.level}</span> },
         { key: "val", label: "Amount named (₹ Cr)", num: true, value: (r) => r.imp.value, render: (r) => (r.imp.value == null ? "" : <span title={r.imp.share != null ? `${(r.imp.share * 100).toFixed(1)}% of the company's market value` : ""}>{r.imp.value.toLocaleString("en-IN")}</span>) },
-        { key: "text", label: "What was filed", w: 460, value: (r) => r.text, render: (r) => <span style={{ whiteSpace: "normal" }}>{r.text}{SERVER_ON && r.url && <OneLine id={r.id} />}</span> },
+        { key: "text", label: "What was filed", w: 460, value: (r) => r.text, render: (r) => <span style={{ whiteSpace: "normal" }}>{r.ai_line && <OneLine id={r.id} line={r.ai_line} />}<span className={r.ai_line ? "small muted" : ""}>{r.text}</span>{!r.ai_line && SERVER_ON && r.url && <OneLine id={r.id} />}</span> },
         { key: "url", label: "Document", value: (r) => r.url || "", render: (r) => (r.url ? <a href={r.url} target="_blank" rel="noreferrer">Open</a> : "—") }]} />
   );
 }

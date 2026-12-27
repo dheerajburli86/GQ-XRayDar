@@ -543,6 +543,13 @@ tab:By what they make | click | Search by product | Type what the company makes,
 tab:Themes | click | Ready-made themes | Defence, electric vehicles, solar and more.
 tab:Business groups | click | Families of companies | See a group such as Tata together, with its total size.
 
+@aireads | aireads
+tab:Walk the talk | click | Promises against delivery | What management said on older calls, and what happened after.
+tab:Quarter in depth | click | One quarter, read fully | The result, the business lines and the call together.
+tab:Risks | click | What could go wrong | Each risk with the words it comes from.
+tab:IPO documents | click | New share issues | The offer document in plain words.
+tab:Ask with sources | click | Your own question | Every line of the answer shows where it comes from.
+
 @supply | supply
 in:Pick a company | - | Choose a company | Any stock we hold.
 btn:Make the map || btn:Look again || title | - | Make the map | It reads the company's own filings, then the web. It takes a minute or two.

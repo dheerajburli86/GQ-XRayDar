@@ -3,7 +3,7 @@
 import { filedBytes } from "./filedDoc.mjs";
 import { pdfPages } from "./docAsk.mjs";
 import { callKind } from "../../engine/interviews.js";
-import { pickPages } from "../../engine/aiReading.js";
+import { pickPages, pickByTopic } from "../../engine/aiReading.js";
 import { resultCard, QTR } from "../../engine/results.js";
 import { fromProwess, fromFmp } from "../../engine/fundCharts.js";
 import { buildFinancials } from "../../engine/prowessFinancials.js";
@@ -68,7 +68,7 @@ export function createCompanyDocs({ pool, data, reports, fetchImpl = fetch, log 
         if (sec.country !== "India") return null;
         try {
           const l = (await reports.list(sec.id)).reports || [], r = l[0]; if (!r) return null; const d = await reports.open(r.url); if (!d.readable) throw new Error("the report is a scan");
-          return add("Annual report", r.filed, r.url, pickPages(d.pages, words, { max, always: 0, limit: 7000 }), `Annual report ${r.year}`);
+          return add("Annual report", r.filed, r.url, Array.isArray(words) ? pickByTopic(d.pages, words, { limit: 7000 }) : pickPages(d.pages, words, { max, always: 0, limit: 7000 }), `Annual report ${r.year}`);
         } catch (e) { unread.push({ kind: "Annual report", date: null, why: String(e.message).slice(0, 90) }); return null; }
       },
       /** Quarterly results as filed: one line a quarter, each with its own filing. */

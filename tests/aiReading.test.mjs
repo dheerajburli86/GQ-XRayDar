@@ -1,6 +1,6 @@
 // AI reports (28 Dec 2026): a point without words that stand in a document is dropped, promises are judged only by later documents, and the spending limit holds.
 import test from "node:test"; import assert from "node:assert/strict";
-import { TRAITS, askPrompt, cleanAnswer, sourceIndex, pickPages, packPages, PROMPTS } from "../engine/aiReading.js";
+import { TRAITS, askPrompt, cleanAnswer, sourceIndex, pickPages, packPages, PROMPTS, FUTURE } from "../engine/aiReading.js";
 import { docRows, createCompanyDocs } from "../server/lib/companyDocs.mjs";
 import { createAiReadings, usd, KINDS } from "../server/lib/aiReadings.mjs";
 const P = [{ doc: "D1", page: 1, text: "We expect to open 400 stores by March 2026 and to cut net debt to Rs 1,000 crore." }, { doc: "D2", page: 7, text: "The company opened 412 stores during the year, ahead of plan." }, { doc: "D3", page: null, url: "https://x/y.html", text: "Q2 FY27 (quarter ended 2026-09-30): sales Rs 3,32,861 crore (up 31% on the year)." }];
@@ -28,12 +28,15 @@ test("NSE's announcement list gives transcripts and presentations with a time in
 });
 const ID = "11111111-1111-4111-8111-111111111111", sec = { id: ID, symbol: "ABC", name: "ABC Limited", country: "India", assetClass: "Stock", capLocal: 1e11 };
 const data = { get: async () => ({ secs: [sec], secById: new Map([[ID, sec]]), rows: [], rowById: new Map(), info: { asOf: "2026-12-24" } }) };
-test("walk end to end: promises from the older call, judged by the newest one, sources carry address and date", async () => {
+for (const verdict of [true, false]) test(`walk end to end: judged by later calls, then read a second time (${verdict})`, async () => {
   const saved = {}; const filed = [{ kind: "transcript", url: "https://n/new.pdf", at: "2026-11-01" }, { kind: "transcript", url: "https://n/old.pdf", at: "2026-01-01" }];
   const pool = { query: async (sql, a) => { if (/^update tas_ai_read set status = 'busy'/.test(sql)) return { rows: saved.done ? [] : [{ kind: "walk", key: ID, tries: 1 }] }; if (/set status = 'ok'/.test(sql)) { saved.done = JSON.parse(a[2]); return { rows: [] }; } if (/set status = \$3/.test(sql)) { saved.done = { error: a[3] }; return { rows: [] }; } return { rows: [] }; } };
   const docs = createCompanyDocs({ pool, data, reports: {}, bytes: async (u) => u, pages: async (u) => [/old/.test(u) ? `${P[0].text} ${"filler text ".repeat(120)}` : `${P[1].text} ${"filler text ".repeat(120)}`] }); docs.filed = async () => filed;
-  const ai = { model: "m", ask: async (sys, text) => (/PROMISES:/.test(text) ? { checks: [{ id: "P1", state: "Met", found: "412 were opened", src: [{ doc: "D1", page: 1, quote: "opened 412 stores during the year" }] }], summary: "Did it." } : { promises: [{ what: "Open 400 stores by March 2026", topic: "Stores", by: "March 2026", src: [{ doc: "D1", page: 1, quote: "open 400 stores by March 2026" }] }] }) };
+  const ai = { model: "m", ask: async (sys, text) => (/strict second reader/.test(sys) ? { checks: [{ id: "P1", ok: verdict }] } : /PROMISES, all/.test(text) ? { checks: [{ id: "P1", state: "Met", found: "412 were opened", src: [{ doc: "D1", page: 1, quote: "opened 412 stores during the year" }] }], summary: "Did it." } : { promises: [{ what: "Open 400 stores by March 2026", topic: "Stores", by: "March 2026", src: [{ doc: "D1", page: 1, quote: "open 400 stores by March 2026" }] }] }) };
   const book = createAiReadings({ pool, data, ai, docs, log: () => {} }); await book.work(); const w = saved.done;
-  assert.equal(w.promises[0].state, "Met"); assert.equal(w.promises[0].src[0].url, "https://n/old.pdf#page=1"); assert.equal(w.promises[0].check[0].date, "2026-11-01"); assert.equal(w.met, 1);
+  if (!verdict) { assert.equal(w.promises[0].state, "Not clear"); assert.equal(w.missed, 0); return; }
+  assert.match(w.summary, /1 was met and 0 missed/); assert.equal(w.promises[0].state, "Met"); assert.equal(w.promises[0].src[0].url, "https://n/old.pdf#page=1"); assert.equal(w.promises[0].check[0].date, "2026-11-01"); assert.equal(w.met, 1);
 });
+test("odd spaces of a PDF do not matter, a decimal point does", () => { const ix = sourceIndex([{ doc: "D1", page: 1, text: "reve nue grew by 10.5% to\nRs 4,000 cr- ore in the year" }]); assert.ok(ix.find({ doc: "D1", quote: "revenue grew by 10.5% ... 4,000 crore in the year" })); assert.equal(ix.find({ doc: "D1", quote: "revenue grew by 105% to Rs 4,000" }), null); });
+test("a fact about the past is not a promise", () => { assert.ok(!FUTURE.test("we have added 1,052 branches in the last 12 months")); assert.ok(FUTURE.test("we expect to open 400 stores")); });
 test("cost and freshness", () => { assert.equal(usd(1e6, 1e6), 3.75); assert.ok(KINDS.traits.inhouse); });

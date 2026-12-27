@@ -257,7 +257,7 @@ export function createSupabaseApi() {
     },
     // Indian company filings and bulk / block deals (NSE public files)
     async filings({ since, cats = null, ids = null, limit = 6000 }) {
-      const get = (build) => all("tas_filing", "id,at,symbol,name,instrument_id,board,topic,cat,text,url", (q) => { let x = q.gte("at", since); if (cats) x = x.in("cat", cats); return build(x); }, "id");
+      const get = (build) => all("tas_filing", "id,at,symbol,name,instrument_id,board,topic,cat,text,url,ai_line", (q) => { let x = q.gte("at", since); if (cats) x = x.in("cat", cats); return build(x); }, "id");
       if (!ids) return (await get((q) => q)).slice(-limit);
       const parts = []; for (let i = 0; i < ids.length; i += 100) parts.push(get((q) => q.in("instrument_id", ids.slice(i, i + 100))));
       return (await Promise.all(parts)).flat();

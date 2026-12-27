@@ -3,6 +3,7 @@ import { IndustryTags } from "../components/PeerTags.jsx";
 import { SixPillars, MomentumRead } from "../components/ScoreReads.jsx";
 import { CompanyCalls } from "../components/CallHub.jsx";
 import { Concalls } from "../components/Interviews.jsx";
+import { CompanyReports } from "./AiReports.jsx";
 import { StatementsCard } from "../components/HoldingPanel.jsx";
 import { FundPerformancePanel } from "../components/FundPerformance.jsx";
 import { indiaAum, aumText } from "../lib/etfAum.js";
@@ -149,11 +150,11 @@ export default function Stock({ route }) {
   // chart and company figures side by side). Each has its own tabs; planned tabs show "Coming soon".
   const curView = view === "fa" && !isStock ? "ta" : view;
   const TABS = {
-    fa: [["fin", "Financial analysis"], ["results", "Results & events"], ["calls", "Concall summary"], ["desc", "Overview"], ["peers", "Relative valuation (peers)"], ["fcharts", "Fundamentals charts"], ["checks", "Checks: red flags, scores, pledge, delivery"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
+    fa: [["fin", "Financial analysis"], ["results", "Results & events"], ["calls", "Concall summary"], ["aireads", "AI reports"], ["desc", "Overview"], ["peers", "Relative valuation (peers)"], ["fcharts", "Fundamentals charts"], ["checks", "Checks: red flags, scores, pledge, delivery"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
     ta: [["tech", "Technical rating & states"], ["weinstein", "Weinstein Stage & Mansfield RS"], ["inflect", "Inflections"], ["score", "Scores & fundamentals"], ["news", "Real-time news"], ["notes", "Notes"]],
-    tf: [...(isStock ? [["fin", "Financial analysis"], ["results", "Results & events"], ["calls", "Concall summary"], ["peers", "Relative valuation (peers)"], ["fcharts", "Fundamentals charts"], ["checks", "Checks: red flags, scores, pledge, delivery"]] : []), ["tech", "Technical rating & states"], ["weinstein", "Weinstein Stage & Mansfield RS"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["inflect", "Inflections"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
+    tf: [...(isStock ? [["fin", "Financial analysis"], ["results", "Results & events"], ["calls", "Concall summary"], ["aireads", "AI reports"], ["peers", "Relative valuation (peers)"], ["fcharts", "Fundamentals charts"], ["checks", "Checks: red flags, scores, pledge, delivery"]] : []), ["tech", "Technical rating & states"], ["weinstein", "Weinstein Stage & Mansfield RS"], ["news", "Real-time news"], ["score", "Scores & fundamentals"], ["inflect", "Inflections"], ["consensus", "Earnings consensus estimates", true], ["notes", "Notes"]],
   };
-  const tabs = TABS[curView].filter(([k]) => (!["results", "calls"].includes(k) || sec.country === "India") && (isStock || !["desc", "fin", "peers", "fcharts", "checks", "consensus", "calls", "results"].includes(k)));
+  const tabs = TABS[curView].filter(([k]) => (!["results", "calls", "aireads"].includes(k) || sec.country === "India") && (isStock || !["desc", "fin", "peers", "fcharts", "checks", "consensus", "calls", "results", "aireads"].includes(k)));
   const curTab = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
   const sn = data?.snap?.snap;
   const inList = (k) => wls[k]?.ids.includes(id);
@@ -282,6 +283,7 @@ export default function Stock({ route }) {
           {curTab === "score" && isStock && <IndustryTags sec={sec} />}
           {curTab === "score" && isStock && <SixPillars sec={sec} />}
           {curTab === "score" && curView !== "fa" && <MomentumRead flat={d.rowById.get(id)?.flat} />}
+          {curTab === "aireads" && <CompanyReports sec={sec} />}
           {curTab === "calls" && <><Concalls sec={sec} /><CompanyCalls sec={sec} /></>}
           {curTab === "score" && <div className="grid g2">
             <div className="card">{data.snap.score ? <Explain snap={data.snap} sec={sec} weights={d.settings.scoreWeights} fundamentalOnly={curView === "fa"} /> : "No score"}</div>

@@ -14,7 +14,10 @@ export function createAiJson({ key, model = "grok-4.3", url = "https://api.x.ai/
   return {
     model,
     /** tag names the feature in the usage count; ms is the longest wait. */
-    async ask(system, text, { tag, ms = 150_000 } = {}) { const j = await post(url, { model, temperature: 0, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: text }] }, ms); used(j, tag); return parse(j?.choices?.[0]?.message?.content); },
+    async ask(system, text, { tag, ms = 150_000, effort = null } = {}) {
+      const body = { model, temperature: 0, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: text }] };
+      // a model that does not know the setting is asked again without it
+      const j = await post(url, effort ? { ...body, reasoning_effort: effort } : body, ms).catch((e) => { if (effort && /reasoning|effort/i.test(e.message)) return post(url, body, ms); throw e; }); used(j, tag); return parse(j?.choices?.[0]?.message?.content); },
     async web(system, text) {
       const j = await post(url.replace(/\/chat\/completions$/, "/responses"), { model, input: [{ role: "system", content: system }, { role: "user", content: text }], tools: [{ type: "web_search" }] }, 170_000); used(j, "web");
       const out = (j?.output || []).filter((o) => o.type === "message").flatMap((o) => o.content || []).map((c) => c.text || "").join("\n");

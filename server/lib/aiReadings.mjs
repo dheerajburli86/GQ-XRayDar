@@ -1,7 +1,7 @@
 // The AI reports: made once, kept in tas_ai_read and shown to everybody. A small worker does the ones asked for first, then the ones planned for the
 // largest companies, inside a daily spending limit. What is asked and how an answer is checked: engine/aiReading.js. Sources: companyDocs.mjs.
 import { HttpError } from "./http.mjs";
-import { askPrompt, cleanAnswer, packPages, pickPages, AI_READING_VERSION } from "../../engine/aiReading.js";
+import { askPrompt, cleanAnswer, packPages, pickByTopic, walkSummary, FUTURE, PROMPTS, AI_READING_VERSION } from "../../engine/aiReading.js";
 import { impactOf } from "../../engine/filingRank.js";
 import { flowRows, flowLine } from "../../engine/marketFlows.js";
 import { upcoming } from "../../engine/macroCalendar.js";
@@ -19,18 +19,18 @@ export const KINDS = {
   walk: { company: true, india: true, fresh: 45 }, deep: { company: true, india: true, fresh: 400 }, gov: { company: true, india: true, fresh: 90 }, risk: { company: true, india: true, fresh: 90 }, traits: { company: true, india: true, fresh: 120, inhouse: true },
   report: { company: true, fresh: 10 }, ipo: { fresh: 60 }, note: { fresh: 3 }, card: { fresh: 4000 },
 };
-const GOV = "corporate governance|board of directors|independent director|remuneration|related part(?:y|ies)|auditor|whistle|key managerial|non-?compliance|penalt|succession|secretarial audit|safety|fatalit|litigation";
-const RISK = "risk|threat|concern|exposure|volatil|litigation|contingent|dependen|competition|foreign exchange|raw material|cyber|regulat";
-const BIZ = "market share|capacity|customers?|brand|export|order book|competit|margin|return on capital|R&D|research|patent|dividend|cash flow|promoter|succession|raw material|digital|subsidiar";
-const OFFER = "objects of the (?:offer|issue)|offer for sale|fresh issue|basis for (?:the )?(?:offer|issue) price|revenue from operations|our (?:business|strengths|strategies|promoters)|top (?:five|ten|10|5) customers|risk factors?|profit after tax|price.earnings|P/E|peer|utili[sz]ation|promoter";
+const GOV = [["related part(?:y|ies)", 6], ["independent auditor|key audit matter|emphasis of matter|qualified opinion|secretarial audit|observation|non-?compliance", 7], ["remuneration|median employee|sitting fees|commission", 5], ["independent director|board of directors|tenure|attendance", 5], ["fatalit|injur|safety", 4], ["litigation|penalt|show cause|dispute|contingent liabilit", 5], ["outlook|going forward|capital expenditure|expansion|we plan|strategy", 9], ["complaints?|whistle|harassment|data breach", 3]];
+const RISK = [["risk", 14], ["foreign exchange|currency|hedg", 4], ["contingent liabilit|litigation|dispute|claims", 5], ["competit", 4], ["raw material|commodity price|input cost", 4], ["borrowings|repayment|interest rate|liquidity", 5], ["customer concentration|top (?:five|ten|10|5) customers|depend", 4], ["regulat|policy change|licen[cs]e", 4]];
+const BIZ = [["market share|leader|largest", 6], ["capacity|utili[sz]ation|expansion", 6], ["brand|distribution|dealers", 4], ["export|international", 3], ["order book|contracts?", 3], ["research|R&D|patent|technology", 4], ["return on capital|return on equity|cash flow|working capital|margin", 6], ["raw material|suppliers?|supply chain", 3], ["credit rating|dividend", 3], ["succession|key managerial|promoter", 3], ["contingent|litigation", 3], ["environment|emission|safety", 3], ["customers?", 4]];
+const OFFER = [["objects of the (?:offer|issue)|utili[sz]ation of (?:the )?net proceeds|offer for sale|fresh issue", 7], ["revenue from operations|profit for the (?:year|period)|EBITDA|restated", 12], ["basis for (?:the )?(?:offer|issue) price|P/E ratio|price.earnings|listed peers|industry peer", 7], ["top (?:five|ten|10|5) (?:customers|suppliers)|we (?:depend|rely)|may adversely affect", 14], ["our strengths|competitive strengths|our strategies|we are (?:one of )?(?:the|a|among)", 9], ["promoters?.{0,60}(?:hold|equity shares)|pre-?offer|post-?offer|selling shareholder", 5], ["outstanding litigation|criminal proceedings|tax proceedings|contingent liabilities", 5], ["total borrowings|net worth|return on (?:net worth|capital)|net asset value", 5]];
 
-export function createAiReadings({ pool, data, ai, docs, filingText, reports, news = null, log = console.log, fetchImpl = fetch, appUrl = "", bytes = filedBytes, onCards = null, autoUsd = +(process.env.AI_DAILY_USD ?? 5), slots = 2 }) {
+export function createAiReadings({ pool, data, ai, docs, filingText, news = null, log = console.log, fetchImpl = fetch, appUrl = "", bytes = filedBytes, onCards = null, autoUsd = +(process.env.AI_DAILY_USD ?? 5), slots = 2 }) {
   const q = async (sql, a) => (await pool.query(sql, a)).rows, app = (h) => `${appUrl || ""}/#/${h}`;
   let running = 0, planned = 0, askCache = new Map();
   /** Who wrote it and from where: every source with its own label, date, page and address, so a page needs no lookup. */
   function absolute(x, list) {
     const by = new Map(list.map((d) => [d.key, d]));
-    const walk = (v) => { if (Array.isArray(v)) return v.map(walk); if (!v || typeof v !== "object") return v; if (typeof v.quote === "string" && by.has(v.doc)) { const d = by.get(v.doc), url = v.url || d.url; return { label: d.kind, date: d.date, page: v.page ?? null, url: url && v.page && !/#/.test(url) ? `${url}#page=${v.page}` : url, quote: v.quote }; } return Object.fromEntries(Object.entries(v).map(([k, y]) => [k, walk(y)])); };
+    const walk = (v) => { if (Array.isArray(v)) return v.map(walk); if (!v || typeof v !== "object") return v; if (typeof v.quote === "string" && by.has(v.doc)) { const d = by.get(v.doc), url = v.url || d.url; return { label: d.kind, date: d.date, page: v.page ?? null, url: url && v.page && !/#|\.zip$/.test(url) ? `${url}#page=${v.page}` : url, quote: v.quote }; } return Object.fromEntries(Object.entries(v).map(([k, y]) => [k, walk(y)])); };
     return walk(x);
   }
   const used = async (kind, tin, tout) => q(`insert into tas_ai_use (d, kind, calls, tin, tout) values ((now() at time zone 'Asia/Kolkata')::date, $1, 1, $2, $3) on conflict (d, kind) do update set calls = tas_ai_use.calls + 1, tin = tas_ai_use.tin + excluded.tin, tout = tas_ai_use.tout + excluded.tout`, [kind, tin, tout]).catch((e) => log(`[ai] count: ${e.message}`));
@@ -39,8 +39,8 @@ export function createAiReadings({ pool, data, ai, docs, filingText, reports, ne
   async function run(kind, b, head, extra = {}, max) {
     if (!b.pages.length) throw new Error("no readable document is on file");
     const p = packPages(b.pages, max), list = b.docs.map((d) => `${d.key} = ${d.kind}${d.title ? ` (${d.title.slice(0, 90)})` : ""}${d.date ? `, ${d.date}` : ""}`).join("; ");
-    const out = cleanAnswer(kind, await ai.ask(askPrompt(kind), `${head}\nDocuments: ${list}\n\n${p.text}`, { tag: kind, ms: 280_000 }), b.pages, extra);
-    if (!out) throw new Error("the answer had nothing the documents prove");
+    const raw = await ai.ask(askPrompt(kind), `${head}\nDocuments: ${list}\n\n${p.text}`, { tag: kind, ms: 290_000, effort: ["card", "promises"].includes(kind) ? null : "high" }), out = cleanAnswer(kind, raw, b.pages, extra);
+    if (!out) { log(`[ai] ${kind}: nothing proved in ${JSON.stringify(raw).slice(0, 700)}`); throw new Error("the answer had nothing the documents prove"); }
     return { ...(Array.isArray(out) ? { list: absolute(out, b.docs) } : absolute(out, b.docs)), partial: p.cut };
   }
   const meta = (b, more = {}) => ({ docs: b.docs.map(({ kind, date, url, title }) => ({ kind, date, url, title })), unread: b.unread, v: AI_READING_VERSION, ...more });
@@ -48,18 +48,31 @@ export function createAiReadings({ pool, data, ai, docs, filingText, reports, ne
   const make = {
     async walk(id) {
       const s = await secOf(id, true), all = await docs.filed(s, 3), calls = all.filter((x) => x.kind === "transcript"), src = calls.length >= 3 ? calls : all; if (src.length < 2) throw new Error("fewer than two calls or presentations are on file with NSE, so there is nothing to compare");
-      const newest = src.slice(0, Math.min(3, Math.max(1, Math.floor(src.length / 2)))), older = src.slice(1).filter((x) => new Date(newest[0].at) - new Date(x.at) > 70 * DAY), step = Math.max(1, older.length / 5), picked = [...new Set(Array.from({ length: Math.min(5, older.length) }, (_, i) => older[Math.floor(i * step)]))];
-      if (!picked.length) throw new Error("the calls on file are too recent to compare"); const promises = [];
-      for (const r of picked) { const b = docs.bundle(); if (!(await b.filedDoc(r, { max: 45, words: "expect|target|guidance|plan|by (?:the )?(?:end|FY|Q)|will|commission|launch|crore|per ?cent|%" }))) continue; try { const x = await run("promises", b, `Company: ${s.name}`, {}, 200_000); for (const p of x.list) promises.push({ ...p, date: String(r.at instanceof Date ? r.at.toISOString() : r.at).slice(0, 10) }); } catch (e) { log(`[ai] ${s.symbol} promises: ${e.message}`); } }
+      const day = (r) => new Date(r.at).toISOString().slice(0, 10), older = src.slice(1).filter((x) => new Date(src[0].at) - new Date(x.at) > 70 * DAY), step = Math.max(1, older.length / 5), picked = [...new Set(Array.from({ length: Math.min(5, older.length) }, (_, i) => older[Math.floor(i * step)]))].reverse();
+      if (!picked.length) throw new Error("the calls on file are too recent to compare");
+      const seen = [], promises = [], read = []; let no = 0; const b0 = docs.bundle(); await b0.results(s, 14); await b0.yearly(s);
+      for (const r of picked) {
+        const one = docs.bundle(); if (!(await one.filedDoc(r))) continue; read.push(r); let list = [];
+        try { list = (await run("promises", one, `Company: ${s.name}. This was said on ${day(r)}.`, {}, 220_000)).list; } catch (e) { log(`[ai] ${s.symbol} promises: ${e.message}`); continue; }
+        // a sentence that looks forward and names a number, a date or a launch; one said again on a later call counts once
+        list = list.filter((p) => FUTURE.test(`${p.what} ${p.by}`) && /\d|launch|commission|complete|open|start|debt|list/i.test(`${p.what} ${p.by}`)).filter((p) => { const w = new Set(p.what.toLowerCase().match(/[a-z]{4,}|\d[\d.,]*/g) || []), dup = seen.some((o) => { let n = 0; for (const t of w) if (o.has(t)) n++; return n / Math.max(4, Math.min(w.size, o.size)) > 0.7; }); if (!dup) seen.push(w); return !dup; }).map((p) => ({ id: `P${++no}`, ...p, date: day(r) }));
+        if (!list.length) continue;
+        // judged by what came after it: every later call, the pages that speak of the same things
+        const words = [...new Set(list.flatMap((p) => `${p.topic} ${p.what}`.match(/[A-Za-z]{5,}|\d[\d,.]{2,}/g) || []).map((w) => w.toLowerCase()).filter((w) => !/^(company|expect|expects|target|targets|management|would|should|their|there|which|these|growth|year|years|quarter|quarters|crore|crores|million|percent|around|about|reach|coming|months|being|business)$/.test(w)))].slice(0, 40).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") || "expect";
+        const b = docs.bundle(); for (const d of b0.docs) b.add(d.kind, d.date, d.url, b0.pages.filter((p) => p.doc === d.key), d.title);
+        for (const x of src.filter((y) => new Date(y.at) - new Date(r.at) > 20 * DAY).slice(0, 7)) await b.filedDoc(x, { words, max: 12, always: 1 });
+        try {
+          const o = await run("walk", b, `Company: ${s.name}. Today is ${day({ at: Date.now() })}.\nPROMISES, all made on ${day(r)}:\n${list.map((p) => `${p.id}${p.by ? ` (due ${p.by})` : ""}: ${p.what}`).join("\n")}`, { promises: list }, 260_000);
+          for (const p of o.promises) { p.check = p.check.filter((c) => !c.date || c.date > p.date); promises.push(p); }
+        } catch (e) { log(`[ai] ${s.symbol} walk: ${e.message}`); }
+      }
       if (!promises.length) throw new Error("no promise that can be checked was found in the older calls");
-      // the same promise repeated on a later call is one promise: the first time it was made counts
-      const seen = [], uniq = promises.sort((a, b) => (a.date < b.date ? -1 : 1)).filter((p) => { const w = new Set(p.what.toLowerCase().match(/[a-z]{4,}|\d[\d.,]*/g) || []), dup = seen.some((o) => { let n = 0; for (const t of w) if (o.has(t)) n++; return n / Math.max(4, Math.min(w.size, o.size)) > 0.7; }); if (!dup) seen.push(w); return !dup; }).slice(0, 26).map((p, i) => ({ id: `P${i + 1}`, ...p }));
-      const b = docs.bundle(); await b.results(s, 12); await b.segments(s); for (const r of newest) await b.filedDoc(r);
-      const out = await run("walk", b, `Company: ${s.name}. Today is ${new Date().toISOString().slice(0, 10)}.\nPROMISES:\n${uniq.map((p) => `${p.id} (said ${p.date}${p.by ? `, due ${p.by}` : ""}): ${p.what}`).join("\n")}`, { promises: uniq }, 330_000);
-      // proof has to be newer than the promise
-      for (const p of out.promises) { p.check = p.check.filter((c) => !c.date || c.date > p.date); if (!p.check.length && ["Met", "Missed", "On track"].includes(p.state)) { p.state = "Not clear"; p.found = ""; } }
-      const n = (k) => out.promises.filter((p) => p.state === k).length; out.met = n("Met"); out.missed = n("Missed"); out.settled = out.met + out.missed; out.share = out.settled >= 3 ? Math.round((100 * out.met) / out.settled) : null;
-      return { ...out, ...meta(b, { from: picked.map((r) => ({ kind: r.kind, date: new Date(r.at).toISOString().slice(0, 10), url: r.url })) }) };
+      // a second, strict reading of every verdict; what does not hold is Not clear, never Missed
+      const v = promises.filter((p) => ["Met", "Missed", "On track"].includes(p.state)); let ok = new Map();
+      if (v.length) try { const j = await ai.ask(PROMPTS.verify, v.map((p) => `${p.id}. Promise of ${p.date}${p.by ? `, due ${p.by}` : ""}: ${p.what}\nIts words: "${p.src[0].quote}"\nVerdict: ${p.state}. ${p.found}\nWords it rests on: ${p.check.map((c) => `(${c.label}, ${c.date || "undated"}) "${c.quote}"`).join(" ")}`).join("\n\n"), { tag: "walk", ms: 200_000, effort: "high" }); ok = new Map((Array.isArray(j?.checks) ? j.checks : []).map((x) => [String(x?.id), x?.ok === true])); } catch (e) { throw new Error(`the second check did not finish: ${e.message}`); }
+      for (const p of v) if (!p.check.length || !ok.get(p.id)) { p.state = "Not clear"; p.found = ""; p.check = []; }
+      const n = (k) => promises.filter((p) => p.state === k).length, met = n("Met"), missed = n("Missed"), settled = met + missed;
+      return { promises: promises.sort((a, c) => (a.date < c.date ? -1 : 1)), met, missed, settled, share: settled >= 3 ? Math.round((100 * met) / settled) : null, summary: walkSummary(s.name, promises), ...meta(b0, { docs: [...src.slice(0, 8).map((r) => ({ kind: r.kind === "transcript" ? "Call transcript" : "Investor presentation", date: day(r), url: r.url })), ...b0.docs.map(({ kind, date, url }) => ({ kind, date, url }))], from: read.map((r) => ({ kind: r.kind, date: day(r), url: r.url })) }) };
     },
     async deep(key) {
       const [id, qe] = key.split(":"), s = await secOf(id, true), b = docs.bundle(); if (!(await b.results(s, 6))) throw new Error("no quarterly result is on file");
@@ -78,7 +91,7 @@ export function createAiReadings({ pool, data, ai, docs, filingText, reports, ne
     async ipo(symbol) {
       const [r] = await q(`select * , start_d::text sd, end_d::text ed from tas_ipo where symbol = $1 order by start_d desc nulls last limit 1`, [symbol]); if (!r) throw new Error("no such issue");
       const url = `https://nsearchives.nseindia.com/content/ipo/RHP_${encodeURIComponent(symbol)}.zip`, raw = await bytes(url, { fetchImpl, maxBytes: 70e6, kind: "zip" }), all = await pdfPages(await pdfFromZip(raw)); if (all.join("").length < 5000) throw new Error("the offer document is a scan");
-      const b = docs.bundle(); b.add("Offer document (red herring prospectus)", null, url, pickPages(all, OFFER, { max: 75, always: 4, limit: 5200 }), r.name);
+      const b = docs.bundle(); b.add("Offer document (red herring prospectus)", null, url, pickByTopic(all, OFFER, { always: 4, limit: 6000 }), r.name);
       b.add("NSE issue page", r.sd, `https://www.nseindia.com/market-data/issue-information?symbol=${encodeURIComponent(symbol)}&series=EQ&type=Active`, [{ text: `${r.name}: ${r.issue_type || "issue"}, open ${r.sd} to ${r.ed}, price band ${r.price || r.issue_price || "not given"}${r.times != null ? `, bids for ${(+r.times).toFixed(2)} times the shares on offer` : ""}.` }]);
       return { name: r.name, symbol, pagesInDocument: all.length, ...(await run("ipo", b, `Company: ${r.name}`, {}, 390_000)), ...meta(b) };
     },
@@ -150,7 +163,7 @@ export function createAiReadings({ pool, data, ai, docs, filingText, reports, ne
     const st = await data.get(), d = st.info?.asOf; if (d) for (const m of ["India", "US"]) await q(`insert into tas_ai_read (kind, key, prio) values ('note', $1, 2) on conflict (kind, key) do nothing`, [`${m}|${d}`]);
     const top = st.secs.filter((s) => s.country === "India" && s.assetClass === "Stock" && UUID.test(s.id)).sort((a, b) => (b.capUsdNow || b.capUsd || 0) - (a.capUsdNow || a.capUsd || 0)).map((s) => s.id);
     await q(`insert into tas_ai_read (kind, key, instrument_id, prio) select 'deep', r.instrument_id || ':' || r.qe, r.instrument_id, 5 from (select instrument_id, max(qe) qe, max(at) at from tas_result where status = 'ok' and instrument_id = any($1::uuid[]) group by 1) r where r.at < now() - interval '6 days' on conflict (kind, key) do nothing`, [top.slice(0, 100)]);
-    for (const [kind, n] of [["walk", 60], ["risk", 40], ["gov", 40]]) await q(`insert into tas_ai_read (kind, key, instrument_id, prio, asked_at) select $1, x.id, x.id::uuid, 6, now() + make_interval(secs => x.o) from unnest($2::text[]) with ordinality x(id, o) on conflict (kind, key) do nothing`, [kind, top.slice(0, n)]);
+    for (const [kind, n] of [["walk", 30], ["risk", 30], ["gov", 30]]) await q(`insert into tas_ai_read (kind, key, instrument_id, prio, asked_at) select $1, x.id, x.id::uuid, 6, now() + make_interval(secs => x.o) from unnest($2::text[]) with ordinality x(id, o) on conflict (kind, key) do nothing`, [kind, top.slice(0, n)]);
     await q(`update tas_ai_read set status = 'due', tries = 0, prio = 7 where status = 'ok' and kind in ('walk', 'risk', 'gov') and done_at < now() - interval '75 days'`);
   }
 
