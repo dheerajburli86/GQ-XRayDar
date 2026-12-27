@@ -37,7 +37,7 @@ export function createAgentProxy({ cfg, data, fetchImpl = fetch, log = console.l
     const n = context.news;
     if (n && typeof n === "object" && n.channel) {
       const t = (v, m) => (v == null ? null : String(v).replace(/\s+/g, " ").slice(0, m));
-      c.news = { channel: t(n.channel, 80), channelKey: t(n.channelKey, 40), live: !!n.live, title: t(n.title, 200), videoId: /^[\w-]{6,20}$/.test(String(n.videoId || "")) ? String(n.videoId) : null, published: t(n.published, 40) };
+      c.news = { channel: t(n.channel, 80), channelKey: t(n.channelKey, 40), live: !!n.live, title: t(n.title, 200), videoId: /^[\w-]{6,20}$/.test(String(n.videoId || "")) ? String(n.videoId) : null, published: t(n.published, 40), heard: n.heard ? String(n.heard).replace(/\s+/g, " ").slice(-9000) : null };
     }
     return c;
   }

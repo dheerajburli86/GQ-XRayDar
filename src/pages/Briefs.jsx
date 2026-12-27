@@ -1,6 +1,9 @@
 // Daily / weekly / monthly market briefs written from stored calculations.
 // One brief per market (owner, 2026-12-03): India, US and Global are separate; Global can be narrowed to any country.
 import { useMemo, useState } from "react";
+import { MarketNotes } from "../components/MarketNotes.jsx";
+import { useRoute, navigate } from "../lib/router.js";
+import { Tabs } from "../components/ui.jsx";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { copyText, downloadBlob } from "../lib/exporters.js";
@@ -34,7 +37,12 @@ function SectorBoard({ sectors, bars, period, gc, ge, label }) {
 
 const MARKETS = [{ value: "C:India", label: "India" }, { value: "C:United States", label: "US" }, { value: "G", label: "Global" }];
 
+const VIEWS = [{ value: "brief", label: "Brief from the numbers" }, { value: "notes", label: "Market commentary" }];
 export default function Briefs() {
+  const r = useRoute(), v = r.query.v === "notes" ? "notes" : "brief";
+  return <><Tabs value={v} onChange={(x) => navigate("briefs", x === "notes" ? { v: x } : {})} tabs={VIEWS} />{v === "notes" ? <MarketNotes /> : <BriefPage />}</>;
+}
+function BriefPage() {
   const d = useData();
   const [period, setPeriod] = useState("weekly");
   const [market, setMarket] = useState(() => ({ India: "C:India", US: "C:United States", Global: "G" }[d.settings.market] || "C:India"));

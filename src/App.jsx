@@ -119,6 +119,7 @@ const pages = {
   sectorfund: page("sectorfund", () => import("./pages/SectorFund.jsx")),
   method: page("method", () => import("./pages/Methodology.jsx")),
   interviews: page("interviews", () => import("./pages/Interviews.jsx")),
+  metrics: page("metrics", () => import("./pages/Metrics.jsx")),
   aireads: page("aireads", () => import("./pages/AiReports.jsx")),
   supply: page("supply", () => import("./pages/SupplyChain.jsx")),
   findco: page("findco", () => import("./pages/FindCompanies.jsx")),

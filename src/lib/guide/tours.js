@@ -84,6 +84,13 @@ seg:Sectors | - | Sectors or industries | Industries are smaller groups inside a
 lab:Company size | - | Leave out the tiny ones | Very small companies can bend a sector's figures.
 table | - | The middle company | Half the sector is above each figure and half below. Use it as the usual level when you judge one stock. Click a row for its companies.
 
+@metrics | metrics
+lab:Start from | - | Start from a ready one | Return on equity, cash turned from profit and more.
+seg:Years | - | Years or quarters | Some figures are filed only once a year.
+in:Name of the metric | - | Give it a name | A saved metric stays in your account.
+in:Add a company | - | Compare companies | Up to six on one chart.
+lab:Rank a list | - | Rank a list | See which company comes first on your own figure.
+
 @sectors | sectors
 .coming-soon || title | - | Coming soon | Sector performance weighted by company size is on its way. Until then use Sector Fundamentals or the Top Down Explorer.
 

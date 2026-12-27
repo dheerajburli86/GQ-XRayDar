@@ -1,6 +1,7 @@
 // News TV: live TV news and past clips from broadcasters' official YouTube channels, played in YouTube's embedded player.
 // The server (server/lib/newsTv.mjs) works out which video is live and lists recent uploads; nothing is re-streamed.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { canListenTab, listenTab } from "../lib/tabListen.js";
 import { api, SERVER_ON } from "../lib/server.js";
 import { PageHead, Seg, Select, Empty } from "../components/ui.jsx";
 import { SEGMENTS, REGION_GROUPS, embedUrl, playlistEmbedUrl, liveFallbackUrl } from "../../engine/newsTv.js";
@@ -25,22 +26,27 @@ function Player({ src, title, small }) {
 }
 
 
-// Discuss what is on screen with the GQ Agent. It cannot hear the broadcast (nothing is transcribed): it reads the
-// channel, the title and YouTube's description, then checks the facts on the web and in XRayDar. The box says so.
+// Discuss what is on screen with the GQ Agent. It reads the channel, the title and the description. When the person presses "Listen to it", the words
+// spoken in the last minutes go along too (lib/tabListen.js); otherwise the agent says that it is going by the title and the web.
 const STARTERS = ["Summarise what this broadcast is about", "Explain the story behind it in simple words", "Which stocks or sectors could this affect?", "What do other news outlets say about it?", "Fact-check the main claim"];
 function Discuss({ cur, video }) {
-  const [text, setText] = useState("");
-  const news = { channel: cur.name, channelKey: cur.key, live: !video && !!cur.live, title: video ? video.title : cur.live?.title || "", videoId: video ? video.videoId : cur.live?.videoId || null, published: video?.published || null };
+  const [text, setText] = useState(""), [heard, setHeard] = useState(""), [now, setNow] = useState(""), [on, setOn] = useState(false), [msg, setMsg] = useState(null), [lang, setLang] = useState(/hindi/i.test(cur.lang || cur.segment || "") ? "hi-IN" : "en-IN"), run = useRef(null);
+  const key = `${cur.key}|${video?.videoId || ""}`;
+  useEffect(() => { setHeard(""); setNow(""); setMsg(null); return () => { run.current?.stop(); run.current = null; }; }, [key]);
+  const news = { channel: cur.name, channelKey: cur.key, live: !video && !!cur.live, title: video ? video.title : cur.live?.title || "", videoId: video ? video.videoId : cur.live?.videoId || null, published: video?.published || null, heard: heard.slice(-9000) || null };
   const go = (q) => { const t = (q ?? text).trim(); if (!t) return; openAgent(t, { page: "newstv", news }); setText(""); };
+  const listen = async () => { if (on) { run.current?.stop(); return; } setMsg(null); try { run.current = await listenTab({ lang, onText: (all, cur2) => { setHeard(all); setNow(cur2); }, onEnd: (why) => { setOn(false); setNow(""); if (why !== "stopped") setMsg(why); } }); setOn(true); } catch (e) { setMsg(e.name === "NotAllowedError" ? "Listening was not allowed." : e.message); } };
   return (
     <div className="card stack" style={{ gap: 6, padding: 10 }} data-nohelp="">
       <div className="row between wrap"><b>Discuss this with the GQ Agent</b><span className="small muted">Watching: {cur.name}{news.title ? ` · ${news.title.slice(0, 70)}` : ""}</span></div>
+      {canListenTab() && <div className="row wrap" style={{ gap: 6 }}><button className={`btn sm${on ? " primary" : ""}`} aria-pressed={on} onClick={listen}>{on ? "Stop listening" : "Listen to it"}</button><Select value={lang} onChange={setLang} options={[["en-IN", "English (India)"], ["en-US", "English (US)"], ["hi-IN", "Hindi"]].map(([value, label]) => ({ value, label }))} /><span className="small muted">{on ? `${heard ? `${heard.split(/\s+/).length} words heard` : "Listening…"}` : "The agent then knows what was said. Choose this tab and tick “Also share tab audio”."}</span></div>}
+      {(heard || now) && <details className="small"><summary>What was heard</summary><div style={{ maxHeight: 160, overflowY: "auto", lineHeight: 1.5 }}>{heard} <span className="muted">{now}</span></div></details>}{msg && <div className="note warn small">{msg}</div>}
       <div className="row wrap" style={{ gap: 6 }}>{STARTERS.map((s) => <button key={s} className="btn sm ghost" onClick={() => go(s)}>{s}</button>)}</div>
       <div className="row" style={{ gap: 6 }}>
         <input style={{ flex: 1 }} placeholder="Ask anything about what you are watching…" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") go(); }} />
         <button className="btn" onClick={() => go()}>Ask</button>
       </div>
-      <div className="small muted">The agent cannot hear the broadcast. It knows the channel, the title and the description, and checks the facts on the web and in XRayDar, so it will say when it is going by those and not by what was said on air.</div>
+      <div className="small muted">{heard ? "The agent gets the last minutes of speech with your question. A machine wrote them down, so names and numbers can be wrong; it checks them on the web and in XRayDar." : "Without listening, the agent goes by the channel, the title and the description, and checks the facts on the web and in XRayDar."}</div>
     </div>
   );
 }

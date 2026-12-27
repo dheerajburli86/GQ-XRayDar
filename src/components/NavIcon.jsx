@@ -17,7 +17,7 @@ const ICONS = {
   idx: Hexagon, "idx?t=ex": Landmark, "idx?t=gq": Hexagon, indices: Network, indexsets: Boxes, ewcw: ArrowLeftRight, ww: Weight, etfperf: Trophy, myindex: SquarePlus, dmf: PiggyBank, histimport: Upload, dmacro: Database,
   briefs: Newspaper, explorer: FolderTree, rotation: RefreshCw, timemachine: History, glocom: Grid3x3, gport: Combine, rsgloloc: ArrowDownUp, breadth: Activity, breadthan: Sigma, newstv: Tv, xasset: Globe,
   chart: ChartCandlestick, "screens/RSIACC": AudioLines, "screens/RSCACC": AudioLines, "screens/RSIMMA": Spline, "screens/RSCMMA": Spline, brp: ChartLine, tiles: Grid2x2, orb: Clock, workspace: LayoutDashboard, indicators: SquareFunction,
-  scores: Star, research: FileText, results: CalendarDays, filings: FolderOpen, interviews: Mic, supply: Network, aireads: FileSearch, findco: Search, assistant: Sparkles, backtest: FlaskRound, method: Info, alerts: Bell, tasks: SquareCheck, notes: NotebookPen,
+  scores: Star, research: FileText, results: CalendarDays, filings: FolderOpen, interviews: Mic, supply: Network, aireads: FileSearch, metrics: Sigma, findco: Search, assistant: Sparkles, backtest: FlaskRound, method: Info, alerts: Bell, tasks: SquareCheck, notes: NotebookPen,
   community: MessagesSquare, finxray: Radio, connect: Cable, settings: Settings, data: Database, admin: ShieldCheck, rupee: IndianRupee,
 };
 /** Market codes instead of flag emoji (Windows does not draw flags). */

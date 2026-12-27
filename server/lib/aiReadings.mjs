@@ -1,7 +1,7 @@
 // The AI reports: made once, kept in tas_ai_read and shown to everybody. A small worker does the ones asked for first, then the ones planned for the
 // largest companies, inside a daily spending limit. What is asked and how an answer is checked: engine/aiReading.js. Sources: companyDocs.mjs.
 import { HttpError } from "./http.mjs";
-import { askPrompt, cleanAnswer, packPages, pickByTopic, walkSummary, FUTURE, PROMPTS, AI_READING_VERSION } from "../../engine/aiReading.js";
+import { askPrompt, cleanAnswer, packPages, pickByTopic, walkSummary, trackerOf, FUTURE, PROMPTS, AI_READING_VERSION } from "../../engine/aiReading.js";
 import { impactOf } from "../../engine/filingRank.js";
 import { flowRows, flowLine } from "../../engine/marketFlows.js";
 import { upcoming } from "../../engine/macroCalendar.js";
@@ -39,7 +39,7 @@ export function createAiReadings({ pool, data, ai, docs, filingText, news = null
   async function run(kind, b, head, extra = {}, max) {
     if (!b.pages.length) throw new Error("no readable document is on file");
     const p = packPages(b.pages, max), list = b.docs.map((d) => `${d.key} = ${d.kind}${d.title ? ` (${d.title.slice(0, 90)})` : ""}${d.date ? `, ${d.date}` : ""}`).join("; ");
-    const raw = await ai.ask(askPrompt(kind), `${head}\nDocuments: ${list}\n\n${p.text}`, { tag: kind, ms: 290_000, effort: ["card", "promises"].includes(kind) ? null : "high" }), out = cleanAnswer(kind, raw, b.pages, extra);
+    const raw = await ai.ask(askPrompt(kind), `${head}\nDocuments: ${list}\n\n${p.text}`, { tag: kind, ms: 290_000, effort: kind === "card" ? null : "high" }), out = cleanAnswer(kind, raw, b.pages, extra);
     if (!out) { log(`[ai] ${kind}: nothing proved in ${JSON.stringify(raw).slice(0, 700)}`); throw new Error("the answer had nothing the documents prove"); }
     return { ...(Array.isArray(out) ? { list: absolute(out, b.docs) } : absolute(out, b.docs)), partial: p.cut };
   }
@@ -50,16 +50,23 @@ export function createAiReadings({ pool, data, ai, docs, filingText, news = null
       const s = await secOf(id, true), all = await docs.filed(s, 3), calls = all.filter((x) => x.kind === "transcript"), src = calls.length >= 3 ? calls : all; if (src.length < 2) throw new Error("fewer than two calls or presentations are on file with NSE, so there is nothing to compare");
       const day = (r) => new Date(r.at).toISOString().slice(0, 10), older = src.slice(1).filter((x) => new Date(src[0].at) - new Date(x.at) > 70 * DAY), step = Math.max(1, older.length / 5), picked = [...new Set(Array.from({ length: Math.min(5, older.length) }, (_, i) => older[Math.floor(i * step)]))].reverse();
       if (!picked.length) throw new Error("the calls on file are too recent to compare");
-      const seen = [], promises = [], read = []; let no = 0; const b0 = docs.bundle(); await b0.results(s, 14); await b0.yearly(s);
-      for (const r of picked) {
-        const one = docs.bundle(); if (!(await one.filedDoc(r))) continue; read.push(r); let list = [];
-        try { list = (await run("promises", one, `Company: ${s.name}. This was said on ${day(r)}.`, {}, 220_000)).list; } catch (e) { log(`[ai] ${s.symbol} promises: ${e.message}`); continue; }
-        // a sentence that looks forward and names a number, a date or a launch; one said again on a later call counts once
-        list = list.filter((p) => FUTURE.test(`${p.what} ${p.by}`) && /\d|launch|commission|complete|open|start|debt|list/i.test(`${p.what} ${p.by}`)).filter((p) => { const w = new Set(p.what.toLowerCase().match(/[a-z]{4,}|\d[\d.,]*/g) || []), dup = seen.some((o) => { let n = 0; for (const t of w) if (o.has(t)) n++; return n / Math.max(4, Math.min(w.size, o.size)) > 0.7; }); if (!dup) seen.push(w); return !dup; }).map((p) => ({ id: `P${++no}`, ...p, date: day(r) }));
-        if (!list.length) continue;
-        // judged by what came after it: every later call, the pages that speak of the same things
-        const words = [...new Set(list.flatMap((p) => `${p.topic} ${p.what}`.match(/[A-Za-z]{5,}|\d[\d,.]{2,}/g) || []).map((w) => w.toLowerCase()).filter((w) => !/^(company|expect|expects|target|targets|management|would|should|their|there|which|these|growth|year|years|quarter|quarters|crore|crores|million|percent|around|about|reach|coming|months|being|business)$/.test(w)))].slice(0, 40).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") || "expect";
+      const seen = [], promises = [], read = [], figures = []; let no = 0; const b0 = docs.bundle(); await b0.results(s, 14); await b0.yearly(s);
+      // every call is read once: what it promised, and the figures it gave for its quarter (the tracker, and the proof for older promises)
+      const gap = Math.max(1, (src.length - 1) / 7), calls8 = [...new Set([...picked, ...Array.from({ length: Math.min(8, src.length) }, (_, i) => src[Math.round(i * gap)]).filter(Boolean)])].sort((x, y) => new Date(x.at) - new Date(y.at)).slice(-9), found = [];
+      for (const r of calls8) {
+        const one = docs.bundle(); if (!(await one.filedDoc(r))) continue; read.push(r); let x;
+        try { x = await run("call", one, `Company: ${s.name}. The call was filed on ${day(r)}.`, {}, 230_000); } catch (e) { log(`[ai] ${s.symbol} call ${day(r)}: ${e.message}`); continue; }
+        for (const g of x.figures) figures.push({ ...g, date: day(r), src: g.src[0] });
+        const list = x.promises.filter((p) => FUTURE.test(`${p.what} ${p.by}`)).filter((p) => { const w = new Set(p.what.toLowerCase().match(/[a-z]{4,}|\d[\d.,]*/g) || []), dup = seen.some((o) => { let n = 0; for (const t of w) if (o.has(t)) n++; return n / Math.max(4, Math.min(w.size, o.size)) > 0.7; }); if (!dup) seen.push(w); return !dup; }).map((p) => ({ id: `P${++no}`, ...p, date: day(r) }));
+        found.push([r, list]);
+      }
+      for (const [r, list] of found) {
+        if (!list.length || r === calls8.at(-1)) continue;
+        // judged by what came after it: later results, the figures of later calls, and the pages of later calls that speak of the same things
+        const said = list.map((p) => `${p.topic} ${p.what}`).join(" "), esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const words = [...new Set([...(said.match(/\b[A-Z]{2,6}\b/g) || []).filter((w) => !/^(FY|INR|USD|CEO|CFO|MD|AND|THE|WE)$/.test(w)).map((w) => `\\b${w}\\b`), ...(said.match(/[A-Za-z]{5,}|\d[\d,.]{2,}/g) || []).map((w) => w.toLowerCase()).filter((w) => !/^(company|expect|expects|target|targets|management|would|should|their|there|which|these|growth|years?|quarters?|crores?|million|percent|around|about|reach|coming|months|being|business)$/.test(w)).map(esc)])].slice(0, 46).join("|") || "expect";
         const b = docs.bundle(); for (const d of b0.docs) b.add(d.kind, d.date, d.url, b0.pages.filter((p) => p.doc === d.key), d.title);
+        const later = figures.filter((g) => g.date > day(r)); if (later.length) b.add("Figures management gave on later calls", later.at(-1).date, src[0].url, later.map((g) => ({ url: g.src.url, text: `${g.measure}${g.period ? ` (${g.period})` : ""}: ${g.value}, said on the call filed ${g.date}` })));
         for (const x of src.filter((y) => new Date(y.at) - new Date(r.at) > 20 * DAY).slice(0, 7)) await b.filedDoc(x, { words, max: 12, always: 1 });
         try {
           const o = await run("walk", b, `Company: ${s.name}. Today is ${day({ at: Date.now() })}.\nPROMISES, all made on ${day(r)}:\n${list.map((p) => `${p.id}${p.by ? ` (due ${p.by})` : ""}: ${p.what}`).join("\n")}`, { promises: list }, 260_000);
@@ -72,7 +79,7 @@ export function createAiReadings({ pool, data, ai, docs, filingText, news = null
       if (v.length) try { const j = await ai.ask(PROMPTS.verify, v.map((p) => `${p.id}. Promise of ${p.date}${p.by ? `, due ${p.by}` : ""}: ${p.what}\nIts words: "${p.src[0].quote}"\nVerdict: ${p.state}. ${p.found}\nWords it rests on: ${p.check.map((c) => `(${c.label}, ${c.date || "undated"}) "${c.quote}"`).join(" ")}`).join("\n\n"), { tag: "walk", ms: 200_000, effort: "high" }); ok = new Map((Array.isArray(j?.checks) ? j.checks : []).map((x) => [String(x?.id), x?.ok === true])); } catch (e) { throw new Error(`the second check did not finish: ${e.message}`); }
       for (const p of v) if (!p.check.length || !ok.get(p.id)) { p.state = "Not clear"; p.found = ""; p.check = []; }
       const n = (k) => promises.filter((p) => p.state === k).length, met = n("Met"), missed = n("Missed"), settled = met + missed;
-      return { promises: promises.sort((a, c) => (a.date < c.date ? -1 : 1)), met, missed, settled, share: settled >= 3 ? Math.round((100 * met) / settled) : null, summary: walkSummary(s.name, promises), ...meta(b0, { docs: [...src.slice(0, 8).map((r) => ({ kind: r.kind === "transcript" ? "Call transcript" : "Investor presentation", date: day(r), url: r.url })), ...b0.docs.map(({ kind, date, url }) => ({ kind, date, url }))], from: read.map((r) => ({ kind: r.kind, date: day(r), url: r.url })) }) };
+      return { promises: promises.sort((a, c) => (a.date < c.date ? -1 : 1)), met, missed, settled, share: settled >= 3 ? Math.round((100 * met) / settled) : null, summary: walkSummary(s.name, promises), tracker: trackerOf(figures), ...meta(b0, { docs: [...src.slice(0, 8).map((r) => ({ kind: r.kind === "transcript" ? "Call transcript" : "Investor presentation", date: day(r), url: r.url })), ...b0.docs.map(({ kind, date, url }) => ({ kind, date, url }))], from: read.map((r) => ({ kind: r.kind, date: day(r), url: r.url })) }) };
     },
     async deep(key) {
       const [id, qe] = key.split(":"), s = await secOf(id, true), b = docs.bundle(); if (!(await b.results(s, 6))) throw new Error("no quarterly result is on file");

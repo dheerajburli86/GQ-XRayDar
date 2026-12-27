@@ -1,0 +1,8 @@
+import test from "node:test"; import assert from "node:assert/strict";
+import { parseMetric, evalMetric, namesIn, metricColumns, READY, METRIC_ITEMS } from "../engine/metricBuilder.js";
+const run = (s, cols, o) => evalMetric(parseMetric(s), cols, Object.values(cols)[0].length, o);
+test("arithmetic, missing figures and division by zero", () => { assert.deepEqual(run("(sales - 2) / debt * 100", { sales: [10, 12, null, 4], debt: [4, 0, 2, 2] }), [200, null, null, 100]); assert.deepEqual(run("-sales + 1", { sales: [2] }), [-1]); });
+test("growth, cagr, avg, prev and the same quarter a year ago", () => { assert.deepEqual(run("growth(sales)", { sales: [-10, 10] }), [null, 200]); assert.equal(Math.round(run("cagr(sales, 2)", { sales: [100, 0, 121] })[2] * 100) / 100, 10); assert.deepEqual(run("avg(sales, 2)", { sales: [1, 3] }), [null, 2]); assert.deepEqual(run("yoy(sales)", { sales: [10, 1, 1, 1, 15] }, { perYear: 4 }), [null, null, null, null, 50]); });
+test("wrong formulas say what is wrong and nothing is run", () => { for (const s of ["", "sales +", "alert(1)", "foo", "sales; x", "constructor", "cagr(sales)", "(sales"]) assert.throws(() => parseMetric(s), Error, s); });
+test("every ready formula is valid", () => { for (const [, s] of READY) for (const n of namesIn(parseMetric(s))) assert.ok(METRIC_ITEMS[n]); });
+test("filing figures line up by quarter", () => { const r = metricColumns({ quarterly: { periods: ["2026-06-30", "2026-09-30"], m: { revenue: [5, 6] } } }, "quarter", ["gnpa", "sales"], { kpis: [{ qe: "2026-09-30", rows: [{ key: "gnpa", value: 0.02 }] }] }); assert.deepEqual(r.periods, ["2026-09-30"]); assert.deepEqual(r.cols, { gnpa: [0.02], sales: [6] }); });
