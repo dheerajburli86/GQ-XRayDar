@@ -15,6 +15,12 @@ export function createPublicData({ pool, data, log = console.log, fetchImpl = fe
   const cached = async (k, ms, fn) => { const h = memo.get(k); if (h && Date.now() - h.t < ms) return h.v; const v = await fn(); memo.set(k, { t: Date.now(), v }); if (memo.size > 60) memo.delete(memo.keys().next().value); return v; };
   async function text(url, { headers = {}, ms = 60_000, max = 60e6 } = {}) { const r = await fetchImpl(url, { headers: { "user-agent": UA, accept: "application/json,*/*", ...headers }, signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); const t = await r.text(); if (t.length > max) throw new Error("the answer is too large"); return t; }
   const json = async (url, o) => JSON.parse(await text(url, o));
+  /** The ministry's site does not answer our server; it answers the database, which fetches the same public address. */
+  async function viaDb(url, secs = 100) {
+    const [{ id }] = await q(`select net.http_get($1, headers := '{"User-Agent":"Mozilla/5.0","Accept":"application/json"}'::jsonb, timeout_milliseconds := $2::int) id`, [url, secs * 1000]);
+    for (let i = 0; i < secs + 6; i += 2) { await wait(2000); const [r] = await q("select status_code s, content c, error_msg e from net._http_response where id = $1", [id]); if (r) { if (r.s !== 200) throw new Error(r.e || `HTTP ${r.s}`); return JSON.parse(r.c); } }
+    throw new Error("no answer");
+  }
 
   // ---- economic series
   const saveSeries = (k, s, source) => (s.dates.length ? q("insert into tas_macro_series (k, dates, vals, source) values ($1, $2::date[], $3::float8[], $4) on conflict (k) do update set dates = excluded.dates, vals = excluded.vals, source = excluded.source, at = now()", [k, s.dates, s.vals, source]) : null);
@@ -25,10 +31,10 @@ export function createPublicData({ pool, data, log = console.log, fetchImpl = fe
     // India's own ministry is months ahead of the OECD, so growth and prices come from it
     for (const [from, to] of [["cpi", "cpi_yoy"], ["gdp", "gdp_yoy"], ["iip", "ip_yoy"]]) await step(to, async () => { const r = await q("select d::text d, v from tas_macro_point where k = $1 order by d", [from]); if (r.length > 11) { await saveSeries(`IND.${to}`, { dates: r.map((x) => x.d), vals: r.map((x) => +x.v) }, "Ministry of Statistics, India"); n++; } });
     await step("wpi", async () => {
-      const Y = new Date().getUTCFullYear(), get = async (base, years) => { const rows = []; for (const y of years) { const j = await json(`${MOSPI}wpi/getWpiRecords?base_year=${base}&year=${y}&limit=14000&Format=JSON`, { ms: 120_000 }).catch(() => null); for (const x of j?.data || []) if (!x.item && !x.group) rows.push(x); await wait(pause / 3); } return wpiIndex(rows); };
+      const Y = new Date().getUTCFullYear(), get = async (base, years) => { const rows = []; for (const y of years) { const j = await viaDb(`${MOSPI}wpi/getWpiRecords?base_year=${base}&year=${y}&limit=14000&Format=JSON`).catch((e) => { log(`[macro] wholesale prices ${y}: ${e.message}`); return null; }); for (const x of j?.data || []) if (!x.item && !x.group) rows.push(x); await wait(pause / 3); } return wpiIndex(rows); };
       const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), s = yoyOf(await get("2022-23", span(2022, Y)), await get("2011-12", span(2012, 2024))); if (s.dates.length < 12) throw new Error("no index found"); await saveSeries("IND.wpi_yoy", s, "Office of the Economic Adviser, through the Ministry of Statistics"); n++;
     });
-    await step("unemployment", async () => { const rows = []; for (let y = 2025; y <= new Date().getUTCFullYear(); y++) rows.push(...((await json(`${MOSPI}plfs/getData?indicator_code=3&frequency_code=3&year=${y}&limit=3000&Format=JSON`, { ms: 90_000 })).data || [])); const s = unempSeries(rows); if (!s.dates.length) throw new Error("no rows"); await saveSeries("IND.unemp", s, "Periodic Labour Force Survey, Ministry of Statistics"); n++; });
+    await step("unemployment", async () => { const rows = []; for (let y = 2025; y <= new Date().getUTCFullYear(); y++) rows.push(...((await viaDb(`${MOSPI}plfs/getData?indicator_code=3&frequency_code=3&year=${y}&limit=3000&Format=JSON`)).data || [])); const s = unempSeries(rows); if (!s.dates.length) throw new Error("no rows"); await saveSeries("IND.unemp", s, "Periodic Labour Force Survey, Ministry of Statistics"); n++; });
     for (const [c, iso] of [["IND", "IN"], ["CHN", "CN"], ["JPN", "JP"], ["BRA", "BR"], ["KOR", "KR"], ["IDN", "ID"], ["ZAF", "ZA"], ["MEX", "MX"], ["GBR", "GB"]]) await step(`reserves ${c}`, async () => { const s = dbnSeries((await json(`https://api.db.nomics.world/v22/series/IMF/IFS/M.${iso}.RAXG_USD?observations=1`)).series?.docs?.[0], 1 / 1000); if (s.dates.length > 11) { await saveSeries(`${c}.reserves`, s, "IMF, International Financial Statistics"); n++; } });
     for (const c of Object.keys(COUNTRIES)) await step(`trade ${c}`, async () => { const x = await readSeries(`${c}.exports`), m = await readSeries(`${c}.imports`); if (x.dates.length > 11 && m.dates.length > 11) { await saveSeries(`${c}.tradebal`, minus(x, m), "Worked out from the OECD's exports and imports"); n++; } });
     await saveSeries("IND.repo", { dates: REPO.map((x) => x[0]), vals: REPO.map((x) => x[1]) }, "Reserve Bank of India");
@@ -37,13 +43,13 @@ export function createPublicData({ pool, data, log = console.log, fetchImpl = fe
   const macroAll = () => cached("macro", 600_000, async () => (await q("select k, dates::text[] dates, vals, source from tas_macro_series order by k")).filter((r) => defOf(r.k)));
 
   // ---- who was in an index
-  const PAGES = { "S&P 500": { list: "List_of_S%26P_500_companies", changes: "Historical_components_of_the_S%26P_500", size: 500 }, "Nifty 50": { list: "NIFTY_50", changes: "NIFTY_50", size: 50 }, "Nasdaq-100": { list: "Nasdaq-100", changes: "Nasdaq-100", size: 100 }, "Dow Jones Industrial Average": { list: "Dow_Jones_Industrial_Average", changes: "Historical_components_of_the_Dow_Jones_Industrial_Average", size: 30 } };
+  const PAGES = { "S&P 500": { list: "List_of_S%26P_500_companies", changes: "Historical_components_of_the_S%26P_500", size: 500 }, "Nifty 50": { list: "NIFTY_50", changes: "NIFTY_50", size: 50 }, "Nasdaq-100": { list: "List_of_NASDAQ-100_companies", changes: "List_of_NASDAQ-100_companies", size: 100 }, "BSE Sensex": { list: "BSE_SENSEX", changes: "BSE_SENSEX", size: 30 } };
   const snap = (name, d, members, source) => q("insert into tas_index_snapshot (index_name, d, members, source) values ($1, $2, $3, $4) on conflict (index_name, d) do update set members = excluded.members, source = excluded.source", [name, d, JSON.stringify(members), source]);
   async function indexPages() {
     let n = 0;
     for (const [name, p] of Object.entries(PAGES)) try {
       const a = readIndexPage((await json(WIKI + p.list)).parse.text), b = p.changes === p.list ? a : readIndexPage((await json(WIKI + p.changes)).parse.text);
-      if (Math.abs(a.members.length - p.size) > Math.max(2, p.size * 0.03)) throw new Error(`${a.members.length} members read, ${p.size} expected`);
+      for (const m of a.members) m.symbol = m.symbol.replace(/\.(BO|NS)$/, ""); if (Math.abs(a.members.length - p.size) > Math.max(2, p.size * 0.03)) throw new Error(`${a.members.length} members read, ${p.size} expected`);
       await snap(name, day(), a.members, "Wikipedia (CC BY-SA)"); const seen = new Map();
       for (const c of b.changes) { const i = (seen.get(c.d) || 0) + 1; seen.set(c.d, i); await q("insert into tas_index_change (index_name, d, n, added, added_name, removed, removed_name, reason, source) values ($1,$2,$3,$4,$5,$6,$7,$8,'Wikipedia (CC BY-SA)') on conflict (index_name, d, n) do update set added = excluded.added, added_name = excluded.added_name, removed = excluded.removed, removed_name = excluded.removed_name, reason = excluded.reason", [name, c.d, i, c.added, c.addedName, c.removed, c.removedName, c.reason.slice(0, 300)]); }
       n++; log(`[index-history] ${name}: ${a.members.length} members, ${b.changes.length} changes back to ${b.changes.at(-1)?.d || "none"}`); await wait(pause);
@@ -88,10 +94,10 @@ export function createPublicData({ pool, data, log = console.log, fetchImpl = fe
     for (const f of ho) { let h = null, err = null; try {
       if (!tick) { const j = JSON.parse(await text("https://www.sec.gov/files/company_tickers_mf.json", { headers: SEC })); const i = j.fields.indexOf("symbol"), s = j.fields.indexOf("seriesId"); tick = new Map(j.data.map((x) => [x[i], x[s]])); }
       const series = tick.get(f.symbol); if (!series) throw new Error("not in the SEC's fund list");
-      const feed = await text(`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${series}&type=NPORT-P&dateb=&owner=include&count=5&output=atom`, { headers: SEC }), href = /<filing-href>([^<]+)<\/filing-href>/.exec(feed)?.[1]; if (!href) throw new Error("no holdings report found");
+      const feed = await text(`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${series}&type=NPORT-P&dateb=&owner=include&count=10&output=atom`, { headers: SEC }), href = /<filing-href>([^<]+)<\/filing-href>/.exec(feed)?.[1]; if (!href) throw new Error("no holdings report found");
       await wait(400); h = readNport(await text(`${href.replace(/[^/]+$/, "")}primary_doc.xml`, { headers: SEC, ms: 120_000 })); if (!h) throw new Error("the report could not be read"); h.url = href.replace(/^http:/, "https:");
     } catch (e) { err = e.message; log(`[us-funds] ${f.symbol} holdings: ${e.message}`); }
-      await q("update tas_us_fund set hold = coalesce($2::jsonb, hold), hold_note = $3, hold_at = now() where symbol = $1", [f.symbol, h ? JSON.stringify(h) : null, err]); }
+      await q("update tas_us_fund set hold = coalesce($2::jsonb, hold), hold_note = $3, hold_at = now() - case when $3::text is null then interval '0' else interval '24 days' end where symbol = $1", [f.symbol, h ? JSON.stringify(h) : null, err]); }
     if (px.length || ho.length) memo.delete("funds"); return { prices: px.length, holdings: ho.length };
   }
   const fundList = () => cached("funds", 900_000, async () => (await q("select symbol, cat, name, dates::text[] dates, px, nav, hold->>'assets' assets, hold->>'date' hold_d, hold->>'n' n from tas_us_fund where px is not null")).map((r) => ({ symbol: r.symbol, cat: r.cat, name: r.name || r.symbol, nav: r.nav, date: r.dates.at(-1), since: r.dates[0], assets: r.assets ? +r.assets : null, holdDate: r.hold_d, holdings: r.n ? +r.n : null, ...fundReturns(r.dates, r.px) })));

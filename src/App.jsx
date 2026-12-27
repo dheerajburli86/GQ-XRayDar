@@ -333,7 +333,7 @@ function ViewMenu({ d, route, tools }) {
 }
 
 /** Pages that do not use the market data the app loads at the start. */
-const NO_DATA_PAGES = new Set(["heatmap", "community", "newstv", "telegram", "connect", "finxray", "dmf", "learn"]);
+const NO_DATA_PAGES = new Set(["heatmap", "community", "newstv", "telegram", "connect", "finxray", "dmf", "dmacro", "learn"]);
 /** In the page's own place while the market data is on its way (first visit, or a new run). */
 function Arriving({ d }) {
   const p = d.state.progress;

@@ -121,6 +121,7 @@
 .course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(220px * var(--fs, 1)), 1fr)); gap: 8px; margin-top: 10px; }
 .course { display: flex; flex-direction: column; gap: 4px; text-align: left; margin: 0; }
 .course.on { outline: 2px solid var(--ink); }
+.lesson-player .learn-prog { flex: none; }
 .lesson-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: center; min-height: 230px; }
 .lesson-art { margin: 0; } .lesson-art svg { width: 100%; height: auto; display: block; }
 @media (max-width: 760px) { .lesson-body { grid-template-columns: 1fr; } }

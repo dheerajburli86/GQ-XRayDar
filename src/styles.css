@@ -1246,3 +1246,4 @@ body.fs-picking, body.fs-picking * { cursor: crosshair !important; }
   .agent-panel { bottom: calc(62px + env(safe-area-inset-bottom)) !important; }
 }
 @media print { .phonebar { display: none !important; } }
+@media (max-width: 760px) { .tabs { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tabs button { flex: none; white-space: nowrap; } .g-here { bottom: calc(70px + env(safe-area-inset-bottom)) !important; width: calc(100vw - 24px); } .storage-note { bottom: calc(70px + env(safe-area-inset-bottom)); } }

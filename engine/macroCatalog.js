@@ -36,7 +36,7 @@ export const OECD = [
 export const EXTRA = [
   S("wpi_yoy", "Wholesale price inflation", "Prices", "%", "M", null, "Change in wholesale prices on a year ago. Base year 2022-23 where it exists, 2011-12 before."),
   S("unemp", "Unemployment rate", "Jobs", "%", "M", null, "People aged 15 and above without work who are looking for it, all India, from the monthly labour survey."),
-  S("reserves", "Foreign exchange reserves", "Trade and currency", "$ billion", "M", null, "Foreign currency, gold and other reserves held by the central bank."),
+  S("reserves", "Foreign exchange reserves", "Trade and currency", "$ billion", "M", null, "Foreign currency, gold and other reserves held by the central bank. The free copy of the IMF's figures stops in the middle of 2025."),
   S("tradebal", "Trade balance (goods)", "Trade and currency", "$ billion", "M", null, "Goods exports less goods imports. Below zero means more is bought than sold."),
   S("repo", "Central bank policy rate", "Rates and money", "%", "meeting", null, "The rate the central bank sets."),
 ];

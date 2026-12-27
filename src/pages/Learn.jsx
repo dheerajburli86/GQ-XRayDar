@@ -46,10 +46,10 @@ function Courses({ q }) {
   if (!list.length && !cur) return null;
   return (
     <section className="learn-sec"><h2>Short Courses <span className="small muted">{n} of {COURSES.length} finished</span></h2>
-      {cur && <LessonPlayer key={cur.id} course={cur} onClose={() => setOpen(null)} />}
+      <div>{cur && <LessonPlayer key={cur.id} course={cur} onClose={() => setOpen(null)} />}
       <div className="course-grid">{list.map((c) => { const d = done?.[c.id]; return (
         <button key={c.id} type="button" className={`card tight click course ${open === c.id ? "on" : ""}`} onClick={() => { setOpen(c.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-          <b>{c.title}</b><span className="small muted">{c.lessons.length} lessons, {c.quiz.length} questions</span><span className={`small ${d ? "pos" : "muted"}`}>{d ? `Finished, ${d.right} of ${d.of} right` : "Start"}</span></button>); })}</div>
+          <b>{c.title}</b><span className="small muted">{c.lessons.length} lessons, {c.quiz.length} questions</span><span className={`small ${d ? "pos" : "muted"}`}>{d ? `Finished, ${d.right} of ${d.of} right` : "Start"}</span></button>); })}</div></div>
     </section>);
 }
 export default function Learn() {
