@@ -115,7 +115,7 @@ export function cleanAnswer(kind, j, pages, extra = {}) {
 /** Words that look forward; a sentence without any is a report on the past, not a promise. */
 export const FUTURE = /\b(will|shall|expect|target|plan|aim|intend|going to|should|guid|by (?:the )?(?:end|next|march|june|september|december|fy|q[1-4]|20\d\d)|next (?:year|quarter|month|few|\w+ (?:months|quarters|years))|over the next|on track to|commit|look(?:ing)? to|likely|endeavou?r|double|aspir|ambition|in (?:fy|20)\s?\d\d)/i;
 /** A sentence that gives a cause without naming one says nothing: it goes. */
-const noFiller = (t) => t.split(/(?<=\.)\s+(?=[A-Z])/).filter((x) => !/\b(?:some|other|certain|various|several) (?:other )?(?:parts|areas|segments|factors|reasons)\b/i.test(x)).join(" ").trim();
+const noFiller = (t) => t.split(/(?<=\.)\s+(?=[A-Z])/).filter((x) => !/\b(?:some|other|certain|various|several) (?:other )?(?:parts|areas|segments|factors|reasons)\b|institutional investors?.{0,12}meet|investors? (?:meet|conference|summit)|informed the exchanges? (?:about|regarding|of) (?:the )?(?:credit rating|action|trading window|newspaper|copy of|schedule)/i.test(x)).join(" ").trim();
 /** A table row whose quote was not copied exactly still counts when every one of its figures (two or more, three digits or longer) stands on one page. */
 function rowOnPage(r, pages) {
   const v = r.cells.map(([, b]) => b.replace(/[^\d.]/g, "")).filter((x) => x.replace(/\D/g, "").length > 2); if (v.length < 2 || !Array.isArray(pages)) return [];
