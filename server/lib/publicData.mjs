@@ -1,8 +1,9 @@
 // Data we read from public sources by ourselves: economic series of many countries, who was in an index on a past date, how much foreign investors own of
 // each sector, and large US mutual funds. Every table is written here and read through this server. Maths: engine/macroCatalog.js, indexHistory.js, ownerFlow.js, usFunds.js.
-import { COUNTRIES, oecdSeries, dbnSeries, wpiIndex, yoyOf, unempSeries, minus, defOf } from "../../engine/macroCatalog.js";
+import { COUNTRIES, oecdSeries, dbnSeries, wpiIndex, yoyOf, unempSeries, minus, defOf, monthEnd } from "../../engine/macroCatalog.js";
 import { REPO } from "../../engine/indiaMacro.js";
-import { readIndexPage, membersOn } from "../../engine/indexHistory.js";
+import { sheetsOf, download } from "./indexWeights.mjs";
+import { readIndexPage, membersOn, delistedRows, exchangeDate } from "../../engine/indexHistory.js";
 import { sectorFlows } from "../../engine/ownerFlow.js";
 import { FUND_LIST, fundReturns, yahooFund, readNport } from "../../engine/usFunds.js";
 import { HttpError } from "./http.mjs";
@@ -15,12 +16,6 @@ export function createPublicData({ pool, data, log = console.log, fetchImpl = fe
   const cached = async (k, ms, fn) => { const h = memo.get(k); if (h && Date.now() - h.t < ms) return h.v; const v = await fn(); memo.set(k, { t: Date.now(), v }); if (memo.size > 60) memo.delete(memo.keys().next().value); return v; };
   async function text(url, { headers = {}, ms = 60_000, max = 60e6 } = {}) { const r = await fetchImpl(url, { headers: { "user-agent": UA, accept: "application/json,*/*", ...headers }, signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); const t = await r.text(); if (t.length > max) throw new Error("the answer is too large"); return t; }
   const json = async (url, o) => JSON.parse(await text(url, o));
-  /** The ministry's site does not answer our server; it answers the database, which fetches the same public address. */
-  async function viaDb(url, secs = 100) {
-    const [{ id }] = await q(`select net.http_get($1, headers := '{"User-Agent":"Mozilla/5.0","Accept":"application/json"}'::jsonb, timeout_milliseconds := $2::int) id`, [url, secs * 1000]);
-    for (let i = 0; i < secs + 6; i += 2) { await wait(2000); const [r] = await q("select status_code s, content c, error_msg e from net._http_response where id = $1", [id]); if (r) { if (r.s !== 200) throw new Error(r.e || `HTTP ${r.s}`); return JSON.parse(r.c); } }
-    throw new Error("no answer");
-  }
 
   // ---- economic series
   const saveSeries = (k, s, source) => (s.dates.length ? q("insert into tas_macro_series (k, dates, vals, source) values ($1, $2::date[], $3::float8[], $4) on conflict (k) do update set dates = excluded.dates, vals = excluded.vals, source = excluded.source, at = now()", [k, s.dates, s.vals, source]) : null);
@@ -31,10 +26,16 @@ export function createPublicData({ pool, data, log = console.log, fetchImpl = fe
     // India's own ministry is months ahead of the OECD, so growth and prices come from it
     for (const [from, to] of [["cpi", "cpi_yoy"], ["gdp", "gdp_yoy"], ["iip", "ip_yoy"]]) await step(to, async () => { const r = await q("select d::text d, v from tas_macro_point where k = $1 order by d", [from]); if (r.length > 11) { await saveSeries(`IND.${to}`, { dates: r.map((x) => x.d), vals: r.map((x) => +x.v) }, "Ministry of Statistics, India"); n++; } });
     await step("wpi", async () => {
-      const Y = new Date().getUTCFullYear(), get = async (base, years) => { const rows = []; for (const y of years) { const j = await viaDb(`${MOSPI}wpi/getWpiRecords?base_year=${base}&year=${y}&limit=14000&Format=JSON`).catch((e) => { log(`[macro] wholesale prices ${y}: ${e.message}`); return null; }); for (const x of j?.data || []) if (!x.item && !x.group) rows.push(x); await wait(pause / 3); } return wpiIndex(rows); };
-      const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), s = yoyOf(await get("2022-23", span(2022, Y)), await get("2011-12", span(2012, 2024))); if (s.dates.length < 12) throw new Error("no index found"); await saveSeries("IND.wpi_yoy", s, "Office of the Economic Adviser, through the Ministry of Statistics"); n++;
+      // one call a month: the first record of a month is the index of all goods. Months already kept are not asked for again, except the last few (they are revised).
+      const asMap = (x) => new Map(x.dates.map((d, i) => [d, x.vals[i]])), kept = { "2022-23": asMap(await readSeries("raw.wpi_new")), "2011-12": asMap(await readSeries("raw.wpi_old")) }, end = new Date(), Y = end.getUTCFullYear();
+      for (const [base, a, z] of [["2022-23", 2022, Y], ["2011-12", 2012, 2023]]) for (let y = a; y <= z; y++) for (let m = 1; m <= 12; m++) {
+        const d = monthEnd(y, m); if (d > day() || (base === "2022-23" && y === 2022 && m < 4) || (kept[base].has(d) && Date.now() - new Date(d) > 200 * DAY)) continue;
+        const j = await json(`${MOSPI}wpi/getWpiRecords?base_year=${base}&year=${y}&month_code=${m}&limit=1&Format=JSON`, { ms: 30_000 }).catch(() => null); for (const [k, v] of wpiIndex(j?.data)) kept[base].set(k, v); await wait(pause / 6);
+      }
+      for (const [k, m] of [["raw.wpi_new", kept["2022-23"]], ["raw.wpi_old", kept["2011-12"]]]) { const dates = [...m.keys()].sort(); await saveSeries(k, { dates, vals: dates.map((x) => m.get(x)) }, "index"); }
+      const s = yoyOf(kept["2022-23"], kept["2011-12"]); if (s.dates.length < 12) throw new Error("no index found"); await saveSeries("IND.wpi_yoy", s, "Office of the Economic Adviser, through the Ministry of Statistics"); n++;
     });
-    await step("unemployment", async () => { const rows = []; for (let y = 2025; y <= new Date().getUTCFullYear(); y++) rows.push(...((await viaDb(`${MOSPI}plfs/getData?indicator_code=3&frequency_code=3&year=${y}&limit=3000&Format=JSON`)).data || [])); const s = unempSeries(rows); if (!s.dates.length) throw new Error("no rows"); await saveSeries("IND.unemp", s, "Periodic Labour Force Survey, Ministry of Statistics"); n++; });
+    await step("unemployment", async () => { const rows = []; for (let y = 2025; y <= new Date().getUTCFullYear(); y++) for (let p = 1; p < 6; p++) { const j = await json(`${MOSPI}plfs/getData?indicator_code=3&frequency_code=3&year=${y}&limit=200&page=${p}&Format=JSON`, { ms: 60_000 }); rows.push(...(j.data || [])); if (p >= (j.meta_data?.totalPages || 1)) break; } const s = unempSeries(rows); if (!s.dates.length) throw new Error("no rows"); await saveSeries("IND.unemp", s, "Periodic Labour Force Survey, Ministry of Statistics"); n++; });
     for (const [c, iso] of [["IND", "IN"], ["CHN", "CN"], ["JPN", "JP"], ["BRA", "BR"], ["KOR", "KR"], ["IDN", "ID"], ["ZAF", "ZA"], ["MEX", "MX"], ["GBR", "GB"]]) await step(`reserves ${c}`, async () => { const s = dbnSeries((await json(`https://api.db.nomics.world/v22/series/IMF/IFS/M.${iso}.RAXG_USD?observations=1`)).series?.docs?.[0], 1 / 1000); if (s.dates.length > 11) { await saveSeries(`${c}.reserves`, s, "IMF, International Financial Statistics"); n++; } });
     for (const c of Object.keys(COUNTRIES)) await step(`trade ${c}`, async () => { const x = await readSeries(`${c}.exports`), m = await readSeries(`${c}.imports`); if (x.dates.length > 11 && m.dates.length > 11) { await saveSeries(`${c}.tradebal`, minus(x, m), "Worked out from the OECD's exports and imports"); n++; } });
     await saveSeries("IND.repo", { dates: REPO.map((x) => x[0]), vals: REPO.map((x) => x[1]) }, "Reserve Bank of India");
@@ -59,6 +60,20 @@ export function createPublicData({ pool, data, log = console.log, fetchImpl = fe
     for (const l of lists) { const [last] = await q("select members, d::text d from tas_index_snapshot where index_name = $1 order by d desc limit 1", [`file:${l.file}`]); const set = (m) => m.map((x) => x.symbol).sort().join(); if (!last || set(last.members) !== set(l.m)) await snap(`file:${l.file}`, l.d, l.m, "NSE Indices"); }
     return n;
   }
+  /** Companies that left NSE, and old symbols (the exchange's own files); US ones from FMP where the plan gives them */
+  async function leavers() {
+    const NSE = "https://nsearchives.nseindia.com/content/equities/", out = [];
+    for (const f of ["delisted.csv", "delisted.xlsx"]) try { for (const s of await sheetsOf(f, await download(NSE + f, { fetchImpl }))) out.push(...delistedRows(s.rows)); } catch (e) { log(`[leavers] ${f}: ${e.message}`); }
+    const put = (market, rows, source) => (rows.length ? q("insert into tas_delisted (market, symbol, d, name, kind, source) select distinct on (x.symbol, x.d) $1, x.symbol, x.d, x.name, x.kind, $3 from json_to_recordset($2::json) x(symbol text, d date, name text, kind text) on conflict (market, symbol, d) do update set name = excluded.name, kind = excluded.kind", [market, JSON.stringify(rows), source]) : null);
+    await put("India", out, "NSE, list of delisted companies"); let ch = 0;
+    try { const [s] = await sheetsOf("symbolchange.csv", await download(`${NSE}symbolchange.csv`, { fetchImpl })), rows = s.rows.slice(1).map((r) => ({ name: r[0], old: r[1], new: r[2], d: exchangeDate(r[3]) })).filter((r) => r.old && r.new && r.d); ch = rows.length; await q("insert into tas_symbol_change (old, new, d, name) select distinct on (x.old, x.new, x.d) x.old, x.new, x.d, x.name from json_to_recordset($1::json) x(old text, new text, d date, name text) on conflict do nothing", [JSON.stringify(rows)]); } catch (e) { log(`[leavers] symbols: ${e.message}`); }
+    let us = 0; if (process.env.FMP_API_KEY) try { for (let p = 0; p < 60; p++) { const l = JSON.parse(await text(`https://financialmodelingprep.com/stable/delisted-companies?page=${p}&limit=100&apikey=${process.env.FMP_API_KEY}`)); if (!Array.isArray(l) || !l.length) break; const r = l.filter((x) => /NYSE|NASDAQ|AMEX/i.test(x.exchange || "") && x.symbol && x.delistedDate).map((x) => ({ symbol: x.symbol, d: x.delistedDate, name: x.companyName, kind: x.exchange })); await put("United States", r, "FMP, delisted companies"); us += r.length; await wait(300); } } catch (e) { log(`[leavers] US: ${String(e.message).replace(/apikey=\w+/, "")}`); }
+    log(`[leavers] India ${out.length}, US ${us}, symbol changes ${ch}`); memo.clear();
+  }
+  const leftList = (market) => cached(`left:${market}`, 3600_000, async () => {
+    const st = await data.get(), own = new Map(st.secs.filter((s) => s.country === market && s.assetClass === "Stock").map((s) => [s.symbol, s.id])), rows = await q("select symbol, d::text d, name, kind, source from tas_delisted where market = $1 order by d desc", [market]);
+    return { rows: rows.map((r) => ({ ...r, id: own.get(r.symbol) || null })), changes: market === "India" ? await q("select old, new, d::text d, name from tas_symbol_change order by d desc limit 1500") : [] };
+  });
   /** Lists we can go back in, and how far */
   const indexNames = () => cached("idxnames", 600_000, async () => {
     const ch = await q("select index_name, min(d)::text a, count(*)::int n from tas_index_change group by 1"), sn = await q("select index_name, min(d)::text a, max(d)::text z, count(*)::int n from tas_index_snapshot where index_name !~ '^file:' or index_name in (select index_name from tas_index_snapshot group by 1 having count(*) > 1) group by 1");
@@ -103,5 +118,5 @@ export function createPublicData({ pool, data, log = console.log, fetchImpl = fe
   const fundList = () => cached("funds", 900_000, async () => (await q("select symbol, cat, name, dates::text[] dates, px, nav, hold->>'assets' assets, hold->>'date' hold_d, hold->>'n' n from tas_us_fund where px is not null")).map((r) => ({ symbol: r.symbol, cat: r.cat, name: r.name || r.symbol, nav: r.nav, date: r.dates.at(-1), since: r.dates[0], assets: r.assets ? +r.assets : null, holdDate: r.hold_d, holdings: r.n ? +r.n : null, ...fundReturns(r.dates, r.px) })));
   async function fund(sym) { const [r] = await q("select symbol, cat, name, dates::text[] dates, px, nav, hold, hold_note from tas_us_fund where symbol = $1", [String(sym).toUpperCase().slice(0, 8)]); if (!r?.px) throw new HttpError(404, "This fund is not in our list."); return r; }
   const holders = (word) => q("select f.symbol, f.name, f.cat, h->>'name' holding, (h->>'pct')::float8 pct, (f.hold->>'assets')::float8 * (h->>'pct')::float8 / 100 value, f.hold->>'date' d from tas_us_fund f, jsonb_array_elements(f.hold->'holdings') h where position(lower($1) in lower(h->>'name')) > 0 order by 6 desc nulls last limit 200", [String(word).trim().slice(0, 60)]);
-  return { macro, macroAll, indexPages, indexNames, membersAt, owners, funds, fundList, fund, holders };
+  return { leavers, leftList, macro, macroAll, indexPages, indexNames, membersAt, owners, funds, fundList, fund, holders };
 }

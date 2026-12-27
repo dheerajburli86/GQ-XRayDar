@@ -25,9 +25,17 @@ function PastMembers() {
       {data.changes?.length > 0 && <DataTable title="Changes Since Then" exportName="index_changes" tableId="idxchg" rows={data.changes} rowKey={(r, i) => `${r.d}${r.addedName}${r.removedName}${i}`} pageSize={25} columns={[{ key: "d", label: "Date", value: (r) => r.d }, { key: "a", label: "Added", value: (r) => r.addedName || r.added }, { key: "r", label: "Removed", value: (r) => r.removedName || r.removed }, { key: "w", label: "Reason", value: (r) => r.reason || "" }]} />}
       <p className="legend-note">How: {data.how}. Source: {data.source}.{gone ? ` ${gone} of these companies have left the index since.` : ""}{data.missed ? ` ${data.missed} change${data.missed > 1 ? "s" : ""} could not be matched to a company on the list, often because it changed its name, so the count can be a little off.` : ""} Use this list, not today's, when you test an idea on the past.</p></>}</>;
 }
+/** Companies no longer listed: a study of the past that leaves them out looks better than it was. */
+function Left() {
+  const d = useData(), [m, setM] = useState("India"), { data, error } = useAsync(() => api("GET", `/api/delisted?market=${encodeURIComponent(m)}`), [m]);
+  if (error) return <Empty>{error}</Empty>; const rows = data?.rows || [], held = rows.filter((r) => r.id).length;
+  return <><Seg value={m} onChange={setM} options={[{ value: "India", label: "India" }, { value: "United States", label: "US" }]} />{!data ? <Loading what="the list" /> : !rows.length ? <Empty>No public list has been read for this market yet.</Empty> : <DataTable title={`${rows.length.toLocaleString("en-IN")} Companies That Left`} exportName="delisted" tableId="delisted" rows={rows} rowKey={(r) => `${r.symbol}${r.d}`} pageSize={50} columns={[{ key: "d", label: "Left on", value: (r) => r.d }, { key: "s", label: "Symbol", value: (r) => r.symbol, render: (r) => { const s = r.id && d.secById?.get(r.id); return s ? <StockLink sec={s} /> : r.symbol; } }, { key: "n", label: "Company", value: (r) => r.name }, { key: "k", label: m === "India" ? "How" : "Exchange", value: (r) => r.kind }, { key: "p", label: "Prices held", value: (r) => (r.id ? "Yes" : ""), render: (r) => (r.id ? "Yes" : "No") }]} />}
+    {data?.changes?.length > 0 && <DataTable title="Changed Trading Symbols" exportName="symbol_changes" tableId="symchg" rows={data.changes} rowKey={(r) => `${r.old}${r.new}${r.d}`} pageSize={25} columns={[{ key: "d", label: "From", value: (r) => r.d }, { key: "o", label: "Old", value: (r) => r.old }, { key: "n", label: "New", value: (r) => r.new }, { key: "c", label: "Company", value: (r) => r.name }]} />}
+    <p className="legend-note">{rows[0] ? `Source: ${rows[0].source}. ` : ""}We hold past prices for {held} of them. No free source gives prices of companies that left India&apos;s exchanges, so a test on the past still looks a little better than it was.</p></>;
+}
 export function IndexMembers() {
   const [v, setV] = useState("now"); if (!SERVER_ON) return <Empty>This list needs the TA server.</Empty>;
-  return <div className="stack"><Seg value={v} onChange={setV} options={[{ value: "now", label: "Today" }, { value: "past", label: "On a past date" }]} />{v === "past" ? <PastMembers /> : <MembersNow />}</div>;
+  return <div className="stack"><Seg value={v} onChange={setV} options={[{ value: "now", label: "Today" }, { value: "past", label: "On a past date" }, { value: "left", label: "Companies that left the exchange" }]} />{v === "left" ? <Left /> : v === "past" ? <PastMembers /> : <MembersNow />}</div>;
 }
 function MembersNow() {
   const d = useData(), [pick, setPick] = useState("");

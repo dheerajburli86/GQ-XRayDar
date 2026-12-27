@@ -664,6 +664,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const pub = createPublicData({ pool, data, log, fetchImpl });
   r.get("/api/macro-data", async (req) => { await auth.any(req); return { series: await pub.macroAll() }; });
   r.get("/api/index-history", async (req, _p, url) => { await auth.any(req); const n = url.searchParams.get("index"); return n ? pub.membersAt(n, url.searchParams.get("date")) : { indices: await pub.indexNames() }; });
+  r.get("/api/delisted", async (req, _p, url) => { await auth.any(req); return pub.leftList(url.searchParams.get("market") === "United States" ? "United States" : "India"); });
   r.get("/api/owner-flows", async (req, _p, url) => { await auth.any(req); return pub.owners(url.searchParams.get("from"), url.searchParams.get("to")); });
   r.get("/api/us-funds", async (req, _p, url) => { await auth.any(req); const s = url.searchParams.get("symbol"), h = url.searchParams.get("holds"); return s ? pub.fund(s) : h ? { rows: await pub.holders(h) } : { rows: await pub.fundList() }; });
   r.get("/api/mf/schemes", async (req) => { await auth.any(req); return { rows: await fundBook.schemes() }; });
@@ -1397,7 +1398,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     timers.push(setInterval(guard("themes", () => runThemeIndices(pool, { data, business, log })), 24 * 3600_000));
     setTimeout(guard("themes", () => runThemeIndices(pool, { data, business, log })), 480_000);
     for (const [name, fn, ms, first] of [["index-weights", () => idxWeights.tick(), 12 * 3600_000, 60_000], ["fund-holdings", async () => { const r = await fundBook.tick(); if (!r?.skipped) await idxWeights.tick(); }, 12 * 3600_000, 150_000], ["tr-benchmarks", () => runTrBenchmarks(pool, { log, fetchImpl }), 12 * 3600_000, 280_000], ["index-tr", () => runIndexTotalReturn(pool, { log }), 6 * 3600_000, 260_000]]) { timers.push(setInterval(guard(name, fn), ms)); setTimeout(guard(name, fn), first); }
-    for (const [name, fn, ms, first] of [["macro-data", () => pub.macro(), 12 * 3600_000, 90_000], ["index-history", () => pub.indexPages(), 24 * 3600_000, 45_000], ["index-files", () => idxWeights.history(3), 6 * 60_000, 420_000], ["us-funds", () => pub.funds(4), 60_000, 70_000]]) { timers.push(setInterval(guard(name, fn), ms)); setTimeout(guard(name, fn), first); }
+    for (const [name, fn, ms, first] of [["macro-data", () => pub.macro(), 12 * 3600_000, 90_000], ["index-history", () => pub.indexPages(), 24 * 3600_000, 45_000], ["index-files", () => idxWeights.history(3), 6 * 60_000, 420_000], ["leavers", () => pub.leavers(), 24 * 3600_000, 200_000], ["us-funds", () => pub.funds(4), 60_000, 70_000]]) { timers.push(setInterval(guard(name, fn), ms)); setTimeout(guard(name, fn), first); }
     timers.push(setInterval(guard("agreement", () => agreement.run()), 24 * 3600_000));
     setTimeout(guard("agreement", () => agreement.run()), 330_000);
     timers.push(setInterval(guard("ai-plan", () => aiBook.plan()), 20_000), setInterval(guard("ai-work", () => aiBook.work()), 30_000), setInterval(guard("ai-lines", () => aiBook.lines()), 4 * 60_000));

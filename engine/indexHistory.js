@@ -24,6 +24,17 @@ export function readIndexPage(html) {
   }
   return { members, changes: changes.sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0)) };
 }
+const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** 15-Apr-02, 30-OCT-2019, 2024-05-01 or a date cell -> 2002-04-15 */
+export function exchangeDate(v) {
+  if (v instanceof Date) return Number.isFinite(+v) ? v.toISOString().slice(0, 10) : null; const s = String(v ?? "").trim(), iso1 = /^(\d{4}-\d\d-\d\d)/.exec(s); if (iso1) return iso1[1];
+  const m = /^(\d{1,2})[-/ ]([A-Za-z]{3})[a-z]*[-/ ](\d{4}|\d\d)$/.exec(s); if (!m) return null; const mo = MON.indexOf(m[2].toLowerCase()), y = m[3].length === 4 ? +m[3] : +m[3] > 60 ? 1900 + +m[3] : 2000 + +m[3]; return mo < 0 ? null : new Date(Date.UTC(y, mo, +m[1])).toISOString().slice(0, 10);
+}
+/** NSE's list of delisted companies (rows of cells, heading first) */
+export function delistedRows(rows) {
+  const h = rows.findIndex((r) => r.some((x) => /^symbol$/i.test(String(x ?? "").trim()))); if (h < 0) return []; const H = Array.from(rows[h], (x) => String(x ?? "").toLowerCase()), c = (re) => H.findIndex((x) => re.test(x)), s = c(/^\s*symbol/), n = c(/company|name/), d = c(/date/), k = c(/type|reason/);
+  return rows.slice(h + 1).map((r) => ({ symbol: String(r[s] ?? "").trim(), name: String(r[n] ?? "").trim(), d: exchangeDate(r[d]), kind: String(r[k] ?? "").replace(/\s+/g, " ").trim() })).filter((r) => r.symbol && r.d);
+}
 const key = (s) => String(s || "").toLowerCase().replace(/&/g, "and").replace(/\b(limited|ltd|inc|corp|corporation|company|co|plc|the|group|holdings?)\b/g, "").replace(/[^a-z0-9]/g, "");
 /** The list as it stood at the close of `date`. missed = changes that could not be undone because the added company was not found on the list. */
 export function membersOn(members, changes, date) {
