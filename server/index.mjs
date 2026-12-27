@@ -40,6 +40,8 @@ import { createFinxray } from "./lib/finxray.mjs";
 import { createPhoneLogin } from "./lib/phoneLogin.mjs";
 import { createNews } from "./lib/news.mjs";
 import { createAiJson } from "./lib/aiJson.mjs";
+import { createCompanyDocs } from "./lib/companyDocs.mjs";
+import { createAiReadings, KINDS as AI_KINDS } from "./lib/aiReadings.mjs";
 import { createDocAsk } from "./lib/docAsk.mjs";
 import { createOrders } from "./lib/orders.mjs";
 import { filedBytes, filedText } from "./lib/filedDoc.mjs";
@@ -617,8 +619,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // warm the channel list once after start and log what YouTube answered (which handles did not resolve)
   setTimeout(() => { newsTv.list(); setTimeout(() => { const l = newsTv.list(); console.log(`[newstv] ${l.resolved}/${l.channels.length} channels resolved, ${l.live} live, ${l.channels.filter((c) => c.liveStatus === "unknown").length} live status unknown (YouTube bot check), ${l.pending} pending; not found: ${l.channels.filter((c) => c.unresolved).map((c) => `${c.handle} (${c.unresolved})`).join(", ") || "none"}`); console.log(`[newstv] probes ${newsTv.probes(["aljazeeraenglish", "skynews", "aajtak", "dwnews"])}`); }, 90_000).unref?.(); }, 20_000).unref?.();
   // management interviews and supply-chain maps: shared readings of public filings and clips
-  const aiJson = createAiJson({ key: cfg.xaiKey, model: cfg.xaiModel, url: cfg.xaiUrl, fetchImpl });
-  const interviews = createInterviews({ pool, newsTv, data, ai: aiJson, log, fetchImpl }), supply = createSupplyChain({ pool, data, ai: aiJson, log, fetchImpl, reports: { list: (id) => reports.list(id), open: (u) => reports.open(u) } }), moodSvc = createMarketMood({ pool, data });
+  const aiJson = createAiJson({ key: cfg.xaiKey, model: cfg.xaiModel, url: cfg.xaiUrl, fetchImpl, onUse: (tag, tin, tout) => aiBook.used(tag, tin, tout) });
+  const interviews = createInterviews({ pool, newsTv, data, ai: aiJson, log, fetchImpl, mayRead: async () => (await aiBook.spentToday()) < +(process.env.AI_DAILY_USD ?? 5) }), supply = createSupplyChain({ pool, data, ai: aiJson, log, fetchImpl, reports: { list: (id) => reports.list(id), open: (u) => reports.open(u) } }), moodSvc = createMarketMood({ pool, data });
   const aiReads = new RateLimiter(30, 24 * 3600_000), mapReads = new RateLimiter(12, 24 * 3600_000); // per person a day: each one costs money
   const calls = createCallText({ pool, log, fetchImpl });
   r.post("/api/calls/search", async (req) => { await auth.any(req); const b = await readJson(req, 50_000); return calls.search({ q: b.q, ids: Array.isArray(b.ids) ? b.ids.map(String) : null, days: b.days }); });
@@ -627,6 +629,15 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.get("/api/calls/company/:id", async (req, { id }) => { await auth.any(req); return calls.company(id); });
   // ---- words inside every filing, and annual reports / uploaded PDFs page by page
   const filingText = createFilingText({ pool, log, fetchImpl }), reports = createReportReader({ pool, fetchImpl }), reportRate = new RateLimiter(20, 3600_000);
+  // ---- AI reports with checked sources (engine/aiReading.js): made once, shown to everybody
+  const companyDocs = createCompanyDocs({ pool, data, reports, fetchImpl, log, appUrl: cfg.appUrl }), aiBook = createAiReadings({ pool, data, ai: aiJson, docs: companyDocs, filingText, reports, news, log, fetchImpl, appUrl: cfg.appUrl, onCards: () => onNewCard() });
+  let onNewCard = () => {}; const kindOk = (u, kind) => { if (!AI_KINDS[kind]) throw new HttpError(400, "unknown report"); if (AI_KINDS[kind].inhouse && u?.audience === "outside") throw new HttpError(403, "in-house members only"); };
+  const refId = async (b) => { if (b.id) return String(b.id); if (b.ref) { const c = await data.resolve(String(b.ref)); if (!c?.length) throw new HttpError(404, `no company found for "${b.ref}"`); return c[0].id; } throw new HttpError(400, "Pick a company first."); };
+  r.get("/api/ai-read", async (req, _p, url) => { const a = await auth.any(req), kind = q(url, "kind", ""); kindOk(a.user || a, kind); return aiBook.get(kind, q(url, "id", "") || await refId({ ref: q(url, "ref", "") })); });
+  r.post("/api/ai-read", async (req) => { const a = await auth.any(req), b = await readJson(req, 3_000), who = a.user || a; kindOk(who, b.kind); const id = await refId(b), had = await aiBook.get(b.kind, id); if (had.status === "none" || b.again || had.status === "error") aiReads.check(`iv:${who.id || "agent"}`); return aiBook.want(b.kind, id, { again: !!b.again }); });
+  r.get("/api/ai-reads", async (req, _p, url) => { const a = await auth.any(req), kind = q(url, "kind", ""); kindOk(a.user || a, kind); return { rows: await aiBook.list(kind, +q(url, "limit", "200")) }; });
+  r.post("/api/ask-sources", async (req) => { const a = await auth.any(req), b = await readJson(req, 5_000), ids = Array.isArray(b.ids) ? b.ids.map(String) : []; for (const x of (Array.isArray(b.refs) ? b.refs : []).slice(0, 4)) ids.push(await refId({ ref: x })); aiReads.check(`iv:${(a.user || a).id || "agent"}`); return aiBook.ask({ ids, question: b.question }); });
+  r.get("/api/admin/ai-use", async (req) => { const u = await auth.web(req); if (!u.isAdmin) throw new HttpError(403, "admins only"); return { rows: await aiBook.use(), limit: +(process.env.AI_DAILY_USD ?? 5) }; });
   r.post("/api/filings/search", async (req) => { await auth.any(req); const b = await readJson(req, 50_000); return filingText.search({ q: b.q, ids: Array.isArray(b.ids) ? b.ids.map(String) : null, cat: b.cat }); });
   r.get("/api/reports/list/:id", async (req, { id }) => { await auth.any(req); if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "not a company id"); return reports.list(id); });
   r.post("/api/reports/open", async (req) => { const u = await auth.web(req), b = await readJson(req, 3_000); reportRate.check(`rp:${u.id}`); return reports.open(String(b.url || "")); });
@@ -1381,6 +1392,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     for (const [name, fn, ms, first] of [["index-weights", () => idxWeights.tick(), 12 * 3600_000, 60_000], ["fund-holdings", async () => { const r = await fundBook.tick(); if (!r?.skipped) await idxWeights.tick(); }, 12 * 3600_000, 150_000], ["tr-benchmarks", () => runTrBenchmarks(pool, { log, fetchImpl }), 12 * 3600_000, 280_000], ["index-tr", () => runIndexTotalReturn(pool, { log }), 6 * 3600_000, 260_000]]) { timers.push(setInterval(guard(name, fn), ms)); setTimeout(guard(name, fn), first); }
     timers.push(setInterval(guard("agreement", () => agreement.run()), 24 * 3600_000));
     setTimeout(guard("agreement", () => agreement.run()), 330_000);
+    timers.push(setInterval(guard("ai-plan", () => aiBook.plan()), 20_000), setInterval(guard("ai-work", () => aiBook.work()), 30_000), setInterval(guard("ai-lines", () => aiBook.lines()), 4 * 60_000));
+    onNewCard = () => { clearTimeout(cardTimer); cardTimer = setTimeout(guard("alerts", () => alerts.tick()), 3_000); }; let cardTimer = null; // a new result card goes out at once
     timers.push(setInterval(guard("orders", () => orders.tick()), 5 * 60_000));
     setTimeout(guard("interviews", () => interviews.tick()), 180_000);
     timers.push(setInterval(guard("news", () => news.ensureEdition()), 5 * 60_000));

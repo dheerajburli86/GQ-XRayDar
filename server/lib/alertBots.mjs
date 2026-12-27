@@ -26,6 +26,9 @@ export function createAlertBot({ bot, token, username, apiBase = "https://api.te
   }
   const send = (chatId, html) => call("sendMessage", { chat_id: chatId, text: String(html).slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true });
 
+  /** A picture after a message (a result card). */
+  async function photo(chatId, buf) { const fd = new FormData(); fd.set("chat_id", String(chatId)); fd.set("photo", new Blob([buf], { type: "image/png" }), "result.png"); const r = await fetchImpl(`${apiBase}/bot${token}/sendPhoto`, { method: "POST", body: fd, signal: AbortSignal.timeout(30_000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); }
+
   async function handle(upd) {
     const m = upd.message;
     if (!m?.chat || m.chat.type !== "private" || typeof m.text !== "string") return;
@@ -69,5 +72,5 @@ export function createAlertBot({ bot, token, username, apiBase = "https://api.te
       on conflict (user_id, bot) do update set chat_id = excluded.chat_id, name = excluded.name, updated_at = now()`, [userId, bot, ch, ch]);
     return { linked: true, chat: ch };
   }
-  return { bot, enabled, username, title: def.title, send, handle, linkChannel, start: () => { if (enabled) loop().catch((e) => log(`[${bot}bot] stopped: ${e.message}`)); }, stop: () => { stopped = true; } };
+  return { bot, enabled, username, title: def.title, send, photo, handle, linkChannel, start: () => { if (enabled) loop().catch((e) => log(`[${bot}bot] stopped: ${e.message}`)); }, stop: () => { stopped = true; } };
 }

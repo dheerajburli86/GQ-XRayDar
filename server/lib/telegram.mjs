@@ -37,6 +37,7 @@ export function createTelegram(cfg, fetchImpl = fetch, log = console.log) {
     }
     return last;
   }
-  return { enabled, send, call, log };
+  async function photo(chatId, buf) { const fd = new FormData(); fd.set("chat_id", String(chatId)); fd.set("photo", new Blob([buf], { type: "image/png" }), "result.png"); const r = await fetchImpl(`${cfg.telegramApiBase}/bot${cfg.telegramToken}/sendPhoto`, { method: "POST", body: fd, signal: AbortSignal.timeout(30_000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); }
+  return { enabled, send, photo, call, log };
 }
 export const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

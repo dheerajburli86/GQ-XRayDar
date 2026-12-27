@@ -10,7 +10,7 @@ Answer with one JSON object: {"tone":"Positive"|"Mixed"|"Negative","summary":"3 
 Tone is how management described its own business: Positive (mostly good news and confidence), Negative (mostly problems), otherwise Mixed. Use only what the source says, keep numbers exactly as given, and leave a list empty when nothing fits. Never give advice, a target price or a forecast of your own.`;
 const COUNTRY = { India: "India", US: "United States" };
 
-export function createInterviews({ pool, newsTv, data, ai, log = console.log, fetchImpl = fetch, now = () => Date.now(), perDay = +(process.env.INTERVIEW_AI_PER_DAY ?? 10), docText = filedText }) {
+export function createInterviews({ pool, newsTv, data, ai, log = console.log, fetchImpl = fetch, now = () => Date.now(), perDay = +(process.env.INTERVIEW_AI_PER_DAY ?? 90), docText = filedText, mayRead = async () => true }) {
   const q = async (sql, args) => (await pool.query(sql, args)).rows;
   let match = null, matchAt = 0; const busy = new Map();
   async function matchers() {
@@ -59,7 +59,7 @@ export function createInterviews({ pool, newsTv, data, ai, log = console.log, fe
         if (text.length < 1500) throw new Error("the document has no readable text (it is scanned, or only a cover letter)");
         basis = text.length > 140_000 ? "transcript (first part)" : "transcript"; text = text.slice(0, 140_000);
       } else { text = `Title: ${r.title}\nDescription: ${r.about || "none"}`; basis = "title and description only"; }
-      const c = cleanReading(await ai.ask(PROMPT, `Company: ${r.name}\nSource (${basis}):\n${text}`));
+      const c = cleanReading(await ai.ask(PROMPT, `Company: ${r.name}\nSource (${basis}):\n${text}`, { tag: "calls" }));
       if (!c) throw new Error("the AI answer was not usable");
       return out((await q(`update tas_interview set tone=$2, summary=$3, positives=$4, negatives=$5, basis=$6, model=$7, guidance=$8, tags=$9, read_at=now(), read_error=null, updated_at=now() where id=$1 returning *`, [id, c.tone, c.summary, JSON.stringify(c.positives), JSON.stringify(c.negatives), basis, ai.model, JSON.stringify(c.guidance), JSON.stringify(c.tags)]))[0]);
     } catch (e) {
@@ -74,13 +74,13 @@ export function createInterviews({ pool, newsTv, data, ai, log = console.log, fe
       const rows = await q(`select * from tas_interview where kind <> 'other' and at > now() - make_interval(days => $1) and ($2::uuid[] is null or instrument_id = any($2)) order by at desc limit $3`, [d, good, Math.min(3000, limit)]);
       return { items: rows.map(out), aiReader: !!ai, note: "TV clips are found by their title; nothing said on air is transcribed. Transcripts are the documents companies filed with NSE. The reading is an AI summary: open the source before relying on it." };
     },
-    /** Every 30 minutes: new clips and filings, then unread transcripts and clips, the largest companies first, a few a day (perDay counts both). */
+    /** Every 30 minutes: new clips and filings, then unread transcripts and clips, the largest 500 companies first, up to perDay a day and inside the server's daily AI limit. */
     async tick() {
       const tv = await collectTv().catch((e) => { log(`[interviews] tv: ${e.message}`); return 0; }), calls = await collectCalls();
       let done = 0;
-      if (ai && perDay > 0) {
+      if (ai && perDay > 0 && (await mayRead())) {
         const [{ n }] = await q(`select count(*)::int n from tas_interview where read_at > now() - interval '24 hours'`);
-        const rows = n >= perDay ? [] : await q(`select i.id from tas_interview i left join tas_security s on s.id::text = i.instrument_id::text where i.kind in ('transcript', 'tv') and i.read_at is null and i.tries < 2 and i.at > now() - interval '21 days' order by i.kind desc, s.cap_usd desc nulls last limit $1`, [Math.min(3, perDay - n)]);
+        const rows = n >= perDay ? [] : await q(`select i.id from tas_interview i left join tas_security s on s.id::text = i.instrument_id::text where i.kind in ('transcript', 'tv') and i.read_at is null and i.tries < 2 and i.at > now() - interval '130 days' order by (i.kind = 'tv') desc, s.cap_usd desc nulls last limit $1`, [Math.min(8, perDay - n)]);
         for (const r of rows) await read(r.id).then(() => done++, (e) => log(`[interviews] ${r.id}: ${e.message}`));
       }
       if (tv || calls || done) log(`[interviews] ${tv} clips, ${calls} call filings, ${done} read`);

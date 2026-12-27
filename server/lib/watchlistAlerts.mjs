@@ -54,7 +54,7 @@ export const filingEvents = (rows) => rows.map((f) => ({ event: "filing", key: `
 export function exchangeEventsFor(x, id) {
   const inr = (v) => `₹${v >= 100 ? Math.round(v).toLocaleString("en-IN") : v.toFixed(1)} Cr`;
   return [
-    ...x.results.filter((r) => r.id === id).map((r) => ({ event: "result", key: `result:${r.qe}:${r.cons ? "c" : "s"}`, asOf: String(r.at).slice(0, 10), text: r.text })),
+    ...x.results.filter((r) => r.id === id).map((r) => ({ event: "result", key: `result:${r.qe}:${r.cons ? "c" : "s"}`, asOf: String(r.at).slice(0, 10), text: r.text, photo: r.photo })),
     ...x.deals.filter((d) => d.iid === id).map((d) => ({ event: "deal", key: `deal:${d.id}`, asOf: d.d, text: `${d.client} ${d.side === "BUY" ? "bought" : "sold"} ${Math.round(d.qty).toLocaleString("en-IN")} shares at ₹${d.price} (${inr(d.value_cr)}, ${d.kind} deal)` })),
     ...(x.insiders || []).filter((r) => r.iid === id).map((r) => ({ event: "insider", key: `insider:${r.id}`, asOf: String(r.at).slice(0, 10), text: insiderText(r) })),
     ...x.pledges.filter((p) => p.iid === id).map((p) => ({ event: "pledge", key: `pledge:${p.seen}`, asOf: p.seen, text: `${(+p.now_pct).toFixed(1)}% of the promoters' shares are pledged, up from ${(+p.was_pct).toFixed(1)}%` })),

@@ -73,6 +73,11 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
   const stats = { deliveries: 0, errors: {}, lastRun: null, lastDeriv: null };
   const hooks = { onFired: null };
   const allowed = (f, ch) => (PRIORITY_CHANNELS[f.priority || "normal"] || PRIORITY_CHANNELS.normal).includes(ch);
+  /** Result cards go as pictures after the message: five at most, and a picture that fails never stops the alert. */
+  async function photos(bot, chatId, items) {
+    if (!bot?.photo) return;
+    for (const f of items.filter((x) => x.photo?.row).slice(0, 5)) try { const { resultImage } = await import("./cardImage.mjs"); await bot.photo(chatId, resultImage(f.photo.row, f.photo.lines)); } catch (e) { log(`[alerts] result picture: ${e.message}`); }
+  }
   async function deliver(user, firedAll) {
     if (!firedAll.length) return;
     if (user.settings?.alertsHindi) firedAll.forEach((f) => { f.text = hindiAlert(f.text); });
@@ -102,6 +107,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
       if (!b?.enabled || !items.length) continue;
       try {
         await b.send(l.chat_id, `🔔 <b>${b.title}</b>: ${items.length} new\n${items.slice(0, 30).map(fmt).join("\n")}${items.length > 30 ? `\n…and ${items.length - 30} more in the app` : ""}${cfg.appUrl ? `\n\n<a href="${cfg.appUrl}/#/alerts">Open alerts</a>` : ""}\n<i>Signals from stored data, not recommendations.</i>`);
+        await photos(b, l.chat_id, items);
         items.forEach((f) => routed.add(f)); status[`tg_${l.bot}`] = new Date().toISOString(); stats.deliveries++;
       } catch (e) { status[`tg_${l.bot}`] = `error: ${e.message}`; log(`[alerts] ${l.bot} bot to ${user.email}: ${e.message}`); }
     }
@@ -110,7 +116,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
     const more = forMain.length > 25 ? `\n…and ${forMain.length - 25} more in the app` : "";
     const html = `🔔 <b>${forMain.length} new alert${forMain.length > 1 ? "s" : ""}</b>\n${lines.join("\n")}${more}${cfg.appUrl ? `\n\n<a href="${cfg.appUrl}/#/alerts">Open alerts</a>` : ""}\n<i>Signals from stored data, not recommendations.</i>`;
     if (forMain.length && user.telegram_chat_id && telegram.enabled) {
-      try { await telegram.send(user.telegram_chat_id, html); status.telegram = new Date().toISOString(); stats.deliveries++; } catch (e) { status.telegram = `error: ${e.message}`; stats.errors.telegram = (stats.errors.telegram || 0) + 1; log(`[alerts] telegram to ${user.email}: ${e.message}`); }
+      try { await telegram.send(user.telegram_chat_id, html); await photos(telegram, user.telegram_chat_id, forMain); status.telegram = new Date().toISOString(); stats.deliveries++; } catch (e) { status.telegram = `error: ${e.message}`; stats.errors.telegram = (stats.errors.telegram || 0) + 1; log(`[alerts] telegram to ${user.email}: ${e.message}`); }
     }
     if (push.enabled) {
       try { const r = await push.notify(user.id, { title: `${fired.length} new alert${fired.length > 1 ? "s" : ""}`, body: fired.slice(0, 4).map((f) => `${f.symbol}: ${f.text}`).join("\n"), url: "/#/alerts" }); status.push = r.sent ? new Date().toISOString() : "no device"; }
@@ -195,7 +201,11 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
   async function exchangeRows(ids, events) {
     const real = new Set(ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x))), out = { results: [], deals: [], pledges: [], insiders: [] };
     if (!real.size) return out;
-    if (events.result) { const { rows } = await pool.query(`select tas_results_since((now() at time zone 'Asia/Kolkata')::date - 2) x`).catch(() => ({ rows: [] })); out.results = (rows[0]?.x || []).filter((x) => real.has(x.id)).map((x) => ({ ...x, text: resultText(x) })); }
+    if (events.result) { const { rows } = await pool.query(`select tas_results_since((now() at time zone 'Asia/Kolkata')::date - 2) x`).catch(() => ({ rows: [] })); const l = (rows[0]?.x || []).filter((x) => real.has(x.id)), keys = l.map((x) => `${x.id}:${x.qe}`);
+      const cards = new Map((await pool.query(`select key, status, data from tas_ai_read where kind = 'card' and key = any($1)`, [keys]).catch(() => ({ rows: [] }))).rows.map((r) => [r.key, r]));
+      // the card is written within a minute of the filing reaching us; until then the alert waits, ten minutes at most
+      const age = (x) => Date.now() - Date.parse(`${String(x.at).slice(0, 19)}+05:30`);
+      out.results = l.filter((x) => { const c = cards.get(`${x.id}:${x.qe}`); return !(c && ["due", "busy"].includes(c.status)) || age(x) > 45 * 60_000; }).map((x) => { const lines = (cards.get(`${x.id}:${x.qe}`)?.data?.lines || []).map((k) => k.text); return { ...x, text: [resultText(x), ...lines].join(" "), photo: { row: x, lines } }; }); }
     if (events.deal) out.deals = (await recentDeals()).filter((x) => real.has(x.iid));
     if (events.insider) out.insiders = (await pool.query(`select id, instrument_id::text iid, at::text, cat, side, mode, qty, value from tas_insider where instrument_id = any($1::uuid[]) and at > now() - interval '5 days' and mode ~* '^(market (purchase|sale)|(block|bulk) deal)$' and value >= 1000000`, [[...real]]).catch(() => ({ rows: [] }))).rows;
     if (events.pledge) out.pledges = (await pool.query(`select iid, seen, now_pct, was_pct from (select instrument_id::text iid, seen::text, pct_promoter now_pct, lag(pct_promoter) over (partition by instrument_id order by seen) was_pct from tas_pledge where instrument_id = any($1::uuid[])) q where seen::date > current_date - 5 and was_pct is not null and now_pct >= was_pct + 1`, [[...real]]).catch(() => ({ rows: [] }))).rows;
@@ -328,7 +338,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
         const filed = new Map(); // filings of the last two days, India (tas_filing)
         if (r.events?.filing) {
           const real = ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x));
-          const { rows } = await pool.query(`select id::text, instrument_id::text iid, at::text, topic, cat, text, url from tas_filing where instrument_id = any($1::uuid[]) and cat = any($2) and at > (now() at time zone 'Asia/Kolkata') - interval '2 days' order by at`, [real, FILING_ALERT_CATS]).catch(() => ({ rows: [] }));
+          const { rows } = await pool.query(`select id::text, instrument_id::text iid, at::text, topic, cat, coalesce(ai_line, text) "text", url from tas_filing where instrument_id = any($1::uuid[]) and cat = any($2) and at > (now() at time zone 'Asia/Kolkata') - interval '2 days' order by at`, [real, FILING_ALERT_CATS]).catch(() => ({ rows: [] }));
           for (const f of rows) { if (!filed.has(f.iid)) filed.set(f.iid, []); filed.get(f.iid).push(f); }
           // switched on later than the rule itself: what is already filed is recorded, not sent
           if (!silent && (await record(u.id, r.id, "__filing__", "seed", { seededAt: new Date().toISOString() }, true))) for (const [iid, l] of filed) for (const ev of filingEvents(l)) await record(u.id, r.id, iid, ev.key, { kind: "watchlist", event: "filing", text: ev.text }, true);
@@ -343,7 +353,7 @@ export function createAlertEngine({ cfg, pool, data, telegram, push, channels = 
           for (const ev of exchangeEventsFor(exch, id)) {
             const text = `${WL_EVENTS[ev.event]} (${wl.name}): ${ev.text}`;
             const eventId = await record(u.id, r.id, id, ev.key, { kind: "watchlist", event: ev.event, watchlistId: r.watchlistId, text, asOf: ev.asOf }, quiet[ev.event]);
-            if (eventId && !quiet[ev.event]) fired.push({ eventId, symbol: row.sec.symbol, text, asOf: ev.asOf, priority: r.priority || "normal", kind: "watchlist" });
+            if (eventId && !quiet[ev.event]) fired.push({ eventId, symbol: row.sec.symbol, text, asOf: ev.asOf, priority: r.priority || "normal", kind: "watchlist", photo: ev.photo });
           }
           for (const ev of filingEvents(filed.get(id) || [])) {
             const text = `${WL_EVENTS.filing} (${wl.name}): ${ev.text}`;

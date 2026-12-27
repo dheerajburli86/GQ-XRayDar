@@ -27,6 +27,7 @@ export function createReportReader({ pool, fetchImpl = fetch, bytes = filedBytes
     throw new HttpError(504, "The exchange is slow to answer. Please try again in a minute.");
   }
   return {
+    viaDb,
     async list(id) {
       const { rows: [s] } = await pool.query(`select symbol, name, universe from instruments where id = $1`, [id]); if (!s) throw new HttpError(404, "no such company");
       if (s.universe !== "india_stocks") throw new HttpError(400, "Annual reports are listed for Indian companies. For any other company, upload the PDF.");
