@@ -98,7 +98,7 @@ export function createAiReadings({ pool, data, ai, docs, filingText, news = null
     async traits(id) { const s = await secOf(id, true), b = docs.bundle(); await b.results(s, 8); await b.yearly(s); await b.annual(s, BIZ, 45); const l = await docs.filed(s); for (const k of ["transcript", "deck"]) { const r = l.find((x) => x.kind === k); if (r) await b.filedDoc(r); } return { ...(await run("traits", b, `Company: ${s.name}`, {}, 380_000)), ...meta(b) }; },
     async report(id) {
       const s = await secOf(id), b = docs.bundle(); await b.market(s); await b.yearly(s); await b.peers(s); await b.results(s, 8); await b.segments(s); await describe(b, s);
-      if (s.country === "India") { await b.filings(s, { days: 150, n: 30 }); await b.annual(s, BIZ, 22); const l = await docs.filed(s); for (const k of ["transcript", "deck"]) { const r = l.find((x) => x.kind === k); if (r) await b.filedDoc(r); } }
+      if (s.country === "India") { await b.filings(s, { days: 150, n: 30 }); await b.annual(s, [...BIZ.slice(0, 7), ...RISK.slice(0, 5)].map(([w, n]) => [w, Math.min(n, 7)])); const l = await docs.filed(s); for (const k of ["transcript", "deck"]) { const r = l.find((x) => x.kind === k); if (r) await b.filedDoc(r); } }
       return { ...(await run("report", b, `Company: ${s.name} (${s.symbol}, ${s.country})`, {}, 380_000)), ...meta(b) };
     },
     async ipo(symbol) {
