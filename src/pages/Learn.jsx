@@ -6,6 +6,7 @@ import { NavIcon } from "../components/NavIcon.jsx";
 import { NAV_TREE, NOT_IN_MENU, MENU_MINIMISED, WHAT } from "../lib/nav.js";
 import { isHidden } from "../lib/features.js";
 import { usePersistent } from "../lib/storage.js";
+import { LessonPlayer } from "../components/LessonPlayer.jsx";
 import { COURSES } from "../lib/courses.js";
 import { TOURS } from "../lib/guide/tours.js";
 import { guideTo } from "../lib/guide/bus.js";
@@ -40,21 +41,15 @@ export function LessonRows({ list, done = {}, onOpen }) {
     </div>
   );
 }
-function Courses() {
-  const [ans, setAns] = useState({});
+function Courses({ q }) {
+  const [open, setOpen] = useState(null), [done] = usePersistent("learn.courses", {}), w = q.trim().toLowerCase(), list = COURSES.filter((c) => !w || `${c.title} ${c.lessons.map((l) => l.slice(0, 2).join(" ")).join(" ")}`.toLowerCase().includes(w)), cur = COURSES.find((c) => c.id === open), n = COURSES.filter((c) => done?.[c.id]).length;
+  if (!list.length && !cur) return null;
   return (
-    <section className="learn-sec"><h2>Short Courses</h2>
-      <div className="stack" style={{ gap: 8 }}>{COURSES.map((c) => (
-        <details key={c.id} className="card" style={{ margin: 0 }}>
-          <summary><b>{c.title}</b> <span className="small muted">{c.lessons.length} lessons · {c.quiz.length} questions</span></summary>
-          {c.lessons.map(([t, w]) => <div key={t} style={{ marginTop: 10, lineHeight: 1.55 }}><b>{t}</b><div>{w}</div></div>)}
-          <h4 style={{ margin: "14px 0 4px" }}>Check yourself</h4>
-          {c.quiz.map(([q, opts, right], i) => { const k = `${c.id}${i}`, pick = ans[k]; return (
-            <div key={k} style={{ marginTop: 8 }}><div>{q}</div>
-              <div className="row wrap" style={{ gap: 6, marginTop: 4 }}>{opts.map((o, j) => [o, j]).sort((a, b) => ((a[1] + i + 1) % opts.length) - ((b[1] + i + 1) % opts.length)).map(([o, j]) => <button key={o} className={`btn sm${pick === j ? " primary" : ""}`} onClick={() => setAns({ ...ans, [k]: j })}>{o}</button>)}</div>
-              {pick != null && <div className={`small ${pick === right ? "pos" : "neg"}`}>{pick === right ? "Correct." : `Not quite. It is: ${opts[right]}.`}</div>}
-            </div>); })}
-        </details>))}</div>
+    <section className="learn-sec"><h2>Short Courses <span className="small muted">{n} of {COURSES.length} finished</span></h2>
+      {cur && <LessonPlayer key={cur.id} course={cur} onClose={() => setOpen(null)} />}
+      <div className="course-grid">{list.map((c) => { const d = done?.[c.id]; return (
+        <button key={c.id} type="button" className={`card tight click course ${open === c.id ? "on" : ""}`} onClick={() => { setOpen(c.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+          <b>{c.title}</b><span className="small muted">{c.lessons.length} lessons, {c.quiz.length} questions</span><span className={`small ${d ? "pos" : "muted"}`}>{d ? `Finished, ${d.right} of ${d.of} right` : "Start"}</span></button>); })}</div>
     </section>);
 }
 export default function Learn() {
@@ -67,7 +62,7 @@ export default function Learn() {
     <div className="stack" data-nohelp>
       <PageHead title="Learn XRayDar" sub="Every page, demonstrated on the page itself. A pointer moves, presses and types while each step is explained. Go at your own pace, or let it play." />
       <div className="learn-head"><b>{n} of {keys.length} finished</b><div className="learn-prog"><i style={{ width: `${(n / Math.max(1, keys.length)) * 100}%` }} /></div><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a lesson" style={{ minWidth: 220 }} /></div>
-      <Courses />
+      <Courses q={q} />
       {shown.map(([k, l, list]) => <section key={k + l} className="learn-sec"><h2><NavIcon k={k} size={20} /> {l}</h2><LessonRows list={list} done={done} /></section>)}
       {!shown.length && <div className="empty">No lesson mentions that. Try a shorter word.</div>}
     </div>

@@ -1235,3 +1235,14 @@ body.fs-picking, body.fs-picking * { cursor: crosshair !important; }
 .navitem .ic { width: auto; min-width: calc(18px * var(--fs, 1)); }
 .side-settings .side-gear { width: auto; min-width: calc(24px * var(--fs, 1)); }
 .card:has(> table.tbl), .card div:has(> table.tbl) { overflow-x: auto; min-width: 0; }
+
+/* phone: the five things people open most, always under the thumb */
+.phonebar { display: none; }
+@media (max-width: 760px) {
+  .phonebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; display: grid; grid-template-columns: repeat(5, 1fr); background: #000; color: #fff; border-top: 1px solid rgba(255,255,255,.18); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  .phonebar a, .phonebar button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 46px; justify-content: center; font: inherit; font-size: 11px; color: #fff; opacity: .68; background: none; border: 0; border-radius: 8px; text-decoration: none; }
+  .phonebar a.on { opacity: 1; font-weight: 700; } .phonebar :focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  .content { padding-bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
+  .agent-panel { bottom: calc(62px + env(safe-area-inset-bottom)) !important; }
+}
+@media print { .phonebar { display: none !important; } }

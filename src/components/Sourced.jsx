@@ -32,7 +32,7 @@ export function useReading(kind, id, { auto = false } = {}) {
   }, [kind, id]); // eslint-disable-line react-hooks/exhaustive-deps
   return { ...s, make };
 }
-const WAIT = { walk: "It reads several calls and compares them: three to five minutes.", ipo: "The offer document is hundreds of pages: two to four minutes.", ask: "" };
+const WAIT = { walk: "It reads up to nine calls and checks each promise twice: about ten minutes.", ipo: "The offer document is hundreds of pages: two to four minutes.", ask: "" };
 export function Reading({ kind, id, title, about, view, where, auto = false }) {
   const r = useReading(kind, id, { auto }), working = ["due", "busy"].includes(r.status);
   if (!SERVER_ON) return <Empty>This needs the TA server.</Empty>;

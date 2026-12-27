@@ -16,6 +16,7 @@ import { FIELD, fieldValue } from "../../engine/fields.js";
 import { fmtCapOf } from "../../engine/format.js";
 import { downloadPage } from "../lib/pagePicture.js";
 import { Ic } from "../components/Ic.jsx";
+import { Reading, ReportView } from "../components/Sourced.jsx";
 
 const SECTIONS = [
   ["snapshot", "Company snapshot", "who the company is, what it sells, where it sits (sector, industry, size)"],
@@ -115,6 +116,8 @@ export default function Research() {
         {!viaAgent && <div className="note">The GQ Agent is not switched on for this account, so a report from the stored numbers only will be made. An admin can switch the agent on in People &amp; Access.</div>}
         {err && <div className="note warn">Could not write the report: {err}</div>}
       </div>
+
+      {sec && <Reading key={sec.id} kind="report" id={sec.id} title={`${sec.name}: report from its own filings`} about="Written from the company's results, reports and filings on hand. Every point opens the page it came from." view={(d) => <ReportView d={d} />} where={`Research report ${sec.symbol}`} />}
 
       {cur && (
         <div className="card stack research-report" ref={ref}>

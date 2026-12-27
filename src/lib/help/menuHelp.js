@@ -37,7 +37,7 @@ export const WIDGET_HELP = {
   xasset: E("Cross Asset Comparison", "Shares, bonds, commodities, currencies and crypto as coloured tiles: green rose, red fell.", "It shows which kinds of investment money is moving into or out of.", "Press Customise to choose the period; click a tile to see it in full."),
   heatmap: E("Market Heatmap", "The sectors of one market as coloured tiles: green rose, red fell, size shows how big the sector is.", "In one look you see which parts of the market are leading or lagging.", "Pick the market and period at the top of the widget; click a tile to open the full heatmap."),
   charts: E("Price Charts", "One to four small price charts of the shares or indices you choose.", "You watch the trend of the things you care about without opening the chart page.", "Press Customise to choose the instruments and the period; click a chart to open it in Chart Lab."),
-  funds: E("Funds", "The best-performing exchange-traded funds over the last year; mutual funds are coming soon.", "It shows which ready-made baskets of investments have done best.", "Switch between India and US at the top; click a fund to open its page."),
+  funds: E("Funds", "The best-performing exchange-traded funds over the last year.", "It shows which ready-made baskets of investments have done best.", "Switch between India and US at the top; click a fund to open its page."),
 };
 
 const SHORTCUT_HELP = {

@@ -10,7 +10,7 @@ import { TvChart } from "../components/TvChart.jsx";
 import { FundHoldings, FundOverlap, WhoHolds } from "../components/FundHoldings.jsx";
 import { FundUpload } from "../components/FundUpload.jsx";
 import { isInhouse } from "../lib/audience.js";
-import DataSoon from "./DataSoon.jsx";
+import { UsFunds } from "../components/UsFunds.jsx";
 import { MF_PERIODS, prepareFunds, categoryRanks, categoryTable, houseTable, adjustNav, compareGrowth, sipResult, rollingReturns, goalPlan } from "../../engine/mutualFunds.js";
 import { localToday as today } from "../lib/today.js";
 
@@ -20,7 +20,7 @@ const GROUPS = ["Equity", "Debt", "Hybrid", "Index", "ETF", "Fund of Funds", "Go
 const label = (r) => `${r.title}${r.plan && !r.title.includes(r.plan) ? ` (${r.plan})` : ""}`;
 
 export default function MutualFunds({ route }) {
-  if (route.query.m && route.query.m !== "India") return <DataSoon route={route} />;
+  if (route.query.m && route.query.m !== "India") return <UsFunds world={route.query.m === "Global"} />;
   return <India />;
 }
 

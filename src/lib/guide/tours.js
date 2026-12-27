@@ -359,16 +359,21 @@ tab:Fund houses | click | By company | Size and number of funds.
 tab:Compare | click | Side by side | Tick funds in the list and they line up here.
 
 @dmf?m=US | dmf?m=US
-.coming-soon || title | - | Coming soon | Indian funds are ready now.
+table || title | - | The funds | Returns, assets and price. Click a fund for its chart and what it holds.
+tab:Who holds a stock | click | Who holds a stock | Type a company and see which funds own it.
 @dmf?m=Global | dmf?m=Global
-.coming-soon || title | - | Coming soon | Indian funds are ready now.
+table || title | - | The funds | Returns, assets and price. Click a fund for its chart and what it holds.
+tab:Who holds a stock | click | Who holds a stock | Type a company and see which funds own it.
 
 @histimport | histimport
 in:Stock, index | - | Pick the instrument | The stock, fund or index your file is about.
 input[type=file] || .note | - | Choose the file | CSV or Excel with at least a date and a close. It is checked against our own prices before anything is added.
 
 @dmacro | dmacro?m=India
-.coming-soon || title | - | Coming soon | Growth, inflation, rates and trade figures.
+seg:World | - | India, US or world | World puts countries side by side.
+lab:Series | - | Pick a series | Growth, prices, trade, jobs and more.
+.macro-card || title | - | The latest readings | Click a card to draw it.
+table || title | - | Every reading | Download it from the table's menu.
 
 @briefs | briefs
 .mb-seg | - | Pick a market | India, the US or the world.

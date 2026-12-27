@@ -22,7 +22,7 @@ const NAV_RAW = [
   ["Data", [
     ["dmf", "⛃", "Mutual Funds", [["dmf?m=India", "🇮🇳", "India"], ["dmf?m=US", "🇺🇸", "US"], ["dmf?m=Global", "🌐", "Global"]]],
     ["histimport", "⇪", "Import Price History"],
-    ["dmacro", "📊", "Macro Data (Coming Soon)", [["dmacro?m=India", "🇮🇳", "India"], ["dmacro?m=US", "🇺🇸", "US"], ["dmacro?m=Global", "🌐", "Global"]]],
+    ["dmacro", "📊", "Macro Data", [["dmacro?m=India", "🇮🇳", "India"], ["dmacro?m=US", "🇺🇸", "US"], ["dmacro?m=Global", "🌐", "Global"]]],
   ]],
   // the remaining sections, each one dropdown (Shankar Sir, Dec 2026); clicking the parent opens its first page
   ["More", [
@@ -134,10 +134,10 @@ export const WHAT = {
   aireads: "AI Company Reports: what management promised and delivered, the quarter in depth, risks, governance, IPO documents, and answers with sources.",
   supply: "Supply Chain Map: the named customers and suppliers of a company, each marked Confirmed or Possible with its source.",
   filings: "Company Filings & Big Deals: buybacks, mergers, open offers and other special situations, filings of your watchlist stocks, and who bought or sold large blocks.",
-  dmf: "India's mutual funds: returns for every period, rank in category, assets, expense ratio, fund houses, comparison and a monthly-investment check. US and Global are coming soon.",
-  dmacro: "Coming soon: macro data series for India, the US and the world: growth, inflation, rates, money, trade.",
-  "dmf?m=India": "Every open Indian mutual fund: returns, rank in its category, assets, cost, comparison.", "dmf?m=US": "US mutual funds: coming soon.", "dmf?m=Global": "Global mutual funds: coming soon.",
-  "dmacro?m=India": "India macro data: coming soon.", "dmacro?m=US": "US macro data: coming soon.", "dmacro?m=Global": "Global macro data: coming soon.",
+  dmf: "India's mutual funds: returns for every period, rank in category, assets, expense ratio, fund houses, comparison and a monthly-investment check. US funds have their own list.",
+  dmacro: "Official economic series for India, the US and other large economies: growth, prices, interest rates, trade, jobs and confidence, as charts and a table to download.",
+  "dmf?m=India": "Every open Indian mutual fund: returns, rank in its category, assets, cost, comparison.", "dmf?m=US": "About a hundred large US mutual funds: returns, assets, largest holdings, who holds a stock, comparison.", "dmf?m=Global": "Funds sold in the US that invest across the world: returns, assets, holdings by country.",
+  "dmacro?m=India": "India's growth, inflation, factory output, jobs, trade, reserves, money and rates, with every past reading.", "dmacro?m=US": "US growth, inflation, jobs, wages, trade, money, confidence and rates, with every past reading.", "dmacro?m=Global": "One measure for many countries side by side: inflation, growth, rates, trade and more.",
   macro: "World interest rates, the dollar, commodities, bonds and the main indices in one place. India adds inflation, growth, factory output and the RBI rate.",
   "macro?m=India": "India's inflation, growth, factory output, bond yield, RBI rate, indices and the rupee.",
   "macro?m=Global": "World indices, US yields, the dollar, oil, gold and bonds, with the change over the period you pick.",

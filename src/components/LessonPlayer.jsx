@@ -1,0 +1,19 @@
+// One course at a time: a picture and a few sentences a page, read aloud if you like, then the questions. What you finished is kept in your account.
+import { useEffect, useRef, useState } from "react";
+import { LessonArt } from "./LessonArt.jsx";
+import { usePersistent } from "../lib/storage.js";
+import { speak, stopSpeaking, ttsSupported } from "../lib/voice.js";
+import { fetchCloudAudio, parseVoice } from "./VoicePicker.jsx";
+export function LessonPlayer({ course: c, onClose }) {
+  const [i, setI] = useState(0), [ans, setAns] = useState({}), [aloud, setAloud] = useState(false), [auto, setAuto] = useState(false), [all, setAll] = usePersistent("learn.courses", {}), [voice] = usePersistent("agent.voice", ""), head = useRef(null);
+  const L = c.lessons, quiz = i === L.length, right = c.quiz.filter((q, k) => ans[k] === q[2]).length, left = c.quiz.some((_, k) => ans[k] == null);
+  useEffect(() => { head.current?.focus(); }, [i]);
+  useEffect(() => { stopSpeaking(); if (!aloud || quiz) return undefined; const [t, w] = c.lessons[i]; let on = true; speak(`${t}. ${w}`, { voice: parseVoice(voice), fetchAudio: fetchCloudAudio, onEnd: () => { if (on && auto) setI((x) => x + 1); }, onError: () => {} }); return () => { on = false; stopSpeaking(); }; }, [i, aloud, auto, quiz, c, voice]);
+  const pick = (k, j) => { const a = { ...ans, [k]: j }; setAns(a); if (c.quiz.every((_, n) => a[n] != null)) { const n = c.quiz.filter((q, m) => a[m] === q[2]).length, old = (all || {})[c.id]; setAll({ ...(all || {}), [c.id]: { at: new Date().toISOString().slice(0, 10), right: Math.max(n, old?.right || 0), of: c.quiz.length } }); } };
+  const go = (n) => { setAuto(false); setI(n); };
+  return <div className="card stack lesson-player" role="region" aria-label={c.title}><div className="row wrap" style={{ gap: 8 }}><b>{c.title}</b><span className="small muted">{quiz ? "Questions" : `Lesson ${i + 1} of ${L.length}`}</span><span className="spacer" />{ttsSupported() && <><button className={`btn sm ${aloud ? "primary" : ""}`} aria-pressed={aloud} onClick={() => { setAloud(!aloud); setAuto(false); }}>{aloud ? "Stop reading" : "Read aloud"}</button>{!quiz && <button className={`btn sm ${auto ? "primary" : ""}`} aria-pressed={auto} onClick={() => { setAuto(!auto); setAloud(!auto); }}>{auto ? "Pause" : "Play all"}</button>}</>}<button className="btn sm" onClick={onClose}>Close</button></div>
+    <div className="learn-prog" style={{ width: "100%" }}><i style={{ width: `${(i / L.length) * 100}%` }} /></div>
+    {!quiz ? <div className="lesson-body"><div><h2 ref={head} tabIndex={-1} style={{ outline: "none", margin: "0 0 8px" }}>{L[i][0]}</h2><p style={{ lineHeight: 1.6, fontSize: "1.08em", maxWidth: "62ch" }}>{L[i][1]}</p></div><LessonArt art={L[i][2]} /></div>
+      : <div className="stack" style={{ gap: 14 }}><h2 ref={head} tabIndex={-1} style={{ outline: "none", margin: 0 }}>Check yourself</h2>{c.quiz.map(([q, opts, ok], k) => <div key={q}><div>{q}</div><div className="row wrap" style={{ gap: 6, marginTop: 4 }}>{opts.map((o, j) => [o, j]).sort((a, b) => ((a[1] + k + 1) % opts.length) - ((b[1] + k + 1) % opts.length)).map(([o, j]) => <button key={o} className={`btn sm${ans[k] === j ? " primary" : ""}`} onClick={() => pick(k, j)}>{o}</button>)}</div>{ans[k] != null && <div className={`small ${ans[k] === ok ? "pos" : "neg"}`}>{ans[k] === ok ? "Correct." : `Not quite. It is: ${opts[ok]}.`}</div>}</div>)}{!left && <div className="note">{right} of {c.quiz.length} right. This course is ticked in your list.</div>}</div>}
+    <div className="row" style={{ gap: 8 }}><button className="btn" disabled={!i} onClick={() => go(i - 1)}>Back</button>{!quiz ? <button className="btn primary" onClick={() => go(i + 1)}>{i === L.length - 1 ? "Questions" : "Next"}</button> : <button className="btn primary" onClick={onClose}>Done</button>}</div></div>;
+}

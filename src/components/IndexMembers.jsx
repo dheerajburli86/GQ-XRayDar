@@ -6,11 +6,30 @@ import { useAsync } from "../lib/useAsync.js";
 import { api, SERVER_ON } from "../lib/server.js";
 import { DataTable } from "./DataTable.jsx";
 import { indexKey, symbolKey } from "../../engine/indexWeights.js";
-import { Select, Empty, Loading, StockLink } from "./ui.jsx";
+import { Seg, Select, Empty, Loading, StockLink } from "./ui.jsx";
 const nice = (f) => f.replace(/^ind_|list\.csv$|_list\.csv$|\.csv$/gi, "").replace(/[_-]/g, " ").replace(/^nifty/i, "Nifty ").replace(/(\d+)/, " $1 ").replace(/\s+/g, " ").trim();
 const KIND = { official: ["Official Weight %", (r) => `Weights are NSE Indices' own, at the close of ${r.d}.`], fund: ["Weight %", (r) => `Weights are the ${r.source.replace(/^Holdings/, "holdings")} at ${r.d}, a fund that copies this index. They can differ from the official ones by a few hundredths of a point.`],
   derived: ["Weight %", (r) => `${r.source}, at ${r.d}: this index weighs companies the same way, so each weight follows from the wider index.`], estimate: ["Estimated Weight %", (r) => `${r.source}, at ${r.d}. BSE may cap how much one company can weigh here, and that cap is not applied, so treat these as estimates.`] };
+/** The list on a past date: changes undone one by one where they are published, else the list we kept nearest before that date. */
+function PastMembers() {
+  const d = useData(), [name, setName] = useState("Nifty 50"), [date, setDate] = useState(`${new Date().getFullYear() - 5}-01-01`);
+  const { data: idx, error: e0 } = useAsync(() => api("GET", "/api/index-history"), []), cur = (idx?.indices || []).find((x) => x.key === name) || idx?.indices?.[0];
+  const { data, error, loading } = useAsync(() => (cur && /^\d{4}-\d\d-\d\d$/.test(date) ? api("GET", `/api/index-history?index=${encodeURIComponent(cur.key)}&date=${date}`) : null), [cur?.key, date]);
+  const us = cur && !/nifty|bse|sensex/i.test(cur.key), bySym = useMemo(() => new Map((d.secs || []).filter((s) => (us ? s.universe === "us_stocks" : s.country === "India") && s.assetClass === "Stock").map((s) => [symbolKey(s.symbol), s])), [d.secs, us]), nk = (s) => String(s || "").toLowerCase().replace(/\b(limited|ltd|inc|corp|corporation|company|co|plc)\b|[^a-z0-9]/g, "");
+  const byName = useMemo(() => new Map([...bySym.values()].map((s) => [nk(s.name), s])), [bySym]);
+  if (e0) return <Empty>{e0}</Empty>; if (!idx) return <Loading what="index history" />; if (!cur) return <Empty>The history is being collected. Please look again in a few minutes.</Empty>;
+  const rows = (data?.rows || []).map((r) => ({ ...r, sec: (r.symbol && bySym.get(symbolKey(r.symbol))) || byName.get(nk(r.name)) || null })), gone = rows.filter((r) => r.leftOn).length;
+  return <><div className="row wrap" style={{ gap: 8 }}><Select label="Index" value={cur.key} onChange={setName} options={idx.indices.map((x) => ({ value: x.key, label: `${x.name} (from ${x.from.slice(0, 7)})` }))} /><label className="lbl-ctl">Date <input type="date" value={date} min={cur.from} max={cur.to} onChange={(e) => setDate(e.target.value)} /></label></div>
+    {error ? <Empty>{error}</Empty> : loading || !data ? <Loading what="the list" /> : <><DataTable title={`${cur.name} On ${data.asOf}: ${rows.length} Companies`} exportName="index_members_past" tableId="idxpast" rows={rows} rowKey={(r) => r.symbol || r.name} pageSize={60} columns={[
+      { key: "s", label: "Symbol", value: (r) => r.symbol || r.sec?.symbol || "", render: (r) => (r.sec ? <StockLink sec={r.sec} /> : r.symbol || "") }, { key: "n", label: "Company", value: (r) => r.name }, { key: "x", label: "Left the index", value: (r) => r.leftOn || "", render: (r) => r.leftOn || "Still in" }, ...(rows.some((r) => r.weight) ? [{ key: "w", label: "Weight %", num: true, value: (r) => r.weight, render: (r) => r.weight?.toFixed(2) }] : [])]} />
+      {data.changes?.length > 0 && <DataTable title="Changes Since Then" exportName="index_changes" tableId="idxchg" rows={data.changes} rowKey={(r, i) => `${r.d}${r.addedName}${r.removedName}${i}`} pageSize={25} columns={[{ key: "d", label: "Date", value: (r) => r.d }, { key: "a", label: "Added", value: (r) => r.addedName || r.added }, { key: "r", label: "Removed", value: (r) => r.removedName || r.removed }, { key: "w", label: "Reason", value: (r) => r.reason || "" }]} />}
+      <p className="legend-note">How: {data.how}. Source: {data.source}.{gone ? ` ${gone} of these companies have left the index since.` : ""}{data.missed ? ` ${data.missed} change${data.missed > 1 ? "s" : ""} could not be matched to a company on the list, often because it changed its name, so the count can be a little off.` : ""} Use this list, not today's, when you test an idea on the past.</p></>}</>;
+}
 export function IndexMembers() {
+  const [v, setV] = useState("now"); if (!SERVER_ON) return <Empty>This list needs the TA server.</Empty>;
+  return <div className="stack"><Seg value={v} onChange={setV} options={[{ value: "now", label: "Today" }, { value: "past", label: "On a past date" }]} />{v === "past" ? <PastMembers /> : <MembersNow />}</div>;
+}
+function MembersNow() {
   const d = useData(), [pick, setPick] = useState("");
   const { data: idx, error } = useAsync(() => (SERVER_ON ? api("GET", "/api/index-members") : null), []);
   const { data: wl } = useAsync(() => (SERVER_ON ? api("GET", "/api/index-weights").catch(() => null) : null), []);

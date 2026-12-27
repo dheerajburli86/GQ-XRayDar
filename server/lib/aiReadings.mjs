@@ -24,6 +24,8 @@ const RISK = [["risk", 14], ["foreign exchange|currency|hedg", 4], ["contingent 
 const BIZ = [["market share|leader|largest", 6], ["capacity|utili[sz]ation|expansion", 6], ["brand|distribution|dealers", 4], ["export|international", 3], ["order book|contracts?", 3], ["research|R&D|patent|technology", 4], ["return on capital|return on equity|cash flow|working capital|margin", 6], ["raw material|suppliers?|supply chain", 3], ["credit rating|dividend", 3], ["succession|key managerial|promoter", 3], ["contingent|litigation", 3], ["environment|emission|safety", 3], ["customers?", 4]];
 const OFFER = [["objects of the (?:offer|issue)|utili[sz]ation of (?:the )?net proceeds|offer for sale|fresh issue", 7], ["revenue from operations|profit for the (?:year|period)|EBITDA|restated", 12], ["basis for (?:the )?(?:offer|issue) price|P/E ratio|price.earnings|listed peers|industry peer", 7], ["top (?:five|ten|10|5) (?:customers|suppliers)|we (?:depend|rely)|may adversely affect", 14], ["our strengths|competitive strengths|our strategies|we are (?:one of )?(?:the|a|among)", 9], ["promoters?.{0,60}(?:hold|equity shares)|pre-?offer|post-?offer|selling shareholder", 5], ["outstanding litigation|criminal proceedings|tax proceedings|contingent liabilities", 5], ["total borrowings|net worth|return on (?:net worth|capital)|net asset value", 5]];
 
+/** Three at a time, answers in the order asked */
+async function threes(list, fn) { const out = []; let i = 0; await Promise.all([0, 1, 2].map(async () => { while (i < list.length) { const k = i++; out[k] = await fn(list[k]); } })); return out; }
 export function createAiReadings({ pool, data, ai, docs, filingText, news = null, log = console.log, fetchImpl = fetch, appUrl = "", bytes = filedBytes, onCards = null, autoUsd = +(process.env.AI_DAILY_USD ?? 5), slots = 2 }) {
   const q = async (sql, a) => (await pool.query(sql, a)).rows, app = (h) => `${appUrl || ""}/#/${h}`;
   let running = 0, planned = 0, askCache = new Map();
@@ -53,15 +55,18 @@ export function createAiReadings({ pool, data, ai, docs, filingText, news = null
       const seen = [], promises = [], read = [], figures = []; let no = 0; const b0 = docs.bundle(); await b0.results(s, 14); await b0.yearly(s);
       // every call is read once: what it promised, and the figures it gave for its quarter (the tracker, and the proof for older promises)
       const gap = Math.max(1, (src.length - 1) / 7), calls8 = [...new Set([...picked, ...Array.from({ length: Math.min(8, src.length) }, (_, i) => src[Math.round(i * gap)]).filter(Boolean)])].sort((x, y) => new Date(x.at) - new Date(y.at)).slice(-9), found = [];
-      for (const r of calls8) {
-        const one = docs.bundle(); if (!(await one.filedDoc(r))) continue; read.push(r); let x;
-        try { x = await run("call", one, `Company: ${s.name}. The call was filed on ${day(r)}.`, {}, 230_000); } catch (e) { log(`[ai] ${s.symbol} call ${day(r)}: ${e.message}`); continue; }
+      const answers = await threes(calls8, async (r) => {
+        const one = docs.bundle(); if (!(await one.filedDoc(r))) return null;
+        try { return await run("call", one, `Company: ${s.name}. The call was filed on ${day(r)}.`, {}, 230_000); } catch (e) { log(`[ai] ${s.symbol} call ${day(r)}: ${e.message}`); return { figures: [], promises: [] }; }
+      });
+      calls8.forEach((r, n) => {
+        const x = answers[n]; if (!x) return; read.push(r);
         for (const g of x.figures) figures.push({ ...g, date: day(r), src: g.src[0] });
-        const list = x.promises.filter((p) => FUTURE.test(`${p.what} ${p.by}`)).filter((p) => { const w = new Set(p.what.toLowerCase().match(/[a-z]{4,}|\d[\d.,]*/g) || []), dup = seen.some((o) => { let n = 0; for (const t of w) if (o.has(t)) n++; return n / Math.max(4, Math.min(w.size, o.size)) > 0.7; }); if (!dup) seen.push(w); return !dup; }).map((p) => ({ id: `P${++no}`, ...p, date: day(r) }));
+        const list = x.promises.filter((p) => FUTURE.test(`${p.what} ${p.by}`)).filter((p) => { const w = new Set(p.what.toLowerCase().match(/[a-z]{4,}|\d[\d.,]*/g) || []), dup = seen.some((o) => { let k = 0; for (const t of w) if (o.has(t)) k++; return k / Math.max(4, Math.min(w.size, o.size)) > 0.7; }); if (!dup) seen.push(w); return !dup; }).map((p) => ({ id: `P${++no}`, ...p, date: day(r) }));
         found.push([r, list]);
-      }
-      for (const [r, list] of found) {
-        if (!list.length || r === calls8.at(-1)) continue;
+      });
+      const judged = await threes(found, async ([r, list]) => {
+        if (!list.length || r === calls8.at(-1)) return [];
         // judged by what came after it: later results, the figures of later calls, and the pages of later calls that speak of the same things
         const said = list.map((p) => `${p.topic} ${p.what}`).join(" "), esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const words = [...new Set([...(said.match(/\b[A-Z]{2,6}\b/g) || []).filter((w) => !/^(FY|INR|USD|CEO|CFO|MD|AND|THE|WE)$/.test(w)).map((w) => `\\b${w}\\b`), ...(said.match(/[A-Za-z]{5,}|\d[\d,.]{2,}/g) || []).map((w) => w.toLowerCase()).filter((w) => !/^(company|expect|expects|target|targets|management|would|should|their|there|which|these|growth|years?|quarters?|crores?|million|percent|around|about|reach|coming|months|being|business)$/.test(w)).map(esc)])].slice(0, 46).join("|") || "expect";
@@ -70,9 +75,10 @@ export function createAiReadings({ pool, data, ai, docs, filingText, news = null
         for (const x of src.filter((y) => new Date(y.at) - new Date(r.at) > 20 * DAY).slice(0, 7)) await b.filedDoc(x, { words, max: 12, always: 1 });
         try {
           const o = await run("walk", b, `Company: ${s.name}. Today is ${day({ at: Date.now() })}.\nPROMISES, all made on ${day(r)}:\n${list.map((p) => `${p.id}${p.by ? ` (due ${p.by})` : ""}: ${p.what}`).join("\n")}`, { promises: list }, 260_000);
-          for (const p of o.promises) { p.check = p.check.filter((c) => !c.date || c.date > p.date); promises.push(p); }
-        } catch (e) { log(`[ai] ${s.symbol} walk: ${e.message}`); }
-      }
+          for (const p of o.promises) p.check = p.check.filter((c) => !c.date || c.date > p.date); return o.promises;
+        } catch (e) { log(`[ai] ${s.symbol} walk: ${e.message}`); return []; }
+      });
+      promises.push(...judged.flat());
       if (!promises.length) throw new Error("no promise that can be checked was found in the older calls");
       // a second, strict reading of every verdict; what does not hold is Not clear, never Missed
       const v = promises.filter((p) => ["Met", "Missed", "On track"].includes(p.state)); let ok = new Map();
@@ -144,7 +150,7 @@ export function createAiReadings({ pool, data, ai, docs, filingText, news = null
   async function want(kind, id, { again = false, prio = 1 } = {}) {
     if (!ai) throw new HttpError(503, "The AI reader is not connected on the server."); const key = await keyOf(kind, id), K = KINDS[kind]; if (K.company) await secOf(key.split(":")[0], K.india);
     const [r] = await q(`select * from tas_ai_read where kind = $1 and key = $2`, [kind, key]), age = r?.done_at ? (Date.now() - new Date(r.done_at)) / DAY : Infinity;
-    if (r && (r.status === "busy" && Date.now() - new Date(r.started_at) < 15 * 60e3 || r.status === "due")) { if (r.status === "due" && prio < r.prio) await q(`update tas_ai_read set prio = $3 where kind = $1 and key = $2`, [kind, key, prio]); kick(); return { ...show(r), key }; }
+    if (r && (r.status === "busy" && Date.now() - new Date(r.started_at) < 25 * 60e3 || r.status === "due")) { if (r.status === "due" && prio < r.prio) await q(`update tas_ai_read set prio = $3 where kind = $1 and key = $2`, [kind, key, prio]); kick(); return { ...show(r), key }; }
     if (r?.status === "ok" && age < (again ? 1 : K.fresh)) return { ...show(r), key, fresh: true }; if (r?.status === "error" && age < 0.02) return { ...show(r), key };
     await q(`insert into tas_ai_read (kind, key, instrument_id, status, prio) values ($1,$2,$3,'due',$4) on conflict (kind, key) do update set status = 'due', prio = excluded.prio, tries = 0, note = null, asked_at = now()`, [kind, key, K.company ? key.split(":")[0] : null, prio]);
     kick(); return { ...show(r), key, status: "due" };
@@ -154,7 +160,7 @@ export function createAiReadings({ pool, data, ai, docs, filingText, news = null
     if (!ai || running >= slots) return; running++;
     try {
       const over = (await spentToday()) >= autoUsd; // planned work stops at the limit; what a person asks for still runs, up to four times the limit
-      const [r] = await q(`update tas_ai_read set status = 'busy', started_at = now(), tries = tries + 1 where (kind, key) = (select kind, key from tas_ai_read where (status = 'due' or (status = 'busy' and started_at < now() - interval '15 minutes' and tries < 3)) and prio <= $1 order by prio, asked_at limit 1 for update skip locked) returning *`, [over ? ((await spentToday()) >= autoUsd * 4 ? 0 : 2) : 9]);
+      const [r] = await q(`update tas_ai_read set status = 'busy', started_at = now(), tries = tries + 1 where (kind, key) = (select kind, key from tas_ai_read where (status = 'due' or (status = 'busy' and started_at < now() - interval '25 minutes' and tries < 3)) and prio <= $1 order by prio, asked_at limit 1 for update skip locked) returning *`, [over ? ((await spentToday()) >= autoUsd * 4 ? 0 : 2) : 9]);
       if (!r) return; const t0 = Date.now();
       try { const d = await make[r.kind](r.key); await q(`update tas_ai_read set status = 'ok', data = $3, model = $4, note = null, done_at = now() where kind = $1 and key = $2`, [r.kind, r.key, JSON.stringify(d), ai.model]); log(`[ai] ${r.kind} ${r.key} ${Math.round((Date.now() - t0) / 1000)} s`); if (r.kind === "card") onCards?.(r.key); }
       catch (e) { const again = r.tries < 2 && /timeout|aborted|fetch failed|HTTP 5|overload|rate|terminated/i.test(e.message); await q(`update tas_ai_read set status = $3, note = $4, done_at = now() where kind = $1 and key = $2`, [r.kind, r.key, again ? "due" : "error", String(e.message).slice(0, 300)]); log(`[ai] ${r.kind} ${r.key}: ${e.message}`); }

@@ -126,7 +126,7 @@ const pages = {
   filings: page("filings", () => import("./pages/Filings.jsx")),
   dmf: page("dmf", () => import("./pages/MutualFunds.jsx")),
   histimport: page("histimport", () => import("./pages/HistoryImport.jsx")),
-  dmacro: page("dmacro", () => import("./pages/DataSoon.jsx")),
+  dmacro: page("dmacro", () => import("./pages/MacroData.jsx")),
   macro: page("macro", () => import("./pages/Macro.jsx")),
   mktmacro: page("mktmacro", () => import("./pages/MarketMacro.jsx")),
   timemachine: page("timemachine", () => import("./pages/TimeMachine.jsx")),
@@ -564,6 +564,7 @@ function Shell() {
       </nav>
       {tip && WHAT[tip.p] && <div className="nav-tip" style={{ top: tip.top, left: tip.left + 10 }} role="tooltip"><b>{tip.l}</b><div>{WHAT[tip.p]}</div></div>}
       <div className="drawer-back" onClick={() => setDrawer(false)} />
+      <nav className="phonebar" aria-label="Main pages">{[["home", "Home", "home"], ["analysis", "Stocks", "analysis?view=tf"], ["watchlists", "Watchlist", "watchlists"], ["alerts", "Alerts", "alerts"]].map(([p, l, to]) => <a key={p} href={`#/${to}`} className={route.page === p || (p === "analysis" && route.page === "stock") ? "on" : ""} aria-current={route.page === p ? "page" : undefined}><NavIcon k={p} size={20} /><span>{l}</span></a>)}<button type="button" onClick={() => setDrawer(true)}><Ic n="list" size={20} /><span>Menu</span></button></nav>
       <div className="main">
         {d.mode === "demo" && <div className="banner demo"><b>DEMO DATA</b> Synthetic universe generated in your browser and run through the real calculation engine. Connect the heatmap Supabase database to see live markets (README).</div>}
         {d.state.refreshing && <div className="banner demo" role="status"><b>UPDATING</b> Showing the previous run ({d.info?.asOf}) while the latest run downloads; the page updates by itself.</div>}

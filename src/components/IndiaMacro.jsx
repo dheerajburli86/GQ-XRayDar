@@ -18,5 +18,5 @@ export function IndiaMacro() {
     {rr != null && <div style={{ marginTop: 8 }}>The RBI&apos;s rate less inflation is <b>{rr > 0 ? "+" : ""}{rr.toFixed(2)} points</b>. {rr > 0 ? "Above zero, borrowing costs more than prices are rising." : "Below zero, prices are rising faster than the cost of borrowing."}</div>}
     <div style={{ marginTop: 8 }}><Seg value={c.key} onChange={setPick} options={cards.map((x) => ({ value: x.key, label: x.label }))} /></div>
     <TvChart height={280} title={c.label} series={[{ id: c.key, type: "line", data: c.time.map((t, i) => ({ time: t, value: c.values[i] })), options: { color: "var(--ink)", lineWidth: 2, title: c.label } }]} />
-    <div className="small muted">{c.note} From: {c.from}. The purchasing managers&apos; index (PMI) is licensed and is not shown.</div></div>;
+    <div className="small muted">{c.note} From: {c.from}. The purchasing managers&apos; index (PMI) is licensed and is not shown. More series, with other countries: <a href="#/dmacro?m=India">Macro Data</a>.</div></div>;
 }

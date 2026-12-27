@@ -80,7 +80,25 @@ export function createIndexWeights({ pool, log = console.log, fetchImpl = fetch,
     if (kept.length) await pool.query("delete from tas_index_weight where kind <> 'official' and d >= $1 and not (index_name = any($2))", [[...by.values()].map((x) => x.d).sort().at(-1), kept]);
     log(`[index-weights] ${n} indices from funds, ${inside} worked out from the BSE 500`); return { funds: n, inside };
   }
+  /** NSE Indices' month-end files of past years, a few months a run, kept as "who was in the index" (tas_index_snapshot) and never as today's weights. */
+  let from = null, misses = 0;
+  async function history(n = 3) {
+    if (misses >= 14) return { done: true };
+    const { rows: had } = await pool.query("select distinct d::text d from tas_index_snapshot where source = 'NSE Indices, month-end file'"), have = new Set(had.map((r) => r.d)); let read = 0;
+    for (const m of lastMonths(now(), 240)) {
+      if (read >= n) break; if (have.has(m.end) || (from && m.end >= from)) continue; from = m.end;
+      let buf; try { buf = await download(`${BASE}indices_data${m.tag}.zip`, { fetchImpl }); misses = 0; } catch { misses++; read++; if (misses >= 14) break; continue; }
+      read++; let k = 0;
+      for (const f of await filesIn("x.zip", buf)) {
+        const found = []; if (/\.pdf$/i.test(f.name)) { const t = weightPdf(await pdfText(f.buf).catch(() => "")); if (t) found.push(t); } else for (const s of await sheetsOf(f.name, f.buf).catch(() => [])) { const t = weightTable(s.rows, { file: f.name, sheet: s.name }); if (t) found.push(t); }
+        for (const t of found) { await pool.query("insert into tas_index_snapshot (index_name, d, members, source) values ($1, $2, $3, 'NSE Indices, month-end file') on conflict (index_name, d) do nothing", [t.index, m.end, JSON.stringify(t.rows)]); k++; }
+      }
+      log(`[index-history] ${m.tag}: ${k} indices`);
+    }
+    return { read };
+  }
   return {
+    history,
     async tick() { if (!(await ready())) return { skipped: "no table yet" }; const o = await official().catch((e) => ({ error: e.message })); return { official: o, ...(await fromFunds()) }; },
     async list() { return (await ready()) ? (await pool.query("select w.index_name, w.d::text d, count(*)::int n, min(w.kind) kind, min(w.source) source from tas_index_weight w join (select index_name, max(d) d from tas_index_weight group by 1) m using (index_name, d) group by 1, 2 order by 1")).rows : []; },
     async get(name) { return (await ready()) ? (await pool.query("select symbol, name, industry, weight, d::text d, kind, source from tas_index_weight where index_name = $1 and d = (select max(d) from tas_index_weight where index_name = $1) order by weight desc", [String(name)])).rows : []; },
