@@ -96,11 +96,12 @@ export function createCompanyDocs({ pool, data, reports, fetchImpl = fetch, log 
       async market(sec) {
         const st = await data.get(), row = st.rowById.get(sec.id), f = row?.flat; if (!f) return null; const p = (v, d = 1) => (v == null || !Number.isFinite(+v) ? null : `${(+v).toFixed(d)}%`), t = [];
         const cap = sec.country === "India" ? (sec.capLocal ? fmtInrUnit(sec.capLocal) : null) : sec.capUsdNow || sec.capUsd ? `USD ${((sec.capUsdNow || sec.capUsd) / 1e9).toFixed(1)} billion` : null;
-        t.push(`${sec.name} (${sec.symbol}) is listed in ${sec.country}, in the ${sec.sector || "unknown"} sector, industry ${sec.subIndustry || sec.industryGroup || "unknown"}.${cap ? ` Market value ${cap}.` : ""} Closing price ${f.close} on ${st.info.asOf}.`);
+        const [lb] = (await pool.query(`select max(date)::text d from price_history where instrument_id::text = $1`, [String(sec.id)]).catch(() => ({ rows: [] }))).rows, on = lb?.d || st.info.asOf;
+        t.push(`${sec.name} (${sec.symbol}) is listed in ${sec.country}, in the ${sec.sector || "unknown"} sector, industry ${sec.subIndustry || sec.industryGroup || "unknown"}.${cap ? ` Market value ${cap}.` : ""} Closing price ${f.close} on ${on}.`);
         t.push(`Price change: ${[["1 week", f.ret1W], ["1 month", f.ret1M], ["3 months", f.ret3M], ["6 months", f.ret6M], ["1 year", f.ret12M]].map(([l, v]) => (p(v) ? `${l} ${p(v)}` : null)).filter(Boolean).join(", ")}.`);
         t.push(`Trend: the price is ${f.above200 == null ? "not compared with" : f.above200 ? "above" : "below"} its 200-day average; daily RSI ${f.rsiD ?? "unknown"}; ${p(f.pctFromHigh52) ? `${p(f.pctFromHigh52)} from its 52-week high` : "52-week high unknown"}.`);
         t.push(`Valuation and returns: price to earnings ${f.pe ?? "not available"}; return on equity ${p(f.roe) ?? "not available"}; net margin ${p(f.netMargin) ?? "not available"}; debt to equity ${f.debtToEquity ?? "not available"}; earnings per share growth on the year ${p(f.epsGrowthYoY) ?? "not available"}; sales growth on the year ${p(f.revenueGrowthYoY) ?? "not available"}.`);
-        return add("XRayDar figures for the share", st.info.asOf, app(`stock/${sec.id}`), t.map((text) => ({ text })));
+        return add("XRayDar figures for the share", on, app(`stock/${sec.id}`), t.map((text) => ({ text })));
       },
       async peers(sec, n = 6) {
         const st = await data.get(), cap = (s) => s.capUsdNow || s.capUsd || 0, l = st.rows.filter((r) => r.sec.assetClass === "Stock" && r.sec.country === sec.country && r.sec.id !== sec.id && (r.sec.subIndustry && r.sec.subIndustry === sec.subIndustry || !sec.subIndustry && r.sec.industryGroup === sec.industryGroup)).sort((a, b) => cap(b.sec) - cap(a.sec)).slice(0, n); if (!l.length) return null;
