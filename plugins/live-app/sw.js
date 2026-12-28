@@ -1,5 +1,5 @@
 // Makes the app installable and lets it open without a network. Prices are never stored.
-const VERSION = "live-1", FILES = ["/", "/app.js", "/style.css", "/manifest.webmanifest", "/icons/icon-192.png"];
+const VERSION = "live-2", FILES = ["/", "/app.js", "/style.css", "/manifest.webmanifest", "/icons/icon-192.png"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES))); });
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

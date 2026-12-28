@@ -1,4 +1,4 @@
-// XRayDar Live: your portfolios, watchlists and market prices from XRayDar. Every figure is worked out by the XRayDar server; this file only draws it.
+// XRDinvesting: your portfolios, watchlists and market prices from XRayDar. Every figure is worked out by the XRayDar server; this file only draws it.
 const XRAYDAR = "https://gq-xraydar.vercel.app";
 const root = document.getElementById("app");
 const saved = { get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(`xl.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(`xl.${k}`) : localStorage.setItem(`xl.${k}`, JSON.stringify(v)); } catch { /* private window */ } } };
@@ -93,7 +93,7 @@ function draw() {
   if (!S.session) { main = null; return root.replaceChildren(loginPage()); }
   if (!main) {
     main = h("main"); state = h("small");
-    root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRayDar Live"), state), h("span", null, h("button", { class: "ghost", onclick: () => set("theme", (S.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")) === "light" ? "dark" : "light") }, "Theme"), h("button", { class: "ghost", onclick: () => { if (confirm("Sign out of XRayDar Live on this device?")) signOut(); } }, "Sign out"))), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { set("tab", k); scrollTo(0, 0); } }, l))));
+    root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRDinvesting"), state), h("span", null, h("button", { class: "ghost", onclick: () => set("theme", (S.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")) === "light" ? "dark" : "light") }, "Theme"), h("button", { class: "ghost", onclick: () => { if (confirm("Sign out of XRDinvesting on this device?")) signOut(); } }, "Sign out"))), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { set("tab", k); scrollTo(0, 0); } }, l))));
   }
   const d = S.data, open = Object.entries(d?.markets || {}).filter(([, m]) => m?.live).map(([k]) => (k === "IN" ? "India" : "US"));
   state.className = S.error ? "down" : ""; state.textContent = S.error || (!d ? "Loading…" : `${open.length ? `${open.join(" and ")} live` : "Markets closed, closing prices"} · ${new Date(d.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`);
@@ -110,7 +110,7 @@ function drawMain() {
 function loginPage() {
   const who = h("input", { name: "username", type: "text", autocomplete: "username", required: true, autocapitalize: "none" }), pass = h("input", { name: "password", type: "password", autocomplete: "current-password", required: true }), msg = h("p", { class: "down", role: "alert" }), go = h("button", { class: "btn main" }, "Sign in");
   return h("form", { class: "login", onsubmit: async (e) => { e.preventDefault(); go.disabled = true; msg.textContent = ""; go.textContent = "Signing in…"; try { keep(await call("/api/auth/app-login", { method: "POST", body: { login: who.value, password: pass.value }, open: true })); draw(); load(); } catch (x) { msg.textContent = x.message.replace(" Trying again by itself.", " Please try again."); go.disabled = false; go.textContent = "Sign in"; } } },
-    h("h1", null, "XRayDar Live"), h("p", { class: "dim" }, "Your portfolios, watchlists and market prices. Use your XRayDar account."), h("label", null, "Email or phone number", who), h("label", null, "Password", pass), msg, go);
+    h("h1", null, "XRDinvesting"), h("p", { class: "dim" }, "Your portfolios, watchlists and market prices. Use your XRayDar account."), h("label", null, "Email or phone number", who), h("label", null, "Password", pass), msg, go);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 draw(); load();

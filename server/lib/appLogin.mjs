@@ -1,4 +1,4 @@
-// Sign-in for the small XRayDar Live app: email or phone + password in, a session out. The app itself holds no key.
+// Sign-in for the small XRDinvesting app: email or phone + password in, a session out. The app itself holds no key.
 import { HttpError } from "./http.mjs";
 export function createAppLogin({ cfg, limiter, phoneLogin, fetchImpl = fetch }) {
   async function ask(grant, body, wrong) {

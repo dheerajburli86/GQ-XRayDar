@@ -1,4 +1,4 @@
-// What the small XRayDar Live app shows (Alok Sir, 28 Dec 2026): a person's own portfolios, watchlists and a few market prices, worked out here with the
+// What the small XRDinvesting app shows (Alok Sir, 28 Dec 2026): a person's own portfolios, watchlists and a few market prices, worked out here with the
 // same engine as XRayDar, so the app holds no maths and no keys. Read only.
 import { runLedger, holdings, withCash } from "../../engine/portfolio.js";
 import { pickQuote } from "../../engine/liveQuote.js";
