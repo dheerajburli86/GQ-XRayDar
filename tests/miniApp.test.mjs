@@ -25,5 +25,5 @@ test("the small app shows a person's portfolios with cash, watchlists and prices
 test("app sign-in: a wrong password is said plainly and nothing of the answer leaks", async () => {
   const mk = (status, body) => createAppLogin({ cfg: { authUrl: "https://a", authAnonKey: "k" }, limiter: { check() {} }, phoneLogin: async () => ({ access_token: "p" }), fetchImpl: async () => ({ ok: status < 400, status, json: async () => body }) });
   assert.deepEqual(await mk(200, { access_token: "t", refresh_token: "r", expires_in: 9, user: { email: "x" } }).login({ login: "a@b.c", password: "x" }), { access_token: "t", refresh_token: "r", expires_in: 9 });
-  await assert.rejects(mk(400, { msg: "secret" }).login({ login: "a@b.c", password: "x" }), /Wrong email or password/); assert.equal((await mk(200, {}).login({ login: "+911", password: "x" })).access_token, "p"); assert.throws(() => mk(200, {}).refresh({}), /no session/);
+  await assert.rejects(mk(400, { error_code: "invalid_credentials", msg: "secret" }).login({ login: "a@b.c", password: "x" }), /Wrong email or password/); await assert.rejects(mk(401, { message: "Invalid API key" }).login({ login: "a@b.c", password: "x" }), /refused the request/); assert.equal((await mk(200, {}).login({ login: "+911", password: "x" })).access_token, "p"); assert.throws(() => mk(200, {}).refresh({}), /no session/);
 });
