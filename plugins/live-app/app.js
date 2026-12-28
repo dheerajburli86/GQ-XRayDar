@@ -1,8 +1,8 @@
-// XRDinvesting: your portfolios, watchlists and market prices from XRayDar. Every figure is worked out by the XRayDar server; this file only draws it.
+// XRDinvesting: your portfolios and watchlists, with their prices, from XRayDar. Every figure is worked out by the XRayDar server; this file only draws it.
 const XRAYDAR = "https://gq-xraydar.vercel.app";
 const root = document.getElementById("app");
 const saved = { get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(`xl.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(`xl.${k}`) : localStorage.setItem(`xl.${k}`, JSON.stringify(v)); } catch { /* private window */ } } };
-const S = { tab: saved.get("tab", "pf"), pf: saved.get("pf"), wl: saved.get("wl"), mk: saved.get("mk", "India"), mode: saved.get("mode", "day"), sort: saved.get("sort", "list"), theme: saved.get("theme"), session: saved.get("session"), data: null, error: null, q: "", found: null, last: new Map() };
+const S = { tab: saved.get("tab") === "wl" ? "wl" : "pf", pf: saved.get("pf"), wl: saved.get("wl"), mode: saved.get("mode", "day"), sort: saved.get("sort", "list"), theme: saved.get("theme"), session: saved.get("session"), data: null, error: null, q: "", found: null, last: new Map() };
 
 // ---- drawing: text is always set as text, never as HTML
 function h(tag, props, ...kids) {
@@ -81,12 +81,11 @@ function watchPage() {
 let typing = null;
 const box = h("input", { type: "search", placeholder: "Search any stock, ETF or index", "aria-label": "Search any stock, ETF or index", autocomplete: "off", oninput: (e) => { S.q = e.target.value.trim(); clearTimeout(typing); if (S.q.length < 2) { S.found = null; return drawMain(); } typing = setTimeout(search, 350); } });
 async function search() { const q = S.q; try { const r = await call(`/api/mini/search?q=${encodeURIComponent(q)}`); if (q === S.q) S.found = r.items; } catch (e) { if (q === S.q) S.found = e.message; } drawMain(); }
-const marketPage = () => S.found ? h("section", { class: "list" }, typeof S.found === "string" ? h("p", { class: "pad down" }, S.found) : S.found.length ? S.found.map(quoteRow) : h("p", { class: "pad dim" }, "Nothing found for that name."))
-  : (() => { const all = S.data.board, b = all.find((x) => x.area === S.mk) || all[0]; return [chips(all.map((x) => ({ id: x.area, name: x.area })), b.area, "mk"), b.lists.map((l) => [h("div", { class: "bar" }, h("b", null, l.name)), h("section", { class: "list" }, l.items.map(quoteRow))])]; })();
+const foundList = () => h("section", { class: "list" }, typeof S.found === "string" ? h("p", { class: "pad down" }, S.found) : S.found.length ? S.found.map(quoteRow) : h("p", { class: "pad dim" }, "Nothing found for that name."));
 
 // ---- the frame
 let main = null, state = null;
-const TABS = [["pf", "Portfolio"], ["wl", "Watchlist"], ["mk", "Markets"]];
+const TABS = [["pf", "Portfolio"], ["wl", "Watchlist"]];
 const isLight = () => (S.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")) === "light";
 const modeBtn = h("button", { class: "ghost", onclick: () => set("theme", isLight() ? "dark" : "light") });
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => applyTheme());
@@ -105,15 +104,15 @@ function draw() {
 }
 function drawMain() {
   if (!main) return; if (!S.data) return main.replaceChildren(h("p", { class: "pad dim" }, S.error || "Loading your portfolios…"));
-  const x = main.querySelector(".chips")?.scrollLeft || 0, page = S.tab === "wl" ? watchPage() : S.tab === "mk" ? marketPage() : portfolioPage(), holder = main.querySelector(".page");
-  if (S.tab === "mk" && box.isConnected && holder) holder.replaceChildren(...[page].flat(3).filter(Boolean)); // the search box keeps its cursor
-  else main.replaceChildren(...(S.tab === "mk" ? [h("div", { class: "find" }, box)] : []), h("div", { class: "page" }, page));
+  const x = main.querySelector(".chips")?.scrollLeft || 0, page = S.tab !== "wl" ? portfolioPage() : S.found ? foundList() : watchPage(), holder = main.querySelector(".page");
+  if (S.tab === "wl" && box.isConnected && holder) holder.replaceChildren(...[page].flat(3).filter(Boolean)); // the search box keeps its cursor
+  else main.replaceChildren(...(S.tab === "wl" ? [h("div", { class: "find" }, box)] : []), h("div", { class: "page" }, page));
   const c = main.querySelector(".chips"); if (c) c.scrollLeft = x;
 }
 function loginPage() {
   const who = h("input", { name: "username", type: "text", autocomplete: "username", required: true, autocapitalize: "none" }), pass = h("input", { name: "password", type: "password", autocomplete: "current-password", required: true }), msg = h("p", { class: "down", role: "alert" }), go = h("button", { class: "btn main" }, "Sign in");
   return h("form", { class: "login", onsubmit: async (e) => { e.preventDefault(); go.disabled = true; msg.textContent = ""; go.textContent = "Signing in…"; try { keep(await call("/api/auth/app-login", { method: "POST", body: { login: who.value, password: pass.value }, open: true })); draw(); load(); } catch (x) { msg.textContent = x.message.replace(" Trying again by itself.", " Please try again."); go.disabled = false; go.textContent = "Sign in"; } } },
-    h("h1", null, "XRDinvesting"), h("p", { class: "dim" }, "Your portfolios, watchlists and market prices. Use your XRayDar account."), h("label", null, "Email or phone number", who), h("label", null, "Password", pass), msg, go);
+    h("h1", null, "XRDinvesting"), h("p", { class: "dim" }, "Your portfolios and watchlists, with live prices. Use your XRayDar account."), h("label", null, "Email or phone number", who), h("label", null, "Password", pass), msg, go);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 draw(); load();

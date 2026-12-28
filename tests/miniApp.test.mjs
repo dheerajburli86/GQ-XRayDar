@@ -19,7 +19,6 @@ test("the small app shows a person's portfolios with cash, watchlists and prices
   const v = await app.view("u"), p = v.portfolios[0];
   assert.equal(p.cash, 10000); assert.equal(Math.round(p.value), 12100 + 11000 + 10000); assert.equal(p.rows.at(-1).symbol, "Cash"); assert.ok(Math.abs(p.rows.reduce((a, r) => a + r.weight, 0) - 1) < 1e-9);
   assert.equal(p.rows[0].live, true); assert.equal(Math.round(p.day), 1100 + 1000); assert.equal(v.watchlists[0].items.length, 1); assert.equal(v.watchlists[0].items[0].pct.toFixed(2), "0.10");
-  assert.deepEqual(v.board.map((b) => [b.area, b.lists.map((l) => l.items.map((i) => i.symbol))]), [["India", [["AAA"]]], ["US", [["BBB"]]]]);
   assert.equal((await app.search("al")).items[0].symbol, "AAA"); await assert.rejects(app.search("a"), /2 letters/);
 });
 test("app sign-in: a wrong password is said plainly and nothing of the answer leaks", async () => {

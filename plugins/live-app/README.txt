@@ -1,6 +1,6 @@
 XRDinvesting
 ============
-Your XRayDar portfolios, watchlists and market prices in a small phone app.
+Your XRayDar portfolios and watchlists, with their prices, in a small phone app.
 
 PUT IT ON VERCEL
 1. Open https://vercel.com/drop and sign in.
@@ -16,8 +16,7 @@ iPhone (Safari): open the address, Share button, Add to Home Screen.
 WHAT IT SHOWS
 Portfolio   value, today's change, open profit, cash with its share, and every holding
 Watchlist   every ticker of each watchlist, with price and change
-Markets     India, US and International: indices and the 40 largest companies of each;
-            gold, silver, crude and the dollar; search any other stock
+            a search box finds the price of any other stock, ETF or index
 A green dot means a live price (India and US in market hours). Others show the last close with its date.
 
 TO KNOW
