@@ -37,7 +37,7 @@ import { useExtras, searchInstruments } from "./lib/instruments.js";
 import { titleCase } from "./lib/titleCase.js";
 import { AgentPanel, openAgent } from "./components/AgentPanel.jsx";
 import { resolveTheme, watchSystemTheme } from "./lib/theme.js";
-import { PageFaq, ReportProblem } from "./components/PageFaq.jsx";
+import { PageFoot } from "./components/PageFaq.jsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { downloadPage } from "./lib/pagePicture.js";
 import { Ic } from "./components/Ic.jsx";
@@ -599,7 +599,7 @@ function Shell() {
             </Suspense>
           </ErrorBoundary>
           <StorageNotice />
-          {ready && !["home", "heatmap", "screens", "tiles", "workspace", "chart", "learn"].includes(route.page) && <ErrorBoundary silent><PageFaq key={route.page} route={route} /><ReportProblem key={`p${route.page}`} /></ErrorBoundary>}
+          {ready && !["home", "heatmap", "screens", "tiles", "workspace", "chart", "learn"].includes(route.page) && <ErrorBoundary silent><PageFoot key={route.page + (route.args[0] || "") + retryKey} route={route} /></ErrorBoundary>}
         </div>
       </div>
       {ready && feat.agentTab && <ErrorBoundary silent><AgentPanel /></ErrorBoundary>}

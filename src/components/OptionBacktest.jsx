@@ -8,8 +8,10 @@ import { TvChart } from "./TvChart.jsx";
 import { STRATEGIES } from "../../engine/deriv/optionBacktest.js";
 const rs = (v) => (v == null ? "—" : `${v < 0 ? "-" : ""}₹${Math.round(Math.abs(v)).toLocaleString("en-IN")}`);
 const N = ({ label, v, set, step = 1 }) => <label className="lbl-ctl">{label}<input type="number" className="input sm" style={{ width: 80 }} step={step} value={v} onChange={(e) => set(e.target.value)} /></label>;
+// the page opens on this example, already worked out, so it is never an empty screen
+const START = { und: "NIFTY", strategy: "shortStrangle", offset: 2, minDte: 5, maxDte: 35, target: 50, stop: 100, exitDte: 1, slippage: 0.5, costs: true };
 export function OptionBacktest({ unds }) {
-  const [f, setF] = useState({ und: "NIFTY", strategy: "shortStrangle", offset: 2, minDte: 5, maxDte: 35, target: 50, stop: 100, exitDte: 1, slippage: 0.5, costs: true }), [ask, setAsk] = useState(null), up = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
+  const [f, setF] = useState(START), [ask, setAsk] = useState(START), up = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
   const { data, error, loading } = useAsync(() => (ask && SERVER_ON ? api("POST", "/api/deriv/option-backtest", ask) : null), [ask]);
   if (!SERVER_ON) return <Empty>The option chains sit on the TA server; sign in to use this.</Empty>;
   const s = data?.stats;

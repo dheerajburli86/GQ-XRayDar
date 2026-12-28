@@ -71,8 +71,8 @@ export function MarketBar({ value, options, onChange, extra }) {
   );
 }
 
-export const Empty = ({ children }) => <div className="empty">{children}</div>;
-export const Loading = ({ what }) => <div className="empty">Loading{what ? ` ${what}` : ""}…</div>;
+export const Empty = ({ children }) => <div className={typeof children === "string" && children.startsWith("Loading") ? "empty is-loading" : "empty"}>{children}</div>;
+export const Loading = ({ what }) => <div className="empty is-loading" role="status">Loading{what ? ` ${what}` : ""}…</div>;
 export const ErrorBox = ({ error, children }) => <div className="note warn">{children || <>Could not load: {String(error?.message || error)}</>}</div>;
 
 export function PageHead({ title, sub, children }) {
