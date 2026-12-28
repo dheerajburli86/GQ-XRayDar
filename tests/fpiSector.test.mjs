@@ -32,3 +32,8 @@ test("email goes from the Gmail account when it is set, and a wrong password is 
   const bad = createChannels({ gmailUser: "x", gmailPassword: "p" }, null, () => {}, () => ({ sendMail: async () => { throw Object.assign(new Error("secret text"), { code: "EAUTH" }); } }));
   await assert.rejects(bad.email.send("a", "S", "T"), /Gmail refused/); assert.equal(createChannels({}, null).email.enabled, false);
 });
+test("an Indian share is in rupees even when the master list says dollars", async () => {
+  const { toSecurity } = await import("../engine/classification.js"), { inHomeCurrency } = await import("../engine/homeCurrency.js");
+  const s = toSecurity({ id: "1", symbol: "SAREGAMA", universe: "india_stocks", currency: "USD" }); assert.equal(s.currency, "INR"); assert.equal(s.currencyMajor, "INR");
+  assert.equal(inHomeCurrency({ universe: "india_stocks", currency: "USD" }).currency, "INR"); assert.equal(inHomeCurrency({ universe: "global_etfs", currency: "USD" }).currency, "USD");
+});

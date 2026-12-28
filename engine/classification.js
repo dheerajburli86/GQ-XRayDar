@@ -5,6 +5,7 @@
 // dashboard's own taxonomy (engine/reference), so both products classify a
 // stock identically.
 
+import { tradesInRupees } from "./homeCurrency.js";
 import { classifyGics, OTHERS } from "./reference/gics.js";
 import { INDUSTRY_MAP } from "./reference/industryMap.js";
 import { US_CLASS } from "./reference/usClassification.js";
@@ -103,7 +104,7 @@ export function toSecurity(row, indiaMap = null) {
   }
   const country = canonicalCountry(row.country) || UNIVERSE_COUNTRY[universe] || (universe === "india_stocks" ? "India" : universe === "us_stocks" ? "United States" : null);
   const meta = countryMeta(country);
-  const currency = row.currency || meta.currency || "USD";
+  const currency = tradesInRupees(universe) ? "INR" : row.currency || meta.currency || "USD";
   const { major, divisor } = majorCurrency(currency);
   let capLocal = row.market_cap_local != null ? Number(row.market_cap_local) : null;
   let capCurrency = row.market_cap_currency || null;

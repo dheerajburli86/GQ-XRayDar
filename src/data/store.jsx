@@ -11,6 +11,7 @@ import { mergeExtras } from "../../engine/rowExtras.js";
 import { splitFromParts } from "../../engine/scoring.js";
 import { METHODOLOGY } from "../../engine/methodology.js";
 import { clearSeriesCache } from "../lib/series.js";
+import { inHomeCurrency } from "../../engine/homeCurrency.js";
 import { idbSet, idbLatest } from "../lib/idbCache.js";
 
 const PARTS = ["technical", "relative", "participation", "fundamentals", "timeframe"];
@@ -37,7 +38,7 @@ export function DataProvider({ children }) {
     // a bundle (security master, screen rows, index catalogue, regimes) -> the shared app state
     const build = (info, bundle) => {
       const { packed, idx, regimes } = bundle;
-      const secs = bundle.secs.map(labelIndexSecurity); // each index name carries its currency (item 19)
+      const secs = bundle.secs.map((x) => labelIndexSecurity(inHomeCurrency(x))); // each index name carries its currency (item 19)
       const secById = new Map(secs.map((x) => [x.id, x]));
       // technical / fundamental / combined scores (engine/scoring.js splitFromParts), once per run, as columns of their own
       if (!packed.cols.scoreTech) addColumns(packed, PARTS.map((k) => `score_${k}`), ["scoreTech", "scoreFund", "scoreCombined", "scoreBasis"], (v) => { const sp = splitFromParts(Object.fromEntries(PARTS.map((k, i) => [k, v[i]]))); return [sp.technical, sp.fundamental, sp.combined, sp.combinedBasis]; });

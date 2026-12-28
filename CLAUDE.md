@@ -1329,3 +1329,4 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - **NSDL's fortnightly FPI figures** (`tas_fpi_sector`, `engine/fpiSector.js`, page Market Macro Analytics > Foreign money by sector) come from a CSV a person adds on the page: the site does not allow programs. The quarterly estimate by company stays beside it.
 - **Email** goes from a Gmail account: `GMAIL_USER` and `GMAIL_APP_PASSWORD` on ta-server (Railway Pro allows SMTP), else Resend. "Send me a test email" on the Alerts page.
 - Fund files added by hand: a side table with the scheme's name again never replaces its portfolio, and names follow AMFI's spelling.
+- **Indian universes always trade in rupees** (`engine/homeCurrency.js`): `instruments.currency` defaults to USD, and eight stocks with blank details were valued as dollars in portfolios.
