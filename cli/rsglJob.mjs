@@ -46,7 +46,7 @@ export function dailyTable(rows) {
   return daily;
 }
 
-export async function runRsgl(pool, history, { log = console.log, only = null, force = false } = {}) {
+export async function runRsgl(pool, history, { log = console.log, only = null, force = false, stamp = async () => "" } = {}) {
   const { rows: [busy] } = await pool.query(`select count(*) filter (where status in ('due', 'asked'))::int n, count(*) filter (where status = 'ok')::int ok, max(fetched_at)::text f from tas_rsgl_px`);
   if (busy.n || !busy.ok) return { skipped: "prices are still loading" };
   const done = [];
@@ -54,7 +54,7 @@ export async function runRsgl(pool, history, { log = console.log, only = null, f
     const lists = RSGL_UNIVERSES[st.universe], scope = st.scope;
     const { rows: g } = await pool.query(`select run_id from tas_glocom_weekly where scope_key = $1`, [scope]);
     if (!g.length) continue;
-    const version = `${RSGL_VERSION}|${g[0].run_id}|${busy.f}`;
+    const version = `${RSGL_VERSION}|${g[0].run_id}|${busy.f}|${await stamp(scope)}`;
     const { rows: old } = await pool.query(`select version from tas_rsgl_result where key = $1`, [st.key]);
     if (!force && old[0]?.version === version) continue;
     const want = [...new Set([...Object.values(lists).flat(), MARKET_REF[st.universe]])].filter((t) => !RSGL_EXCLUDED.includes(t));

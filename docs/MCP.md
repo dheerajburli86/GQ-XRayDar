@@ -1,6 +1,6 @@
 # XRayDar MCP connector
 
-Lets an AI app (Claude, ChatGPT, Cursor, Claude Code, Grok ...) read XRayDar. Read only: no tool writes, trades or sends anything.
+Lets an AI app (Claude, ChatGPT, Cursor, Claude Code, Grok ...) read XRayDar. It reads; with the separate `edit` permission it can also change the person's own lists. No tool trades or sends anything.
 
 **Address:** `https://ta-server-production.up.railway.app/mcp` (Streamable HTTP, JSON answers, no sessions)
 
@@ -20,7 +20,8 @@ Both are rows in `tas_api_token` (only a hash is stored), limited to 120 calls a
 | market | search_instruments, get_stock, compare_stocks, read_chart, open_chart_link, get_price_history, get_financials, get_quarterly_results, get_company_filings, get_big_deals, get_events_calendar, list_screen_fields, screen_stocks, get_market_overview, get_market_brief, get_group_bands, search_mutual_funds, get_news, search_tv_news, explain_method |
 | indices | find_series, get_series |
 | deriv | get_option_chain, list_fo_underlyings |
-| personal | get_my_watchlists, get_my_portfolio |
+| personal | get_my_watchlists, get_my_saved_items, get_my_portfolio |
+| edit (unticked by default) | edit_my_watchlist, save_my_screen, save_my_alert, add_my_note. They add and edit, never delete a list or overwrite a name (`server/lib/mcpEdits.mjs`) |
 
 ## Rules built in
 
@@ -31,4 +32,4 @@ Both are rows in `tas_api_token` (only a hash is stored), limited to 120 calls a
 
 ## Changing it
 
-Tools are in `server/lib/mcpTools.mjs` (one block each), the protocol and sign-in in `server/lib/mcp.mjs`, tests in `tests/mcp.test.mjs`. A new tool must be read only and take its numbers from the engine or the tables the app shows.
+Tools are in `server/lib/mcpTools.mjs` (one block each), the protocol and sign-in in `server/lib/mcp.mjs`, tests in `tests/mcp.test.mjs`. A new reading tool must take its numbers from the engine or the tables the app shows.

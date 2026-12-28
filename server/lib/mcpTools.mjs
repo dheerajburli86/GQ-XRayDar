@@ -1,5 +1,5 @@
 // The tools of XRayDar's MCP connector (server/lib/mcp.mjs): what an AI app such as Claude, ChatGPT, Cursor or Grok may ask for.
-// READ ONLY: no tool writes, trades or sends anything. Every number is what the app itself shows, taken from the same engine
+// Read only here; the four tools that change the person's own lists are in mcpEdits.mjs behind their own permission. Nothing trades or sends. Every number is what the app itself shows, taken from the same engine
 // and tables; nothing is worked out here that the app does not already work out. Never buy, sell or hold.
 //
 // A tool is {name, scope, title, description, input, run(args, ctx)}. ctx = {user} (the person the key belongs to).
@@ -21,6 +21,7 @@ import { lookNow } from "../../engine/interviews.js";
 import { PATTERN_INFO } from "../../engine/patterns.js";
 import { capOf } from "../../engine/turnover.js";
 import { findWatchlist } from "./userdata.mjs";
+import { editTools } from "./mcpEdits.mjs";
 
 const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d == null ? null : String(d).slice(0, 10));
 const r2 = (v) => (v == null || !Number.isFinite(+v) ? null : Math.round(+v * 100) / 100);
@@ -333,5 +334,6 @@ export function createMcpTools({ pool, data, analysis, userdata, digests, news, 
       };
     });
 
+  T.push(...editTools({ data, userdata, pick }));
   return T;
 }

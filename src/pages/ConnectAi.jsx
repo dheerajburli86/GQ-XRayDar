@@ -1,4 +1,4 @@
-// Connect AI Apps: give Claude, ChatGPT, Cursor or another AI app read-only access to XRayDar through its MCP connector
+// Connect AI Apps: give Claude, ChatGPT, Cursor or another AI app access to XRayDar through its MCP connector
 // (server/lib/mcp.mjs). The same page is where an app's request to connect is allowed or refused (#/connect?req=...).
 import { useCallback, useEffect, useState } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
@@ -8,7 +8,7 @@ import { DataTable } from "../components/DataTable.jsx";
 import { Ic } from "../components/Ic.jsx";
 import { navigate } from "../lib/router.js";
 
-const PART = { market: "Stocks and markets", indices: "Indices", deriv: "Futures and options", personal: "Your lists and portfolios", grir: "GRIR", portfolio: "Imports" };
+const PART = { market: "Stocks and markets", indices: "Indices", deriv: "Futures and options", personal: "Your lists and portfolios", edit: "Change your lists", grir: "GRIR", portfolio: "Imports" };
 const day = (t) => (t ? String(t).slice(0, 10) : "Never");
 /** The server only hands out addresses it checked; this is the second lock on the door. */
 const safeReturn = (u) => { try { return !["javascript:", "data:", "blob:", "file:"].includes(new URL(u).protocol); } catch { return false; } };
@@ -21,7 +21,7 @@ export default function ConnectAi({ route }) {
 
 function Ask({ req }) {
   const [q, setQ] = useState(null), [err, setErr] = useState(null), [busy, setBusy] = useState(false), [on, setOn] = useState([]), [done, setDone] = useState(false);
-  useEffect(() => { let live = true; api("GET", `/api/mcp/request?req=${encodeURIComponent(req)}`).then((x) => { if (live) { setQ(x); setOn(x.scopes.map((s) => s.id)); } }).catch((e) => live && setErr(e.message)); return () => { live = false; }; }, [req]);
+  useEffect(() => { let live = true; api("GET", `/api/mcp/request?req=${encodeURIComponent(req)}`).then((x) => { if (live) { setQ(x); setOn(x.scopes.map((s) => s.id).filter((s) => s !== "edit")); } }).catch((e) => live && setErr(e.message)); return () => { live = false; }; }, [req]);
   const answer = async (allow) => {
     setBusy(true); setErr(null);
     try { const { redirect } = await api("POST", "/api/mcp/decide", { req, allow, scopes: on }); if (!safeReturn(redirect)) throw new Error("The app gave a return address that is not safe."); setDone(true); window.location.assign(redirect); }
@@ -31,12 +31,13 @@ function Ask({ req }) {
   if (!q) return <><PageHead title="MCP Connector: Connect AI Apps" /><Loading what="the request" /></>;
   return (
     <>
-      <PageHead title={`Let ${q.app} Read XRayDar?`} sub="It can read. It can never change, buy, sell or send anything." />
+      <PageHead title={`Let ${q.app} Use XRayDar?`} sub="It can read what you tick. It can never buy, sell or send anything, or touch your portfolios." />
       <div className="card stack" style={{ maxWidth: 560 }}>
         <div className="small">The app calls itself <b>{q.app}</b>. After you allow it, you go back to <b>{q.returnsTo}</b>. If you did not just start this from your AI app, press Cancel.</div>
         {q.allowed ? <>
           <b>It may read</b>
-          {q.scopes.map((s) => <label key={s.id} className="chk" data-nohelp><input type="checkbox" checked={on.includes(s.id)} disabled={busy} onChange={(e) => setOn(e.target.checked ? [...on, s.id] : on.filter((x) => x !== s.id))} /> {s.label}</label>)}
+          {q.scopes.filter((s) => s.id !== "edit").map((s) => <label key={s.id} className="chk" data-nohelp><input type="checkbox" checked={on.includes(s.id)} disabled={busy} onChange={(e) => setOn(e.target.checked ? [...on, s.id] : on.filter((x) => x !== s.id))} /> {s.label}</label>)}
+          {q.scopes.some((s) => s.id === "edit") && <><b>It may also change (off unless you tick it)</b><label className="chk" data-nohelp><input type="checkbox" checked={on.includes("edit")} disabled={busy} onChange={(e) => setOn(e.target.checked ? [...on, "edit"] : on.filter((x) => x !== "edit"))} /> Add and remove stocks in your watchlists, and save screens, alerts and notes for you</label></>}
         </> : <div className="note warn">Connecting AI apps is open to in-house members only for now.</div>}
         {err && <div className="note warn">{err}</div>}
         {done ? <div className="note">Done. If your app did not come back by itself, switch to it now. You can close this tab.</div>
@@ -52,7 +53,7 @@ function Copy({ text, label = "Copy" }) {
 }
 
 function Overview() {
-  const [info, setInfo] = useState(null), [keys, setKeys] = useState([]), [err, setErr] = useState(null), [made, setMade] = useState(null), [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState(null), [keys, setKeys] = useState([]), [err, setErr] = useState(null), [made, setMade] = useState(null), [busy, setBusy] = useState(false), [edit, setEdit] = useState(false);
   const load = useCallback(async () => {
     try { const i = await api("GET", "/api/mcp/info"); setInfo(i); if (i.allowed) setKeys((await api("GET", "/api/tokens")).tokens.filter((t) => !t.revoked_at)); setErr(null); }
     catch (e) { setErr(e.message); }
@@ -62,10 +63,10 @@ function Overview() {
   if (!info) return <><PageHead title="MCP Connector: Connect AI Apps" />{err ? <div className="note warn">{err}</div> : <Loading what="the connector" />}</>;
   return (
     <>
-      <PageHead title="MCP Connector: Connect AI Apps" sub="XRayDar's MCP server. Plug Claude, ChatGPT, Cursor or another AI app into XRayDar, and it answers about any stock with XRayDar's own numbers. Read only." />
+      <PageHead title="MCP Connector: Connect AI Apps" sub="XRayDar's MCP server. Plug Claude, ChatGPT, Cursor or another AI app into XRayDar, and it answers about any stock with XRayDar's own numbers. It changes your lists only if you allow that." />
       <div className="card stack">
         <h3>What Is MCP?</h3>
-        <div className="small">MCP (Model Context Protocol) is the standard plug that lets an AI app read data from another tool. XRayDar runs an MCP server. Once you connect it, your AI app can look up XRayDar's stocks, indices, F&amp;O, mutual funds, filings and news by itself, and answer with XRayDar's own numbers instead of guessing. It can only read. It can never change anything, and you can disconnect it here at any time.</div>
+        <div className="small">MCP (Model Context Protocol) is the standard plug that lets an AI app read data from another tool. XRayDar runs an MCP server. Once you connect it, your AI app can look up XRayDar's stocks, indices, F&amp;O, mutual funds, filings and news by itself, and answer with XRayDar's own numbers instead of guessing. It reads. If you also tick the change permission, it can edit your watchlists and save screens, alerts and notes when you ask. It never buys, sells or touches a portfolio, and you can disconnect it here at any time.</div>
         <div className="small"><b>Three steps:</b> 1. Copy the MCP server address below. 2. Add it in your AI app as a new connector. 3. Press Connect, then Allow here.</div>
         <div className="small"><b>Then try asking:</b> "What is the put-call ratio on Nifty, and is implied volatility high or low?" · "Which India flexi-cap mutual funds cost the least?" · "What are the latest business headlines?"</div>
       </div>
@@ -83,13 +84,14 @@ function Overview() {
       </div>
       {info.allowed && <>
         {!keys.length ? <div className="card"><h3>Apps and Keys You Connected</h3><div className="muted small">Nothing is connected yet.</div></div> : <DataTable title="Apps and Keys You Connected" tableId="ai-apps" exportName="ai_apps" rows={keys} rowKey={(t) => t.id} columns={[
-          { key: "name", label: "Name", value: (t) => t.name }, { key: "scopes", label: "May read", value: (t) => t.scopes.map((x) => PART[x] || x).join(", ") },
+          { key: "name", label: "Name", value: (t) => t.name }, { key: "scopes", label: "May use", value: (t) => t.scopes.map((x) => PART[x] || x).join(", ") },
           { key: "created", label: "Since", value: (t) => day(t.created_at) }, { key: "last", label: "Last used", value: (t) => day(t.last_used_at) }, { key: "uses", label: "Calls", num: true, value: (t) => t.uses },
           { key: "x", label: "", export: false, value: () => "", render: (t) => <button className="btn sm" disabled={busy} onClick={() => { if (confirm(`Disconnect ${t.name}? It stops reading XRayDar at once.`)) run(() => api("DELETE", `/api/tokens/${t.id}`)); }}>Disconnect</button> }]} />}
         <div className="card stack">
           <h3>MCP Key for Apps That Cannot Sign In</h3>
           <div className="small muted">Treat it like a password. It is shown once.</div>
-          <div><button className="btn" disabled={busy} onClick={() => run(async () => setMade(await api("POST", "/api/tokens", { name: "AI app key", scopes: ["market", "indices", "deriv", "personal"], ratePerMin: 120 })))}>Make a Key</button></div>
+          <label className="chk" data-nohelp><input type="checkbox" checked={edit} disabled={busy} onChange={(e) => setEdit(e.target.checked)} /> It may also change my watchlists and save screens, alerts and notes</label>
+          <div><button className="btn" disabled={busy} onClick={() => run(async () => setMade(await api("POST", "/api/tokens", { name: "AI app key", scopes: ["market", "indices", "deriv", "personal", ...(edit ? ["edit"] : [])], ratePerMin: 120 })))}>Make a Key</button></div>
           {made && <div className="note stack"><div className="row wrap" style={{ gap: 8 }}><code className="mono" style={{ wordBreak: "break-all" }}>{made.token}</code><Copy text={made.token} /></div>
             <div className="small">For Claude Code, run this in a terminal:</div>
             <div className="row wrap" style={{ gap: 8 }}><code className="mono small" style={{ wordBreak: "break-all" }}>{`claude mcp add --transport http gq-xraydar ${info.address} --header "Authorization: Bearer ${made.token}"`}</code><Copy text={`claude mcp add --transport http gq-xraydar ${info.address} --header "Authorization: Bearer ${made.token}"`} /></div></div>}
@@ -97,7 +99,7 @@ function Overview() {
       </>}
       <div className="card stack"><h3>XRayDar in Excel and Google Sheets</h3>
         <div className="small">Put XRayDar figures straight into cells: <code>=XRAYDAR.VALUE("TCS","pe")</code>, <code>=XRAYDAR.SCREEN("rsiD","&lt;",30,"India")</code>, <code>=XRAYDAR.SERIES("^TNX")</code>. They refresh when the sheet recalculates.</div>
-        <div className="small"><b>Excel (Microsoft 365):</b> 1. Download the add-in file. 2. In Excel: Insert, Add-ins, My Add-ins, Upload My Add-in. 3. Open XRayDar on the Home tab and paste a key from the box above.</div>
+        <div className="small"><b>Excel on the web:</b> 1. Download the add-in file below (opening it only shows code). 2. Open a workbook at excel.cloud.microsoft, then Home, Add-ins, More Add-ins, My Add-ins, Upload My Add-in, and choose the file. 3. Press XRayDar on the Home tab, paste a key from the box above and press Save and Test. 4. Type a formula.</div>
         <div className="row wrap" style={{ gap: 8 }}><a className="btn" href="/excel/manifest.xml" download="GQ_XRayDar_Excel.xml">Download the Excel add-in</a></div>
         <div className="small muted">Google Sheets uses a small script instead; ask an admin for it. The add-in is new: if a cell shows #N/A, point at it to read the reason.</div></div>
       <DataTable title={`MCP Tools: What AI Apps Can Ask XRayDar (${info.tools.length})`} tableId="ai-tools" exportName="ai_tools" rows={info.tools} rowKey={(t) => t.name} pageSize={50} columns={[

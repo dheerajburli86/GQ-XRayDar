@@ -8,7 +8,9 @@
 // Layer 2  top-3 stocks inside each active sector           -> weeklySnapshot(), stockPipeline(), runStockLayer(), backtestStocks()
 // Section 1.5 data cleaning, in the specification's order   -> cleanGlitchWeeks (rule 4), sparseRows (3), cleanSpecialSessions (1), carryForward (2)
 
-export const RSGL_VERSION = "1.3";
+export const RSGL_VERSION = "1.4";
+/** Last week of the back-test behind the targets ("8 Jan 2010 - 11 Dec 2026", report of 22 Dec 2026). */
+export const RSGL_TARGET_TO = "2026-12-11";
 export const FAST_SPANS = [3, 5, 8, 10, 12, 15];      // Yellow averages
 export const SLOW_SPANS = [30, 35, 40, 45, 50, 60];   // Red averages
 export const COST_RT = 0.003;                         // 30 bps on one-way turnover
@@ -172,14 +174,17 @@ export function layer1Weights(res, t = res.dates.length - 1) {
   return Object.fromEntries(act.map((x) => [x.g.name, x.g.pos[x.k] / s]));
 }
 
-/** Weights decided at week t earn the cleaned group return of week t+1; net = gross - 0.003 x one-way turnover. */
+/** Weights decided at week t earn the cleaned group return of week t+1; net = gross - 0.003 x one-way turnover.
+ *  A week with no active group (only the first 15 weeks of 2010, before the averages are warm) holds all rated groups equally: not written in the
+ *  specification, but the only reading that gives its yearly returns, cleaned and uncleaned, in all four universes (28 Dec 2026). */
 export function layer1Backtest(res, { cost = COST_RT } = {}) {
   const T = res.dates.length, N = res.groups.length;
   const pos = res.groups.map((g) => { const a = new Array(T).fill(0); g.ix.forEach((t, k) => { a[t] = g.pos[k]; }); return a; });
   const ret = res.groups.map((g) => { const a = new Array(T).fill(0); g.ix.forEach((t, k) => { a[t] = g.ret[k]; }); return a; });
+  const rated = res.groups.map((g) => { const a = new Array(T).fill(0); g.ix.forEach((t, k) => { a[t] = g.rated[k] ? 1 : 0; }); return a; });
   const out = []; let prev = new Array(N).fill(0);
   for (let t = 0; t + 1 < T; t++) {
-    const s = pos.reduce((a, p) => a + p[t], 0), w = pos.map((p) => (s ? p[t] / s : 0));
+    const s = pos.reduce((a, p) => a + p[t], 0), m = rated.reduce((a, r) => a + r[t], 0), w = pos.map((p, j) => (s ? p[t] / s : m ? rated[j][t] / m : 0));
     const gross = w.reduce((a, v, j) => a + v * ret[j][t + 1], 0), turnover = w.reduce((a, v, j) => a + Math.abs(v - prev[j]), 0) / 2;
     out.push({ date: res.dates[t + 1], gross, turnover, net: gross - cost * turnover }); prev = w;
   }
@@ -424,8 +429,8 @@ export function layer2Report(history, daily, lists, strategy, { keep = 60, close
 }
 
 /** What the page shows for one Layer 1 strategy: the six production columns for the last `keep` weeks, and the back-test. */
-export function layer1Report(history, strategy, { keep = 60, to = null } = {}) {
-  const res = layer1Universe(history, { to: to || lastCompleteWeek(history.dates) }), T = res.dates.length;
+export function layer1Report(history, strategy, { keep = 60, to = null, clean = true } = {}) {
+  const res = layer1Universe(history, { clean, to: to || lastCompleteWeek(history.dates) }), T = res.dates.length;
   const from = Math.max(0, T - keep), weeks = [];
   const r = (v, d = 6) => (isN(v) ? null : +v.toFixed(d));
   for (let t = T - 1; t >= from; t--) {
@@ -433,6 +438,8 @@ export function layer1Report(history, strategy, { keep = 60, to = null } = {}) {
     weeks.push({ date: res.dates[t], rows: res.groups.filter((g) => g.ix.includes(t)).map((g) => { const k = g.ix.indexOf(t); return { group: g.name, g2_ema2: r(g.g2e[k]), g2: r(g.g2[k]), state: g.state[k], alert: g.alert[k], weeks: g.weeks[k], lt: g.lt[k], weight: r(w[g.name] ?? 0), ret_1w: r(g.ret[k]), rs: r(g.rs[k]), spread: r(g.spread[k]), rsi: r(g.rsi[k]), band: g.label[k] }; }) });
   }
   const bt = layer1Backtest(res);
-  return { key: strategy.key, name: strategy.name, target: strategy.target, bench: strategy.bench ?? null, version: RSGL_VERSION, asOf: res.dates.at(-1), weeks, glitches: res.glitches,
+  // the target runs to the last week the specification had, so the comparison does too
+  const early = strategy.target == null || res.dates.at(-1) <= RSGL_TARGET_TO ? null : layer1Universe(history, { clean, to: RSGL_TARGET_TO }), atTarget = early ? perf(layer1Backtest(early), early.dates[0]).cagr : null;
+  return { key: strategy.key, name: strategy.name, target: strategy.target, targetTo: RSGL_TARGET_TO, atTarget, bench: strategy.bench ?? null, version: RSGL_VERSION, asOf: res.dates.at(-1), weeks, glitches: res.glitches,
     perf: perf(bt, res.dates[0]), perfGross: perf(bt, res.dates[0], "gross"), curve: { dates: [res.dates[0], ...bt.map((x) => x.date)], net: (() => { let v = 100; return [100, ...bt.map((x) => +(v *= 1 + x.net).toFixed(3))]; })() } };
 }

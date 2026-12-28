@@ -84,6 +84,7 @@ import { runGp } from "../cli/gpJob.mjs";
 import { runRevenueMix } from "../cli/revenueMixJob.mjs";
 import { runEtfInfo } from "../cli/etfInfoJob.mjs";
 import { runRsgl } from "../cli/rsglJob.mjs";
+import { createRsglBase } from "./lib/rsglBase.mjs";
 import { goldenLayer1 } from "../cli/rsglGolden.mjs";
 import { runPriceRepair } from "../cli/priceRepairJob.mjs";
 import { RULES, DEFAULT_PARAMS, normalizeParams, describeRule, evaluateRule } from "../engine/rules.js";
@@ -1291,6 +1292,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
   // RS GloLoc Umbrella Strategy: the seven sub-strategies of RSGL_STRATEGIES (engine/rsGloLoc.js), by key; in-house only. No ?s = the first one.
   const rsgl = new Map();
+  const rsglBase = createRsglBase({ pool, live: (k) => data.api.glocomWeekly(k) });
   r.get("/api/rsgloloc", async (req, _, url) => {
     const who = await auth.any(req);
     if (who?.user?.audience === "outside" || outside(req)) throw new HttpError(403, "RS GloLoc is available to in-house members only");
@@ -1303,8 +1305,16 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     }
     const { rows } = await pool.query(`select run_id from tas_glocom_weekly where scope_key = $1`, [st.scope]);
     if (!rows.length) throw new HttpError(404, "no weekly history stored for this strategy yet");
-    if (rsgl.get(st.key)?.run !== rows[0].run_id) { const h = await data.api.glocomWeekly(st.scope); rsgl.set(st.key, { run: rows[0].run_id, out: (() => { const rep = layer1Report(h, st); return { ...rep, golden: goldenLayer1(rep.weeks, st.golden) }; })() }); }
+    const base = await rsglBase.stamp(st.scope), run = `${rows[0].run_id}|${base}`;
+    // his check file was made before the +/-50% weeks were cleaned, the published figures after: each is compared with its own kind
+    if (rsgl.get(st.key)?.run !== run) { const h = await rsglBase.history(st.scope); rsgl.set(st.key, { run, out: { ...layer1Report(h, st), baseAt: base || null, golden: goldenLayer1(layer1Report(h, st, { clean: false }).weeks, st.golden) } }); }
     return rsgl.get(st.key).out;
+  });
+  r.post("/api/rsgloloc/base", async (req) => {
+    const u = await needDesk(req), b = await readJson(req, 40_000_000), out = await rsglBase.load(Buffer.from(String(b.data || ""), "base64"), u.id);
+    audit.event({ userId: u.id, actor: u.email, category: "import", action: "rsgl_base", detail: out });
+    runRsgl(pool, (k) => rsglBase.history(k), { log, stamp: (k) => rsglBase.stamp(k) }).catch((e) => log(`[rsgl] ${e.message}`));
+    return out;
   });
   // One group's whole weekly history (since 2010) for the GLOCOM page: market-cap weighted level (100 at the first week), rank, band, score.
   r.get("/api/glocom-group-history", async (req, _, url) => {
@@ -1443,7 +1453,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     setTimeout(guard("group-series", groupSeries), 100_000);
     // ETF details (asset class, AUM, holdings, sector / country weights): a slice of stale ETFs every hour
     const etfInfo = async () => { await runEtfInfo(pool, { log, fetchImpl }); };
-    const rsglStocks = async () => { await runRsgl(pool, (k) => data.api.glocomWeekly(k), { log }); };
+    const rsglStocks = async () => { await runRsgl(pool, (k) => rsglBase.history(k), { log, stamp: (k) => rsglBase.stamp(k) }); };
     timers.push(setInterval(guard("rsgl", rsglStocks), 20 * 60_000));
     setTimeout(guard("rsgl", rsglStocks), 150_000);
     timers.push(setInterval(guard("etf-info", etfInfo), 3600_000));

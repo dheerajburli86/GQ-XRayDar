@@ -6,6 +6,7 @@ import { TvChart } from "../components/TvChart.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { usePersistent } from "../lib/storage.js";
 import { api, SERVER_ON } from "../lib/server.js";
+import { useAccount } from "../components/Account.jsx";
 import { RSGL_STRATEGIES, RSGL_INDUSTRIES, RSGL_UMBRELLA, rsglStrategy } from "../../engine/rsGloLoc.js";
 
 const pc = (v, d = 2) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
@@ -41,6 +42,21 @@ function GoldenNote({ g, layer }) {
   return <div className="note"><b>Check against the golden file.</b> {layer === 1
     ? `Same state on ${of(g.state)} rows; state, alert, LT tag and weeks all the same on ${of(g.signal)}; score within 0.01 on ${of(g.score)}.`
     : `Same stock in the same sector on ${of(g.picked)} rows (${g.dates} dates); tier, states, floor flag and overlap also the same on ${of(g.signal)}; weight on ${of(g.weight)}; score within 0.01 on ${of(g.score)}.`}</div>;
+}
+
+/** In-house admins load the weekly history files (6.1, 6.2, 6.3), one ZIP or one CSV. */
+function BaseUpload() {
+  const { me } = useAccount(), [s, setS] = useState(null);
+  if (!me?.isAdmin && me?.role !== "admin") return null;
+  const send = async (f) => {
+    if (!f) return; setS("Reading the file…");
+    try {
+      const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(f); });
+      const out = await api("POST", "/api/rsgloloc/base", { data });
+      setS(`Loaded: ${out.loaded.map((x) => `${x.scope.replace("|", " ")} (${x.groups} groups, ${x.weeks} weeks to ${x.to})`).join("; ")}. Reload the page to see it.`);
+    } catch (e) { setS(e.message); }
+  };
+  return <div className="row wrap small" style={{ gap: 10, margin: "0 0 12px" }}><label className="btn sm">Load weekly history files<input type="file" accept=".zip,.csv" hidden onChange={(e) => send(e.target.files[0])} /></label>{s && <span>{s}</span>}</div>;
 }
 
 const TIER = { 1: "Dual-Strong", 2: "Strong + Watch", 3: "Single-Strong", 4: "Watch", 5: "Fallback" };
@@ -97,12 +113,13 @@ function LayerOne({ st }) {
     <>
       <div className="kpis" style={{ marginBottom: 12 }}>
         {kpi("Net return a year", pc(p.cagr), `${d.curve.dates[0]} to ${d.asOf}, after 0.30% cost`)}
-        {d.target != null ? kpi("Target in the specification", pc(d.target), `difference ${((p.cagr - d.target) * 100).toFixed(2)} points`) : kpi("Target in the specification", "—", "none given for industries")}
+        {d.target != null ? kpi("Target in the specification", pc(d.target), `ours to ${d.targetTo}, its last week: ${pc(d.atTarget ?? p.cagr)}`) : kpi("Target in the specification", "—", "none given for industries")}
         {kpi("Worst fall", pc(p.maxDrawdown, 1), `volatility ${pc(p.vol, 1)} a year`)}
         {kpi("In the portfolio now", String(d.weeks[0].rows.filter((r) => r.weight > 0).length), `of ${d.weeks[0].rows.length} groups`)}
       </div>
       <GoldenNote g={d.golden} layer={1} />
-      {d.target != null && <div className="note">The target was calculated on an earlier copy of our weekly history. XRayDar recalculates that history every night (price repairs, share counts), so the two differ until the original files are loaded. This is a back-test on today's group membership, not a forecast.</div>}
+      {d.target != null && <div className="note">{d.baseAt ? "The history up to December 2026 is Shankar Sir's own weekly files; our weeks follow after it, so the past no longer moves." : "XRayDar recalculates its weekly history every night, so the past moves a little until Shankar Sir's weekly files are loaded."} In the first 15 weeks of 2010, before any signal can exist, the back-test holds all rated groups equally. This is a back-test on today's group membership, not a forecast.</div>}
+      <BaseUpload />
       <DataTable title={`Week of ${week.date}`} exportName={`rsgloloc_${st.key}_${week.date}`} tableId="rsgloloc" rows={week.rows} rowKey={(r) => r.group} pageSize={100} initialSort={{ key: "g2_ema2", dir: "desc" }}
         toolbar={<Select value={week.date} onChange={setWk} options={d.weeks.map((w) => w.date)} label="Week" />}
         columns={[

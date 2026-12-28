@@ -31,7 +31,9 @@ function world({ outsideAllowed = false } = {}) {
     api: { async barsMany(ids) { return new Map([["id-1", bars([1500, 1600])], ["id-2", bars([80, 100])]].filter(([k]) => ids.includes(k))); }, async bars() { return bars([1, 2]); }, async glocomGroups() { return null; } },
   };
   const analysis = { async stock(ref) { return ref === "BOOM" ? Promise.reject(new Error("secret table name")) : { instrument: { symbol: ref }, glocom: { label: "US 80 80" } }; }, async screen(a) { return { got: a, results: [{ symbol: "INFY", links: { a: 1 }, chart: "c" }] }; } };
-  const userdata = { async getDoc(id, key) {
+  const saved = {};
+  const userdata = { saved, async updateDoc(id, key, fn, fallback) { saved[key] = await fn(structuredClone(saved[key] ?? (await this.getDoc(id, key)) ?? fallback)); return {}; }, async getDoc(id, key) {
+    if (saved[key]) return saved[key]; if (["screens", "alerts.rules", "notes"].includes(key)) return null;
     if (id !== "u1") return key === "portfolios" ? [] : {};
     return key === "watchlists" ? { w: { name: "Core", ids: ["id-1"], meta: { "id-1": { target: 1800 } } } }
       : [{ id: "p", name: "Demo Fund", base: "INR", txs: [{ id: "t1", type: "buy", ref: "s:id-1", date: "2026-02-01", qty: 10, price: 1000 }, { id: "t2", type: "buy", ref: "s:id-2", date: "2026-02-01", qty: 100, price: 80 }] }];
@@ -140,12 +142,13 @@ test("protocol: versions, notifications, unknown methods and tools", () => withW
   assert.equal((await fetch(`${w.base}/mcp`)).status, 405);
 }));
 
-test("tools: every one is read only, described, and has a checked input", () => withWorld(async (w) => {
+const EDITS = ["edit_my_watchlist", "save_my_screen", "save_my_alert", "add_my_note"];
+test("tools: every one says whether it changes something, described, and has a checked input", () => withWorld(async (w) => {
   const { tools } = (await rpc(w, await key(w), "tools/list")).json.result;
   assert.ok(tools.length >= 18, `${tools.length} tools`);
   assert.equal(new Set(tools.map((t) => t.name)).size, tools.length);
   for (const t of tools) {
-    assert.match(t.name, /^[a-z_]{3,40}$/); assert.equal(t.annotations.readOnlyHint, true); assert.equal(t.inputSchema.type, "object");
+    assert.match(t.name, /^[a-z_]{3,40}$/); assert.equal(t.annotations.readOnlyHint, !EDITS.includes(t.name), t.name); assert.equal(t.inputSchema.type, "object");
     assert.ok(t.description.length > 30, t.name); assert.ok(!/\b(buy now|strong buy|recommend)/i.test(t.description), t.name);
     for (const r of t.inputSchema.required) assert.ok(t.inputSchema.properties[r], `${t.name}: ${r}`);
     for (const [k, p] of Object.entries(t.inputSchema.properties)) assert.ok(p.description || p.type === "array", `${t.name}.${k}`);
@@ -189,3 +192,24 @@ test("long answers are shortened and say so; inputs are checked", () => {
   const s = { properties: { n: { type: "integer" }, e: { type: "string", enum: ["x"] } }, required: [] };
   assert.equal(checkArgs(s, { n: "5" }), null); assert.match(checkArgs(s, { n: "abc" }), /number/); assert.match(checkArgs(s, { e: "y" }), /one of x/); assert.match(checkArgs(s, []), /object/);
 });
+
+test("edit tools: only with the edit permission; they add, never overwrite, and say what changed", () => withWorld(async (w) => {
+  const ro = await key(w, "u1", ["market", "personal"]);
+  assert.ok(!(await rpc(w, ro, "tools/list")).json.result.tools.some((t) => EDITS.includes(t.name)));
+  let r = await rpc(w, ro, "tools/call", { name: "add_my_note", arguments: { stock: "INFY", text: "x" } }); assert.match(text(r), /not given access/);
+  const k = await key(w), call = async (name, args) => { const x = await rpc(w, k, "tools/call", { name, arguments: args }); return x.json.result.isError ? { err: text(x) } : JSON.parse(text(x)); };
+  r = await call("edit_my_watchlist", { watchlist: "core", add: ["VOD.L", "INFY", "NOPE"] });
+  assert.deepEqual([r.added, r.already_there, r.stocks_now, r.not_done.length, r.made], [["VOD.L"], ["INFY"], 2, 1, false]);
+  assert.equal((await call("get_my_watchlists", { name: "Core" })).rows.find((x) => x.symbol === "INFY").target, 1800, "what was there stays");
+  r = await call("edit_my_watchlist", { watchlist: "Core", remove: ["INFY"] }); assert.deepEqual([r.removed, r.stocks_now], [["INFY"], 1]);
+  assert.match((await call("edit_my_watchlist", { watchlist: "New", add: ["INFY"] })).err, /no watchlist is called.*Core/);
+  assert.equal((await call("edit_my_watchlist", { watchlist: "New", add: ["INFY"], create: true })).made, true);
+  r = await call("save_my_screen", { name: "Hot", conditions: [{ field: "rsiW", op: "between", value: [60, 80] }] }); assert.deepEqual(r.conditions, [{ field: "rsiW", op: "between", value: 60, value2: 80 }]);
+  assert.match((await call("save_my_screen", { name: "hot", conditions: [{ field: "rsiW", op: ">", value: 1 }] })).err, /exists already/);
+  assert.match((await call("save_my_screen", { name: "Bad", conditions: [{ field: "nope", op: ">", value: 1 }] })).err, /unknown field/);
+  assert.match((await call("save_my_screen", { name: "Bad", conditions: [{ field: "rsiW", op: "is", value: 1 }] })).err, /does not work/);
+  r = await call("save_my_alert", { rule: "rsi_cross_above", stock: "INFY", settings: { level: 65 } }); assert.match(r.saved, /INFY: RSI\(14\) rises above 65 \(D\)/);
+  assert.ok((await call("save_my_alert", { rule: "rsi_cross_above", stock: "INFY", settings: { level: 65 } })).already_there);
+  assert.match((await call("save_my_alert", { rule: "rsi_cross_above" })).err, /either a stock or a watchlist/);
+  assert.equal((await call("add_my_note", { stock: "INFY", text: " Look again " })).text, "Look again");
+}));

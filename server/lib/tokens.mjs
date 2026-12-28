@@ -4,13 +4,13 @@
 import crypto from "node:crypto";
 import { HttpError } from "./http.mjs";
 
-export const API_SCOPES = { market: "Screens, stocks, market overview", deriv: "Derivatives: summaries, chains with IV / Greeks, surfaces, screens", indices: "House CW / EW index series", grir: "GRIR pages (IMB runs) and company descriptions", portfolio: "Import trades into your portfolios and stocks into your watchlists", personal: "Read your own watchlists and portfolios" };
+export const API_SCOPES = { market: "Screens, stocks, market overview", deriv: "Derivatives: summaries, chains with IV / Greeks, surfaces, screens", indices: "House CW / EW index series", grir: "GRIR pages (IMB runs) and company descriptions", portfolio: "Import trades into your portfolios and stocks into your watchlists", personal: "Read your own watchlists and portfolios", edit: "AI apps only: change your own watchlists, save screens, alerts and notes" };
 const sha = (t) => crypto.createHash("sha256").update(t).digest("hex");
 
 export function createTokens(pool) {
   const hits = new Map();
   async function create(user, { name, scopes, ratePerMin }) {
-    const sc = (Array.isArray(scopes) && scopes.length ? scopes : Object.keys(API_SCOPES)).filter((s) => API_SCOPES[s]);
+    const sc = (Array.isArray(scopes) && scopes.length ? scopes : Object.keys(API_SCOPES).filter((s) => s !== "edit")).filter((s) => API_SCOPES[s]);
     if (!sc.length) throw new HttpError(400, "no valid scope");
     const token = `xr_${crypto.randomBytes(24).toString("base64url")}`;
     const { rows } = await pool.query(`insert into tas_api_token (user_id, name, prefix, token_hash, scopes, rate_per_min) values ($1,$2,$3,$4,$5,$6) returning id, name, prefix, scopes, rate_per_min, created_at`,
