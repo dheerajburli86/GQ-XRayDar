@@ -9,6 +9,7 @@ import { BarChart, LineChart } from "./FundSvg.jsx";
 import { Empty, Kpi, Loading, Select, Seg } from "./ui.jsx";
 import { OwnerFlows } from "./OwnerFlows.jsx";
 const cr = (v) => (v == null ? "—" : `${v >= 0 ? "+" : "−"}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")} Cr`), day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const TWO = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))", gap: 16 };
 const SPAN = [{ value: "1", label: "Latest fortnight" }, { value: "2", label: "1 month" }, { value: "6", label: "3 months" }, { value: "12", label: "6 months" }, { value: "24", label: "1 year" }, { value: "999", label: "All" }];
 export function ForeignMoney() {
   const [view, setView] = useState("nsdl");
@@ -23,11 +24,11 @@ function FpiSector() {
   return <div className="stack">
     <div className="row wrap" style={{ gap: 10 }}><Seg value={span} onChange={setSpan} options={SPAN} /><Select label="Up to" value={P.to} onChange={setTo} options={[...dates].reverse().map((d) => ({ value: d, label: day(d) }))} /></div>
     <div className="kpis"><Kpi label="Foreign investors, net" value={cr(P.total.net)} cls={P.total.net < 0 ? "neg" : "pos"} sub={P.n === 1 ? `Fortnight to ${day(P.to)}` : `${P.n} fortnights to ${day(P.to)}`} /><Kpi label="Shares they hold" value={`₹${(P.total.auc / 1e5).toFixed(2)} lakh Cr`} sub={day(P.to)} /><Kpi label="Sectors bought" value={`${up} of ${S.length}`} /></div>
-    <div className="card"><BarChart title="Bought (+) or sold (−) in each sector, ₹ crore" labels={S.map((s) => s.sector)} series={[{ name: "Net investment", values: S.map((s) => s.net), color: "#2563eb" }]} /></div>
+    <div className="card" style={TWO}><BarChart title="Bought (+) or sold (−) in each sector, ₹ crore" labels={S.map((s) => s.sector)} series={[{ name: "Net investment", values: S.map((s) => s.net), color: "#2563eb" }]} /></div>
     <DataTable title="Sectors" exportName="fpi_nsdl_sectors" tableId="fpinsdl" rows={S} rowKey={(r) => r.sector} pageSize={30} onRowClick={(r) => setSec(sec === r.sector ? "" : r.sector)} columns={[{ key: "s", label: "Sector", value: (r) => r.sector }, { key: "n", label: "Net (₹ Cr)", num: true, value: (r) => r.net, render: (r) => <span className={r.net < 0 ? "neg" : "pos"}>{cr(r.net)}</span> }, { key: "p", label: "Net, % of what they held", num: true, value: (r) => r.ofHeld, render: (r) => (r.ofHeld == null ? "—" : `${r.ofHeld.toFixed(1)}%`) }, { key: "a", label: "Holding (₹ Cr)", num: true, value: (r) => r.auc, render: (r) => Math.round(r.auc).toLocaleString("en-IN") }, { key: "h", label: "Share of all holdings", num: true, value: (r) => r.share, render: (r) => `${r.share.toFixed(1)}%` }, { key: "r", label: "Fortnights in a row", num: true, value: (r) => r.run, render: (r) => (r.run > 0 ? `${r.run} bought` : r.run < 0 ? `${-r.run} sold` : "—") }]} />
     <div className="card stack"><Select label="Sector" value={sec} onChange={setSec} options={[{ value: "", label: "All sectors" }, ...S.map((s) => s.sector).sort().map((x) => ({ value: x, label: x }))]} />
-      <BarChart title={`${sec || "All sectors"}: net each fortnight, ₹ crore`} labels={line.map((d) => d.slice(2))} series={[{ name: "Net investment", values: sum("net"), color: "#2563eb" }]} />
-      <LineChart title={`${sec || "All sectors"}: value held, ₹ lakh crore`} labels={line} series={[{ name: "Holding", values: sum("auc").map((v) => v / 1e5), color: "#2563eb" }]} /></div>
+      <div style={TWO}><BarChart title={`${sec || "All sectors"}: net each fortnight, ₹ crore`} labels={line.map((d) => d.slice(2))} series={[{ name: "Net investment", values: sum("net"), color: "#2563eb" }]} />
+      <LineChart title={`${sec || "All sectors"}: value held, ₹ lakh crore`} labels={line} series={[{ name: "Holding", values: sum("auc").map((v) => v / 1e5), color: "#2563eb" }]} /></div></div>
     <p className="legend-note">Source: NSDL, fortnightly sector-wise FPI data, equity only. The holding also moves with share prices, not only with buying and selling. {src && <a href={src} target="_blank" rel="noopener noreferrer">Open NSDL&apos;s report for {day(P.to)}</a>}</p>
     <Add done={() => setTick((x) => x + 1)} />
   </div>;
