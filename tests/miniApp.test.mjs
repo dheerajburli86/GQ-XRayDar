@@ -19,6 +19,8 @@ test("the small app shows a person's portfolios with cash, watchlists and prices
   const v = await app.view("u"), p = v.portfolios[0];
   assert.equal(p.cash, 10000); assert.equal(Math.round(p.value), 12100 + 11000 + 10000); assert.equal(p.rows.at(-1).symbol, "Cash"); assert.ok(Math.abs(p.rows.reduce((a, r) => a + r.weight, 0) - 1) < 1e-9);
   assert.equal(p.rows[0].live, true); assert.equal(Math.round(p.day), 1100 + 1000); assert.equal(v.watchlists[0].items.length, 1); assert.equal(v.watchlists[0].items[0].pct.toFixed(2), "0.10");
+  docs.portfolios[0].txs.shift(); docs.portfolios[0].id = "q"; const n = (await app.view("u2")).portfolios[0]; // no deposit entered: the shares by themselves, never "minus" cash
+  assert.equal(n.cash, null); assert.equal(n.noDeposit, true); assert.equal(Math.round(n.value), 12100 + 11000); assert.ok(n.rows.every((r) => r.weight <= 1 && !r.cash));
   assert.equal((await app.search("al")).items[0].symbol, "AAA"); await assert.rejects(app.search("a"), /2 letters/);
 });
 test("app sign-in: a wrong password is said plainly and nothing of the answer leaks", async () => {

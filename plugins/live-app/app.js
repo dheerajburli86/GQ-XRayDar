@@ -66,6 +66,7 @@ function portfolioPage() {
     h("section", { class: "sum" }, h("small", null, `${p.name} · value in ${p.ccy}`), h("div", { class: "big mono" }, money(p.value, p.ccy)),
       h("div", { class: "pair" }, h("div", null, h("small", null, "Today"), h("b", { class: `mono ${side(p.day)}` }, `${gain(p.day, p.ccy)} (${pct(p.dayPct)})`)), h("div", null, h("small", null, "Open Profit / Loss"), h("b", { class: `mono ${side(p.open)}` }, `${gain(p.open, p.ccy)} (${pct(p.openPct)})`)),
         h("div", null, h("small", null, "Invested"), h("b", { class: "mono" }, money(p.cost, p.ccy))), p.cash != null && h("div", null, h("small", null, "Cash"), h("b", { class: "mono" }, `${money(p.cash, p.ccy)}${p.value > 0 ? ` (${((p.cash / p.value) * 100).toFixed(1)}%)` : ""}`))),
+      p.noDeposit && h("small", null, "Shares only: no cash deposit is entered for this portfolio in XRayDar."),
       p.unpriced > 0 && h("small", { class: "down" }, `${p.unpriced} holding${p.unpriced > 1 ? "s have" : " has"} no price and ${p.unpriced > 1 ? "are" : "is"} not in the value.`)),
     h("div", { class: "bar" }, h("b", null, `Holdings (${p.rows.filter((r) => !r.cash).length})`), seg([["day", "Today"], ["open", "Total"]], m, "mode")),
     h("section", { class: "list" }, p.rows.length ? p.rows.map((r) => r.cash ? row(r, [h("b", null, "Cash"), h("small", null, "Balance")], [h("b", { class: "mono" }, money(r.mv, p.ccy)), h("small", { class: "dim" }, r.weight == null ? "" : `${(r.weight * 100).toFixed(1)}% of total`)])
