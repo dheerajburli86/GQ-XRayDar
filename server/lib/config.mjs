@@ -55,6 +55,7 @@ export function loadConfig(e = process.env) {
     weeklySummaryTime: e.WEEKLY_SUMMARY_IST || "sat 09:00",
     rateLimitPerMin: int(e.RATE_LIMIT_PER_MIN, 900), // 900: open chat (3 s poll), unread badge, live quotes, tickers and doc sync together exceeded 120 for one person (2026-12-15)
     // Optional alert channels
+    gmailUser: (e.GMAIL_USER || "").trim(), gmailPassword: (e.GMAIL_APP_PASSWORD || "").replace(/\s+/g, ""),
     resendKey: e.RESEND_API_KEY || "",
     alertEmailFrom: e.ALERT_EMAIL_FROM || "GQ XRayDar <alerts@gquants.com>",
     webhookSecret: e.WEBHOOK_SIGNING_SECRET || "",

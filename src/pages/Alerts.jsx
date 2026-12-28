@@ -310,7 +310,8 @@ function TelegramPanel() {
         ) : <div className="small muted">Push is not configured on the server (VAPID keys); Telegram still works.</div>}
         <h3 style={{ margin: "8px 0 0" }}>Email and webhook</h3>
         <Check checked={!!me.settings?.alertsHindi} onChange={(v) => setting("alertsHindi", v)}><b>हिन्दी</b> send my Telegram, push and email alerts in Hindi</Check>
-        <Check checked={!!me.settings?.emailAlerts} onChange={(v) => setting("emailAlerts", v)}><b>Email</b> high-priority alerts to {me.email}{!me.emailChannel && <span className="muted"> (email is not configured on the server yet: RESEND_API_KEY)</span>}</Check>
+        <Check checked={!!me.settings?.emailAlerts} onChange={(v) => setting("emailAlerts", v)}><b>Email</b> high-priority alerts to {me.email}{!me.emailChannel && <span className="muted"> (email is not switched on yet)</span>}</Check>
+        {me.emailChannel && <div><button className="btn sm" onClick={() => act(async () => { const r = await api("POST", "/api/alerts/email-test"); return `A test email was sent to ${r.to}. Look in Spam too.`; })}>Send me a test email</button></div>}
         <WebhookField value={me.settings?.webhookUrl || ""} signed={me.webhookSigned} onSave={(v) => act(async () => { await api("PATCH", "/api/settings", { webhookUrl: v }); return v ? "Webhook saved." : "Webhook removed."; })} />
       </div>
     </div>

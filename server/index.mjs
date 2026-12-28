@@ -59,6 +59,7 @@ import { runIndexTotalReturn } from "../cli/indexTrJob.mjs";
 import { runTrBenchmarks } from "../cli/trBenchmarksJob.mjs";
 import { createIndexWeights } from "./lib/indexWeights.mjs";
 import { createPublicData } from "./lib/publicData.mjs";
+import { createFpiSector } from "./lib/fpiSector.mjs";
 import { createFundHoldings } from "./lib/fundHoldings.mjs";
 import { createCallText } from "./lib/callText.mjs";
 import { createFilingText } from "./lib/filingText.mjs";
@@ -503,6 +504,13 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     }, []);
     return { ok: true };
   });
+  const mailTests = new Map(); // one test a minute for each person, always to their own address
+  r.post("/api/alerts/email-test", async (req) => {
+    const u = await needUser(req); if (!channels.email.enabled) throw new HttpError(503, "Email is not switched on yet.");
+    if (Date.now() - (mailTests.get(u.id) || 0) < 60_000) throw new HttpError(429, "A test was just sent. Please wait a minute."); mailTests.set(u.id, Date.now());
+    try { await channels.email.send(u.email, "GQ XRayDar: test email", "Email alerts work. You get high-priority alerts here when Email is ticked on the Alerts page."); } catch (e) { throw new HttpError(502, e.message); }
+    return { ok: true, to: u.email };
+  });
   r.post("/api/alerts/pause", async (req) => { const u = await needUser(req); const b = await readJson(req); const out = await userdata.updateSettings(u.id, { alertsPaused: b.paused !== false }); auth.forgetUser(u.id); return out; });
   r.get("/api/alerts/events", async (req, _, url) => {
     const u = await needUser(req);
@@ -666,6 +674,9 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.get("/api/macro-data", async (req) => { await auth.any(req); return { series: await pub.macroAll() }; });
   r.get("/api/index-history", async (req, _p, url) => { await auth.any(req); const n = url.searchParams.get("index"); return n ? pub.membersAt(n, url.searchParams.get("date")) : { indices: await pub.indexNames() }; });
   r.get("/api/delisted", async (req, _p, url) => { await auth.any(req); return pub.leftList(url.searchParams.get("market") === "United States" ? "United States" : "India"); });
+  const fpiSector = createFpiSector({ pool });
+  r.get("/api/fpi-sector", async (req) => { await auth.any(req); return fpiSector.rows(); });
+  r.post("/api/fpi-sector", async (req) => { const u = await needDesk(req), b = await readJson(req, 3_000_000), out = await fpiSector.load(String(b.csv || "")); audit.event({ userId: u.id, actor: u.email, category: "import", action: "fpi_sector", detail: out }); return out; });
   r.get("/api/owner-flows", async (req, _p, url) => { await auth.any(req); return pub.owners(url.searchParams.get("from"), url.searchParams.get("to")); });
   r.get("/api/us-funds", async (req, _p, url) => { await auth.any(req); const s = url.searchParams.get("symbol"), h = url.searchParams.get("holds"); return s ? pub.fund(s) : h ? { rows: await pub.holders(h) } : { rows: await pub.fundList() }; });
   r.get("/api/mf/schemes", async (req) => { await auth.any(req); return { rows: await fundBook.schemes() }; });

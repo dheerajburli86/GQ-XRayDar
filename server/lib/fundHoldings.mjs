@@ -13,7 +13,9 @@ export function createFundHoldings({ env = process.env, pool, log = console.log,
       const p = readPortfolioSheet(rows, { sheet: s.name }); if (!p?.scheme) { odd.push(`${s.name}: ${JSON.stringify(s.rows.slice(0, 6)).slice(0, 160)}`); continue; }
       const bad = p.date ? dateOk(p.date) : null; if (bad) { odd.push(`${s.name}: ${bad}`); continue; } // another month's sheet is never filed under this one
       if (p.total > 130) { odd.unshift(`${s.name}: adds up to ${p.total}%, several schemes together: ${JSON.stringify(rows.filter((r) => r.some((c) => /isin|scheme/i.test(String(c ?? "")))).slice(0, 4)).slice(0, 350)} | ${JSON.stringify(rows.slice(0, 12)).slice(0, 700)}`); continue; }
-      out.push(p);
+      if (!(p.total > 0)) { odd.push(`${s.name}: no weights, a note under the portfolio`); continue; }
+      const k = schemeKey(p.scheme), i = out.findIndex((x) => schemeKey(x.scheme) === k); // a small table with the scheme's name again (written-off bonds) must not replace its portfolio
+      if (i < 0) out.push(p); else { if (p.total > out[i].total) out[i] = p; odd.push(`${s.name}: ${p.scheme} stands there twice; the fuller table is used`); }
     }
     return { schemes: out, odd };
   }
@@ -39,6 +41,8 @@ export function createFundHoldings({ env = process.env, pool, log = console.log,
       let r; try { r = await parse(name, Buffer.from(String(f.data || ""), "base64"), why); } catch (e) { throw new HttpError(400, `${name} could not be opened: ${e.message}`); }
       for (const p of r.schemes) found.set(schemeKey(p.scheme), p); skipped.push(...r.odd.map((x) => String(x).slice(0, 140)));
     }
+    // the name AMFI uses, when the file's own is the same fund in capitals or shortened
+    const official = new Map(funds.filter((f) => f.amc === amc).map((f) => [schemeKey(f.fund), f.fund])); for (const [k, p] of found) if (official.has(k)) p.scheme = official.get(k);
     const list = [...found.values()], m = matchHouse([...found.keys()], amc, funds.map((f) => ({ amc: f.amc, key: schemeKey(f.fund) }))), known = new Set(funds.filter((f) => f.amc === amc).map((f) => schemeKey(f.fund)));
     const out = { amc, month, schemes: list.map((p) => ({ scheme: p.scheme, holdings: p.rows.length, total: p.total, known: known.has(schemeKey(p.scheme)), dated: !!p.date })).sort((a, b) => a.scheme.localeCompare(b.scheme)), holdings: list.reduce((a, p) => a + p.rows.length, 0), matched: m.matched, skipped: skipped.slice(0, 12), nSkipped: skipped.length, ok: m.ok,
       problem: !list.length ? "No scheme with holdings of this month was found in the file." : m.other ? `The scheme names look like ${m.other}, not ${amc}.` : !m.ok ? `Only ${m.matched} of ${m.of} scheme names are funds of ${amc}. Check the fund house and the file.` : null, applied: false };

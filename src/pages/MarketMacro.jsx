@@ -7,7 +7,7 @@ import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { PageHead, Seg, Select, Kpi, Loading, Empty, Tabs } from "../components/ui.jsx";
 import { navigate } from "../lib/router.js";
-import { OwnerFlows } from "../components/OwnerFlows.jsx";
+import { ForeignMoney } from "../components/FpiSector.jsx";
 import { InstitutionFlows } from "../components/MarketFlows.jsx";
 import { RawHeat } from "../components/RawHeat.jsx";
 import { MarketPicture } from "../components/MarketPicture.jsx";
@@ -87,7 +87,7 @@ export default function MarketMacro({ route }) {
   const tab = TABS.some((t) => t.value === route?.query?.tab) ? route.query.tab : "index";
   const tabs = <Tabs value={tab} onChange={(v) => navigate("mktmacro", { tab: v })} tabs={TABS} />;
   if (tab === "flows") return <div className="page"><PageHead title="Market Macro Analytics" sub="How much foreign and Indian institutions bought or sold on the Indian share market each day." />{tabs}<InstitutionFlows /></div>;
-  if (tab === "owners") return <div className="page"><PageHead title="Market Macro Analytics" sub="Which sectors foreign investors bought or sold from one quarter end to the next, estimated from the companies' own filings." />{tabs}<OwnerFlows /></div>;
+  if (tab === "owners") return <div className="page"><PageHead title="Market Macro Analytics" sub="Which sectors foreign investors bought or sold: NSDL's figures every fortnight, and an estimate by company every quarter." />{tabs}<ForeignMoney /></div>;
   if (tab === "raw") return <div className="page"><PageHead title="Market Macro Analytics" sub="How raw-material prices moved, and the listed companies that buy or sell each one." />{tabs}<RawHeat /></div>;
   return tab === "index" ? <IndexBreadth tabs={tabs} /> : <MarketPicture mode={tab} tabs={tabs} />;
 }
