@@ -406,3 +406,9 @@ test("currency split: a base-currency holding has no FX effect, closed positions
   assert.equal(s.total.fxBase, 0);
   assert.equal(s.total.priceBase, 50);
 });
+
+test("cash is a line of the holdings and every weight is a share of the whole", async () => {
+  const { withCash } = await import("../engine/portfolio.js"), rows = [{ ref: "a", open: true, mvBase: 600 }, { ref: "b", open: true, mvBase: 200 }, { ref: "c", open: false, mvBase: null }];
+  const w = withCash(rows, 200); assert.deepEqual(w.map((r) => r.weight), [0.6, 0.2, null, 0.2]); assert.equal(w[3].isCash, true);
+  assert.equal(withCash(rows, null), rows); assert.deepEqual(withCash(rows, -400).map((r) => r.weight), [1.5, 0.5, null, -1]); assert.equal(withCash(rows, -900)[0].weight, null);
+});

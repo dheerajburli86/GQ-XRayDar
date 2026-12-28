@@ -183,6 +183,14 @@ export function holdings(ledger, { quote = () => null, fxNow = () => 1 } = {}) {
   };
 }
 
+/** The cash balance as a line of the holdings: every weight is then a share of the whole portfolio, holdings plus cash. Cash can be below zero (borrowed),
+ *  and then the holdings add up to more than 100%. With no cash kept (null) the rows come back as they are. */
+export function withCash(rows, cash) {
+  if (cash == null) return rows;
+  const v = Math.abs(cash) < 0.005 ? 0 : cash, total = rows.reduce((a, r) => a + (r.open ? r.mvBase ?? 0 : 0), 0) + v, w = (x) => (total > 0 && x != null ? x / total : null);
+  return [...rows.map((r) => ({ ...r, weight: r.open ? w(r.mvBase) : null })), { ref: "cash", id: "cash", isCash: true, open: true, label: "Cash", mvBase: v, weight: w(v) }];
+}
+
 /** Index of the last element <= d in a sorted date array, or -1. */
 function lastLE(a, d, from = 0) { let i = from; while (i + 1 < a.length && a[i + 1] <= d) i++; return a[i] <= d ? i : -1; }
 

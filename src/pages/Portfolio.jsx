@@ -43,7 +43,7 @@ import { makeFxAt, loadFxMap } from "../lib/pmsData.js";
 import { tradeResolver as sharedResolver, splitNew } from "../../server/lib/tradeResolve.mjs";
 import {
   TX_TYPES, TX_LABEL, cleanTxs, runLedger, holdings, valueHistory, xirr, flowsFromHistory, periodReturn, annualise, monthlyTable,
-  riskStats, rollingReturns, historyNeeded, gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseTradesCsv,
+  withCash, riskStats, rollingReturns, historyNeeded, gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseTradesCsv,
 } from "../../engine/portfolio.js";
 import { fmtNum, signClass } from "../lib/format.js";
 import { sizeText, sizeValue } from "../lib/etfAum.js";
@@ -262,7 +262,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       {hist?.undefinedDays?.length > 0 && <div className="note small">⚠ Time-weighted return is not defined on {hist.undefinedDays.length} day(s) where the portfolio had no equity (cash and holdings netted to zero or less); those days are left flat in the TWRR.</div>}
       {txs.length > 0 && (
         <div className="kpis">
-          <Kpi label={`Value (${base})`} value={money(t.value, base)} sub={t.cash != null ? `incl. cash ${money(t.cash, base)}` : `${t.positions} holdings`} />
+          <Kpi label={`Value (${base})`} value={money(t.value, base)} sub={t.cash != null ? `incl. cash ${money(t.cash, base)}${t.value > 0 ? ` (${((t.cash / t.value) * 100).toFixed(1)}%)` : ""}` : `${t.positions} holdings`} />
           <Kpi label="Invested (cost of holdings)" value={money(t.cost, base)} />
           <Kpi label="Unrealised P&L" value={<M v={t.unrealised} c={base} sign />} sub={t.cost > 0 ? <KpiPct v={t.unrealised / t.cost} /> : ""} cls={signClass(t.unrealised)} />
           <Kpi label="Today" value={<M v={t.dayAll} c={base} sign />} sub={<><KpiPct v={t.dayPct} />{t.dayExited ? <span className="small muted"> incl. {money(t.dayExited, base)} on holdings sold that day</span> : null}</>} cls={signClass(t.dayAll)} />
@@ -282,14 +282,14 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} fxAt={fxAt} />}
       {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
       {tab !== "tx" && txs.length > 0 && !px && loading && <Loading what="prices" />}
-      {tab === "holdings" && txs.length > 0 && <Holdings rows={rows} base={base} stops={stops} />}
+      {tab === "holdings" && txs.length > 0 && <Holdings rows={rows} base={base} stops={stops} cash={t.cash} />}
       {tab === "holdings" && txs.length > 0 && <CurrencyView rows={rows} base={base} realised={ledger.realised} />}
       {tab === "tsl" && txs.length > 0 && <TrailingStops pf={pf} put={put} openRows={openRows} stops={stops} series={px?.series} />}
       {(tab === "perf" || tab === "risk") && hist && !hist.dates.length && <Empty>No daily prices to work from yet. A portfolio whose first trade is newer than the last stored close shows figures after the next close.</Empty>}
       {tab === "perf" && hist?.dates.length > 0 && <Performance hist={hist} bench={bench} base={base} rows={rows} split={fxSplit} />}
       {tab === "risk" && hist?.dates.length > 0 && <Risk hist={hist} bench={bench} base={base} value={t.value} openRows={openRows} series={px?.series} />}
       {tab === "factors" && txs.length > 0 && <FactorView openRows={openRows} />}
-      {tab === "alloc" && txs.length > 0 && <Allocation openRows={openRows} base={base} />}
+      {tab === "alloc" && txs.length > 0 && <Allocation openRows={withCash(openRows, t.cash)} base={base} />}
       {tab === "alloc" && txs.length > 0 && <MomentumMap openRows={openRows} />}
       {tab === "income" && txs.length > 0 && <Income txs={txs} ledger={ledger} base={base} ccyOf={ccyOf} fxAt={fxAt} cost={t.cost} labelOf={labelOf} />}
       {tab === "rebal" && txs.length > 0 && <Rebalance pf={pf} put={put} rows={rows} base={base} fxNow={(c) => fxAt(c, today())} quote={quote} labelOf={labelOf} />}
@@ -327,11 +327,13 @@ const DEFAULT_COLS = ["sl", "symbol", "name", "alloc", "totpct", "totpnl", "mv",
   "realised", "unreal", "unrealpct", "div", "fx", "first", "mcap"];
 const sym = (b) => SYMBOL[b] || b;
 function holdingColumns(base, setPanel) {
-  const C = (key, label, o) => ({ key, label, ...o });
+  // Cash is a line of its own: it has a value and a share of the portfolio, and nothing else to show
+  const CASH = { sl: 1, symbol: 1, name: 1, alloc: 1, mv: 1, asset: 1 };
+  const C = (key, label, o) => ({ key, label, ...o, value: (r) => (r.isCash && !CASH[key] ? null : o.value(r)), render: (r) => (r.isCash && !CASH[key] ? "—" : o.render ? o.render(r) : o.value(r)) });
   return [
     C("sl", "Sl No", { num: true, value: (r) => r.sl }),
     C("symbol", "Symbol", { value: (r) => r.sec?.symbol || r.label, render: (r) => (r.sec ? <span><StockLink sec={r.sec} /><HoldingButtons sec={r.sec} onOpen={(p) => setPanel({ ...p, price: r.price })} />{!r.open && <span className="badge" style={{ marginLeft: 6 }} title="Squared off: no shares left. Realised P&L and dividends stay in the totals.">Sold</span>}</span> : <span>{r.label}{!r.open && <span className="badge" style={{ marginLeft: 6 }}>Sold</span>}</span>) }),
-    C("name", "Name", { value: (r) => r.sec?.name || "", render: (r) => <span className="small">{r.sec?.name || "—"}</span> }),
+    C("name", "Name", { value: (r) => (r.isCash ? "Cash balance" : r.sec?.name || ""), render: (r) => r.isCash ? <span className="small">Cash balance</span> : <span className="small">{r.sec?.name || "—"}</span> }),
     C("alloc", "Allocation (%)", { num: true, value: (r) => r.weight, render: (r) => (r.weight != null ? `${(r.weight * 100).toFixed(2)}%` : "—") }),
     C("totpct", "Total PnL %", { num: true, title: "Total P&L (unrealised + realised + dividends) over the money put into the holding", value: (r) => (r.buysBase > 0 ? r.totalBase / r.buysBase : null), render: (r) => <P v={r.buysBase > 0 ? r.totalBase / r.buysBase : null} /> }),
     C("totpnl", `PnL (${sym(base)})`, { num: true, value: (r) => r.totalBase, render: (r) => <M v={r.totalBase} c={base} sign /> }),
@@ -342,7 +344,7 @@ function holdingColumns(base, setPanel) {
     C("daypnl", `Daily PnL (${sym(base)})`, { num: true, value: (r) => r.dayBase, render: (r) => <M v={r.dayBase} c={base} sign /> }),
     C("avg", "Average Cost", { num: true, value: (r) => r.avgCost, render: (r) => fmtNum(r.avgCost) }),
     C("cost", `Cost Basis (${sym(base)})`, { num: true, value: (r) => r.costBase, render: (r) => money(r.costBase, base) }),
-    C("asset", "Asset Class", { value: (r) => r.sec?.assetClass || "Stock" }),
+    C("asset", "Asset Class", { value: (r) => (r.isCash ? "Cash" : r.sec?.assetClass || "Stock") }),
     C("region", "Region", { value: (r) => r.sec?.region || "" }),
     C("country", "Countries", { value: (r) => r.sec?.country || "" }),
     C("sector", "Sectors", { value: (r) => holdingSector(r.sec), render: (r) => <span className="small">{holdingSector(r.sec) || "—"}</span> }),
@@ -488,8 +490,8 @@ function CurrencyView({ rows, base, realised }) {
   );
 }
 
-function Holdings({ rows, base, stops }) {
-  const adder = useFieldAdder((r) => r.sec?.id);
+function Holdings({ rows: held, base, stops, cash }) {
+  const adder = useFieldAdder((r) => r.sec?.id), rows = useMemo(() => withCash(held, cash), [held, cash]);
   const [showClosed, setShowClosed] = usePersistent("portfolio.showSold", true);   // squared-off positions stay visible, tagged Sold
   const [charts, setCharts] = usePersistent("portfolio.showCharts", false);
   const [panel, setPanel] = useState(null);
@@ -500,7 +502,7 @@ function Holdings({ rows, base, stops }) {
   const shown = stops?.size && !shown0.includes("tsl") ? (() => { const a = [...shown0]; const at = a.indexOf("px"); a.splice(at >= 0 ? at + 1 : a.length, 0, "tsl"); return a; })() : shown0;
   const columns = shown.map((k) => all.find((c) => c.key === k));
   // serial number = rank by current value, so it stays fixed whatever column is sorted
-  const list = useMemo(() => rows.filter((r) => showClosed || r.open).slice().sort((a, b) => (b.mvBase ?? -Infinity) - (a.mvBase ?? -Infinity)).map((r, i) => ({ ...r, sl: i + 1, tslT: stops?.get(r.ref) || null })), [rows, showClosed, stops]);
+  const list = useMemo(() => rows.filter((r) => showClosed || r.open).slice().sort((a, b) => (a.isCash ? 1 : 0) - (b.isCash ? 1 : 0) || (b.mvBase ?? -Infinity) - (a.mvBase ?? -Infinity)).map((r, i) => ({ ...r, sl: i + 1, tslT: stops?.get(r.ref) || null })), [rows, showClosed, stops]);
   return (
     <div className="stack" style={{ gap: 6 }}>
       <div className="row wrap"><ColumnPicker all={all} shown={shown} onChange={setSaved} /><Check checked={showClosed} onChange={setShowClosed}>Show sold positions</Check><Check checked={charts} onChange={setCharts}><Ic n="pie" /> Show as charts</Check><span className="small muted">Prices are live in market hours for India (Zerodha Kite) and US (Massive) stocks; otherwise the last close.</span></div>
@@ -694,7 +696,7 @@ function Allocation({ openRows, base }) {
   return <div className="stack"><AllocationCharts openRows={openRows} base={base} money={money} /><AllocationLists openRows={openRows} base={base} /></div>;
 }
 function AllocationLists({ openRows, base }) {
-  const views = [["Sector", (r) => holdingSector(r.sec)], ["Industry group", (r) => r.sec?.industryGroup], ["Region", (r) => holdingGeo(r.sec).region], ["Country", (r) => holdingGeo(r.sec).country], ["Currency", (r) => r.currency && majorCurrency(r.currency).major], ["Asset class", (r) => r.sec?.assetClass || "Stock"], ["Size", (r) => r.sec?.capSegment]];
+  const views = [["Sector", (r) => holdingSector(r.sec)], ["Industry group", (r) => r.sec?.industryGroup], ["Region", (r) => holdingGeo(r.sec).region], ["Country", (r) => holdingGeo(r.sec).country], ["Currency", (r) => r.currency && majorCurrency(r.currency).major], ["Asset class", (r) => r.sec?.assetClass || "Stock"], ["Size", (r) => r.sec?.capSegment]].map(([n, f]) => [n, (r) => (r.isCash ? "Cash" : f(r))]);
   return (
     <div className="grid g3">
       {views.map(([title, f]) => (

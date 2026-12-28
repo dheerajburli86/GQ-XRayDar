@@ -17,7 +17,7 @@ const DIMS = [
 ];
 
 function slices(rows, f) {
-  const a = allocation(rows, f).filter((x) => x.value > 0);
+  const a = allocation(rows.filter((r) => r.mvBase > 0), (r) => (r.isCash ? "Cash" : f(r))).filter((x) => x.value > 0);
   if (a.length <= MAX_SLICES) return a;
   const rest = a.slice(MAX_SLICES - 1);
   return [...a.slice(0, MAX_SLICES - 1), { key: `Others (${rest.length})`, value: rest.reduce((s, x) => s + x.value, 0), weight: rest.reduce((s, x) => s + x.weight, 0) }];
