@@ -49,3 +49,10 @@ test("reveal holds the positions fixed and values them later; unknown future is 
   // same quantities as that day: A sold on 1 Mar is ignored in the reveal
   assert.equal(p.rows.find((x) => x.ref === "s:A").qty, 10);
 });
+
+test("on a day before a split the holding shows the price that was really quoted then", async () => {
+  const { portfolioAt, holdThenReveal } = await import("../engine/portfolioTimeMachine.js");
+  const s = new Map([["s:DXJ", { time: ["2026-02-18", "2026-02-19", "2026-02-26"], close: [55, 56, 60], currency: "USD" }]]), at = portfolioAt([{ type: "buy", ref: "s:DXJ", date: "2026-02-18", qty: 12, price: 165 }], s, "2026-02-19");
+  assert.equal(at.rows[0].price, 168); assert.equal(at.totals.mvBase ?? at.rows[0].mvBase, 12 * 168);
+  assert.ok(Math.abs(holdThenReveal(at.rows, s, "2026-02-19", { days: [7] }).afterDays[7].pct - (60 / 56 - 1) * 100) < 1e-9);
+});

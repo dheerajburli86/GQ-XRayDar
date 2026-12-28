@@ -66,15 +66,16 @@ export function usePmsData(pf, d, { asOf = null } = {}) {
   const ccyOf = (r) => px?.series.get(r)?.currency || d.secById.get(r.slice(2))?.currency || base;
   const endDay = asOf || localToday();
   const ledger = useMemo(() => runLedger(txs, { ccyOf, fxAt }), [txs, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt, end: asOf || null }) : null), [txs, px, fxAt, asOf]);
   const quote = (r) => {
     const s = px?.series.get(r);
     if (!s) return null;
     const j = lastLE(s.time, endDay);
     if (j < 0) return null;
-    return { price: s.close[j], prevClose: j > 0 ? s.close[j - 1] : null, currency: s.currency, date: s.time[j], live: false };
+    const m = asOf ? hist?.scale?.get(r) ?? 1 : 1; // on a past date the stored close already carries a later split, the shares held then do not
+    return { price: s.close[j] * m, prevClose: j > 0 ? s.close[j - 1] * m : null, currency: s.currency, date: s.time[j], live: false };
   };
-  const hold = useMemo(() => holdings(ledger, { quote, fxNow: (c) => fxAt(c, endDay) }), [ledger, px, fxAt, endDay]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt, end: asOf || null }) : null), [txs, px, fxAt, asOf]);
+  const hold = useMemo(() => holdings(ledger, { quote, fxNow: (c) => fxAt(c, endDay) }), [ledger, px, fxAt, endDay, hist]); // eslint-disable-line react-hooks/exhaustive-deps
   const bench = useMemo(() => {
     if (!hist?.dates.length || !pf?.benchmark || !px?.series.get(pf.benchmark)) return null;
     const s = px.series.get(pf.benchmark);

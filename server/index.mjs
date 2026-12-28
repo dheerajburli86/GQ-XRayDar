@@ -909,6 +909,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const fmpx = createFmpExtra({});
   r.get("/api/fmp/insider", async (req, _p, url) => { await auth.any(req); return fmpx.insider(url.searchParams.get("sym")); });
   r.get("/api/fmp/dividends", async (req, _p, url) => { await auth.any(req); return fmpx.dividends(url.searchParams.get("sym")); });
+  // the splits of a few US-listed holdings at once, for "a split you have not booked"
+  r.post("/api/fmp/splits", async (req) => { await auth.any(req); const b = await readJson(req, 20_000), out = {}; for (const s of (Array.isArray(b.symbols) ? b.symbols : []).slice(0, 60).map(String)) if (/^[A-Za-z0-9.^-]{1,24}$/.test(s)) { const v = await fmpx.splits(s); if (v.rows?.length) out[s] = v.rows; } return out; });
   r.get("/api/fmp/earnings", async (req, _p, url) => { await auth.any(req); return fmpx.earnings(url.searchParams.get("sym")); });
   r.get("/api/fmp/segments", async (req, _p, url) => { await auth.any(req); return fmpx.segments(url.searchParams.get("sym"), url.searchParams.get("kind")); });
   r.get("/api/fmp/earnings-calendar", async (req, _p, url) => { await auth.any(req); return fmpx.calendar(url.searchParams.get("from"), url.searchParams.get("to")); });

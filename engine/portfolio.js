@@ -194,6 +194,19 @@ export function withCash(rows, cash) {
 /** Index of the last element <= d in a sorted date array, or -1. */
 function lastLE(a, d, from = 0) { let i = from; while (i + 1 < a.length && a[i + 1] <= d) i++; return a[i] <= d ? i : -1; }
 
+const SPLITS = [1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 50];
+/**
+ * How many of today's shares one share of a trade stands for. Stored prices are adjusted for every later split; a trade keeps the price really paid. A trade at
+ * $166 on a day the adjusted close is $55 was made before a 3-for-1: 3. Only plain split ratios count, so a price from another listing or currency stays at 1
+ * (100 is left out: that is pence against pounds).
+ */
+export function splitScale(price, close) {
+  if (!(price > 0) || !(close > 0)) return 1;
+  const r = price / close, up = r >= 1, x = up ? r : 1 / r; if (x < 1.4) return 1;
+  let best = null; for (const f of SPLITS) { const off = Math.abs(x / f - 1); if (off <= (f === 1.5 ? 0.05 : 0.12) && (!best || off < best.off)) best = { f, off }; }
+  return best ? (up ? best.f : 1 / best.f) : 1;
+}
+
 /**
  * Daily value, money in / out and the time-weighted return.
  * series: Map(ref -> {time, close, currency}); fxAt(ccy, date) -> base per unit; end: last date (default the newest close).
@@ -213,6 +226,7 @@ export function valueHistory(list, series, { fxAt = () => 1, end = null, cashAcc
   const refs = [...new Set(txs.filter((t) => t.ref).map((t) => t.ref))];
   const missing = refs.filter((r) => !series.get(r)?.time?.length);
   const qty = new Map(refs.map((r) => [r, 0])), ptr = new Map(refs.map((r) => [r, 0]));
+  const units = new Map(refs.map((r) => [r, 0])); // the same holding counted in the shares the price series is quoted for (see splitScale)
   const lastTradePx = new Map();
   let cash = 0, k = 0, cumIn = 0, cumOut = 0;
   const out = { dates, value: [], cash: [], netIn: [], extIn: [], extOut: [], ret: [], twr: [], missing, undefinedDays: [] };
@@ -223,10 +237,13 @@ export function valueHistory(list, series, { fxAt = () => 1, end = null, cashAcc
       const t = txs[k++];
       const s = t.ref ? series.get(t.ref) : null;
       const fx = t.ref ? fxAt(s?.currency, t.date) ?? 1 : 1;
-      if (t.type === "buy") { const c = (t.qty * t.price + t.fees) * fx; qty.set(t.ref, qty.get(t.ref) + t.qty); lastTradePx.set(t.ref, t.price); if (cashMode) cash -= c; else inn += c; }
-      else if (t.type === "sell") { const held = qty.get(t.ref), q = Math.min(t.qty, held); const p = (q * t.price - t.fees * (q / t.qty)) * fx; qty.set(t.ref, held - q); lastTradePx.set(t.ref, t.price); if (cashMode) cash += p; else outt += p; }
-      else if (t.type === "split") { qty.set(t.ref, qty.get(t.ref) * t.ratio); if (lastTradePx.has(t.ref)) lastTradePx.set(t.ref, lastTradePx.get(t.ref) / t.ratio); }
-      else if (t.type === "div") { const a = t.amount * fx; if (cashMode) cash += a; else outt += a; }
+      if (t.type === "buy") { const c = (t.qty * t.price + t.fees) * fx, j = s?.time?.length ? lastLE(s.time, t.date) : -1; qty.set(t.ref, qty.get(t.ref) + t.qty); units.set(t.ref, units.get(t.ref) + t.qty * (j >= 0 ? splitScale(t.price, s.close[j]) : 1)); lastTradePx.set(t.ref, t.price); if (cashMode) cash -= c; else inn += c; }
+      else if (t.type === "sell") { const held = qty.get(t.ref), q = Math.min(t.qty, held); const p = (q * t.price - t.fees * (q / t.qty)) * fx; qty.set(t.ref, held - q); units.set(t.ref, held > 0 ? units.get(t.ref) * ((held - q) / held) : 0); lastTradePx.set(t.ref, t.price); if (cashMode) cash += p; else outt += p; }
+      else if (t.type === "split") {
+        const held = qty.get(t.ref), scale = held > 0 ? units.get(t.ref) / held : 1; // prices already adjusted for this split: the count in series shares does not change
+        if (!(Math.abs(Math.log(scale / t.ratio)) < Math.abs(Math.log(scale)))) units.set(t.ref, units.get(t.ref) * t.ratio);
+        qty.set(t.ref, held * t.ratio); if (lastTradePx.has(t.ref)) lastTradePx.set(t.ref, lastTradePx.get(t.ref) / t.ratio);
+      } else if (t.type === "div") { const a = t.amount * fx; if (cashMode) cash += a; else outt += a; }
       else if (t.type === "fee") { if (cashMode) cash -= t.amount; else inn += t.amount; }
       else if (t.type === "cash_in") { cash += t.amount; inn += t.amount; }
       else if (t.type === "cash_out") { cash -= t.amount; outt += t.amount; }
@@ -236,10 +253,10 @@ export function valueHistory(list, series, { fxAt = () => 1, end = null, cashAcc
       const q = qty.get(r);
       if (!(q > 1e-12)) continue;
       const s = series.get(r);
-      let px = null;
+      let px = null, held = units.get(r);
       if (s?.time?.length) { const j = lastLE(s.time, d, ptr.get(r)); if (j >= 0) { ptr.set(r, j); px = s.close[j]; } }
-      if (px == null) px = lastTradePx.get(r) ?? null; // no close yet (bought today, or no history): the trade price
-      if (px != null) v += q * px * (fxAt(s?.currency, d) ?? 1);
+      if (px == null) { px = lastTradePx.get(r) ?? null; held = q; } // no close yet (bought today, or no history): the trade price
+      if (px != null) v += held * px * (fxAt(s?.currency, d) ?? 1);
     }
     // Time-weighted return, flows at the close: r = (V_end - money in + money out) / V_start - 1, where V is cash PLUS holdings.
     // Buys, sales, dividends and fees move money between cash and holdings and are not flows; only deposits / withdrawals
@@ -255,6 +272,7 @@ export function valueHistory(list, series, { fxAt = () => 1, end = null, cashAcc
     out.value.push(v); out.cash.push(cashMode ? cash : null); out.extIn.push(inn); out.extOut.push(outt); out.netIn.push(cumIn - cumOut); out.ret.push(r); out.twr.push(idx);
     prevV = v;
   }
+  out.scale = new Map(refs.map((r) => [r, qty.get(r) > 1e-12 ? units.get(r) / qty.get(r) : 1])); // series shares per share held on the last day
   return out;
 }
 

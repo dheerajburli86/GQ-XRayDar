@@ -30,22 +30,23 @@ export function portfolioAt(list, series, date, { ccyOf = () => null, fxAt = () 
   if (!txs.length) return { version: PORTFOLIO_TM_VERSION, date, empty: true, firstTrade: cleanTxs(list).txs[0]?.date || null };
   const S = cutSeries(series, date);
   const ledger = runLedger(txs, { ccyOf, fxAt: (c, d) => fxAt(c, d <= date ? d : date), cashAccount });
+  const hist = valueHistory(txs, S, { fxAt, end: date, cashAccount });
   const quote = (ref) => {
     const s = S.get(ref), k = s?.time?.length ? s.time.length - 1 : -1;
     if (k < 0) return null;
-    return { price: s.close[k], prevClose: k > 0 ? s.close[k - 1] : null, currency: s.currency, date: s.time[k] };
+    const m = hist.scale?.get(ref) ?? 1; // a stored close already carries later splits; the shares held that day do not
+    return { price: s.close[k] * m, prevClose: k > 0 ? s.close[k - 1] * m : null, currency: s.currency, date: s.time[k] };
   };
   const hold = holdings(ledger, { quote, fxNow: (c) => fxAt(c, date) });
   const open = hold.rows.filter((r) => r.open);
   const day = (a, b) => (Date.parse(a) - Date.parse(b)) / 864e5;
   const stale = open.filter((r) => r.priceDate && day(date, r.priceDate) > staleDays).map((r) => ({ ref: r.ref, priceDate: r.priceDate }));
   const noPrice = open.filter((r) => r.price == null).map((r) => r.ref);
-  const hist = valueHistory(txs, S, { fxAt, end: date, cashAccount });
   const n = hist.dates.length, twr = n ? hist.twr[n - 1] - 1 : null;
   const alloc = allocation(open, (r) => sectorOf(r.ref) || "Unclassified");
   return {
     version: PORTFOLIO_TM_VERSION, date, empty: false, firstTrade: txs[0].date, trades: txs.length,
-    totals: hold.totals, rows: open, closed: hold.rows.filter((r) => !r.open), alloc,
+    totals: hold.totals, rows: open.map((r) => ({ ...r, scale: hist.scale?.get(r.ref) ?? 1 })), closed: hold.rows.filter((r) => !r.open), alloc,
     history: { dates: hist.dates, value: hist.value, twr: hist.twr }, twr,
     stale, noPrice, warnings: ledger.warnings || [],
     note: "Built only from trades and closes dated on or before this day. Prices are the stored closes; later splits and later trades are not applied.",
@@ -62,7 +63,7 @@ export function holdThenReveal(rows, series, date, { fxAt = () => 1, days = [7, 
     for (const r of rows) {
       const s = series.get(r.ref), k = s?.time?.length ? lastLE(s.time, d) : -1;
       if (k < 0) { ok = false; continue; }
-      v += r.qty * s.close[k] * (fxAt(s.currency, d) ?? 1);
+      v += r.qty * (r.scale ?? 1) * s.close[k] * (fxAt(s.currency, d) ?? 1);
     }
     return ok ? v : null;
   };

@@ -15,6 +15,9 @@ export function normInsider(rows) {
     return { date: String(r.transactionDate || r.filingDate || "").slice(0, 10), side, shares: sh, price: px, value: sh != null && px != null ? sh * px : null, who: r.reportingName || r.reportingCik || "", role: r.typeOfOwner || "" };
   }).filter((r) => r.side && /^\d{4}-\d\d-\d\d$/.test(r.date));
 }
+export function normSplits(rows) {
+  return (Array.isArray(rows) ? rows : []).map((r) => ({ date: String(r.date || "").slice(0, 10), ratio: num(r.numerator) > 0 && num(r.denominator) > 0 ? num(r.numerator) / num(r.denominator) : null })).filter((r) => r.ratio && r.ratio !== 1 && /^\d{4}-\d\d-\d\d$/.test(r.date));
+}
 export function normEarnings(rows) {
   return (Array.isArray(rows) ? rows : []).map((r) => ({ date: String(r.date || "").slice(0, 10), epsActual: num(r.epsActual), epsEstimated: num(r.epsEstimated), revenueActual: num(r.revenueActual), revenueEstimated: num(r.revenueEstimated) })).filter((r) => /^\d{4}-\d\d-\d\d$/.test(r.date));
 }
@@ -52,6 +55,8 @@ export function createFmpExtra({ fetchImpl = fetch, key = () => process.env.FMP_
     async insider(s) { const v = await get("insider-trading/search", { symbol: sym(s), limit: 200 }, 6 * 3600e3); return v.error ? v : { rows: normInsider(v) }; },
     /** Cash dividends by ex-date, in today's share terms (the prices are split-adjusted too). */
     async dividends(s) { const v = await get("dividends", { symbol: sym(s), limit: 1000 }, 24 * 3600e3); return v.error ? v : { rows: (Array.isArray(v) ? v : []).map((r) => ({ date: String(r.date || "").slice(0, 10), perShare: num(r.adjDividend ?? r.dividend) })).filter((r) => r.perShare > 0 && /^\d{4}-\d\d-\d\d$/.test(r.date)) }; },
+    /** Share splits by date: ratio = shares after for one share before. */
+    async splits(s) { const v = await get("splits", { symbol: sym(s), limit: 100 }, 24 * 3600e3); return v.error ? v : { rows: normSplits(v) }; },
     async earnings(s) { const v = await get("earnings", { symbol: sym(s), limit: 40 }, 6 * 3600e3); return v.error ? v : { rows: normEarnings(v) }; },
     async segments(s, kind) {
       const v = await get(kind === "geo" ? "revenue-geographic-segmentation" : "revenue-product-segmentation", { symbol: sym(s), structure: "flat", period: "annual" }, 24 * 3600e3);

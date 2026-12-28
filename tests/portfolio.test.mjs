@@ -412,3 +412,19 @@ test("cash is a line of the holdings and every weight is a share of the whole", 
   const w = withCash(rows, 200); assert.deepEqual(w.map((r) => r.weight), [0.6, 0.2, null, 0.2]); assert.equal(w[3].isCash, true);
   assert.equal(withCash(rows, null), rows); assert.deepEqual(withCash(rows, -400).map((r) => r.weight), [1.5, 0.5, null, -1]); assert.equal(withCash(rows, -900)[0].weight, null);
 });
+
+test("a holding bought before a split is worth what was paid for it, not a third of it", async () => {
+  const { valueHistory, splitScale } = await import("../engine/portfolio.js");
+  assert.equal(splitScale(166.25, 55.28), 3); assert.equal(splitScale(27.4, 83.73), 1 / 3); assert.equal(splitScale(78.07, 106.97), 1); assert.equal(splitScale(5.4, 540), 1); assert.equal(splitScale(103, 100), 1); assert.equal(splitScale(41.93, 30.16), 1);
+  // DXJ, 3-for-1 on 20 Nov 2026: the stored closes are on today's basis throughout
+  const time = ["2026-02-18", "2026-02-19", "2026-11-19", "2026-11-20", "2026-11-23"], close = [55, 56, 60, 61, 62], s = new Map([["s:DXJ", { time, close, currency: "USD" }]]);
+  const buy = { type: "buy", ref: "s:DXJ", date: "2026-02-18", qty: 12, price: 165 }, split = { type: "split", ref: "s:DXJ", date: "2026-11-20", ratio: 3 };
+  assert.deepEqual(valueHistory([buy, split], s).value, close.map((c) => 36 * c));
+  // sold before the split, so nobody enters one: the days it was held are still right
+  const sold = valueHistory([buy, { type: "sell", ref: "s:DXJ", date: "2026-11-19", qty: 12, price: 180 }], s);
+  assert.equal(sold.value[0], 36 * 55); assert.ok(Math.abs(sold.ret[0]) < 1e-9); assert.equal(sold.value.at(-1), 0); assert.ok(Math.abs(sold.ret[2] - (180 * 12) / (36 * 56) + 1) < 1e-9);
+  // a series that was never adjusted: the split entry does the work
+  const raw = new Map([["s:DXJ", { time, close: [165, 168, 180, 61, 62], currency: "USD" }]]); assert.deepEqual(valueHistory([buy, split], raw).value, [12 * 165, 12 * 168, 12 * 180, 36 * 61, 36 * 62]);
+  // more bought after it
+  assert.equal(valueHistory([buy, split, { type: "buy", ref: "s:DXJ", date: "2026-11-23", qty: 4, price: 62 }], s).value.at(-1), 40 * 62);
+});
