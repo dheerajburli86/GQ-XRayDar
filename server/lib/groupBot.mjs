@@ -1,6 +1,7 @@
 // GQ XRayDar Team Group bot (@GQXrayDarGroup_bot). Lives ONLY in Telegram: it is not part of the dashboard.
 // It keeps the group's conversation, standing instructions, PDFs (text extracted) and reminders, and gives each
 // person's Grok a private read / post link. Its OWN token, its OWN getUpdates poller: run ONE replica.
+import { readPdf } from "./pdf.mjs";
 import crypto from "node:crypto";
 import { esc } from "./telegram.mjs";
 import { parseWhen, nextDue, fmtIst } from "./groupParse.mjs";
@@ -61,9 +62,7 @@ export function createGroupBot({ cfg, pool, fetchImpl = fetch, log = console.log
       const r = await fetchImpl(`${cfg.telegramApiBase}/file/bot${cfg.groupBotToken}/${f.file_path}`, { signal: AbortSignal.timeout(60_000) });
       if (!r.ok) throw new Error(`download ${r.status}`);
       const buf = new Uint8Array(await r.arrayBuffer());
-      const { extractText, getDocumentProxy } = await import("unpdf");
-      const pdf = await getDocumentProxy(buf);
-      const { text } = await extractText(pdf, { mergePages: true });
+      const text = await readPdf(buf, "text");
       const t = String(text || "").trim();
       await pool.query(`update tas_group_file set text_extract = $2, status = $3 where id = $1`, [fid, t.slice(0, 400_000), t ? "read" : "no_text"]);
       await say(chatId, t ? `📄 Kept <b>${esc(name)}</b> (${t.length.toLocaleString("en-IN")} characters of text). /search finds words inside it.` : `📄 Kept <b>${esc(name)}</b>, but it has no readable text (a scan or pictures).`, { reply_to_message_id: m.message_id });

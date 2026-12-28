@@ -170,19 +170,25 @@ export function createSupabaseApi() {
     async bars(id) {
       // a house index has no price rows: its level series stands in, as a close-only line
       if (String(id).startsWith("h:")) { const s = await api.indexSeries(String(id).slice(2)); const l = s ? s.level.map(Number) : []; return { time: s ? s.dates : [], open: l, high: l, low: l, close: l, volume: l.map(() => 0) }; }
-      const rows = await all("price_history", "date,open,high,low,close,volume", (q) => q.eq("instrument_id", id).not("close", "is", null), "date");
+      // one read for the whole chart (tas_bars); the four separate ones stay as the way back when it is slow or missing
+      let rows, hist, rep, ca, got = null;
+      try { got = await one(sb.rpc("tas_bars", { p_id: id })); } catch { /* the separate reads below */ }
+      if (got?.bars?.d) { const x = got.bars; rows = x.d.map((date, i) => ({ date, open: x.o[i], high: x.h[i], low: x.l[i], close: x.c[i], volume: x.v[i] })); hist = got.older || []; rep = got.repairs || []; ca = got.actions || []; }
+      else [rows, hist, rep, ca] = await Promise.all([
+        all("price_history", "date,open,high,low,close,volume", (q) => q.eq("instrument_id", id).not("close", "is", null), "date"),
+        all("tas_history_import", "date,open,high,low,close,volume", (q) => q.eq("instrument_id", id), "date").catch(() => []),
+        one(sb.from("tas_price_repair").select("date,action,open,high,low,close,volume").eq("instrument_id", id).in("action", ["replace", "drop"])).catch(() => []),
+        one(sb.from("tas_corporate_action").select("ex_date,factor,type,source").eq("instrument_id", id)),
+      ]);
       const b = { time: [], open: [], high: [], low: [], close: [], volume: [] };
       for (const r of rows) {
         const c = +r.close; if (!(c > 0)) continue;
         b.time.push(r.date); b.close.push(c); b.open.push(r.open != null ? +r.open : c); b.high.push(r.high != null ? +r.high : c); b.low.push(r.low != null ? +r.low : c); b.volume.push(r.volume != null ? +r.volume : 0);
       }
       // older bars imported from files (tas_history_import) go in front of the stored series
-      const hist = await all("tas_history_import", "date,open,high,low,close,volume", (q) => q.eq("instrument_id", id), "date").catch(() => []);
       if (hist?.length) { const p = prependHistory(b, hist); b.time = p.time; b.open = p.open; b.high = p.high; b.low = p.low; b.close = p.close; b.volume = p.volume; }
-      const rep = await one(sb.from("tas_price_repair").select("date,action,open,high,low,close,volume").eq("instrument_id", id).in("action", ["replace", "drop"])).catch(() => []);
       const fixed = applyPriceRepairs(b, rep || []).bars;
       b.time = fixed.time; b.open = fixed.open; b.high = fixed.high; b.low = fixed.low; b.close = fixed.close; b.volume = fixed.volume;
-      const ca = await one(sb.from("tas_corporate_action").select("ex_date,factor,type,source").eq("instrument_id", id));
       const acts = ca.map((x) => ({ exDate: x.ex_date, factor: +x.factor, type: x.type, source: x.source }));
       const adj0 = acts.length ? applyCorporateActions(b, acts).bars : b;
       // the same bad-print filter the engine applies, so a chart never disagrees with the numbers

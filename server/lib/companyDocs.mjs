@@ -96,7 +96,7 @@ export function createCompanyDocs({ pool, data, reports, fetchImpl = fetch, log 
       async market(sec) {
         const st = await data.get(), row = st.rowById.get(sec.id), f = row?.flat; if (!f) return null; const p = (v, d = 1) => (v == null || !Number.isFinite(+v) ? null : `${(+v).toFixed(d)}%`), t = [];
         const cap = sec.country === "India" ? (sec.capLocal ? fmtInrUnit(sec.capLocal) : null) : sec.capUsdNow || sec.capUsd ? `USD ${((sec.capUsdNow || sec.capUsd) / 1e9).toFixed(1)} billion` : null;
-        const [lb] = (await pool.query(`select max(date)::text d from price_history where instrument_id::text = $1`, [String(sec.id)]).catch(() => ({ rows: [] }))).rows, on = lb?.d || st.info.asOf;
+        const [lb] = (await pool.query(`select max(date)::text d from price_history where instrument_id = $1::uuid`, [String(sec.id)]).catch(() => ({ rows: [] }))).rows, on = lb?.d || st.info.asOf;
         t.push(`${sec.name} (${sec.symbol}) is listed in ${sec.country}, in the ${sec.sector || "unknown"} sector, industry ${sec.subIndustry || sec.industryGroup || "unknown"}.${cap ? ` Market value ${cap}.` : ""} Closing price ${f.close} on ${on}.`);
         t.push(`Price change: ${[["1 week", f.ret1W], ["1 month", f.ret1M], ["3 months", f.ret3M], ["6 months", f.ret6M], ["1 year", f.ret12M]].map(([l, v]) => (p(v) ? `${l} ${p(v)}` : null)).filter(Boolean).join(", ")}.`);
         t.push(`Trend: the price is ${f.above200 == null ? "not compared with" : f.above200 ? "above" : "below"} its 200-day average; daily RSI ${f.rsiD ?? "unknown"}; ${p(f.pctFromHigh52) ? `${p(f.pctFromHigh52)} from its 52-week high` : "52-week high unknown"}.`);

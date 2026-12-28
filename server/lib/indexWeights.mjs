@@ -60,8 +60,11 @@ export function createIndexWeights({ pool, log = console.log, fetchImpl = fetch,
   }
   /** The other indices, from the funds that copy them. Runs after the funds' month-end files have been read. */
   async function fromFunds() {
-    const { rows } = await pool.query(`select h.amc, h.scheme, h.d::text d, h.isin, h.name, h.industry, h.weight, i.symbol, case when (i.kite_token & 255) = 4 then i.kite_token >> 8 else i.kite_token_bse >> 8 end scrip
-      from tas_mf_holding h join (select amc, scheme, max(d) d from tas_mf_holding group by 1, 2) m using (amc, scheme, d) left join lateral (select symbol, kite_token, kite_token_bse from instruments x where x.id = h.instrument_id or (h.instrument_id is null and x.universe = 'india_stocks' and x.is_active and h.isin ~ '^INE' and left(x.isin, 9) = left(h.isin, 9)) order by (x.id = h.instrument_id) desc nulls last limit 1) i on true where h.scheme ~* 'nifty|bse|sensex'`);
+    // companies looked up once, by the first nine signs of the ISIN: a lookup a row took 90 s and, from 24 Dec 2026, more than the 120 s allowed
+    const { rows } = await pool.query(`with m as materialized (select amc, scheme, max(d) d from tas_mf_holding where scheme ~* 'nifty|bse|sensex' group by 1, 2),
+        co as materialized (select distinct on (left(isin, 9)) left(isin, 9) k, id from instruments where universe = 'india_stocks' and is_active and isin like 'INE%' order by left(isin, 9), id)
+      select h.amc, h.scheme, h.d::text d, h.isin, h.name, h.industry, h.weight, i.symbol, case when (i.kite_token & 255) = 4 then i.kite_token >> 8 else i.kite_token_bse >> 8 end scrip
+        from tas_mf_holding h join m using (amc, scheme, d) left join co on h.instrument_id is null and h.isin like 'INE%' and co.k = left(h.isin, 9) left join instruments i on i.id = coalesce(h.instrument_id, co.id)`);
     const funds = new Map(); for (const r of rows) { const k = `${r.amc}|${r.scheme}`; if (!funds.has(k)) funds.set(k, { amc: r.amc, scheme: r.scheme, d: r.d, h: [] }); funds.get(k).h.push(r); }
     const by = new Map();
     for (const f of funds.values()) { const index = fundIndex(f.scheme), w = index && weightsFromFund(f.h); if (!w) continue; const off = Math.abs(f.h.reduce((a, x) => a + x.weight, 0) - 100), k = indexKey(index); const had = by.get(k); if (!had || f.d > had.d || (f.d === had.d && off < had.off)) by.set(k, { index, d: f.d, w, off, scheme: f.scheme }); }

@@ -11,6 +11,7 @@
 // parser and the same symbol / ISIN resolver as the Portfolio page, so nothing it reads is booked unchecked. Preview is
 // the default: nothing is saved unless the call says apply: true. A trade already in the portfolio (same date, side,
 // instrument, quantity and price) is skipped, so a retried upload cannot book twice.
+import { readPdf } from "./pdf.mjs";
 import { istDate } from "../../engine/deriv/kiteLive.js";
 import { parseTradesCsv, cleanTxs, parseDate } from "../../engine/portfolio.js";
 import { normaliseList, addToList, setMeta } from "../../engine/watchlist.js";
@@ -44,10 +45,7 @@ export async function xlsxToCsv(buf) {
   return lines.join("\n");
 }
 export async function pdfToText(buf) {
-  const { extractText, getDocumentProxy } = await import("unpdf");
-  const pdf = await getDocumentProxy(new Uint8Array(buf));
-  const { text } = await extractText(pdf, { mergePages: true });
-  return String(Array.isArray(text) ? text.join("\n") : text || "").trim();
+  return (await readPdf(buf, "text")).trim();
 }
 export function kindOf(name = "", type = "") {
   const n = String(name).toLowerCase(), t = String(type).toLowerCase();

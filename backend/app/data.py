@@ -23,7 +23,7 @@ tas_index_set tas_index_values tas_insider tas_ipo tas_macro_breadth tas_macro_i
 tas_mf_scheme tas_mf_split tas_pledge tas_price_repair tas_promoter tas_regime tas_revenue_mix tas_rotation tas_sast
 tas_security tas_snapshot tas_ww tas_xasset
 """.split())
-FUNCTIONS = frozenset("tas_holder_changes tas_holders tas_results_expected tas_results_since tas_row_extras".split())
+FUNCTIONS = frozenset("tas_bars tas_holder_changes tas_holders tas_results_expected tas_results_since tas_row_extras".split())
 INHOUSE_TABLES = frozenset({"tas_glocom_group"})
 MAY_CARRY_GLOCOM = frozenset({"tas_snapshot", "tas_events", "tas_extra_series"})
 ACCEPT = {"application/json", "application/vnd.pgrst.object+json", "application/vnd.pgrst.object+json;nulls=stripped"}

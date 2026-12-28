@@ -1,6 +1,7 @@
 // GRIR document receiver, server side: reads the uploaded files (Excel with every sheet, CSV, PDF with its column layout,
 // JSON, plain text) into rows / text and hands them to engine/grirIngest.js, which does the rule-based reading. No external
 // LLM is used anywhere on this path (owner, 17 Dec 2026).
+import { readPdf } from "./pdf.mjs";
 import { fromRows, fromText, mergeStocks, reportFor, parseCsv } from "../../engine/grirIngest.js";
 import { kindOf } from "./importer.mjs";
 
@@ -21,28 +22,7 @@ export async function xlsxSheets(buf) {
 }
 
 /** A PDF's text with its lines and column gaps kept: items on one line are joined by two spaces when there is a visible gap, so a table reads as a table. */
-export async function pdfLayoutText(buf) {
-  const { getDocumentProxy } = await import("unpdf");
-  const pdf = await getDocumentProxy(new Uint8Array(buf));
-  const out = [];
-  for (let p = 1; p <= pdf.numPages; p++) {
-    const page = await pdf.getPage(p);
-    const tc = await page.getTextContent();
-    const items = tc.items.filter((it) => typeof it.str === "string" && it.str.trim() !== "").map((it) => ({ s: it.str, x: it.transform[4], y: it.transform[5], w: it.width || it.str.length * 4 }));
-    items.sort((a, b) => b.y - a.y || a.x - b.x);
-    let line = [], y0 = null;
-    const flush = () => {
-      if (!line.length) return;
-      line.sort((a, b) => a.x - b.x);
-      let t = "", end = null;
-      for (const it of line) { t += end == null ? it.s : it.x - end > 6 ? `  ${it.s}` : it.x - end > 0.5 ? ` ${it.s}` : it.s; end = it.x + it.w; }
-      out.push(t); line = [];
-    };
-    for (const it of items) { if (y0 == null || Math.abs(it.y - y0) > 3) { flush(); y0 = it.y; } line.push(it); }
-    flush(); out.push("");
-  }
-  return out.join("\n");
-}
+export const pdfLayoutText = (buf) => readPdf(buf, "layout");
 
 /** body: { files: [{ name, type, data (base64) }], text?: string }  ->  { stocks, report, files, unknown } */
 export async function ingestDocuments(body) {
