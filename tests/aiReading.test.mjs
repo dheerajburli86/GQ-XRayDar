@@ -50,3 +50,7 @@ test("a rupee sign misread as H is put right, a plan H is not", () => { const sr
 test("tracker: years and quarters are separate rows, an amount of another business is left out", async () => { const { trackerOf } = await import("../engine/aiReading.js"), f = (date, value, period = "Q1 FY26", measure = "Sales") => ({ date, value, period, measure, src: {} });
   const t = trackerOf([f("2025-01-01", "Rs 2,58,000 crore"), f("2025-04-01", "Rs 2,61,000 crore"), f("2025-07-01", "8,266 crore"), f("2025-10-01", "Rs 2.8 lakh crore"), f("2025-04-01", "Rs 10,00,000 crore", "FY25"), f("2026-04-01", "Rs 11,75,000 crore", "year ended March 2026"), f("2025-01-01", "3%", "Q3", "Growth"), f("2025-04-01", "12%", "Q4", "Growth")]);
   assert.deepEqual(t.rows.map((r) => [r.measure, Object.keys(r.cells).length]), [["Sales", 3], ["Sales (full year)", 2], ["Growth", 2]]); assert.ok(!t.dates.includes("2025-07-01")); });
+test("the market note asks the news reader only for something it has", async () => {
+  const { readFileSync } = await import("node:fs"), { createNews } = await import("../server/lib/news.mjs"), src = readFileSync(new URL("../server/lib/aiReadings.mjs", import.meta.url), "utf8");
+  const n = createNews({ pool: { query: async () => ({ rows: [] }) }, log: () => {} }), used = [...src.matchAll(/\bnews\.(\w+)\(/g)].map((m) => m[1]); assert.ok(used.length); for (const k of used) assert.equal(typeof n[k], "function", `news.${k}`);
+});

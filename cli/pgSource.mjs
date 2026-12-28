@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { addDays } from "../engine/calendar.js";
 import { applyPriceRepairs } from "../engine/quality.js";
 import { mapLimit } from "../engine/concurrency.js";
+import { withRetry } from "./pgRetry.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -21,6 +22,16 @@ export const FUND_UNIVERSES = ["us_etfs", "india_etfs", "global_etfs", "us_indic
 // ETFs, bonds and fund codes that sit in the stock universe.
 export const INCLUDE_INACTIVE = new Set(["us_stocks", "global"]);
 
+/** One heavy read with a 10-minute limit of its own (`set local`, so nothing else is changed); a dropped connection is tried again. */
+export function longQuery(pool, sql, args) {
+  return withRetry(async () => {
+    const c = await pool.connect(); let bad = null;
+    try { await c.query("begin"); await c.query("set local statement_timeout = '10min'"); const r = await c.query(sql, args); await c.query("commit"); return r; }
+    catch (e) { bad = e; await c.query("rollback").catch(() => {}); throw e; }
+    finally { c.release(bad || undefined); }
+  }, { what: "long read" });
+}
+
 export function pgSource(pool, { warmupDays = 400, minCalendarCount = 50, log = console.log, readParallel = 1 } = {}) {
   const intern = new Map();
   const iv = (s) => { let x = intern.get(s); if (x === undefined) { x = s; intern.set(s, x); } return x; };
@@ -30,7 +41,8 @@ export function pgSource(pool, { warmupDays = 400, minCalendarCount = 50, log = 
     mode: "supabase",
     async calendar(start) {
       startDate = start;
-      const { rows } = await pool.query(
+      // Reads every price of ~17 years: about 110 s, too near the database's 120 s limit, and without it the whole nightly run stops. So this one read carries its own limit.
+      const { rows } = await longQuery(pool,
         `select date::text d, count(*)::int n from price_history where date >= $1 group by date having count(*) >= $2 order by date`,
         [start, minCalendarCount]);
       log(`calendar: ${rows.length} sessions from ${rows[0]?.d} to ${rows.at(-1)?.d}`);

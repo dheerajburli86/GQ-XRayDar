@@ -141,7 +141,7 @@ export function createAiReadings({ pool, data, ai, docs, filingText, news = null
       const ev = await q(`select d::text d, name, cat, text, url from tas_event where kind = 'board' and d between $1::date + 1 and $1::date + 6 and instrument_id = any($2::uuid[]) order by d limit 25`, [d, ids]); if (ev.length) b.add("Board meetings ahead", d, app("results?tab=calendar"), ev.map((e) => ({ url: e.url, text: `${e.d}: ${e.name}, ${e.cat}.` })));
     }
     { const l = upcoming(d, 30).filter((e) => e.country === (market === "US" ? "US" : market) && e.inDays <= 14); if (l.length) b.add("Official release dates", d, app("macro"), l.map((e) => ({ text: `${e.d}: ${e.what}, ${e.country}.` }))); }
-    try { const n = news ? await news.current() : null, want = market === "India" ? /india/i : /world|us|global/i, l = (n?.items || []).filter((x) => want.test(x.topic || "")).slice(0, 45); if (l.length) b.add("Headlines", new Date().toISOString().slice(0, 10), app("home"), l.map((x) => ({ url: x.link || x.url, text: `${x.source}${x.published ? `, ${String(x.published).slice(0, 16).replace("T", " ")}` : ""}: ${x.title}` }))); } catch (e) { log(`[ai] news: ${e.message}`); }
+    try { const n = news ? await news.get({}) : null, want = market === "India" ? /india/i : /world|us|global/i, l = (n?.items || []).filter((x) => want.test(x.topic || "")).slice(0, 45); if (l.length) b.add("Headlines", new Date().toISOString().slice(0, 10), app("home"), l.map((x) => ({ url: x.link || x.url, text: `${x.source}${x.published ? `, ${String(x.published).slice(0, 16).replace("T", " ")}` : ""}: ${x.title}` }))); } catch (e) { log(`[ai] news: ${e.message}`); }
     return b;
   }
 

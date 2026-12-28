@@ -1332,3 +1332,11 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - **Indian universes always trade in rupees** (`engine/homeCurrency.js`): `instruments.currency` defaults to USD, and eight stocks with blank details were valued as dollars in portfolios.
 - **Cash is a line of the holdings table** (`withCash`, engine/portfolio.js) when the Cash account is on: the Allocation column and the allocation charts are then shares of holdings plus cash.
 - **XRDinvesting** (Alok Sir, 28 Dec 2026): a small separate app (its own Vercel project `xrdinvesting`, https://xrdinvesting.vercel.app, deployed on every push; source in `/plugins/live-app`, plain HTML / JS, no build, no keys) that shows a person's portfolios and watchlists with their prices, and a search for any other stock (a Markets page was removed the same day: owner). It only draws: every figure comes from `GET /api/mini` (`server/lib/miniApp.mjs`), sign-in from `/api/auth/app-login`. Its `vercel.json` passes `/api` to the FastAPI backend, so no CORS entry is needed. `engine/liveQuote.js` is the one rule for which price a holding is valued at.
+
+## Review session (added 2026-12-28, evening)
+
+- **PDFs are read only through `server/lib/pdf.mjs`** (a worker thread, `pdfWorker.mjs`): reading them in the main thread leaked memory and restarted ta-server about every two hours. Never import a PDF library anywhere else on the server.
+- **One read per chart**: SQL function `tas_bars(id)` returns bars, imported older bars, repairs and corporate actions together; `bars()` in supabaseApi.js falls back to the four reads.
+- **A trade made before a split** is entered in the old shares while stored closes are in today's. `splitScale` (engine/portfolio.js) puts a past close back on the trade's basis; use `valueHistory().scale` for any past date, never the stored close alone. US splits come from FMP (`POST /api/fmp/splits`) and are only suggested, never booked.
+- `tas_nse_ca` is filled daily from `tas_event` (`tas_nse_ca_sync`, 13:10 UTC, before the market caps at 13:30). It had stopped at 10 Dec 2026.
+- `longQuery` (cli/pgSource.mjs) gives one heavy read its own 10-minute limit: the pooler drops the pool's `statement_timeout`, and the engine's first read takes about 110 s of the 120 s allowed.
