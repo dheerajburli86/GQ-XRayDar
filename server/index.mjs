@@ -59,6 +59,8 @@ import { runIndexTotalReturn } from "../cli/indexTrJob.mjs";
 import { runTrBenchmarks } from "../cli/trBenchmarksJob.mjs";
 import { createIndexWeights } from "./lib/indexWeights.mjs";
 import { createPublicData } from "./lib/publicData.mjs";
+import { createAppLogin } from "./lib/appLogin.mjs";
+import { createMiniApp } from "./lib/miniApp.mjs";
 import { createFpiSector } from "./lib/fpiSector.mjs";
 import { createFundHoldings } from "./lib/fundHoldings.mjs";
 import { createCallText } from "./lib/callText.mjs";
@@ -1160,6 +1162,12 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // sign in with phone + password (no code); 10 tries per 15 minutes per address and per number
   const phoneLogin = createPhoneLogin({ pool, cfg, limiter: new RateLimiter(10, 900_000) });
   r.post("/api/auth/phone-login", async (req) => { const b = await readJson(req, 4_000); return phoneLogin({ phone: b.phone, password: b.password, ip: clientIp(req) }); });
+  // the small XRayDar Live app (server/lib/miniApp.mjs): its sign-in, what it shows, and a price search
+  const appLogin = createAppLogin({ cfg, phoneLogin, limiter: new RateLimiter(10, 900_000) }), miniApp = createMiniApp({ pool, data, live, userdata });
+  r.post("/api/auth/app-login", async (req) => { const b = await readJson(req, 4_000); return appLogin.login({ login: b.login, password: b.password, ip: clientIp(req) }); });
+  r.post("/api/auth/app-refresh", async (req) => appLogin.refresh(await readJson(req, 6_000)));
+  r.get("/api/mini", async (req) => miniApp.view((await auth.web(req)).id));
+  r.get("/api/mini/search", async (req, _p, url) => { await auth.web(req); return miniApp.search(q(url, "q", "")); });
   r.patch("/api/me", async (req) => {
     const u = await auth.web(req);
     const b = await readJson(req, 10_000);

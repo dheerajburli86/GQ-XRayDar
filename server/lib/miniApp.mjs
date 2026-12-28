@@ -1,0 +1,75 @@
+// What the small XRayDar Live app shows (Alok Sir, 28 Dec 2026): a person's own portfolios, watchlists and a few market prices, worked out here with the
+// same engine as XRayDar, so the app holds no maths and no keys. Read only.
+import { runLedger, holdings, withCash } from "../../engine/portfolio.js";
+import { pickQuote } from "../../engine/liveQuote.js";
+import { majorCurrency } from "../../engine/fx.js";
+import { tradesInRupees } from "../../engine/homeCurrency.js";
+import { COUNTRY_CURRENCY } from "../../engine/reference/extraInstruments.js";
+import { MARKETS, marketOf } from "../../engine/intraday.js";
+import { HttpError } from "./http.mjs";
+
+const UUID = /^[0-9a-f-]{36}$/i, dayIn = (ms, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+const BOARD = [["India", ["NIFTY 50", "SENSEX", "NIFTY BANK", "NIFTY MIDCAP 100", "NIFTY SMLCAP 100", "INDIA VIX"]], ["United States", ["^GSPC", "^DJI", "I:NDX", "I:VIX"]], ["World", ["^FTSE", "^GDAXI", "^N225", "^HSI"]]];
+const EXTRA = [["GCUSD", "Gold (USD/oz)"], ["SIUSD", "Silver (USD/oz)"], ["CLUSD", "Crude Oil WTI"], ["BZUSD", "Brent Crude"], ["DX-Y.NYB", "US Dollar Index"], ["FX:USDINR", "USD/INR"]];
+const lastLE = (a, d) => { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= d) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
+
+export function createMiniApp({ pool, data, live, userdata, now = () => Date.now() }) {
+  const bars = new Map(), info = new Map(), extra = new Map(), fx = new Map(), docs = new Map(), FRESH = 300_000; let board = null;
+  const old = (m, k, ms = FRESH) => !m.has(k) || now() - m.get(k).at > ms, keep = (m, k, v) => m.set(k, { at: now(), v });
+  async function load(ids, extras, ccys) {
+    const b = ids.filter((i) => old(bars, i)), n = ids.filter((i) => old(info, i, 3600_000)), x = extras.filter((i) => old(extra, i)), c = ccys.filter((i) => i !== "USD" && old(fx, i, 3600_000));
+    const all = n.length ? (await data.get().catch(() => null))?.secById : null, ask = [];
+    for (const id of n) { const s = all?.get(id); if (s) keep(info, id, { symbol: s.symbol, name: s.name, exchange: s.exchange, country: s.country, currency: s.currency, universe: s.universe }); else ask.push(id); }
+    await Promise.all([
+      b.length && pool.query("select i.id::text id, h.d, h.c from unnest($1::uuid[]) i(id) cross join lateral (select array_agg(date::text order by date) d, array_agg(close::float8 order by date) c from (select date, close from price_history p where p.instrument_id = i.id and close > 0 order by date desc limit 2) z) h", [b]).then(({ rows }) => { for (const r of rows) keep(bars, r.id, (r.d || []).map((date, i) => ({ date, close: r.c[i] }))); }),
+      ask.length && pool.query("select id::text id, symbol, name, exchange, country, currency, universe from instruments where id = any($1::uuid[])", [ask]).then(({ rows }) => { for (const r of rows) keep(info, r.id, r); }),
+      x.length && pool.query("select symbol, label, currency, dates[greatest(cardinality(dates) - 1, 1):]::text[] d, close[greatest(cardinality(close) - 1, 1):] c from tas_extra_series where symbol = any($1)", [x]).then(({ rows }) => { for (const r of rows) keep(extra, r.symbol, { ...r, bars: r.d.map((date, i) => ({ date, close: r.c[i] })) }); }),
+      c.length && pool.query("select currency, dates::text[] d, rate from tas_fx where currency = any($1)", [c]).then(({ rows }) => { for (const r of rows) keep(fx, r.currency, { d: r.d, rate: r.rate }); }),
+    ]);
+  }
+  // an index level is in its own country's money, whatever the master list says
+  const secOf = (id) => { const s = info.get(id)?.v; if (!s) return null; return { ...s, currency: tradesInRupees(s.universe) ? "INR" : s.universe === "global_indices" ? COUNTRY_CURRENCY[s.country] || s.currency : s.currency }; };
+  const usdPer = (ccy, d) => { const { major, divisor } = majorCurrency(ccy); if (major === "USD") return 1 / divisor; const s = fx.get(major)?.v; if (!s?.d?.length) return null; const j = lastLE(s.d, d); return s.rate[j >= 0 ? j : 0] / divisor; };
+  const today = () => dayIn(now(), "Asia/Kolkata");
+  const fxAt = (base) => (ccy, d) => { if (!ccy) return 1; const a = usdPer(ccy, d || today()), b = usdPer(base, d || today()); return a != null && b ? a / b : null; };
+  function quoteOf(ref, L) {
+    if (ref.startsWith("x:")) { const e = extra.get(ref.slice(2))?.v; return e ? pickQuote({ bars: e.bars, currency: e.currency, today: today() }) : null; }
+    const id = ref.slice(2), s = secOf(id); if (!s) return null;
+    const m = marketOf(s) || (/^india_/.test(s.universe) ? "IN" : /^us_/.test(s.universe) ? "US" : null), q = L.quotes[id] || null;
+    return pickQuote({ bars: bars.get(id)?.v || [], currency: s.currency, live: q, liveDate: q?.asOf && m ? dayIn(q.asOf, MARKETS[m].tz) : null, marketLive: !!(m && L.markets?.[m]?.live), today: today() });
+  }
+  const line = (id, L, more = {}) => { const s = secOf(id), q = quoteOf(`s:${id}`, L); return { id, symbol: s?.symbol || "?", name: s?.name || "", exchange: s?.exchange || s?.country || "", ccy: q?.currency || s?.currency || "", price: q?.price ?? null, chg: q?.price != null && q.prevClose ? q.price - q.prevClose : null, pct: q?.price != null && q.prevClose ? q.price / q.prevClose - 1 : null, live: !!q?.live, date: q?.date || null, ...more }; };
+  async function mine(userId) {
+    if (old(docs, userId, 15_000)) { const all = await userdata.allDocs(userId); keep(docs, userId, { portfolios: all.portfolios, watchlists: all.watchlists }); if (docs.size > 500) docs.delete(docs.keys().next().value); }
+    return docs.get(userId).v;
+  }
+  async function boardIds() {
+    if (!board || now() - board.at > 3600_000) { const want = BOARD.flatMap((b) => b[1]), { rows } = await pool.query("select id::text id, symbol from instruments where is_active and universe in ('india_indices','us_indices','global_indices') and symbol = any($1)", [want]); board = { at: now(), v: new Map(rows.map((r) => [r.symbol, r.id])) }; }
+    return board.v;
+  }
+  return {
+    async view(userId) {
+      const d = await mine(userId), pfs = (Array.isArray(d.portfolios) ? d.portfolios : []).filter((p) => p?.id), wls = Object.entries(d.watchlists && typeof d.watchlists === "object" ? d.watchlists : {}).filter(([, w]) => Array.isArray(w?.ids)), at = await boardIds();
+      const refs = new Set(pfs.flatMap((p) => (p.txs || []).map((t) => t.ref).filter(Boolean))), wl = wls.flatMap(([, w]) => w.ids.map(String));
+      const ids = [...new Set([...[...refs].filter((r) => r.startsWith("s:")).map((r) => r.slice(2)), ...wl, ...at.values()])].filter((x) => UUID.test(x)).slice(0, 4000);
+      const xs = [...new Set([...[...refs].filter((r) => r.startsWith("x:")).map((r) => r.slice(2)), ...EXTRA.map((e) => e[0])])];
+      await load(ids, xs, []); // the names first: they say which currencies are needed
+      await load([], [], [...new Set([...pfs.flatMap((p) => [p.base || "INR", ...(p.txs || []).map((t) => t.ccy)]), ...[...refs].map((r) => (r.startsWith("x:") ? extra.get(r.slice(2))?.v?.currency : secOf(r.slice(2))?.currency))].filter(Boolean).map((c) => majorCurrency(c).major))]);
+      const L = live.getQuotes(ids);
+      const portfolios = pfs.map((p) => {
+        const base = p.base || "INR", rate = fxAt(base), ccyOf = (r) => quoteOf(r, L)?.currency || secOf(r.slice(2))?.currency || base, basis = p.priceBasis === "close" ? { ...L, quotes: {} } : L;
+        const h = holdings(runLedger(p.txs || [], { ccyOf, fxAt: rate, cashAccount: p.cashAccount === true }), { quote: (r) => quoteOf(r, basis), fxNow: (c) => rate(c, today()) }), t = h.totals;
+        return { id: p.id, name: p.name || "Portfolio", ccy: base, value: t.value, cash: t.cash, cost: t.cost, day: t.dayAll, dayPct: t.dayPct, open: t.unrealised, openPct: t.cost > 0 ? t.unrealised / t.cost : null, realised: t.realised, total: t.totalPnl, unpriced: t.missingPrice.length,
+          rows: withCash(h.rows.filter((r) => r.open), t.cash).sort((a, b) => (a.isCash ? 1 : 0) - (b.isCash ? 1 : 0) || (b.mvBase ?? 0) - (a.mvBase ?? 0)).map((r) => { if (r.isCash) return { cash: true, symbol: "Cash", name: "Cash balance", mv: r.mvBase, weight: r.weight }; const s = secOf(r.ref.slice(2)), e = extra.get(r.ref.slice(2))?.v; return { id: r.ref.slice(2), symbol: s?.symbol || e?.symbol || r.ref.slice(2), name: s?.name || e?.label || "", exchange: s?.exchange || s?.country || "", qty: r.qty, avg: r.avgCost, price: r.price, ccy: r.currency, mv: r.mvBase, weight: r.weight, day: r.dayBase, dayPct: r.dayPct, open: r.unrealBase, openPct: r.unrealPct, live: r.live, date: r.priceDate }; }) };
+      });
+      return { at: now(), markets: L.markets, portfolios, watchlists: wls.map(([id, w]) => ({ id, name: w.name || "Watchlist", items: [...new Set(w.ids.map(String))].filter((x) => UUID.test(x) && secOf(x)).map((x) => line(x, L)) })),
+        board: [...BOARD.map(([name, list]) => ({ name, items: list.filter((s) => at.has(s)).map((s) => line(at.get(s), L)) })), { name: "Commodities And Currency", items: EXTRA.filter(([s]) => extra.has(s)).map(([s, label]) => { const q = quoteOf(`x:${s}`, L), p = q?.prevClose; return { id: `x:${s}`, symbol: label, name: "", exchange: "", ccy: q.currency || "", price: q.price, chg: p ? q.price - p : null, pct: p ? q.price / p - 1 : null, live: false, date: q.date }; }) }].filter((b) => b.items.length) };
+    },
+    async search(text) {
+      const q = String(text || "").trim().toLowerCase(); if (q.length < 2 || q.length > 60) throw new HttpError(400, "Type at least 2 letters.");
+      const { secs } = await data.get(), hit = [];
+      for (const s of secs) { if (!UUID.test(s.id)) continue; const a = String(s.symbol || "").toLowerCase(), b = String(s.name || "").toLowerCase(), k = a === q ? 0 : a.startsWith(q) ? 1 : b.startsWith(q) ? 2 : b.includes(` ${q}`) ? 3 : 9; if (k < 9) hit.push([k, -(s.capUsdNow || s.capUsd || 0), s.id]); }
+      const ids = hit.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, 25).map((x) => x[2]); await load(ids, [], []); const L = live.getQuotes(ids); return { items: ids.map((i) => line(i, L)) };
+    },
+  };
+}

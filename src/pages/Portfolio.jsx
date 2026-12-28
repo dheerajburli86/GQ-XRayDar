@@ -39,6 +39,7 @@ import { currencySplit, realisedSplit, fxReturnSplit } from "../../engine/curren
 import { TrailingStops, TslCell, useTrailingStops } from "../components/TrailingStops.jsx";
 import { marketOf } from "../../engine/intraday.js";
 import { majorCurrency } from "../../engine/fx.js";
+import { pickQuote } from "../../engine/liveQuote.js";
 import { makeFxAt, loadFxMap } from "../lib/pmsData.js";
 import { tradeResolver as sharedResolver, splitNew } from "../../server/lib/tradeResolve.mjs";
 import {
@@ -184,16 +185,8 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
     const sec = r.startsWith("s:") ? d.secById.get(r.slice(2)) || px?.unknown?.[r.slice(2)] : null;
     const m = sec ? marketOf(sec) : null;
     const lq = r.startsWith("s:") && !closeOnly ? quotes[r.slice(2)] : null;
-    const n = s ? s.close.length : 0;
-    const bar = n ? { date: s.time[n - 1], close: s.close[n - 1] } : null;
-    const marketLive = !!(m && markets?.[m]?.live);
-    const qDate = lq?.asOf && m ? sessionDate(lq.asOf, MARKET_TZ[m]) : null;
-    if (lq?.price != null && (marketLive || !bar || (qDate && qDate > bar.date))) {
-      const prev = bar && qDate ? (bar.date < qDate ? bar.close : n > 1 ? s.close[n - 2] : null) : lq.prevClose;
-      return { price: lq.price, prevClose: prev, currency: s?.currency || lq.currency, date: qDate || today(), live: marketLive, provisional: !marketLive, note: marketLive ? "live" : "last trade, close not stored yet" };
-    }
-    if (!s || !bar) return null;
-    return { price: bar.close, prevClose: n > 1 ? s.close[n - 2] : null, currency: s.currency, date: bar.date, live: false, note: "official close" };
+    const n = s ? s.close.length : 0, bars = s ? [n - 2, n - 1].filter((i) => i >= 0).map((i) => ({ date: s.time[i], close: s.close[i] })) : [];
+    return pickQuote({ bars, currency: s?.currency, live: lq, liveDate: lq?.asOf && m ? sessionDate(lq.asOf, MARKET_TZ[m]) : null, marketLive: !!(m && markets?.[m]?.live), today: today() });
   };
   const hold = useMemo(() => holdings(ledger, { quote, fxNow: (c) => fxAt(c, today()) }), [ledger, quotes, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt, cashAccount: pf.cashAccount === true }) : null), [txs, px, fxAt, pf.cashAccount]);
