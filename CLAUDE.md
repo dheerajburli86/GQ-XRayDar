@@ -1340,3 +1340,10 @@ panel (default) / its own panel (`display: "own"`, pane `own`) / add to another 
 - **A trade made before a split** is entered in the old shares while stored closes are in today's. `splitScale` (engine/portfolio.js) puts a past close back on the trade's basis; use `valueHistory().scale` for any past date, never the stored close alone. US splits come from FMP (`POST /api/fmp/splits`) and are only suggested, never booked.
 - `tas_nse_ca` is filled daily from `tas_event` (`tas_nse_ca_sync`, 13:10 UTC, before the market caps at 13:30). It had stopped at 10 Dec 2026.
 - `longQuery` (cli/pgSource.mjs) gives one heavy read its own 10-minute limit: the pooler drops the pool's `statement_timeout`, and the engine's first read takes about 110 s of the 120 s allowed.
+
+## Easier to read and to find (added 2026-12-29, owner)
+
+- `PageHead` draws `PlainIntro` (src/components/PlainIntro.jsx): the first sentence of the page's own explanation (lib/help/pages.js) under every title, "How to read this page" beside it; a text `sub` longer than 90 characters moves inside as "In exact terms". Write a new page's explanation first sentence so that it can stand alone.
+- `InWords` + `engine/plainReading.js`: figures already on the page said in sentences (Central Command, Market Breadth, Sector Rotation, stock page). Only wording: no new measure, forecast or advice; a missing figure is left out.
+- `src/lib/nextSteps.js`: `NEXT` = "Where to go next" under a page (a new menu page needs a line, tests/easier.test.mjs), `MAIN_PAGES` = the short left menu ("All pages | Main pages" under Settings; `ui.features.mainMenu`, off by default; the numbers stay those of the full menu).
+- `SectionJump`: the section name in the back bar opens its neighbour pages. Settings -> Features -> "Plain words on every page" switches the sentences off.

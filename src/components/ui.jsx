@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { href } from "../lib/router.js";
 import { fmtPct, signClass } from "../lib/format.js";
 import { Ic } from "./Ic.jsx";
+import { PlainIntro } from "./PlainIntro.jsx";
 
 export function Seg({ value, options, onChange, title }) {
   return (
@@ -78,7 +79,7 @@ export const ErrorBox = ({ error, children }) => <div className="note warn">{chi
 export function PageHead({ title, sub, children }) {
   return (
     <div className="page-head">
-      <div><h1>{titleCase(title)}</h1>{sub && <div className="sub">{sub}</div>}</div>
+      <div><h1>{titleCase(title)}</h1><PlainIntro sub={sub} /></div>
       <div className="row">{children}</div>
     </div>
   );

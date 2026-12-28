@@ -4,6 +4,7 @@ import { api, SERVER_ON } from "../lib/server.js";
 import { TOURS, tourKeyFor } from "../lib/guide/tours.js";
 import { PAGE_HELP } from "../lib/help/pages.js";
 import { startTour } from "../lib/guide/bus.js";
+import { NextSteps } from "./PlainIntro.jsx";
 import { isGlocomRestricted } from "../lib/audience.js";
 /** "Report a problem" on every page: what is wrong, with the page's address. Admins read them in People & Access. */
 function ReportProblem() {
@@ -40,5 +41,5 @@ export function PageFoot({ route }) {
     }, 150);
     return () => clearInterval(id);
   }, []);
-  return on ? <><PageFaq route={route} /><ReportProblem /></> : null;
+  return on ? <><NextSteps route={route} /><PageFaq route={route} /><ReportProblem /></> : null;
 }

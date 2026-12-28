@@ -10,6 +10,8 @@ import { DataTable } from "../components/DataTable.jsx";
 import { breadthDivergence } from "../../engine/breadth.js";
 import { breadthIndicators } from "../../engine/breadthIndicators.js";
 import { ewcw } from "../../engine/analytics.js";
+import { breadthReading } from "../../engine/plainReading.js";
+import { InWords } from "../components/PlainIntro.jsx";
 
 export default function Breadth({ route }) {
   const d = useData();
@@ -89,6 +91,7 @@ export default function Breadth({ route }) {
       </PageHead>
       {loading || !charts ? <Loading /> : (
         <>
+          <InWords asOf={data.b.dates[n]} reading={breadthReading({ pct50: data.b.pct50[n], pct200: data.b.pct200[n], newHigh: data.b.newHigh[n], newLow: data.b.newLow[n], flag: div?.flag })} />
           <div className="grid g4">
             <div className="card"><Kpi label="Advancers / decliners" value={`${data.b.adv[n]} / ${data.b.dec[n]}`} sub={`of ${data.b.n[n]} listed · ${data.b.dates[n]}`} /></div>
             <div className="card"><Kpi label="% above 50 / 200-day" value={`${data.b.pct50[n]}% / ${data.b.pct200[n]}%`} sub={`20-day: ${data.b.pct20[n]}%`} /></div>

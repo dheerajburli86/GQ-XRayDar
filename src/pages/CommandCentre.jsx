@@ -7,6 +7,8 @@ import { isHidden } from "../lib/features.js";
 import { useMemo, useRef, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
+import { InWords } from "../components/PlainIntro.jsx";
+import { marketReading } from "../../engine/plainReading.js";
 import { PageHead, Kpi, Badge, Pct, StockLink, ScoreBar, QUAD_COLOR, Loading, Select, MarketBar } from "../components/ui.jsx";
 import { TvChart, lineData } from "../components/TvChart.jsx";
 import { changeOver } from "../lib/indexMath.js";
@@ -125,6 +127,7 @@ export default function CommandCentre({ route }) {
         <button className="btn sm primary" data-html2canvas-ignore disabled={busy} onClick={downloadPdf}>{busy ? "Preparing…" : "Download PDF"}</button>
       </PageHead>
 
+      {main && <InWords asOf={br?.dates?.[n] || d.info.asOf} reading={marketReading({ name: m === "G" ? "The world index" : `The ${DEMONYM[scopeName] || scopeName} index`, d1: changeOver(main, 1), m1: changeOver(main, 21), m3: changeOver(main, 63), ew1m: ew && fam === "CW" ? changeOver(ew, 21) : null, pct50: br?.pct50?.[n], pct200: br?.pct200?.[n], newHigh: br?.newHigh?.[n], newLow: br?.newLow?.[n], flag: div?.flag })} />}
       <div className="grid g4">
         <div className="card"><Kpi label={`${idxName} 1M`} value={main ? fmtPct(changeOver(main, 21)) : "—"} cls={changeOver(main, 21) >= 0 ? "pos" : "neg"} sub={main ? `1D ${fmtPct(changeOver(main, 1))} · 1W ${fmtPct(changeOver(main, 5))} · 3M ${fmtPct(changeOver(main, 63))}` : "no index"} /></div>
         <div className="card"><Kpi label={`${scopeName} EW 1M`} value={ew ? fmtPct(changeOver(ew, 21)) : "—"} cls={changeOver(ew, 21) >= 0 ? "pos" : "neg"} sub={fam === "EW" ? "no reliable market cap: equal-weighted is the benchmark" : pair ? `EW/CW: ${pair.label}` : ""} /></div>

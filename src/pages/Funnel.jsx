@@ -76,13 +76,13 @@ export default function Funnel({ route }) {
           onChange={(v) => setPick(v === "us" ? { country: "United States" } : v === "in" ? { country: "India" } : {})} />
         <button className="btn sm" onClick={() => setPick({})}>Reset to automatic</button>
       </PageHead>
-      <div className="grid" style={{ gridTemplateColumns: "repeat(5, minmax(0,1fr))" }}>
+      <div className="funnel-cols">
         <FunnelCol title="1 · Regions vs global" items={steps.regions} selected={(x) => steps.selR.includes(x.name)} onPick={(x) => setPick({ region: pick.region === x.name ? null : x.name })} render={(x) => <span>{x.name}</span>} />
         <FunnelCol title="2 · Countries vs region" items={steps.countries} selected={(x) => steps.selC.includes(x.name)} onPick={(x) => setPick({ ...pick, country: pick.country === x.name ? null : x.name, sector: null, ig: null })} render={(x) => <span>{x.name}</span>} />
         <FunnelCol title="3 · Sectors vs country" items={sect || []} selected={(x) => selS?.includes(x)} onPick={(x) => setPick({ ...pick, sector: pick.sector === `${x.country}|${x.name}` ? null : `${x.country}|${x.name}`, ig: null })} render={(x) => <span>{x.name} <span className="muted">{x.country}</span></span>} />
         <FunnelCol title="4 · Industry groups" items={igs} selected={(x) => selIG.includes(x)} onPick={(x) => setPick({ ...pick, ig: pick.ig === x.key ? null : x.key })} render={(x) => <span>{x.name} <span className="muted">{x.country}</span></span>} />
         <div className="card"><h3>5 · Stocks (By AI Score)</h3>
-          {stocks.map((r) => <div key={r.id} className="row between small"><span><StockLink sec={r.sec} /> <span className="muted">{sizeText(r.sec)}</span></span><ScoreBar v={r.flat.score} /></div>)}</div>
+          {stocks.map((r) => <div key={r.id} className="fun-row small"><span><StockLink sec={r.sec} /> <span className="muted">{sizeText(r.sec)}</span></span><ScoreBar v={r.flat.score} /></div>)}</div>
       </div>
     </div>
   );
@@ -93,7 +93,7 @@ function FunnelCol({ title, items, selected, onPick, render }) {
     <div className="card" style={{ minWidth: 0 }}>
       <h3>{title}</h3>
       {items.map((x) => (
-        <div key={x.key || x.name + (x.country || "")} className="row between small" style={{ padding: "3px 4px", borderRadius: 4, cursor: onPick ? "pointer" : "default", background: selected(x) ? "var(--gq-soft)" : "transparent" }} onClick={() => onPick?.(x)}>
+        <div key={x.key || x.name + (x.country || "")} className="fun-row small" style={{ cursor: onPick ? "pointer" : "default", background: selected(x) ? "var(--gq-soft)" : "transparent" }} onClick={() => onPick?.(x)}>
           {render(x)}<Pct v={x.v} />
         </div>))}
     </div>);

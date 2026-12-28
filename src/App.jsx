@@ -32,12 +32,14 @@ import { applyMenuPrefs, EMPTY_MENU_PREFS, moveBefore, moveToGroup, moveLeaf, to
 import { openHelp } from "./lib/helpOpen.js";
 import { menuHelp } from "./lib/help/menuHelp.js";
 import { playSound, DEFAULT_SOUNDS, inQuietHours } from "./lib/sound.js";
-import { useFeatures } from "./lib/uiPrefs.js";
+import { useFeatures, DEFAULT_FEATURES } from "./lib/uiPrefs.js";
 import { useExtras, searchInstruments } from "./lib/instruments.js";
 import { titleCase } from "./lib/titleCase.js";
 import { AgentPanel, openAgent } from "./components/AgentPanel.jsx";
 import { resolveTheme, watchSystemTheme } from "./lib/theme.js";
 import { PageFoot } from "./components/PageFaq.jsx";
+import { SectionJump } from "./components/PlainIntro.jsx";
+import { inMain } from "./lib/nextSteps.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { downloadPage } from "./lib/pagePicture.js";
 import { Ic } from "./components/Ic.jsx";
@@ -165,7 +167,7 @@ function BackBar({ compact = false, pageKey }) {
   return (
     <div className={`backbar${compact ? " compact" : ""}`}>
       <button className="backbtn" onClick={goBack} title="Go back one step (Alt+←)"><ArrowLeft size={16} aria-hidden /> Back</button>
-      {hit && <div className="bb-where">{parent && <><span>{parent[2]}</span><span aria-hidden>/</span></>}<b>{hit.l.replace(`${parent?.[2]} · `, "")}</b></div>}
+      {hit && <div className="bb-where">{hit && <SectionJump key={hit.k} pageKey={hit.k} />}{parent && <span aria-hidden>/</span>}{(parent || !NAV_TREE.some(([, l]) => l.some(([k, , t, kids]) => k === hit.k && kids && t === hit.l))) && <b>{hit.l.replace(`${parent?.[2]} · `, "")}</b>}</div>}
       <button className="btn sm bb-how" data-nohelp onClick={() => startTour(null)} title="A step-by-step demonstration of this page"><CirclePlay size={15} aria-hidden /> Show me how</button>
     </div>
   );
@@ -261,7 +263,7 @@ function CommandBar() {
   return (
     <div className="cmd">
       <span className="ico"><Search size={16} aria-hidden /></span>
-      <input ref={inputRef} value={q} title="Search (Ctrl+K)" placeholder="Search a stock, a page, or ask a question"
+      <input ref={inputRef} value={q} title="Search (Ctrl+K)" placeholder={window.innerWidth < 760 ? "Search" : "Search a stock, a page, or ask a question"}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(sugg.length - 1, h + 1)); }
@@ -363,7 +365,7 @@ function Shell() {
       try { new Notification("GQ Chat", { body: `${unread} unread message${unread > 1 ? "s" : ""}`, tag: "gq-chat" }); } catch { /* blocked */ }
     }
   }, [unread]); // eslint-disable-line react-hooks/exhaustive-deps
-  const feat = useFeatures();
+  const feat = useFeatures(), [, setFeatRaw] = usePersistent("ui.features", DEFAULT_FEATURES), mainOnly = !!feat.mainMenu;
   const [menuPrefs, setMenuPrefs] = usePersistent("menu.prefs", EMPTY_MENU_PREFS);
   const [dragNav, setDragNav] = useState(null); // {g, p} of the menu item being dragged, or {group} for a section
   // the browser tab says it too, so a new message is noticed even from another tab
@@ -487,6 +489,7 @@ function Shell() {
         <a href={href("settings")} className={`navitem side-settings ${route.page === "settings" ? "active" : ""}`} title="Settings: look, left menu, sounds, home page and features" aria-label="Settings">
           <span className="ic side-gear" aria-hidden><NavIcon k="settings" /></span><span className="lbl">Settings</span>
         </a>
+        {!collapsed && !menuQ.trim() && <div className="menu-size" role="group" aria-label="How much of the menu to show" data-nohelp>{[[false, "All pages"], [true, "Main pages"]].map(([v, l]) => <button key={l} type="button" className={mainOnly === v ? "on" : ""} aria-pressed={mainOnly === v} title={v ? "A short menu: the pages most people use. Search still finds every page" : "The full menu"} onClick={() => setFeatRaw({ ...feat, mainMenu: v })}>{l}</button>)}</div>}
         {menuQ.trim() ? (
           <div className="navgroup">
             <div className="g">Matches</div>
@@ -494,6 +497,7 @@ function Shell() {
           </div>
         ) : (() => { let navNo = 0; return applyMenuPrefs(NAV_TREE.filter(([g]) => g !== "Settings"), menuPrefs, { keepHidden: true }).map(([g, all]) => [g, all.filter(([p, , , kids]) => (!isHidden(p) || (kids || []).some(([k]) => !isHidden(k.split("?")[0]))) && !MENU_MINIMISED.has(p) && !NOT_IN_MENU.has(p) && (!ADMIN_ONLY.has(p) || acct.me?.isAdmin))]).filter(([, items]) => items.length).map(([g, allItems]) => {
           const items = allItems.filter(([p]) => !hiddenSet.has(p)), gone = allItems.filter(([p]) => hiddenSet.has(p));
+          if (mainOnly && !items.some(([p]) => inMain(p))) { navNo += items.length; return null; }
           return (
           <div className={`navgroup ${NO_HEADING.has(g) ? "no-head" : ""}`} key={g}
             onDragOver={(e) => { if ((dragNav?.group && dragNav.group !== g) || (dragNav?.p && dragNav.g !== g) || canTop) e.preventDefault(); }}
@@ -501,6 +505,7 @@ function Shell() {
             {!NO_HEADING.has(g) && <div className="g" draggable={!collapsed} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDragNav({ group: g }); }} onDragEnd={() => setDragNav(null)} title="Drag to move this section">{g}</div>}
             {items.map(([p, ic, l, kids]) => {
               const no = ++navNo; // every menu entry is numbered (owner, 9 Dec 2026): 1, 2, 3 ... and 3.1, 3.2 inside a dropdown
+              if (mainOnly && !inMain(p)) return null; // the numbers stay those of the full menu
               const allKs = kids ? kidsOf(p, kids) : [];
               const ks = allKs.filter((k) => !k.off), offKs = allKs.filter((k) => k.off);
               const hideMe = () => hideKey(p, true);
@@ -531,7 +536,7 @@ function Shell() {
                     {!collapsed && <button className="navcaret" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} ${l} options`} title={isOpen ? "Hide options" : "Show options"} onClick={() => setOpenNav({ ...openNav, [p]: !isOpen })}>{isOpen ? "−" : "+"}</button>}
                   </div>
                   {isOpen && <div className="navkids">
-                    {ks.map((k, ki) => (
+                    {ks.map((k, ki) => mainOnly && !inMain(p, k.k) ? null : (
                       <a key={k.k} href={k.to} data-nav={k.k} className={`navitem navkid ${k.on ? "active" : ""} ${dragNav?.kid === k.k ? "dragging" : ""}`} onClick={() => setMenuQ("")}
                         draggable onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; setDragNav({ parent: p, kid: k.k, id: k.k === p ? `self:${k.k}` : k.k }); }} onDragEnd={() => setDragNav(null)}
                         onDragOver={(e) => { if (!dragNav || dragNav.kid === k.k || dragNav.p === k.k) return; if (dragNav.parent === p || dragsPage) { e.preventDefault(); e.stopPropagation(); } }}
@@ -553,7 +558,7 @@ function Shell() {
                 </Fragment>
               );
             })}
-            {!collapsed && gone.length > 0 && <>
+            {!collapsed && !mainOnly && gone.length > 0 && <>
               <button className="nav-restore" onClick={() => setOpenNav({ ...openNav, [`g:${g}:off`]: !openNav[`g:${g}:off`] })}>{openNav[`g:${g}:off`] ? "▾" : "＋"} {gone.length} hidden {gone.length === 1 ? "item" : "items"}</button>
               {openNav[`g:${g}:off`] && gone.map(([p, ic, l]) => (
                 <div key={p} className="navitem nav-off"><span className="ic"><NavIcon k={p} fallback={ic} /></span><span className="lbl">{l}</span>

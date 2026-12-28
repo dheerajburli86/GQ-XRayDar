@@ -19,6 +19,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useData } from "../data/store.jsx";
 import { useAsync } from "../lib/useAsync.js";
 import { href, navigate } from "../lib/router.js";
+import { InWords } from "../components/PlainIntro.jsx";
+import { InstrumentPicker } from "../components/pickers.jsx";
+import { stockReading } from "../../engine/plainReading.js";
 import { PageHead, Badge, Pct, Loading, Seg, Select, STAGE_BADGE, TREND_BADGE, Kpi, Tabs } from "../components/ui.jsx";
 import { CompanyNews } from "../components/CompanyNews.jsx";
 import { TvChart, ChartSync } from "../components/TvChart.jsx";
@@ -144,7 +147,7 @@ export default function Stock({ route }) {
   const paneList = charts ? paneOrd.apply(charts.panes) : [];
   const wwChild = data?.ww?.children.find((c) => c.key === id);
 
-  if (!sec) return <div className="empty">Unknown security</div>;
+  if (!sec) return <div className="card stack"><h2 style={{ margin: 0 }}>Which company?</h2><p className="muted" style={{ margin: 0 }}>{id ? "We do not have this one, or its link is old. " : ""}Type a name or symbol, for example Reliance or TCS.</p><InstrumentPicker value={null} secOnly width={320} placeholder="Search a company, ETF or index" onChange={(v) => { const x = v?.id || v; if (x) navigate(`stock/${String(x).replace(/^s:/, "")}`); }} /></div>;
   // sections below Overview, one at a time; a stock has them all, other instruments only the ones that apply
   const isStock = sec.assetClass === "Stock";
   // Three ways to read a security (Shankar Sir, Dec 2026): Fundamental, Technical, or both together (Techno-Fundamental:
@@ -196,6 +199,7 @@ export default function Stock({ route }) {
       {sec.dormant && <div className="note warn">No trade in the last 5 sessions (exchange data). Figures are as of the last trade; this stock is not counted in house indices, breadth or back-tests until it trades again.</div>}
       {loading ? <Loading /> : !sn ? <div className="note">No stored analysis for this security (too little history, or not in the latest run).</div> : (
         <>
+          <InWords asOf={d.info.asOf} reading={stockReading(d.rowById.get(id)?.flat, sec.country)} />
           {sec.assetClass === "ETF" && <EtfDetails sec={sec} />}
           {sec.assetClass === "ETF" && <FundPerformancePanel sec={sec} />}
           <ExchangePicker sec={sec} ex={exch} inst={data?.inst} />

@@ -6,6 +6,8 @@ import { useAsync } from "../lib/useAsync.js";
 import { PageHead, Select, Badge, QUAD_COLOR, Loading, Empty } from "../components/ui.jsx";
 import { momentumCross, rotationFilter } from "../../engine/rotationBoard.js";
 import { Check } from "../components/ui.jsx";
+import { InWords } from "../components/PlainIntro.jsx";
+import { rotationReading } from "../../engine/plainReading.js";
 import { DataTable } from "../components/DataTable.jsx";
 import { PALETTE } from "../components/TvChart.jsx";
 
@@ -26,6 +28,7 @@ export default function Rotation({ route }) {
         <Select label="Market" value={scope} options={(scopes || ["G"]).map((k) => ({ value: k, label: label(k) }))} onChange={setScope} />
         <Select label="Tail" value={String(tail)} options={["4", "8", "12", "26"].map((v) => ({ value: v, label: `${v} weeks` }))} onChange={(v) => setTail(+v)} />
       </PageHead>
+      <InWords reading={rotationReading(every)} />
       <div className="card row wrap" style={{ gap: 14 }}>
         <b className="small">Show</b>{["Leading", "Improving", "Weakening", "Lagging"].map((q) => { const k = every.find((s) => s.quadrant?.toLowerCase() === q.toLowerCase())?.quadrant || q; return <Check key={q} checked={quads.includes(k)} onChange={(on) => setQuads(on ? [...quads, k] : quads.filter((x) => x !== k))}>{q} ({every.filter((s) => s.quadrant === k).length})</Check>; })}
         <Select label="Momentum crossed 100" value={cross} allowEmpty="Any" options={[{ value: "up", label: "Upwards" }, { value: "down", label: "Downwards" }]} onChange={(v) => setCross(v || "")} />

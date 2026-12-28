@@ -23,6 +23,7 @@ const TITLE_FIX = { screen: "Matching Stocks", stocks: "Stocks", boxes: "Boxes",
 export function tableTitle(name) {
   const k = String(name || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
   if (TITLE_FIX[k]) return TITLE_FIX[k];
+  if (/^glocom_/.test(k)) return ""; // the page head already names it
   const t = String(name || "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
   return t ? titleCase(t.charAt(0).toUpperCase() + t.slice(1)).replace(/\bFo\b/g, "F&O").replace(/\bIv\b/g, "IV").replace(/\bOi\b/g, "OI").replace(/\bApi\b/g, "API").replace(/\bRs\b/g, "RS").replace(/\bPnl\b/g, "P&L") : "";
 }
