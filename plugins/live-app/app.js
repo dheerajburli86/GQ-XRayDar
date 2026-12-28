@@ -2,7 +2,7 @@
 const XRAYDAR = "https://gq-xraydar.vercel.app";
 const root = document.getElementById("app");
 const saved = { get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(`xl.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(`xl.${k}`) : localStorage.setItem(`xl.${k}`, JSON.stringify(v)); } catch { /* private window */ } } };
-const S = { tab: saved.get("tab", "pf"), pf: saved.get("pf"), wl: saved.get("wl"), mode: saved.get("mode", "day"), sort: saved.get("sort", "list"), theme: saved.get("theme"), session: saved.get("session"), data: null, error: null, q: "", found: null, last: new Map() };
+const S = { tab: saved.get("tab", "pf"), pf: saved.get("pf"), wl: saved.get("wl"), mk: saved.get("mk", "India"), mode: saved.get("mode", "day"), sort: saved.get("sort", "list"), theme: saved.get("theme"), session: saved.get("session"), data: null, error: null, q: "", found: null, last: new Map() };
 
 // ---- drawing: text is always set as text, never as HTML
 function h(tag, props, ...kids) {
@@ -82,7 +82,7 @@ let typing = null;
 const box = h("input", { type: "search", placeholder: "Search any stock, ETF or index", "aria-label": "Search any stock, ETF or index", autocomplete: "off", oninput: (e) => { S.q = e.target.value.trim(); clearTimeout(typing); if (S.q.length < 2) { S.found = null; return drawMain(); } typing = setTimeout(search, 350); } });
 async function search() { const q = S.q; try { const r = await call(`/api/mini/search?q=${encodeURIComponent(q)}`); if (q === S.q) S.found = r.items; } catch (e) { if (q === S.q) S.found = e.message; } drawMain(); }
 const marketPage = () => S.found ? h("section", { class: "list" }, typeof S.found === "string" ? h("p", { class: "pad down" }, S.found) : S.found.length ? S.found.map(quoteRow) : h("p", { class: "pad dim" }, "Nothing found for that name."))
-  : S.data.board.map((b) => [h("div", { class: "bar" }, h("b", null, b.name)), h("section", { class: "list" }, b.items.map(quoteRow))]);
+  : (() => { const all = S.data.board, b = all.find((x) => x.area === S.mk) || all[0]; return [chips(all.map((x) => ({ id: x.area, name: x.area })), b.area, "mk"), b.lists.map((l) => [h("div", { class: "bar" }, h("b", null, l.name)), h("section", { class: "list" }, l.items.map(quoteRow))])]; })();
 
 // ---- the frame
 let main = null, state = null;

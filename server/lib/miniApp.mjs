@@ -11,6 +11,7 @@ import { HttpError } from "./http.mjs";
 const UUID = /^[0-9a-f-]{36}$/i, dayIn = (ms, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
 const BOARD = [["India", ["NIFTY 50", "SENSEX", "NIFTY BANK", "NIFTY MIDCAP 100", "NIFTY SMLCAP 100", "INDIA VIX"]], ["United States", ["^GSPC", "^DJI", "I:NDX", "I:VIX"]], ["World", ["^FTSE", "^GDAXI", "^N225", "^HSI"]]];
 const EXTRA = [["GCUSD", "Gold (USD/oz)"], ["SIUSD", "Silver (USD/oz)"], ["CLUSD", "Crude Oil WTI"], ["BZUSD", "Brent Crude"], ["DX-Y.NYB", "US Dollar Index"], ["FX:USDINR", "USD/INR"]];
+const TOP = 40; // the largest companies of each area on the Markets page
 const lastLE = (a, d) => { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= d) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
 
 export function createMiniApp({ pool, data, live, userdata, now = () => Date.now() }) {
@@ -47,11 +48,19 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
     if (!board || now() - board.at > 3600_000) { const want = BOARD.flatMap((b) => b[1]), { rows } = await pool.query("select id::text id, symbol from instruments where is_active and universe in ('india_indices','us_indices','global_indices') and symbol = any($1)", [want]); board = { at: now(), v: new Map(rows.map((r) => [r.symbol, r.id])) }; }
     return board.v;
   }
+  let tops = null;
+  async function largest() { // one line a company: a second listing of the same company is left out
+    if (!tops || now() - tops.at > 3600_000) {
+      const { secs } = await data.get(), cap = (s) => s.capUsdNow || s.capUsd || 0, of = (f) => secs.filter((s) => UUID.test(s.id) && (s.assetClass || "Stock") === "Stock" && s.active !== false && !s.homeListingId && cap(s) > 0 && f(s.country)).sort((a, b) => cap(b) - cap(a)).slice(0, TOP).map((s) => s.id);
+      tops = { at: now(), v: { India: of((c) => c === "India"), US: of((c) => c === "United States"), International: of((c) => c && c !== "India" && c !== "United States") } };
+    }
+    return tops.v;
+  }
   return {
     async view(userId) {
-      const d = await mine(userId), pfs = (Array.isArray(d.portfolios) ? d.portfolios : []).filter((p) => p?.id), wls = Object.entries(d.watchlists && typeof d.watchlists === "object" ? d.watchlists : {}).filter(([, w]) => Array.isArray(w?.ids)), at = await boardIds();
+      const d = await mine(userId), pfs = (Array.isArray(d.portfolios) ? d.portfolios : []).filter((p) => p?.id), wls = Object.entries(d.watchlists && typeof d.watchlists === "object" ? d.watchlists : {}).filter(([, w]) => Array.isArray(w?.ids)), at = await boardIds(), top = await largest();
       const refs = new Set(pfs.flatMap((p) => (p.txs || []).map((t) => t.ref).filter(Boolean))), wl = wls.flatMap(([, w]) => w.ids.map(String));
-      const ids = [...new Set([...[...refs].filter((r) => r.startsWith("s:")).map((r) => r.slice(2)), ...wl, ...at.values()])].filter((x) => UUID.test(x)).slice(0, 4000);
+      const ids = [...new Set([...[...refs].filter((r) => r.startsWith("s:")).map((r) => r.slice(2)), ...wl, ...at.values(), ...Object.values(top).flat()])].filter((x) => UUID.test(x)).slice(0, 4000);
       const xs = [...new Set([...[...refs].filter((r) => r.startsWith("x:")).map((r) => r.slice(2)), ...EXTRA.map((e) => e[0])])];
       await load(ids, xs, []); // the names first: they say which currencies are needed
       await load([], [], [...new Set([...pfs.flatMap((p) => [p.base || "INR", ...(p.txs || []).map((t) => t.ccy)]), ...[...refs].map((r) => (r.startsWith("x:") ? extra.get(r.slice(2))?.v?.currency : secOf(r.slice(2))?.currency))].filter(Boolean).map((c) => majorCurrency(c).major))]);
@@ -63,7 +72,9 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
           rows: withCash(h.rows.filter((r) => r.open), t.cash).sort((a, b) => (a.isCash ? 1 : 0) - (b.isCash ? 1 : 0) || (b.mvBase ?? 0) - (a.mvBase ?? 0)).map((r) => { if (r.isCash) return { cash: true, symbol: "Cash", name: "Cash balance", mv: r.mvBase, weight: r.weight }; const s = secOf(r.ref.slice(2)), e = extra.get(r.ref.slice(2))?.v; return { id: r.ref.slice(2), symbol: s?.symbol || e?.symbol || r.ref.slice(2), name: s?.name || e?.label || "", exchange: s?.exchange || s?.country || "", qty: r.qty, avg: r.avgCost, price: r.price, ccy: r.currency, mv: r.mvBase, weight: r.weight, day: r.dayBase, dayPct: r.dayPct, open: r.unrealBase, openPct: r.unrealPct, live: r.live, date: r.priceDate }; }) };
       });
       return { at: now(), markets: L.markets, portfolios, watchlists: wls.map(([id, w]) => ({ id, name: w.name || "Watchlist", items: [...new Set(w.ids.map(String))].filter((x) => UUID.test(x) && secOf(x)).map((x) => line(x, L)) })),
-        board: [...BOARD.map(([name, list]) => ({ name, items: list.filter((s) => at.has(s)).map((s) => line(at.get(s), L)) })), { name: "Commodities And Currency", items: EXTRA.filter(([s]) => extra.has(s)).map(([s, label]) => { const q = quoteOf(`x:${s}`, L), p = q?.prevClose; return { id: `x:${s}`, symbol: label, name: "", exchange: "", ccy: q.currency || "", price: q.price, chg: p ? q.price - p : null, pct: p ? q.price / p - 1 : null, live: false, date: q.date }; }) }].filter((b) => b.items.length) };
+        board: [["India", 0], ["US", 1], ["International", 2]].map(([area, i]) => ({ area, lists: [{ name: "Indices", items: BOARD[i][1].filter((s) => at.has(s)).map((s) => line(at.get(s), L)) }, { name: "Largest Companies", items: top[area].filter((x) => secOf(x)).map((x) => line(x, L)) }] }))
+          .concat({ area: "Commodities", lists: [{ name: "Commodities And Currency", items: EXTRA.filter(([s]) => extra.has(s)).map(([s, label]) => { const q = quoteOf(`x:${s}`, L), p = q?.prevClose; return { id: `x:${s}`, symbol: label, name: "", exchange: "", ccy: q?.currency || "", price: q?.price ?? null, chg: p ? q.price - p : null, pct: p ? q.price / p - 1 : null, live: false, date: q?.date || null }; }) }] })
+          .map((b) => ({ ...b, lists: b.lists.filter((l) => l.items.length) })).filter((b) => b.lists.length) };
     },
     async search(text) {
       const q = String(text || "").trim().toLowerCase(); if (q.length < 2 || q.length > 60) throw new HttpError(400, "Type at least 2 letters.");

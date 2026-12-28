@@ -16,7 +16,8 @@ iPhone (Safari): open the address, Share button, Add to Home Screen.
 WHAT IT SHOWS
 Portfolio   value, today's change, open profit, cash with its share, and every holding
 Watchlist   every ticker of each watchlist, with price and change
-Markets     indices, gold, silver, crude, dollar; search any stock
+Markets     India, US and International: indices and the 40 largest companies of each;
+            gold, silver, crude and the dollar; search any other stock
 A green dot means a live price (India and US in market hours). Others show the last close with its date.
 
 TO KNOW
