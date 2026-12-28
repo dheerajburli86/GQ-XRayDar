@@ -87,13 +87,16 @@ const marketPage = () => S.found ? h("section", { class: "list" }, typeof S.foun
 // ---- the frame
 let main = null, state = null;
 const TABS = [["pf", "Portfolio"], ["wl", "Watchlist"], ["mk", "Markets"]];
-const applyTheme = () => { if (S.theme) document.documentElement.dataset.theme = S.theme; else delete document.documentElement.dataset.theme; };
+const isLight = () => (S.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")) === "light";
+const modeBtn = h("button", { class: "ghost", onclick: () => set("theme", isLight() ? "dark" : "light") });
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => applyTheme());
+const applyTheme = () => { modeBtn.textContent = isLight() ? "Dark mode" : "Light mode"; if (S.theme) document.documentElement.dataset.theme = S.theme; else delete document.documentElement.dataset.theme; };
 function draw() {
   applyTheme();
   if (!S.session) { main = null; return root.replaceChildren(loginPage()); }
   if (!main) {
     main = h("main"); state = h("small");
-    root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRDinvesting"), state), h("span", null, h("button", { class: "ghost", onclick: () => set("theme", (S.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")) === "light" ? "dark" : "light") }, "Theme"), h("button", { class: "ghost", onclick: () => { if (confirm("Sign out of XRDinvesting on this device?")) signOut(); } }, "Sign out"))), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { set("tab", k); scrollTo(0, 0); } }, l))));
+    root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRDinvesting"), state), h("span", null, modeBtn, h("button", { class: "ghost", onclick: () => { if (confirm("Sign out of XRDinvesting on this device?")) signOut(); } }, "Sign out"))), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { set("tab", k); scrollTo(0, 0); } }, l))));
   }
   const d = S.data, open = Object.entries(d?.markets || {}).filter(([, m]) => m?.live).map(([k]) => (k === "IN" ? "India" : "US"));
   state.className = S.error ? "down" : ""; state.textContent = S.error || (!d ? "Loading…" : `${open.length ? `${open.join(" and ")} live` : "Markets closed, closing prices"} · ${new Date(d.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`);
