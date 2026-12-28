@@ -8,7 +8,7 @@ from starlette.responses import StreamingResponse
 
 # Reachable without a login, each for a reason. Everything else under /api needs one.
 PUBLIC = [(m, re.compile(p)) for m, p in (
-    ("POST", r"/api/auth/(signup|phone-login)"),     # how one gets a login; limited per address
+    ("POST", r"/api/auth/(signup|phone-login|app-login|app-refresh)"), # how one gets a login; limited per address
     ("GET", r"/api/avatar/[0-9a-f-]{36}"),           # <img> tags cannot send a login; ids cannot be guessed
     ("GET", r"/api/agent/status"),
     ("GET", r"/api/push/key"),                       # a public key by design
