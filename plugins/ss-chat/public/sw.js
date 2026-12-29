@@ -1,5 +1,5 @@
-// SS Chat: installable, opens without a network, and shows notifications. Messages are never stored here. Bump VERSION to drop the caches.
-const VERSION = "ss-2";
+// SS Chat: installable, opens without a network, and shows notifications. Messages are never stored here. VERSION is written by the build (vite.config.js).
+const VERSION = "ss-dev";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(VERSION).then((c) => c.addAll(["/", "/boot.js", "/manifest.webmanifest", "/icons/icon-192.png"]))); });
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
