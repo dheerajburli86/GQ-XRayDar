@@ -135,6 +135,7 @@ export function SignIn() {
   const [password2, setPassword2] = useState("");
   const [saved, setSaved] = useState(() => savedAccounts());
   const [name, setName] = useState("");
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [note, setNote] = useState(null);
@@ -161,13 +162,25 @@ export function SignIn() {
 
   const signIn = async (e, p) => {
     const { error } = await auth.signInWithPassword({ email: e.trim(), password: p });
-    if (error) throw new Error(/invalid login/i.test(error.message) ? "Wrong email or password." : error.message);
+    if (error) throw new Error(/invalid login/i.test(error.message) ? (SS_CHAT ? "Wrong username, email or password." : "Wrong email or password.") : error.message);
   };
   const submit = async (ev) => {
     ev?.preventDefault();
     if (busy) return;
     setErr(null); setNote(null);
     const e = email.trim();
+    if (SS_CHAT) { // a username, an address (real or made up) and a password: nothing else
+      setBusy(true);
+      try {
+        if (!e || !password) throw new Error("Fill in every box.");
+        if (mode === "up") {
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error("Write the email like name@example.com. It can be made up.");
+          await api("POST", "/api/auth/signup", { username: name.trim(), email: e, password });
+        }
+        await signIn(e, password);
+      } catch (x) { setErr(x.message); } finally { setBusy(false); }
+      return;
+    }
     const byPhone = via === "phone" && mode !== "forgot";
     if (byPhone) { if (phone.replace(/\D/g, "").length < 8) { setErr("Enter your phone number with its country code, e.g. +91 98765 43210."); return; } }
     else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { setErr("Enter a valid email address."); return; }
@@ -222,17 +235,18 @@ export function SignIn() {
             </div>))}
           <span className="small muted">Or sign in with another account:</span>
         </div>)}
-      {mode === "up" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Your name (shown to other people)</span><input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>}
-      {mode !== "forgot" && (
+      {mode === "up" && <label className="stack" style={{ gap: 4 }}><span className="small muted">{SS_CHAT ? "Username (shown to other people)" : "Your name (shown to other people)"}</span><input name="username" autoComplete={SS_CHAT ? "off" : "name"} autoCapitalize="none" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>}
+      {mode !== "forgot" && !SS_CHAT && (
         <div className="seg" role="tablist">
           <button type="button" className={via === "email" ? "on" : ""} onClick={() => { setVia("email"); setErr(null); }}>Email</button>
           <button type="button" className={via === "phone" ? "on" : ""} onClick={() => { setVia("phone"); setErr(null); }}>Phone number</button>
         </div>)}
       {via === "phone" && mode !== "forgot"
         ? <label className="stack" style={{ gap: 4 }}><span className="small muted">Phone number (with country code)</span><input type="tel" name="phone" autoComplete="username tel" inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
-        : <label className="stack" style={{ gap: 4 }}><span className="small muted">Email</span><input type="email" name="email" autoComplete="username email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
-      {mode !== "forgot" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password{mode === "up" ? " (at least 8 characters)" : ""}</span><input type="password" name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
-      {mode === "up" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password again</span><input type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} /></label>}
+        : <label className="stack" style={{ gap: 4 }}><span className="small muted">{!SS_CHAT ? "Email" : mode === "up" ? "Email (real or made up, e.g. gb@bot.com)" : "Username or email"}</span><input type={SS_CHAT ? "text" : "email"} autoCapitalize="none" autoCorrect="off" spellCheck={false} name="email" autoComplete="username email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
+      {mode !== "forgot" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password{mode === "up" ? " (at least 8 characters)" : ""}</span><input type={show ? "text" : "password"} name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
+      {SS_CHAT && <label className="row small" style={{ gap: 6 }}><input type="checkbox" style={{ width: 18, minWidth: 18, height: 18, margin: 0 }} checked={show} onChange={(e) => setShow(e.target.checked)} />Show password</label>}
+      {mode === "up" && !SS_CHAT && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password again</span><input type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} /></label>}
       <button className="btn primary" type="submit" disabled={busy || (mode === "forgot" && wait > 0)}>{busy ? "Please wait…" : mode === "in" ? "Sign in" : mode === "up" ? "Create account" : wait > 0 ? `Send again in ${wait}s` : sentTo ? "Send again" : "Send reset link"}</button>
       {err && <div className="note warn" role="alert">{err}</div>}
       {note && <div className="note">{note}</div>}
@@ -240,10 +254,10 @@ export function SignIn() {
         <label className="stack" style={{ gap: 4 }}><span className="small muted">Code from the email (if it has one)</span>
           <div className="row"><input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} style={{ flex: 1 }} /><button type="button" className="btn sm" onClick={useCode} disabled={busy}>Use code</button></div></label>
       )}
-      {mode === "up" && (SS_CHAT ? <div className="small muted">Messages and files are kept on the SS Chat server, so there is a record of every chat.</div> : <LegalLinks />)}
-      <div className="row between small">
+      {mode === "up" && (SS_CHAT ? <div className="small muted">Keep the password safe: it cannot be sent to you again.</div> : <LegalLinks />)}
+      {!SS_CHAT && <div className="row between small">
         {mode === "forgot" ? <a href="#" onClick={(e) => { e.preventDefault(); go("in"); }}>Back to sign in</a> : <a href="#" onClick={(e) => { e.preventDefault(); go("forgot"); }}>Forgot password?</a>}
-      </div>
+      </div>}
     </form></div>
   );
 }

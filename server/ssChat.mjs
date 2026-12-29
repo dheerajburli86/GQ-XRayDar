@@ -4,8 +4,8 @@ import http from "node:http";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import pg from "pg";
+import { cleanUsername } from "./lib/profile.mjs";
 import * as webpush from "web-push"; // its functions sit on the module itself
-import nodemailer from "nodemailer";
 import { createRouter, HttpError, readJson, send, withTimeout, RateLimiter } from "./lib/http.mjs";
 import { createAuth } from "./lib/auth.mjs";
 import { createAudit } from "./lib/audit.mjs";
@@ -33,15 +33,14 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   const keep = async (name, make) => { const { rows } = await pool.query(`select value from ss_key where name = $1`, [name]); if (rows[0]) return rows[0].value; await pool.query(`insert into ss_key (name, value) values ($1, $2) on conflict do nothing`, [name, make()]); return (await pool.query(`select value from ss_key where name = $1`, [name])).rows[0].value; };
   const secret = await keep("session", () => crypto.randomBytes(48).toString("base64url")), vapid = JSON.parse(await keep("vapid", () => JSON.stringify(webpush.generateVAPIDKeys())));
   const appUrl = String(env.APP_URL || "").replace(/\/$/, "");
-  const gmail = env.GMAIL_USER && env.GMAIL_APP_PASSWORD ? nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: env.GMAIL_USER.trim(), pass: env.GMAIL_APP_PASSWORD.replace(/\s+/g, "") }, connectionTimeout: 15000, socketTimeout: 20000 }) : null;
-  const mail = givenMail || (gmail ? (to, subject, text) => gmail.sendMail({ from: { name: "SS Chat", address: env.GMAIL_USER.trim() }, to, subject, text }) : null);
+  const mail = givenMail; // no reset emails: addresses may be made up, so one could belong to a stranger
   // the window is 15 minutes; an address shared by an office may try more often than one account
-  const tries = new RateLimiter(10, 900_000), wide = new RateLimiter(60, 900_000), limiter = { check: (k, n) => (n ? wide : tries).check(k) };
+  const tries = new RateLimiter(10, 900_000), wide = new RateLimiter(60, 900_000), limiter = { check: (k, n) => (n ? wide : tries).check(k), clear: (k) => tries.clear(k) };
   const own = createOwnAuth({ pool, secret, limiter, mail, appUrl });
   const cfg = { openSignup: (env.OPEN_SIGNUP || "1") !== "0", allowedEmails: [], allowedDomains: [], adminEmails: String(env.ADMIN_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean), authMode: "own", authUrl: "http://own", authAnonKey: "own" };
-  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin }), extBots = createExtBots({ pool, community, log }), access = createBotAccess({ pool, extBots }), userdata = createUserData(pool);
+  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true }), extBots = createExtBots({ pool, community, log }), access = createBotAccess({ pool, extBots }), userdata = createUserData(pool);
   const phoneLogin = createPhoneLogin({ pool, cfg, limiter: { check: (k) => limiter.check(k, k.startsWith("phone-ip:") ? 60 : 0) }, fetchImpl: own.fetchImpl });
-  const signups = new RateLimiter(10, 3_600_000), people = new RateLimiter(60), bots = new RateLimiter(240), all = new RateLimiter(900), upl = new RateLimiter(30);
+  const signups = new RateLimiter(30, 3_600_000), people = new RateLimiter(60), bots = new RateLimiter(240), all = new RateLimiter(900), upl = new RateLimiter(30);
   const me = (req) => auth.web(req), q = (url, k, d) => url.searchParams.get(k) ?? d;
 
   // ---- a notification on the phone for every new message (never to the person who wrote it)
@@ -60,7 +59,15 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   // ---- accounts
   r.post("/api/auth/signup", async (req) => {
     if (!cfg.openSignup) throw new HttpError(403, "New accounts are closed. Ask the person who invited you."); signups.check(ipOf(req)); const b = await readJson(req, 10_000);
-    if (cfg.adminEmails.includes(String(b.email || "").trim().toLowerCase())) throw new HttpError(403, "This address is reserved."); return community.signup({ email: b.email, password: b.password, name: b.name, phone: b.phone });
+    if (cfg.adminEmails.includes(String(b.email || "").trim().toLowerCase())) throw new HttpError(403, "This address is reserved."); 
+    // username, email (real or made up: it only identifies the person) and password
+    let username; try { username = cleanUsername(b.username, { short: true }); } catch (e) { throw new HttpError(400, e.message); }
+    if (!username) throw new HttpError(400, "Choose a username."); const taken = new HttpError(409, "That username is taken. Try another.");
+    if ((await pool.query("select 1 from tas_user where lower(username) = $1", [username])).rowCount) throw taken;
+    const u = await community.signup({ email: b.email, password: b.password, name: String(b.username).trim().replace(/^@/, "") });
+    try { await pool.query("update tas_user set username = $2 where id = $1", [u.id, username]); } // two people at the same moment: the second one tries again
+    catch (e) { await pool.query("delete from tas_user where id = $1", [u.id]); await pool.query("delete from ss_login where id = $1", [u.id]); throw e.code === "23505" ? taken : e; }
+    return { ...u, username };
   });
   r.post("/api/auth/phone-login", async (req) => { const b = await readJson(req, 4_000); return phoneLogin({ phone: b.phone, password: b.password, ip: ipOf(req) }); });
   r.get("/api/me", async (req) => ({ ...(await auth.fresh(req)), shareBot: null, pushKey: vapid.publicKey, agentConnected: false, resetMail: !!mail }));

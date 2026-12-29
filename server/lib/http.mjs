@@ -75,6 +75,7 @@ export class RateLimiter {
     if (recent.length >= this.perMin) { this.hits.set(key, recent); throw new HttpError(429, this.windowMs > 60000 ? "too many attempts from this address; try again later" : "too many requests; slow down"); }
     recent.push(now); this.hits.set(key, recent);
   }
+  clear(key) { this.hits.delete(key); }
   sweep(now = Date.now()) {
     this.sweptAt = now;
     for (const [k, w] of this.hits) if (!w.length || now - w[w.length - 1] >= this.windowMs) this.hits.delete(k);

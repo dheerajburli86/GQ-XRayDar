@@ -13,11 +13,13 @@ test("SS Chat: accounts, chats, record and bots", { skip: !DB && "set SS_TEST_DA
   await pool.query("delete from tas_room; delete from tas_user; delete from ss_login"); await new Promise((r) => server.listen(0, r)); const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, path, body, key, h = {}) => { const r = await fetch(base + path, { method, headers: { ...(body && !Buffer.isBuffer(body) ? { "content-type": "application/json" } : {}), ...(key ? { authorization: key.startsWith("gqb_") ? `Bot ${key}` : `Bearer ${key}` } : {}), ...h }, body: body ? (Buffer.isBuffer(body) ? body : JSON.stringify(body)) : undefined }), t = await r.text(); let j = null; try { j = JSON.parse(t); } catch { /* text */ } return { s: r.status, j, t }; };
   try {
-    const join = async (email, name, phone) => { assert.equal((await call("POST", "/api/auth/signup", { email, password: "password-1", name, phone })).s, 200); const r = await call("POST", "/auth/v1/token?grant_type=password", { email, password: "password-1" }); assert.equal(r.s, 200); assert.equal(r.j.user.email, email); return r.j; };
-    const A = await join("ann@x.test", "Ann", "+91 98765 43210"), B = await join("bob@x.test", "Bob"), C = await join("cat@x.test", "Cat"), a = A.access_token, b = B.access_token, c = C.access_token;
-    assert.equal((await call("POST", "/api/auth/signup", { email: "ann@x.test", password: "password-1", name: "Ann" })).s, 409);
+    const join = async (email, username) => { assert.equal((await call("POST", "/api/auth/signup", { email, password: "password-1", username })).s, 200); const r = await call("POST", "/auth/v1/token?grant_type=password", { email, password: "password-1" }); assert.equal(r.s, 200); assert.equal(r.j.user.email, email); return r.j; };
+    const A = await join("ann@x.test", "Ann"), B = await join("bob@x.test", "Bob"), C = await join("cat@x.test", "Cat"), a = A.access_token, b = B.access_token, c = C.access_token;
+    assert.equal((await call("POST", "/api/auth/signup", { email: "ann@x.test", password: "password-1", username: "ann2" })).s, 409);
+    assert.equal((await call("POST", "/api/auth/signup", { email: "other@x.test", password: "password-1", username: "ANN" })).s, 409); assert.equal((await call("POST", "/api/auth/signup", { email: "other@x.test", password: "password-1", username: "a b" })).s, 400); assert.equal((await call("POST", "/api/auth/signup", { email: "gb@made.up", password: "password-1", username: "GB" })).s, 200);
+    for (let i = 0; i < 12; i++) assert.equal((await call("POST", "/auth/v1/token?grant_type=password", { email: "gb", password: "password-1" })).s, 200);
     assert.equal((await call("POST", "/auth/v1/token?grant_type=password", { email: "ann@x.test", password: "nope-nope" })).j.error_code, "invalid_credentials"); assert.equal((await call("GET", "/api/rooms")).s, 401);
-    assert.equal((await call("POST", "/api/auth/phone-login", { phone: "+91 98765 43210", password: "password-1" })).s, 200); assert.equal((await call("GET", "/api/rooms", null, `${a.slice(0, -3)}abc`)).s, 401);
+    assert.equal((await call("GET", "/api/rooms", null, `${a.slice(0, -3)}abc`)).s, 401);
     assert.equal((await call("POST", "/auth/v1/token?grant_type=refresh_token", { refresh_token: A.refresh_token })).s, 200);
     // chats: only members read them
     const bobId = (await call("GET", "/api/people?q=bob", null, a)).j[0].id, g = (await call("POST", "/api/rooms", { kind: "group", name: "Custody", members: [bobId] }, a)).j;

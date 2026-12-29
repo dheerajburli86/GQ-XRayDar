@@ -1,9 +1,12 @@
 // Profile fields for GQ Chat: validation only (pure, unit-tested). The SQL lives in community.mjs.
 export const USERNAME_RE = /^[a-z][a-z0-9_]{3,31}$/;
+/** SS Chat: short names such as "gb" are fine too. No spaces and no @, so a username can never be read as an email. */
+export const SHORT_USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,31}$/;
 /** "@Dheeraj_86" -> "dheeraj_86"; null when blank; throws a plain message when invalid. */
-export function cleanUsername(v) {
+export function cleanUsername(v, { short = false } = {}) {
   const s = String(v ?? "").trim().replace(/^@/, "").toLowerCase();
   if (!s) return null;
+  if (short) { if (!SHORT_USERNAME_RE.test(s)) throw new Error("A username is 2 to 32 letters or digits, without spaces ( . _ - are fine)."); return s; }
   if (!USERNAME_RE.test(s)) throw new Error("A username is 4 to 32 letters, digits or _, starting with a letter.");
   return s;
 }

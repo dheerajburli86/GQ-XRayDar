@@ -44,9 +44,10 @@ export function createOwnAuth({ pool, secret, limiter, mail = null, appUrl = "",
       const grant = query.get("grant_type");
       if (grant === "password") {
         const email = String(body.email || "").trim().toLowerCase().slice(0, 200); limiter.check(`pw:${email}`); if (ip) limiter.check(`pw-ip:${ip}`, 60);
-        const u = await one(`select * from ss_login where email = $1`, [email]); dummy ||= await hashPassword("no such account");
+        // an address (real or made up) or a username, which never holds an @
+        const u = await one(email.includes("@") ? `select * from ss_login where email = $1` : `select l.* from ss_login l join tas_user t on t.id = l.id where lower(t.username) = $1`, [email]); dummy ||= await hashPassword("no such account");
         if (!(await checkPassword(String(body.password || "").slice(0, 200), u?.pass || dummy)) || !u) return bad(400, "invalid_credentials", "Invalid login credentials");
-        return open(u);
+        limiter.clear?.(`pw:${email}`); return open(u); // only wrong passwords count: a bot may sign in often
       }
       if (grant === "refresh_token") {
         const h = sha(body.refresh_token), u = await one(`with s as (update ss_session set expires_at = now() + $2::int * interval '1 day' where token_hash = $1 and expires_at > now() returning user_id) select l.* from ss_login l join s on s.user_id = l.id`, [h, SESSION_DAYS]);

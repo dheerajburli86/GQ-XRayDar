@@ -73,7 +73,7 @@ export function normaliseAccess(a, { isAdmin = false } = {}) {
   return { enabled, sources: enabled ? sources : [] };
 }
 
-export function createCommunity({ pool, audit = { event() {} }, authAdmin = null }) {
+export function createCommunity({ pool, audit = { event() {} }, authAdmin = null, shortUsernames = false }) {
   const q = (sql, args) => pool.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0] || null;
   // what other people see of someone: name, @username and whether there is a photo (never the email or phone)
@@ -155,7 +155,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const put = (col, v) => { args.push(v); sets.push(`${col} = $${args.length}`); };
     try {
       if (b.displayName !== undefined) { const n = clean(b.displayName, 40); if (n.length < 2) throw new Error("Use at least 2 characters for your name."); put("display_name", n); }
-      if (b.username !== undefined) put("username", cleanUsername(b.username));
+      if (b.username !== undefined) put("username", cleanUsername(b.username, { short: shortUsernames }));
       if (b.phone !== undefined) put("phone", cleanPhone(b.phone));
       if (b.avatar !== undefined) { put("avatar", cleanAvatar(b.avatar)); sets.push(b.avatar ? "avatar_at = now()" : "avatar_at = null"); }
     } catch (e) { throw new HttpError(400, e.message); }
