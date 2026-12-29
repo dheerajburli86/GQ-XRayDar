@@ -15,12 +15,14 @@ test("the small app shows a person's portfolios with cash, watchlists and prices
   const pool = { query: async (sql, p) => ({ rows: /cross join lateral/.test(sql) ? p[0].map((id) => ({ id, d: bars.map((x) => x.date), c: [100, 110] })) : /from tas_fx/.test(sql) ? p[0].map((currency) => ({ currency, d: ["2026-01-01"], rate: [0.01] })) : [] }) };
   const secs = [{ id: A, symbol: "AAA", name: "Alpha", country: "India", currency: "INR", universe: "india_stocks", capUsd: 2 }, { id: B, symbol: "BBB", name: "Beta", country: "United States", currency: "USD", universe: "us_stocks", capUsd: 1 }];
   const docs = { portfolios: [{ id: "p", name: "Mine", base: "INR", cashAccount: true, txs: [{ id: 1, date: "2026-02-01", type: "cash_in", amount: 30000 }, { id: 2, date: "2026-02-02", type: "buy", ref: `s:${A}`, qty: 100, price: 100 }, { id: 3, date: "2026-02-02", type: "buy", ref: `s:${B}`, qty: 1, price: 100 }] }], watchlists: { w: { name: "Tech", ids: [B, "h:x"] } } };
-  const app = createMiniApp({ pool, data: { get: async () => ({ secs, secById: new Map(secs.map((s) => [s.id, s])) }) }, live: { getQuotes: () => ({ markets: { IN: { live: true } }, quotes: { [A]: { price: 121, asOf: Date.parse("2026-12-28T06:00:00Z") } } }) }, userdata: { allDocs: async () => docs }, now: () => Date.parse("2026-12-28T06:00:10Z") });
+  const app = createMiniApp({ pool, data: { api: { barsMany: async (ids) => new Map(ids.map((id) => [id, { time: ["2026-02-02", ...bars.map((x) => x.date)], close: [100, 100, 110] }])) }, get: async () => ({ secs, secById: new Map(secs.map((s) => [s.id, s])) }) }, live: { getQuotes: () => ({ markets: { IN: { live: true } }, quotes: { [A]: { price: 121, asOf: Date.parse("2026-12-28T06:00:00Z") } } }) }, userdata: { allDocs: async () => docs }, now: () => Date.parse("2026-12-28T06:00:10Z") });
   const v = await app.view("u"), p = v.portfolios[0];
   assert.equal(p.cash, 10000); assert.equal(Math.round(p.value), 12100 + 11000 + 10000); assert.equal(p.rows.at(-1).symbol, "Cash"); assert.ok(Math.abs(p.rows.reduce((a, r) => a + r.weight, 0) - 1) < 1e-9);
-  assert.equal(p.rows[0].live, true); assert.equal(Math.round(p.day), 1100 + 1000); assert.equal(v.watchlists[0].items.length, 1); assert.equal(v.watchlists[0].items[0].pct.toFixed(2), "0.10");
+  assert.equal(p.rows[0].live, true);
+  // 30,000 paid in; at the end 33,100: total profit 3,100 and a time-weighted return of 10.33%, the live price included
+  assert.equal(Math.round(p.total), 3100); assert.ok(Math.abs(p.twr - 3100 / 30000) < 1e-9, String(p.twr)); assert.equal(p.since, "2026-02-01"); assert.equal(Math.round(p.day), 1100 + 1000); assert.equal(v.watchlists[0].items.length, 1); assert.equal(v.watchlists[0].items[0].pct.toFixed(2), "0.10");
   docs.portfolios[0].txs.shift(); docs.portfolios[0].id = "q"; const n = (await app.view("u2")).portfolios[0]; // no deposit entered: the shares by themselves, never "minus" cash
-  assert.equal(n.cash, null); assert.equal(n.noDeposit, true); assert.equal(Math.round(n.value), 12100 + 11000); assert.ok(n.rows.every((r) => r.weight <= 1 && !r.cash));
+  assert.equal(n.cash, null); assert.ok(Math.abs(n.twr - 3100 / 20000) < 1e-9, String(n.twr)); assert.equal(n.noDeposit, true); assert.equal(Math.round(n.value), 12100 + 11000); assert.ok(n.rows.every((r) => r.weight <= 1 && !r.cash));
   assert.equal((await app.search("al")).items[0].symbol, "AAA"); await assert.rejects(app.search("a"), /2 letters/);
 });
 test("app sign-in: a wrong password is said plainly and nothing of the answer leaks", async () => {
