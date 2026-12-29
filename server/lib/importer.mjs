@@ -14,6 +14,7 @@
 import { readPdf } from "./pdf.mjs";
 import { istDate } from "../../engine/deriv/kiteLive.js";
 import { parseTradesCsv, cleanTxs, parseDate } from "../../engine/portfolio.js";
+import { parseOff } from "../../engine/offRef.js";
 import { normaliseList, addToList, setMeta } from "../../engine/watchlist.js";
 import { tradeResolver, splitNew } from "./tradeResolve.mjs";
 export { splitNew };
@@ -158,9 +159,9 @@ async function addFile(out, { name, type, buf }, fileDate) {
 // ---------------------------------------------------------------- portfolios
 
 /** Parse every source into transactions; the AI reads a source the CSV parser cannot. */
-export async function readTrades(sources, { resolve, ai, dayFirst = true, date = null }) {
+export async function readTrades(sources, { resolve, ai, dayFirst = true, date = null, labelOf = () => null }) {
   const txs = [], missing = new Set(), errors = [], used = [];
-  let skipped = 0, skippedOther = 0;
+  let skipped = 0, skippedOther = 0, conversions = 0; const unlisted = new Set(), openShorts = new Set();
   for (const s of sources) {
     const opts = { dayFirst, defaultDate: date || s.date || today() };
     let r = s.text != null && !s.prose ? parseTradesCsv(s.text, resolve, opts) : null;
@@ -172,11 +173,11 @@ export async function readTrades(sources, { resolve, ai, dayFirst = true, date =
       r = parseTradesCsv(csv, resolve, { ...opts, dayFirst: false });
       via = "ai";
     }
-    txs.push(...r.txs.map((t) => ({ ...t, _s: used.length }))); r.missing.forEach((m) => missing.add(m)); skipped += r.skipped; skippedOther += r.skippedOther || 0;
+    txs.push(...r.txs.map((t) => ({ ...t, _s: used.length }))); r.missing.forEach((m) => missing.add(m)); skipped += r.skipped; skippedOther += r.skippedOther || 0; conversions += r.conversions || 0; (r.unlisted || []).forEach((u) => unlisted.add(u)); (r.openShorts || []).forEach((u) => openShorts.add(parseOff(u)?.symbol || labelOf(u) || u));
     for (const e of r.errors || []) errors.push(`${s.label}: ${e}`);
     used.push({ source: s.label, via, trades: r.txs.length });
   }
-  return { txs, missing: [...missing], skipped, skippedOther, errors: errors.slice(0, 12), sources: used };
+  return { txs, missing: [...missing], skipped, skippedOther, conversions, unlisted: [...unlisted], openShorts: [...openShorts], errors: errors.slice(0, 12), sources: used };
 }
 
 /** Preview or apply a trade import into one of the person's portfolios. */
@@ -184,7 +185,7 @@ export async function importPortfolio({ userId, body, userdata, secs, ai, labelO
   const sources = await sourcesOf(body || {});
   if (!sources.length) throw Object.assign(new Error("send text, rows or a file (CSV, Excel, PDF, screenshot or .eml)"), { status: 400 });
   const resolve = tradeResolver(secs, { closeOf: priceOf });
-  const read = await readTrades(sources, { resolve, ai, dayFirst: body.dayFirst !== false, date: body.date && parseDate(body.date) });
+  const read = await readTrades(sources, { resolve, ai, dayFirst: body.dayFirst !== false, date: body.date && parseDate(body.date), labelOf });
   const { txs: clean, errors: bad } = cleanTxs(read.txs);
   bad.forEach((b) => read.errors.push(`trade ${b.index + 1}: ${b.why}`));
   const name = String(body.portfolio || "").trim();
@@ -194,9 +195,9 @@ export async function importPortfolio({ userId, body, userdata, secs, ai, labelO
   if (!target && !name) throw Object.assign(new Error(`say which portfolio: ${(pfs0 || []).map((p) => p.name).join(", ") || "you have none yet (give a name to create one)"}`), { status: 400 });
   const existing = target?.txs || [];
   const { fresh, dupes } = splitNew(clean, existing);
-  const show = (t) => ({ date: t.date, type: t.type, ref: t.ref, symbol: labelOf(t.ref), qty: t.qty, price: t.price, fees: t.fees, amount: t.amount });
+  const show = (t) => ({ date: t.date, type: t.type, ref: t.ref, symbol: parseOff(t.ref)?.symbol || labelOf(t.ref), qty: t.qty, price: t.price, fees: t.fees, amount: t.amount });
   const summary = {
-    portfolio: target ? target.name : name, willCreate: !target, trades: fresh.map(show), duplicates: dupes.map(show), notFound: read.missing, skippedRows: read.skipped, skippedOptionsOrFx: read.skippedOther,
+    portfolio: target ? target.name : name, willCreate: !target, trades: fresh.map(show), duplicates: dupes.map(show), notFound: read.missing, skippedRows: read.skipped, skippedOptionsOrFx: read.skippedOther + read.conversions, currencyConversionsLeftOut: read.conversions, noMarketPrice: read.unlisted, soldShortStillOpenNotBooked: read.openShorts,
     errors: read.errors, sources: read.sources, applied: false,
   };
   if (body.apply !== true) return { ...summary, note: "Preview only: nothing was saved. Send the same request with apply: true to add these trades." };

@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { runLedger, holdings, valueHistory, gridReturns } from "../../engine/portfolio.js";
 import { riskSuite, liquidityProfile } from "../../engine/pms.js";
 import { majorCurrency } from "../../engine/fx.js";
+import { isOff, offSeries } from "../../engine/offRef.js";
 const le = (a, d) => { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= d) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
 export function createPmsBook({ pool, data }) {
   const kept = new Map();
@@ -17,7 +18,8 @@ export function createPmsBook({ pool, data }) {
   async function build(pf, st) {
     const base = pf.base || "INR", refs = [...new Set((pf.txs || []).map((t) => t.ref).filter(Boolean))], map = new Map();
     if (!refs.length || refs.length > 400) return null;
-    for (const r of refs) { const s = await series(r, st); if (s) map.set(r, s); }
+    for (const [r, s] of offSeries(pf.txs)) map.set(r, s);
+    for (const r of refs) { if (isOff(r)) continue; const s = await series(r, st); if (s) map.set(r, s); }
     const bench = pf.benchmark ? await series(pf.benchmark, st).catch(() => null) : null;
     const ccys = [...new Set([base, bench?.currency, ...[...map.values()].map((s) => s.currency)].filter(Boolean).map((c) => majorCurrency(c).major).filter((c) => c !== "USD"))];
     const { rows } = ccys.length ? await pool.query(`select currency, dates::text[] d, rate from tas_fx where currency = any($1)`, [ccys]) : { rows: [] };

@@ -2,6 +2,7 @@
 // same engine as XRayDar, so the app holds no maths and no keys. Read only.
 import { runLedger, holdings, withCash, valueHistory } from "../../engine/portfolio.js";
 import { pickQuote } from "../../engine/liveQuote.js";
+import { isOff, parseOff, offSeries, offQuote } from "../../engine/offRef.js";
 import { majorCurrency } from "../../engine/fx.js";
 import { tradesInRupees } from "../../engine/homeCurrency.js";
 import { COUNTRY_CURRENCY } from "../../engine/reference/extraInstruments.js";
@@ -40,7 +41,7 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
   // ---- time-weighted return since the first trade: the same valueHistory() as the Portfolio manager, carried to the price shown now
   async function loadHistory(pfs) {
     const from = new Map(), HOUR = 3600_000; // ref -> its first trade
-    for (const p of pfs) for (const t of p.txs || []) if (t.ref && t.date && !(from.get(t.ref) <= t.date)) from.set(t.ref, String(t.date).slice(0, 10));
+    for (const p of pfs) for (const t of p.txs || []) if (t.ref && !isOff(t.ref) && t.date && !(from.get(t.ref) <= t.date)) from.set(t.ref, String(t.date).slice(0, 10));
     if (hist.size > 4000) hist.clear();
     const need = [...from].filter(([r, d]) => { const x = hist.get(r); return !x || now() - x.at > HOUR || x.v.from > d; }); if (!need.length) return;
     const start = need.reduce((a, [, d]) => (d < a ? d : a), "9999"), back = new Date(Date.parse(start) - 20 * 86400_000).toISOString().slice(0, 10); // a few sessions more, for a trade made on a holiday
@@ -51,8 +52,8 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
   }
   function twrOf(key, p, txs, cashAccount, quote, rate) {
     const sig = JSON.stringify([p.base, cashAccount, p.priceBasis, txs]), was = done.get(key); if (was && was.v.sig === sig && now() - was.at < 20_000) return was.v;
-    const series = new Map(); let ok = true;
-    for (const r of new Set(txs.map((t) => t.ref).filter(Boolean))) {
+    const series = offSeries(txs); let ok = ![...series.values()].some((s) => rate(s.currency, today()) == null);
+    for (const r of new Set(txs.map((t) => t.ref).filter((x) => x && !isOff(x)))) {
       const b = hist.get(r)?.v, q = quote(r); if (!b) { ok = false; break; }
       const time = b.time.slice(), close = b.close.slice(), n = time.length;
       if (q?.price != null && q.date && (!n || q.date > time[n - 1])) { time.push(q.date); close.push(q.price); } else if (q?.price != null && n && q.date === time[n - 1]) close[n - 1] = q.price;
@@ -65,27 +66,34 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
     if (done.size > 2000) done.clear(); keep(done, key, out); return out;
   }
   async function mine(userId) {
-    if (old(docs, userId, 15_000)) { const all = await userdata.allDocs(userId); keep(docs, userId, { portfolios: all.portfolios, watchlists: all.watchlists }); if (docs.size > 500) docs.delete(docs.keys().next().value); }
+    if (old(docs, userId, 15_000)) { const all = await userdata.allDocs(userId); keep(docs, userId, { portfolios: all.portfolios, watchlists: all.watchlists, order: all["mini.order"] }); if (docs.size > 500) docs.delete(docs.keys().next().value); }
     return docs.get(userId).v;
   }
+  // the person's own order for this app only ({pf: [ids], wl: [ids]}); anything new since then stands after the ones they placed
+  const inOrder = (list, ids, idOf) => { if (!Array.isArray(ids) || !ids.length) return list; const at = new Map(ids.map((x, i) => [String(x), i])); return list.map((x, i) => [x, at.get(String(idOf(x))) ?? ids.length + i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]); };
   return {
+    async setOrder(userId, body) {
+      const now_ = (await userdata.getDoc(userId, "mini.order", {})) || {}, next = { ...now_ };
+      for (const k of ["pf", "wl"]) if (Array.isArray(body?.[k])) next[k] = body[k].slice(0, 500).map((x) => String(x).slice(0, 80));
+      await userdata.putDoc(userId, "mini.order", next); docs.delete(userId); return { ok: true, order: next };
+    },
     async view(userId) {
-      const d = await mine(userId), pfs = (Array.isArray(d.portfolios) ? d.portfolios : []).filter((p) => p?.id), wls = Object.entries(d.watchlists && typeof d.watchlists === "object" ? d.watchlists : {}).filter(([, w]) => Array.isArray(w?.ids));
+      const d = await mine(userId), pfs = inOrder((Array.isArray(d.portfolios) ? d.portfolios : []).filter((p) => p?.id), d.order?.pf, (p) => p.id), wls = inOrder(Object.entries(d.watchlists && typeof d.watchlists === "object" ? d.watchlists : {}).filter(([, w]) => Array.isArray(w?.ids)), d.order?.wl, ([id]) => id);
       const refs = new Set(pfs.flatMap((p) => (p.txs || []).map((t) => t.ref).filter(Boolean))), wl = wls.flatMap(([, w]) => w.ids.map(String));
       const ids = [...new Set([...[...refs].filter((r) => r.startsWith("s:")).map((r) => r.slice(2)), ...wl])].filter((x) => UUID.test(x)).slice(0, 4000);
       const xs = [...new Set([...[...refs].filter((r) => r.startsWith("x:")).map((r) => r.slice(2))])];
       await load(ids, xs, []); // the names first: they say which currencies are needed
-      await load([], [], [...new Set([...pfs.flatMap((p) => [p.base || "INR", ...(p.txs || []).map((t) => t.ccy)]), ...[...refs].map((r) => (r.startsWith("x:") ? extra.get(r.slice(2))?.v?.currency : secOf(r.slice(2))?.currency))].filter(Boolean).map((c) => majorCurrency(c).major))]);
+      await load([], [], [...new Set([...pfs.flatMap((p) => [p.base || "INR", ...(p.txs || []).map((t) => t.ccy)]), ...[...refs].map((r) => parseOff(r)?.ccy || (r.startsWith("x:") ? extra.get(r.slice(2))?.v?.currency : secOf(r.slice(2))?.currency))].filter(Boolean).map((c) => majorCurrency(c).major))]);
       await loadHistory(pfs).catch((e) => console.error("[mini] price history:", e.message)); // without it only the TWR is missing
       const L = live.getQuotes(ids);
       const portfolios = pfs.map((p) => {
-        const base = p.base || "INR", rate = fxAt(base), ccyOf = (r) => quoteOf(r, L)?.currency || secOf(r.slice(2))?.currency || base, basis = p.priceBasis === "close" ? { ...L, quotes: {} } : L;
+        const base = p.base || "INR", rate = fxAt(base), ccyOf = (r) => parseOff(r)?.ccy || quoteOf(r, L)?.currency || secOf(r.slice(2))?.currency || base, basis = p.priceBasis === "close" ? { ...L, quotes: {} } : L;
         // a Cash account with no deposit on file would read as borrowed money (value = profit alone, each share 1,000%+ of it): the shares are shown by themselves
         const paidIn = (p.txs || []).some((t) => t.type === "cash_in" || t.type === "cash_out"), noDeposit = p.cashAccount === true && !paidIn && (p.txs || []).length > 0;
-        const h = holdings(runLedger(p.txs || [], { ccyOf, fxAt: rate, cashAccount: p.cashAccount === true && paidIn }), { quote: (r) => quoteOf(r, basis), fxNow: (c) => rate(c, today()) }), t = h.totals;
+        const h = holdings(runLedger(p.txs || [], { ccyOf, fxAt: rate, cashAccount: p.cashAccount === true && paidIn }), { quote: (r) => (isOff(r) ? offQuote(r, p.txs) : quoteOf(r, basis)), fxNow: (c) => rate(c, today()) }), t = h.totals;
         const tw = twrOf(`${userId}|${p.id}`, { ...p, base }, p.txs || [], p.cashAccount === true && paidIn, (r) => quoteOf(r, basis), rate);
         return { id: p.id, twr: tw.twr, since: tw.since, name: p.name || "Portfolio", ccy: base, value: t.value, cash: t.cash, cost: t.cost, day: t.dayAll, dayPct: t.dayPct, open: t.unrealised, openPct: t.cost > 0 ? t.unrealised / t.cost : null, realised: t.realised, total: t.totalPnl, unpriced: t.missingPrice.length, noDeposit,
-          rows: withCash(h.rows.filter((r) => r.open), t.cash).sort((a, b) => (a.isCash ? 1 : 0) - (b.isCash ? 1 : 0) || (b.mvBase ?? 0) - (a.mvBase ?? 0)).map((r) => { if (r.isCash) return { cash: true, symbol: "Cash", name: "Cash balance", mv: r.mvBase, weight: r.weight }; const s = secOf(r.ref.slice(2)), e = extra.get(r.ref.slice(2))?.v; return { id: r.ref.slice(2), symbol: s?.symbol || e?.symbol || r.ref.slice(2), name: s?.name || e?.label || "", exchange: s?.exchange || s?.country || "", qty: r.qty, avg: r.avgCost, price: r.price, ccy: r.currency, mv: r.mvBase, weight: r.weight, day: r.dayBase, dayPct: r.dayPct, open: r.unrealBase, openPct: r.unrealPct, live: r.live, date: r.priceDate }; }) };
+          rows: withCash(h.rows.filter((r) => r.open), t.cash).sort((a, b) => (a.isCash ? 1 : 0) - (b.isCash ? 1 : 0) || (b.mvBase ?? 0) - (a.mvBase ?? 0)).map((r) => { if (r.isCash) return { cash: true, symbol: "Cash", name: "Cash balance", mv: r.mvBase, weight: r.weight }; const o = parseOff(r.ref); if (o) return { id: r.ref, symbol: o.symbol, name: o.name, exchange: "", qty: r.qty, avg: r.avgCost, price: r.price, ccy: o.ccy, mv: r.mvBase, weight: r.weight, day: null, dayPct: null, open: r.unrealBase, openPct: r.unrealPct, live: false, date: r.priceDate }; const s = secOf(r.ref.slice(2)), e = extra.get(r.ref.slice(2))?.v; return { id: r.ref.slice(2), symbol: s?.symbol || e?.symbol || r.ref.slice(2), name: s?.name || e?.label || "", exchange: s?.exchange || s?.country || "", qty: r.qty, avg: r.avgCost, price: r.price, ccy: r.currency, mv: r.mvBase, weight: r.weight, day: r.dayBase, dayPct: r.dayPct, open: r.unrealBase, openPct: r.unrealPct, live: r.live, date: r.priceDate }; }) };
       });
       return { at: now(), markets: L.markets, portfolios, watchlists: wls.map(([id, w]) => ({ id, name: w.name || "Watchlist", items: [...new Set(w.ids.map(String))].filter((x) => UUID.test(x) && secOf(x)).map((x) => line(x, L)) })) };
     },

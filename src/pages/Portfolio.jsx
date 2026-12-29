@@ -25,6 +25,7 @@ import { AllocationCharts } from "../components/AllocationCharts.jsx";
 import { PortfolioReview, DecisionJournal } from "../components/PortfolioReview.jsx";
 import { PortfolioTax, ClientStatus } from "../components/PortfolioTax.jsx";
 import { stampCharges } from "../../engine/indiaTax.js";
+import { isOff, parseOff, offSeries, offQuote } from "../../engine/offRef.js";
 import { REASONS } from "../../engine/tradeJournal.js";
 import { openAgent } from "../components/AgentPanel.jsx";
 import { PortfolioFundamentals } from "../components/PortfolioFundamentals.jsx";
@@ -157,13 +158,13 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
 
   // ---- prices and FX
   const loadKey = `${refs.join(",")}|${pf.benchmark || ""}|${base}`;
-  const { data: px, loading, error } = useAsync(async () => {
+  const { data: px0, loading, error } = useAsync(async () => {
     const want = [...refs, ...(pf.benchmark && !refs.includes(pf.benchmark) ? [pf.benchmark] : [])];
     const insts = await Promise.all(want.map((r) => loadInstrument(d.api, decodeRef(r, d), d).catch(() => null)));
     const series = new Map();
     want.forEach((r, i) => { const x = insts[i]; if (x?.time?.length) series.set(r, { time: x.time, close: x.close, high: x.high || x.close, low: x.low || x.close, currency: x.currency || d.secById.get(r.slice(2))?.currency || base }); });
     // rates for the holdings, plus every currency a deposit can be made in (they were loaded for holdings only, so a dollar deposit into a rupee portfolio found no rate)
-    const need = new Set([base, ...[...series.values()].map((x) => x.currency)].map((c) => majorCurrency(c).major));
+    const need = new Set([base, ...[...series.values()].map((x) => x.currency), ...refs.filter(isOff).map((r) => parseOff(r).ccy)].map((c) => majorCurrency(c).major));
     const m = await loadFxMap(d.api, [...need, ...CASH_CURRENCIES, ...pfs.map((p) => p.base)]);
     const fx = m.fx, fxMissing = m.fxMissing.filter((c) => need.has(c));
     const unknown = {};
@@ -171,8 +172,9 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
     return { series, fx, fxMissing, unknown };
   }, [loadKey]);
 
+  const px = useMemo(() => (px0 && refs.some(isOff) ? { ...px0, series: new Map([...px0.series, ...offSeries(txs)]) } : px0), [px0, txs, refs]);
   const fxAt = useMemo(() => makeFxAt(px, base), [px, base]);
-  const ccyOf = (r) => px?.series.get(r)?.currency || d.secById.get(r.slice(2))?.currency || px?.unknown?.[r.slice(2)]?.currency || base;
+  const ccyOf = (r) => parseOff(r)?.ccy || px?.series.get(r)?.currency || d.secById.get(r.slice(2))?.currency || px?.unknown?.[r.slice(2)]?.currency || base;
 
   // ---- live quotes for open India / US holdings
   const ledger = useMemo(() => runLedger(txs, { ccyOf, fxAt, cashAccount: pf.cashAccount === true }), [txs, px, fxAt, pf.cashAccount]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -183,6 +185,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
   // "Official close" (pf.priceBasis === "close") uses the stored close even in market hours.
   const closeOnly = pf.priceBasis === "close";
   const quote = (r) => {
+    if (isOff(r)) return offQuote(r, txs);
     const s = px?.series.get(r);
     const sec = r.startsWith("s:") ? d.secById.get(r.slice(2)) || px?.unknown?.[r.slice(2)] : null;
     const m = sec ? marketOf(sec) : null;
@@ -191,7 +194,9 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
     return pickQuote({ bars, currency: s?.currency, live: lq, liveDate: lq?.asOf && m ? sessionDate(lq.asOf, MARKET_TZ[m]) : null, marketLive: !!(m && markets?.[m]?.live), today: today() });
   };
   const hold = useMemo(() => holdings(ledger, { quote, fxNow: (c) => fxAt(c, today()) }), [ledger, quotes, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt, cashAccount: pf.cashAccount === true }) : null), [txs, px, fxAt, pf.cashAccount]);
+  // a Cash account with no deposit entered would start from borrowed money, and a return on that means nothing: the shares are then measured by themselves (as XRDinvesting does)
+  const paidIn = useMemo(() => txs.some((t) => t.type === "cash_in" || t.type === "cash_out"), [txs]);
+  const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt, cashAccount: pf.cashAccount === true && paidIn }) : null), [txs, px, fxAt, pf.cashAccount, paidIn]);
 
   const foreignHeld = [...(px?.series.values() || [])].some((x) => majorCurrency(x.currency).major !== base);
   const fxSplit = useMemo(() => (px && foreignHeld ? fxReturnSplit(txs, px.series, fxAt) : null), [txs, px, fxAt, foreignHeld]);
@@ -221,7 +226,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
   const putTx = (patch) => put((p) => { const x = typeof patch === "function" ? patch(p) : patch, client = x.client || p.client; return x.txs && client?.book ? { ...x, txs: stampCharges(x.txs, client, secOf) } : x; });
   const fxInr = useMemo(() => makeFxAt(px, "INR"), [px]);
   const labelOf = (r) => { const s = secOf(r); return s ? s.symbol : decodeRef(r, d)?.label || r; };
-  const rows = useMemo(() => hold.rows.map((h) => ({ ...h, id: h.ref, sec: secOf(h.ref), label: labelOf(h.ref) })), [hold]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => hold.rows.map((h) => ({ ...h, id: h.ref, sec: secOf(h.ref), off: parseOff(h.ref), label: labelOf(h.ref) })), [hold]); // eslint-disable-line react-hooks/exhaustive-deps
   const openRows = useMemo(() => rows.filter((r) => r.open), [rows]);
   const stops = useTrailingStops(pf, openRows, px?.series);
   const t = hold.totals;
@@ -249,6 +254,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
         </div>)}
       {ownCcy && <div className="note small">Every holding here is priced in {ownCcy}, but values are shown in {base}. <button className="btn sm primary" onClick={() => changeBase(ownCcy)}>Show in {ownCcy}</button></div>}
       {error && <ErrorBox error={error} />}
+      {openRows.some((r) => r.off) && <div className="note small">{openRows.filter((r) => r.off).map((r) => r.label).join(", ")}: no market price here, so {openRows.filter((r) => r.off).length > 1 ? "they are" : "it is"} valued at the last price you traded at.{openRows.filter((r) => r.off?.expiry && r.off.expiry < today()).map((r) => ` ${r.label} has expired: add a sale at the price it ended at (0 if it expired worthless).`)}</div>}
       {(ledger.warnings.length > 0 || px?.fxMissing?.length > 0 || t.missingPrice.length > 0 || hist?.missing?.length > 0) && (
         <div className="note small stack" style={{ gap: 2 }}>
           {ledger.warnings.slice(0, 6).map((w) => <div key={w}>⚠ {w}</div>)}
@@ -335,7 +341,7 @@ function holdingColumns(base, setPanel) {
   return [
     C("sl", "Sl No", { num: true, value: (r) => r.sl }),
     C("symbol", "Symbol", { value: (r) => r.sec?.symbol || r.label, render: (r) => (r.sec ? <span><StockLink sec={r.sec} /><HoldingButtons sec={r.sec} onOpen={(p) => setPanel({ ...p, price: r.price })} />{!r.open && <span className="badge" style={{ marginLeft: 6 }} title="Squared off: no shares left. Realised P&L and dividends stay in the totals.">Sold</span>}</span> : <span>{r.label}{!r.open && <span className="badge" style={{ marginLeft: 6 }}>Sold</span>}</span>) }),
-    C("name", "Name", { value: (r) => (r.isCash ? "Cash balance" : r.sec?.name || ""), render: (r) => r.isCash ? <span className="small">Cash balance</span> : <span className="small">{r.sec?.name || "—"}</span> }),
+    C("name", "Name", { value: (r) => (r.isCash ? "Cash balance" : r.sec?.name || r.off?.name || ""), render: (r) => r.isCash ? <span className="small">Cash balance</span> : <span className="small">{r.sec?.name || r.off?.name || "—"}</span> }),
     C("alloc", "Allocation (%)", { num: true, value: (r) => r.weight, render: (r) => (r.weight != null ? `${(r.weight * 100).toFixed(2)}%` : "—") }),
     C("totpct", "Total PnL %", { num: true, title: "Total P&L (unrealised + realised + dividends) over the money put into the holding", value: (r) => (r.buysBase > 0 ? r.totalBase / r.buysBase : null), render: (r) => <P v={r.buysBase > 0 ? r.totalBase / r.buysBase : null} /> }),
     C("totpnl", `PnL (${sym(base)})`, { num: true, value: (r) => r.totalBase, render: (r) => <M v={r.totalBase} c={base} sign /> }),
@@ -346,7 +352,7 @@ function holdingColumns(base, setPanel) {
     C("daypnl", `Daily PnL (${sym(base)})`, { num: true, value: (r) => r.dayBase, render: (r) => <M v={r.dayBase} c={base} sign /> }),
     C("avg", "Average Cost", { num: true, value: (r) => r.avgCost, render: (r) => fmtNum(r.avgCost) }),
     C("cost", `Cost Basis (${sym(base)})`, { num: true, value: (r) => r.costBase, render: (r) => money(r.costBase, base) }),
-    C("asset", "Asset Class", { value: (r) => (r.isCash ? "Cash" : r.sec?.assetClass || "Stock") }),
+    C("asset", "Asset Class", { value: (r) => (r.isCash ? "Cash" : r.off?.type === "option" ? "Option" : r.sec?.assetClass || "Stock") }),
     C("region", "Region", { value: (r) => r.sec?.region || "" }),
     C("country", "Countries", { value: (r) => r.sec?.country || "" }),
     C("sector", "Sectors", { value: (r) => holdingSector(r.sec), render: (r) => <span className="small">{holdingSector(r.sec) || "—"}</span> }),
@@ -788,7 +794,7 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
   const parseAll = (files, text, dayFirst, date) => {
     const parts = [...files.map((f) => ({ text: f.text, date: f.date || date || null })), ...(text.trim() ? [{ text, date: date || null }] : [])];
     const rs = parts.map((x) => parseTradesCsv(x.text, resolve, { dayFirst, defaultDate: x.date }));
-    return { txs: rs.flatMap((r, k) => r.txs.map((t) => ({ ...t, _s: k }))), missing: [...new Set(rs.flatMap((r) => r.missing))], skipped: rs.reduce((a, r) => a + r.skipped, 0), format: rs[0]?.format, errors: [...new Set(rs.flatMap((r) => r.errors || []))].slice(0, 5) };
+    return { txs: rs.flatMap((r, k) => r.txs.map((t) => ({ ...t, _s: k }))), missing: [...new Set(rs.flatMap((r) => r.missing))], skipped: rs.reduce((a, r) => a + r.skipped, 0), other: rs.reduce((a, r) => a + (r.skippedOther || 0), 0), conversions: rs.reduce((a, r) => a + (r.conversions || 0), 0), options: rs.reduce((a, r) => a + (r.options || 0), 0), unlisted: [...new Set(rs.flatMap((r) => r.unlisted || []))], shorts: [...new Set(rs.flatMap((r) => r.shorts || []))], openShorts: [...new Set(rs.flatMap((r) => r.openShorts || []))], format: rs[0]?.format, errors: [...new Set(rs.flatMap((r) => r.errors || []))].slice(0, 5) };
   };
   const preview = () => setImp((x) => ({ ...x, preview: combine(parseAll(x.files, x.text, x.dayFirst, x.date), x.ai) }));
   // trades of a file that are already booked are left out, so the same tradebook can be imported again (rows read by the server were checked there)
@@ -871,12 +877,12 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
         {imp.reading && <div className="small">Reading the file… (PDFs and screenshots take a few seconds)</div>}
         <div className="row"><button className="btn sm" disabled={!imp.text.trim() && !imp.files.length && !imp.ai} onClick={preview}>Check the file</button>
           {imp.text.trim() && <button className="btn sm ghost" disabled={imp.reading} title="For a pasted email, contract note or any text that is not a table" onClick={() => readWithAi([], imp.text)}>Read pasted text with AI</button>}
-          {imp.preview && <span className="small">{imp.preview.format === "zerodha" ? "Zerodha tradebook. " : ""}{ready.length} transactions ready{held ? `; ${held} already here, left out` : ""}{imp.preview.missing.length ? `; not found: ${imp.preview.missing.slice(0, 12).join(", ")}${imp.preview.missing.length > 12 ? "…" : ""}` : ""}{imp.preview.skipped ? `; ${imp.preview.skipped} rows skipped` : ""}.</span>}
+          {imp.preview && <span className="small">{imp.preview.format === "zerodha" ? "Zerodha tradebook. " : imp.preview.format === "ib" ? "Interactive Brokers trade file. " : ""}{ready.length} transactions ready{held ? `; ${held} already here, left out` : ""}{imp.preview.missing.length ? `; not found: ${imp.preview.missing.slice(0, 12).join(", ")}${imp.preview.missing.length > 12 ? "…" : ""}` : ""}{imp.preview.skipped ? `; ${imp.preview.skipped} rows skipped` : ""}.{imp.preview.options ? ` ${imp.preview.options} option contract${imp.preview.options > 1 ? "s" : ""} included, priced per contract (100 shares).` : ""}{imp.preview.unlisted?.length ? ` No market prices here for ${imp.preview.unlisted.join(", ")}: kept, valued at your last trade.` : ""}{imp.preview.shorts?.length ? ` Sold first and bought back later (${imp.preview.shorts.map(labelOf).join(", ")}): booked on the day it was closed.` : ""}{imp.preview.openShorts?.length ? ` Not booked, because it was sold first and is still open: ${imp.preview.openShorts.map(labelOf).join(", ")}.` : ""}{imp.preview.conversions ? ` ${imp.preview.conversions} currency conversions left out: they only move your own cash.` : ""}{imp.preview.other ? ` ${imp.preview.other} futures or other rows left out.` : ""}</span>}
           {imp.preview?.txs.length > 0 && (pf.txs || []).length > 0 && <label className="small"><input type="checkbox" checked={!!imp.replace} onChange={(e) => setImp((x) => ({ ...x, replace: e.target.checked }))} /> Replace the {pf.txs.length} existing transactions</label>}
           {ready.length > 0 && <button className="btn sm primary" onClick={doImport}>{imp.replace ? "Replace with" : "Add"} {ready.length} {imp.replace ? "" : `to “${pf.name}”`}</button>}
         </div>
         {imp.preview?.errors?.length > 0 && <div className="small muted">{imp.preview.errors.join(" · ")}</div>}
-        <div className="small muted">Fills of one stock on one day and side are merged at their average price. Futures and options are left out (not equity holdings). PDFs, screenshots (you can also paste one into the box) and emails are read by AI: check the rows before adding. A screenshot of holdings with no dates uses the Trade date above.</div>
+        <div className="small muted">Fills of one stock on one day and side are merged at their average price. The full Interactive Brokers trade file works as it is: shares of any country, ETFs and options. Futures are left out. Something you sold first is booked once you have bought it back. PDFs, screenshots (you can also paste one into the box) and emails are read by AI: check the rows before adding. A screenshot of holdings with no dates uses the Trade date above.</div>
       </div>
 
       {ledger.warnings.length > 0 && <div className="note small">{ledger.warnings.map((w) => <div key={w}>⚠ {w}</div>)}</div>}

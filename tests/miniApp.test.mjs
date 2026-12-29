@@ -30,3 +30,10 @@ test("app sign-in: a wrong password is said plainly and nothing of the answer le
   assert.deepEqual(await mk(200, { access_token: "t", refresh_token: "r", expires_in: 9, user: { email: "x" } }).login({ login: "a@b.c", password: "x" }), { access_token: "t", refresh_token: "r", expires_in: 9 });
   await assert.rejects(mk(400, { error_code: "invalid_credentials", msg: "secret" }).login({ login: "a@b.c", password: "x" }), /Wrong email or password/); await assert.rejects(mk(401, { message: "Invalid API key" }).login({ login: "a@b.c", password: "x" }), /refused the request/); assert.equal((await mk(200, {}).login({ login: "+911", password: "x" })).access_token, "p"); assert.throws(() => mk(200, {}).refresh({}), /no session/);
 });
+test("the order a person sets in the small app is kept, and a new portfolio stands last", async () => {
+  const docs = { portfolios: [{ id: "a", name: "A", txs: [] }, { id: "b", name: "B", txs: [] }, { id: "c", name: "C", txs: [] }], watchlists: { x: { name: "X", ids: [] }, y: { name: "Y", ids: [] } } };
+  const app = createMiniApp({ pool: { query: async () => ({ rows: [] }) }, data: { api: { barsMany: async () => new Map() }, get: async () => ({ secs: [], secById: new Map() }) }, live: { getQuotes: () => ({ quotes: {}, markets: {} }) }, userdata: { allDocs: async () => docs, getDoc: async (_u, k, f) => docs[k] ?? f, putDoc: async (_u, k, v) => { docs[k] = v; } } });
+  const names = async () => { const v = await app.view("u"); return [v.portfolios.map((p) => p.name).join(""), v.watchlists.map((w) => w.name).join("")]; };
+  assert.deepEqual(await names(), ["ABC", "XY"]); await app.setOrder("u", { pf: ["c", "a"] }); assert.deepEqual(await names(), ["CAB", "XY"]);
+  await app.setOrder("u", { wl: ["y", "x"], other: 1 }); assert.deepEqual(await names(), ["CAB", "YX"]); assert.deepEqual(docs["mini.order"], { pf: ["c", "a"], wl: ["y", "x"] }); assert.equal(docs.portfolios[0].id, "a");
+});

@@ -8,6 +8,7 @@ import { majorCurrency } from "../../engine/fx.js";
 import { restateCash } from "../../engine/cashflows.js";
 import { runLedger, holdings, valueHistory, gridReturns } from "../../engine/portfolio.js";
 import { localToday } from "./today.js";
+import { isOff, parseOff, offSeries } from "../../engine/offRef.js";
 
 function lastLE(a, d) { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= d) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
 /** Marks each deposit / withdrawal / fee with the currency its portfolio keeps its books in, so portfolios can be shown together or in another currency. */
@@ -47,23 +48,24 @@ export function usePmsData(pf, d, { asOf = null } = {}) {
   // deposits are stored in their own portfolio's currency (`cashBase`, stamped where portfolios are merged): they are re-stated in the one shown
   const cashCcys = useMemo(() => [...new Set(txsAll.filter((t) => t.cashBase).flatMap((t) => [t.cashBase, t.ccy || t.cashBase]))].sort(), [txsAll]);
   const key = `${refs.join(",")}|${pf?.benchmark || ""}|${base}|${cashCcys.join(",")}`;
-  const { data: px, loading, error } = useAsync(async () => {
+  const { data: px0, loading, error } = useAsync(async () => {
     if (!refs.length && !pf?.benchmark) return { series: new Map(), fx: new Map(), fxMissing: [] };
     const want = [...refs, ...(pf.benchmark && !refs.includes(pf.benchmark) ? [pf.benchmark] : [])];
     const insts = await Promise.all(want.map((r) => loadInstrument(d.api, decodeRef(r, d), d).catch(() => null)));
     const series = new Map();
     want.forEach((r, i) => { const x = insts[i]; if (x?.time?.length) series.set(r, { time: x.time, close: x.close, currency: x.currency || d.secById.get(r.slice(2))?.currency || base }); });
-    const { fx, fxMissing } = await loadFxMap(d.api, [base, ...cashCcys, ...[...series.values()].map((x) => x.currency)]);
+    const { fx, fxMissing } = await loadFxMap(d.api, [base, ...cashCcys, ...[...series.values()].map((x) => x.currency), ...refs.filter(isOff).map((r) => parseOff(r).ccy)]);
     return { series, fx, fxMissing };
   }, [key]);
 
+  const px = useMemo(() => (px0 && refs.some(isOff) ? { ...px0, series: new Map([...px0.series, ...offSeries(txsAll)]) } : px0), [px0, txsAll, refs]);
   const fxAt = useMemo(() => makeFxAt(px, base), [px, base]);
   const txs = useMemo(() => {
     const list = asOf ? txsAll.filter((t) => t.date <= asOf) : txsAll;
     if (!px || !cashCcys.length) return list;
     return cashCcys.length === 1 && cashCcys[0] === base ? list : list.map((t) => (t.cashBase && t.cashBase !== base ? restateCash([t], t.cashBase, base, fxAt).txs[0] : t));
   }, [txsAll, asOf, px, cashCcys, base, fxAt]);
-  const ccyOf = (r) => px?.series.get(r)?.currency || d.secById.get(r.slice(2))?.currency || base;
+  const ccyOf = (r) => parseOff(r)?.ccy || px?.series.get(r)?.currency || d.secById.get(r.slice(2))?.currency || base;
   const endDay = asOf || localToday();
   const ledger = useMemo(() => runLedger(txs, { ccyOf, fxAt }), [txs, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const hist = useMemo(() => (px ? valueHistory(txs, px.series, { fxAt, end: asOf || null }) : null), [txs, px, fxAt, asOf]);

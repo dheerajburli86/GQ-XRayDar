@@ -31,6 +31,7 @@ import { onUnread } from "../lib/community.js";
 import { loadSeries as loadXasset } from "../lib/xasset.js";
 import { xReturns } from "../../engine/crossAsset.js";
 import { runLedger, holdings, valueHistory, xirr, flowsFromHistory } from "../../engine/portfolio.js";
+import { parseOff, offSeries, offQuote } from "../../engine/offRef.js";
 import { navigate } from "../lib/router.js";
 import { NEWS_TOPICS } from "../../engine/news.js";
 import ReactGridLayout, { useContainerWidth, verticalCompactor, getCompactor } from "react-grid-layout";
@@ -268,7 +269,7 @@ function ShortcutsWidget({ w, set, edit }) {
 function usePfFx(pf) {
   const d = useData();
   const base = pf?.base || "INR";
-  const ccyOf = useCallback((r) => (r?.startsWith("s:") ? d.secById.get(r.slice(2))?.currency : null) || base, [d, base]);
+  const ccyOf = useCallback((r) => parseOff(r)?.ccy || (r?.startsWith("s:") ? d.secById.get(r.slice(2))?.currency : null) || base, [d, base]);
   const need = useMemo(() => [...new Set([base, ...(pf?.txs || []).filter((t) => t.ref).map((t) => ccyOf(t.ref))])].sort().join(","), [pf?.txs, base, ccyOf]);
   const foreign = need !== base;
   const { data } = useAsync(() => (foreign ? loadFxMap(d.api, need.split(",")) : Promise.resolve(null)), [need]);
@@ -293,7 +294,7 @@ function usePfPerf(pf, ccy, fx) {
   }, [refs.join(","), bench?.id, d]); // eslint-disable-line react-hooks/exhaustive-deps
   const perf = useMemo(() => {
     if (!px || !px.series.size || !fx.ready) return null;
-    const hist = valueHistory(pf.txs || [], px.series, { fxAt: fx.fxAt, cashAccount: pf.cashAccount === true });
+    const hist = valueHistory(pf.txs || [], new Map([...px.series, ...offSeries(pf.txs)]), { fxAt: fx.fxAt, cashAccount: pf.cashAccount === true });
     if (!hist?.dates?.length) return null;
     const start = hist.dates[0], end = hist.dates.at(-1);
     const twr = hist.twr.at(-1) - 1, days = (Date.parse(end) - Date.parse(start)) / 86400_000;
@@ -343,16 +344,17 @@ function PortfolioWidget({ w, set, edit }) {
   const [pfs] = usePersistent("portfolios", []);
   const list = Array.isArray(pfs) ? pfs : [];
   const pf = list.find((p) => p.id === w.pf) || list[0];
-  const fx = usePfFx(pf), { fxAt, ccyOf } = fx;
+  const fx = usePfFx(pf), { fxAt, ccyOf } = fx, txs = pf?.txs;
   const ledger = useMemo(() => (pf && fx.ready ? runLedger(pf.txs || [], { ccyOf, fxAt, cashAccount: pf.cashAccount === true }) : null), [pf, ccyOf, fxAt, fx.ready]);
   const ids = ledger ? [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)) : [];
   const live = useLiveQuotes(ids).quotes;
   const hold = useMemo(() => (ledger ? holdings(ledger, { quote: (r) => {
+    if (parseOff(r)) return offQuote(r, txs);
     const id = r.slice(2), q = live[id], row = d.rowById.get(id);
     const px = q?.price ?? (row ? fieldValue("close", row) : null);
     const ch = q?.changePct ?? (row ? fieldValue("ret1D", row) : null);
     return px == null ? null : { price: px, prevClose: ch != null ? px / (1 + ch / 100) : null, currency: ccyOf(r) };
-  }, fxNow: (c) => fxAt(c) }) : null), [ledger, live, d, ccyOf, fxAt]);
+  }, fxNow: (c) => fxAt(c) }) : null), [ledger, live, d, ccyOf, fxAt, txs]);
   if (!list.length) return <div className="small muted">No portfolios yet. <a href={href("portfolio")}>Create one</a> from your trades or a broker file.</div>;
   const t = hold?.totals || {};
   const top = (hold?.rows || []).filter((r) => r.open).sort((a, b) => (b.mvBase || 0) - (a.mvBase || 0)).slice(0, w.w === "full" ? 10 : 6);
@@ -362,7 +364,7 @@ function PortfolioWidget({ w, set, edit }) {
       {(edit || list.length > 1) && <div style={{ marginBottom: 6 }}><select value={pf.id} onChange={(e) => set({ pf: e.target.value })}>{list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
       <FxNote fx={fx} /><PerfTable pf={pf} t={t} ccy={ccy} fx={fx} />
       <table className="mini-tbl"><thead><tr><th>Top Holdings</th><th className="num">Value ({ccy})</th><th className="num">Weight</th><th className="num">Day %</th></tr></thead><tbody>{top.map((r) => { const sec = d.secById.get(r.ref.slice(2)); const q = live[r.ref.slice(2)]; const ch = q?.changePct ?? (sec ? fieldValue("ret1D", d.rowById.get(sec.id)) : null);
-        return <tr key={r.ref}><td>{sec ? <a href={href(`stock/${sec.id}`)}><b>{sec.symbol}</b></a> : r.ref}</td><td className="num mono">{fmtNum(r.mvBase, 0)}</td><td className="num mono">{t.value ? fmtPct((r.mvBase / t.value) * 100, 1) : "—"}</td><td className={`num mono ${signClass(ch)}`}>{fmtPct(ch, 2)}</td></tr>; })}</tbody></table>
+        return <tr key={r.ref}><td>{sec ? <a href={href(`stock/${sec.id}`)}><b>{sec.symbol}</b></a> : parseOff(r.ref)?.symbol || r.ref}</td><td className="num mono">{fmtNum(r.mvBase, 0)}</td><td className="num mono">{t.value ? fmtPct((r.mvBase / t.value) * 100, 1) : "—"}</td><td className={`num mono ${signClass(ch)}`}>{fmtPct(ch, 2)}</td></tr>; })}</tbody></table>
       <div className="small" style={{ marginTop: 4 }}><a href={href("portfolio")}>Open Your Portfolio Manager →</a> <span className="muted">(risk, XIRR, rolling returns)</span></div>
     </>
   );
@@ -399,16 +401,17 @@ function PfPerfWidget({ w, set, edit }) {
   const [pfs] = usePersistent("portfolios", []);
   const list = Array.isArray(pfs) ? pfs : [];
   const pf = list.find((p) => p.id === w.pf) || list[0];
-  const fx = usePfFx(pf), { fxAt, ccyOf } = fx;
+  const fx = usePfFx(pf), { fxAt, ccyOf } = fx, txs = pf?.txs;
   const ledger = useMemo(() => (pf && fx.ready ? runLedger(pf.txs || [], { ccyOf, fxAt, cashAccount: pf.cashAccount === true }) : null), [pf, ccyOf, fxAt, fx.ready]);
   const ids = ledger ? [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)) : [];
   const live = useLiveQuotes(ids).quotes;
   const hold = useMemo(() => (ledger ? holdings(ledger, { quote: (r) => {
+    if (parseOff(r)) return offQuote(r, txs);
     const id = r.slice(2), q = live[id], row = d.rowById.get(id);
     const px = q?.price ?? (row ? fieldValue("close", row) : null);
     const ch = q?.changePct ?? (row ? fieldValue("ret1D", row) : null);
     return px == null ? null : { price: px, prevClose: ch != null ? px / (1 + ch / 100) : null, currency: ccyOf(r) };
-  }, fxNow: (c) => fxAt(c) }) : null), [ledger, live, d, ccyOf, fxAt]);
+  }, fxNow: (c) => fxAt(c) }) : null), [ledger, live, d, ccyOf, fxAt, txs]);
   const ccy = pf?.base || "INR";
   const { perf, bench } = usePfPerf(pf || { txs: [] }, ccy, fx);
   const mode = w.mode || "daily";
@@ -441,7 +444,7 @@ function PfPerfWidget({ w, set, edit }) {
           const pl = mode === "daily" ? r.dayBase : r.unrealBase, pct = mode === "daily" ? r.dayPct : r.unrealPct;
           return (
             <a key={r.ref} className="pfp-row" href={sec ? href(`stock/${sec.id}`, { view: "tf" }) : undefined}>
-              <span className="pfp-l"><b>{sec?.name || r.ref}</b><span className="small muted">{sec ? `${sec.exchange || sec.country || ""} | ${sec.symbol}` : ""}</span><span className="small muted">BUY {fmtNum(r.qty, 0)} @ {fmtNum(r.avgCost, 2)}</span></span>
+              <span className="pfp-l"><b>{sec?.name || parseOff(r.ref)?.symbol || r.ref}</b><span className="small muted">{sec ? `${sec.exchange || sec.country || ""} | ${sec.symbol}` : ""}</span><span className="small muted">BUY {fmtNum(r.qty, 0)} @ {fmtNum(r.avgCost, 2)}</span></span>
               <span className="pfp-r"><b className="mono">{fmtNum(r.price, 2)}</b><span className={`mono ${signClass(pl)}`}>{money0(pl, ccy)} ({P(pct)})</span></span>
             </a>);
         })}

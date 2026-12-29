@@ -11,7 +11,7 @@ const memo = (k, f) => { if (!cache.has(k)) cache.set(k, f().catch((e) => { cach
 
 /** ref: {kind:'sec', id} | {kind:'index', key} -> {time, open, high, low, close, volume, currency, label, kind} */
 export function loadInstrument(api, ref, d) {
-  if (!ref) return Promise.resolve(null);
+  if (!ref || ref.kind === "off") return Promise.resolve(null); // an option or an unlisted share: its prices are the portfolio's own trades (engine/offRef.js)
   if (ref.kind === "x") {
     return memo(`x:${ref.key}`, async () => {
       let s = await api.extraSeries?.(ref.key);

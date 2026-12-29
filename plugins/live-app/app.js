@@ -2,7 +2,7 @@
 const XRAYDAR = "https://gq-xraydar.vercel.app";
 const root = document.getElementById("app");
 const saved = { get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(`xl.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(`xl.${k}`) : localStorage.setItem(`xl.${k}`, JSON.stringify(v)); } catch { /* private window */ } } };
-const S = { tab: saved.get("tab") === "wl" ? "wl" : "pf", pf: saved.get("pf"), wl: saved.get("wl"), mode: saved.get("mode", "day"), sort: saved.get("sort", "list"), theme: saved.get("theme"), session: saved.get("session"), data: null, error: null, q: "", found: null, last: new Map(), menu: false, pick: false, one: { pf: false, wl: false } };
+const S = { tab: saved.get("tab") === "wl" ? "wl" : "pf", pf: saved.get("pf"), wl: saved.get("wl"), mode: saved.get("mode", "day"), sort: saved.get("sort", "list"), theme: saved.get("theme"), session: saved.get("session"), data: null, error: null, q: "", found: null, last: new Map(), menu: false, pick: false, move: null, one: { pf: false, wl: false } };
 
 // ---- drawing: text is always set as text, never as HTML
 function h(tag, props, ...kids) {
@@ -31,13 +31,13 @@ function renew() {
   refreshing ||= (async () => { try { keep(await call("/api/auth/app-refresh", { method: "POST", body: { refresh_token: S.session?.refresh }, open: true })); } catch (e) { if (/sign in/i.test(e.message)) signOut(); throw e; } finally { refreshing = null; } })();
   return refreshing;
 }
-function signOut() { S.session = null; S.data = null; S.error = null; S.found = null; saved.set("session", null); clearTimeout(timer); draw(); }
+function signOut() { S.session = null; S.move = null; S.data = null; S.error = null; S.found = null; saved.set("session", null); clearTimeout(timer); draw(); }
 
 // ---- reading again: every 5 seconds while a market is open, every minute otherwise, never while the app is hidden
 let timer = null, busy = false;
 async function load() {
   if (!S.session || busy || document.hidden) return; busy = true; clearTimeout(timer);
-  try { S.data = await call("/api/mini"); S.error = null; } catch (e) { S.error = e.message; } finally { busy = false; }
+  try { const d = await call("/api/mini"); if (!S.move) S.data = d; S.error = null; } catch (e) { S.error = e.message; } finally { busy = false; }
   if (!S.session) return; draw();
   timer = setTimeout(load, S.error || Object.values(S.data?.markets || {}).some((m) => m?.open || m?.live) ? 5000 : 60_000);
 }
@@ -46,15 +46,36 @@ window.addEventListener("online", load);
 
 // ---- pieces
 const set = (k, v) => { S[k] = v; saved.set(k, v); draw(); };
-const ICON = { pf: '<path d="M3 8h18v12H3zM8 8V5h8v3M3 13h18"/>', wl: '<path d="M4 6h16M4 12h16M4 18h10"/>', more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>', down: '<path d="M6 9l6 6 6-6"/>', back: '<path d="M15 5l-7 7 7 7"/>', get: '<path d="M12 3v12M7 11l5 5 5-5M4 20h16"/>' };
+const ICON = { pf: '<path d="M3 8h18v12H3zM8 8V5h8v3M3 13h18"/>', wl: '<path d="M4 6h16M4 12h16M4 18h10"/>', more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>', down: '<path d="M6 9l6 6 6-6"/>', back: '<path d="M15 5l-7 7 7 7"/>', move: '<path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/>', up: '<path d="M6 15l6-6 6 6"/>', grip: '<path d="M5 9h14M5 15h14"/>', get: '<path d="M12 3v12M7 11l5 5 5-5M4 20h16"/>' };
 const ic = (k, n = 22) => { const e = h("span", { class: "ic" }); e.innerHTML = `<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`; return e; };
 // Many portfolios (Sir, 29 Dec 2026): all of them first as tiles, two in a row; a tap opens one. Inside one, "My portfolios" drops down the numbered list.
 // The phone's own Back button goes from one portfolio back to the tiles.
 const WORD = { pf: "My portfolios", wl: "My watchlists" };
 function open(key, id) { const first = !S.one[key]; S.pick = false; S.one[key] = true; S[key] = id; saved.set(key, id); if (first) history.pushState({ one: key }, ""); draw(); scrollTo(0, 0); }
 const allTiles = () => { if (history.state?.one) history.back(); else { S.one[S.tab] = false; S.pick = false; draw(); } };
-window.addEventListener("popstate", () => { S.pick = false; S.menu = false; S.one = { pf: false, wl: false }; draw(); scrollTo(0, 0); });
-const tiles = (key, list, body) => [h("h1", { class: "ttl" }, WORD[key], h("small", null, ` ${list.length}`)), h("section", { class: "tiles" }, list.map((x, i) => h("button", { class: "tile", "data-f": `t${x.id}`, onclick: () => open(key, x.id) }, h("small", { class: "n" }, String(i + 1)), h("b", { class: "nm" }, x.name), body(x))))];
+window.addEventListener("popstate", () => { S.pick = false; S.move = null; S.menu = false; S.one = { pf: false, wl: false }; draw(); scrollTo(0, 0); });
+// Their own order (Sir, 29 Dec 2026): Rearrange turns the tiles into a list to drag by the handle, or to move with the arrows. Saved with the account, for this app only.
+const listOf = (key) => S.data[key === "pf" ? "portfolios" : "watchlists"];
+const startMove = (key) => { S.move = { key, ids: listOf(key).map((x) => x.id), busy: false, error: null }; draw(); scrollTo(0, 0); };
+function shift(from, to) { const m = S.move; if (!m || to < 0 || to >= m.ids.length || from === to) return; const [x] = m.ids.splice(from, 1); m.ids.splice(to, 0, x); draw(); }
+async function saveMove() {
+  const m = S.move; m.busy = true; m.error = null; draw();
+  try { await call("/api/mini/order", { method: "PUT", body: { [m.key]: m.ids } }); const l = listOf(m.key); l.sort((a, b) => m.ids.indexOf(a.id) - m.ids.indexOf(b.id)); S.move = null; draw(); scrollTo(0, 0); load(); } catch (e) { m.busy = false; m.error = e.message.replace(" Trying again by itself.", " Your order is not saved yet. Tap Done again."); draw(); }
+}
+function drag(e, id) { // the row follows the finger: it changes places with the row under it
+  e.preventDefault(); const move = (v) => { const ol = main.querySelector(".move"); if (!ol || !S.move) return; const rows = [...ol.children], y = v.clientY, at = S.move.ids.indexOf(id); let to = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return y >= b.top && y <= b.bottom; }); if (to < 0) to = y < rows[0].getBoundingClientRect().top ? 0 : y > rows.at(-1).getBoundingClientRect().bottom ? rows.length - 1 : at; if (to !== at) shift(at, to); if (y > innerHeight - 110) scrollBy(0, 12); else if (y < 90) scrollBy(0, -12); };
+  const end = () => { S.drag = null; for (const [n, f] of [["pointermove", move], ["pointerup", end], ["pointercancel", end]]) window.removeEventListener(n, f); draw(); };
+  try { main.setPointerCapture(e.pointerId); } catch { /* the rows are drawn again while they move: the page itself keeps hold of the finger */ }
+  S.drag = id; window.addEventListener("pointermove", move); window.addEventListener("pointerup", end); window.addEventListener("pointercancel", end); draw();
+}
+function movePage() {
+  const m = S.move, by = new Map(listOf(m.key).map((x) => [x.id, x]));
+  return [h("h1", { class: "ttl" }, "Rearrange"), h("p", { class: "dim" }, "Drag by the handle, or use the arrows. This order is only for XRDinvesting."), m.error && h("p", { class: "down", role: "alert" }, m.error),
+    h("ol", { class: "list move" }, m.ids.map((id, i) => h("li", { class: S.drag === id ? "held" : "" }, h("span", { class: "grip", onpointerdown: (e) => drag(e, id) }, ic("grip")), h("span", { class: "n" }, `${i + 1}.`), h("b", null, by.get(id)?.name || ""),
+      h("button", { class: "sq", "aria-label": `Move ${by.get(id)?.name} up`, disabled: i === 0, "data-f": `u${id}`, onclick: () => shift(i, i - 1) }, ic("up")), h("button", { class: "sq", "aria-label": `Move ${by.get(id)?.name} down`, disabled: i === m.ids.length - 1, "data-f": `d${id}`, onclick: () => shift(i, i + 1) }, ic("down"))))),
+    h("div", { class: "done" }, h("button", { class: "btn line", onclick: () => { S.move = null; draw(); } }, "Cancel"), h("button", { class: "btn main", disabled: m.busy, onclick: saveMove }, m.busy ? "Saving…" : "Done"))];
+}
+const tiles = (key, list, body) => [h("div", { class: "head" }, h("h1", { class: "ttl" }, WORD[key], h("small", null, ` ${list.length}`)), h("button", { class: "re", "data-f": "move", onclick: () => startMove(key) }, ic("move", 18), "Rearrange")), h("section", { class: "tiles" }, list.map((x, i) => h("button", { class: "tile", "data-f": `t${x.id}`, onclick: () => open(key, x.id) }, h("small", { class: "n" }, String(i + 1)), h("b", { class: "nm" }, x.name), body(x))))];
 const picker = (key, list, on, side1) => { if (list.length < 2) return h("h1", { class: "ttl" }, on.name); const n = list.indexOf(on) + 1;
   return h("div", { class: "pick" }, h("button", { class: "sq", "aria-label": "See all as tiles", "data-f": "all", onclick: allTiles }, ic("back")),
     h("button", { class: "drop", "aria-expanded": String(S.pick), "data-f": "drop", onclick: () => { S.pick = !S.pick; draw(); } }, h("span", null, h("small", null, `${WORD[key]} · ${n} of ${list.length}`), h("b", null, on.name)), ic("down")),
@@ -116,7 +137,7 @@ function draw() {
   if (!S.session) { main = null; return root.replaceChildren(loginPage()); }
   if (!main) {
     main = h("main"); state = h("small");
-    root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRDinvesting"), state), moreBtn, sheet), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { S.pick = S.menu = false; const again = S.tab === k; if (again && S.one[k]) return allTiles(); set("tab", k); scrollTo(0, 0); } }, ic(k), l))));
+    root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRDinvesting"), state), moreBtn, sheet), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { S.pick = S.menu = false; if (S.move) { S.move = null; draw(); } const again = S.tab === k; if (again && S.one[k]) return allTiles(); set("tab", k); scrollTo(0, 0); } }, ic(k), l))));
   }
   sheet.hidden = !S.menu; moreBtn.setAttribute("aria-expanded", String(S.menu)); getBtn.hidden = standalone();
   const d = S.data, live = Object.entries(d?.markets || {}).filter(([, m]) => m?.live).map(([k]) => (k === "IN" ? "India" : "US"));
@@ -126,9 +147,9 @@ function draw() {
 }
 function drawMain() {
   if (!main) return; if (!S.data) return main.replaceChildren(h("p", { class: "pad dim" }, S.error || "Loading your portfolios…"));
-  const at = document.activeElement?.dataset?.f, x = main.querySelector(".menu")?.scrollTop || 0, page = S.tab !== "wl" ? portfolioPage() : S.found ? foundList() : watchPage(), holder = main.querySelector(".page");
-  if (S.tab === "wl" && box.isConnected && holder) holder.replaceChildren(...[page].flat(3).filter(Boolean)); // the search box keeps its cursor
-  else main.replaceChildren(...(S.tab === "wl" ? [h("div", { class: "find" }, box)] : []), h("div", { class: "page" }, page));
+  const at = document.activeElement?.dataset?.f, x = main.querySelector(".menu")?.scrollTop || 0, page = S.move ? movePage() : S.tab !== "wl" ? portfolioPage() : S.found ? foundList() : watchPage(), holder = main.querySelector(".page");
+  if (S.tab === "wl" && !S.move && box.isConnected && holder) holder.replaceChildren(...[page].flat(3).filter(Boolean)); // the search box keeps its cursor
+  else main.replaceChildren(...(S.tab === "wl" && !S.move ? [h("div", { class: "find" }, box)] : []), h("div", { class: "page" }, page));
   const c = main.querySelector(".menu"); if (c) c.scrollTop = x; if (at) main.querySelector(`[data-f="${CSS.escape(at)}"]`)?.focus({ preventScroll: true }); // a redraw keeps the place
 }
 function loginPage() {

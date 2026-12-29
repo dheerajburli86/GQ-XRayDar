@@ -3,6 +3,7 @@
 // and tables; nothing is worked out here that the app does not already work out. Never buy, sell or hold.
 //
 // A tool is {name, scope, title, description, input, run(args, ctx)}. ctx = {user} (the person the key belongs to).
+import { parseOff, offQuote } from "../../engine/offRef.js";
 import { HttpError } from "./http.mjs";
 import { FIELDS, FIELD_GROUPS } from "../../engine/fields.js";
 import { decodeDay } from "../../engine/deriv/codec.js";
@@ -309,7 +310,7 @@ export function createMcpTools({ pool, data, analysis, userdata, digests, news, 
       const st = await data.get(), base = pf.base || "INR", sec = (ref) => st.secById.get(String(ref).replace(/^s:/, ""));
       const refs = [...new Set((pf.txs || []).map((t) => t.ref).filter(Boolean))], ids = refs.map((r) => r.replace(/^s:/, "")).filter((id) => st.secById.has(id));
       const from = (pf.txs || []).reduce((m, t) => (t.date < m ? t.date : m), istToday());
-      const quoted = (ref) => sec(ref)?.currency || base; // as the share is quoted (pence for London), like the portfolio page
+      const quoted = (ref) => parseOff(ref)?.ccy || sec(ref)?.currency || base; // as the share is quoted (pence for London), like the portfolio page
       const wanted = [...new Set([base, ...(pf.txs || []).map((t) => t.ccy).filter(Boolean), ...refs.map(quoted)].map((c) => majorCurrency(c).major))];
       const [bars, fx] = await Promise.all([data.api.barsMany(ids, istToday(400)), pool.query(`select currency, dates::text[] d, rate from tas_fx where currency = any($1)`, [wanted])]);
       const rates = new Map(fx.rows.map((x) => [x.currency, x])), noRate = new Set();
@@ -322,14 +323,14 @@ export function createMcpTools({ pool, data, analysis, userdata, digests, news, 
       };
       const fxAt = (c, day) => { if (!c || c === base) return 1; const a = usd(c, day), b = usd(base, day); if (a == null || !b) { noRate.add(c); return null; } return a / b; };
       const ledger = runLedger(pf.txs || [], { ccyOf: quoted, fxAt, cashAccount: pf.cashAccount === true });
-      const h = holdings(ledger, { fxNow: (c) => fxAt(c, istToday()), quote: (ref) => { const b = bars.get(ref.replace(/^s:/, "")), n = b ? b.close.length : 0; return n ? { price: b.close[n - 1], prevClose: n > 1 ? b.close[n - 2] : null, currency: quoted(ref), date: b.time[n - 1] } : { currency: quoted(ref) }; } });
+      const h = holdings(ledger, { fxNow: (c) => fxAt(c, istToday()), quote: (ref) => { if (parseOff(ref)) return offQuote(ref, pf.txs); const b = bars.get(ref.replace(/^s:/, "")), n = b ? b.close.length : 0; return n ? { price: b.close[n - 1], prevClose: n > 1 ? b.close[n - 2] : null, currency: quoted(ref), date: b.time[n - 1] } : { currency: quoted(ref) }; } });
       const open = h.rows.filter((x) => x.open).sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0)), by = new Map();
       for (const x of open) if (x.weight != null) { const k = sec(x.ref)?.sector || "Not classified"; by.set(k, (by.get(k) || 0) + x.weight); }
       return {
         name: pf.name, currency: base, first_trade: from, prices: "last stored closing prices",
         totals: { value: r2(h.totals.value), invested: r2(h.totals.cost), cash: r2(h.totals.cash), unrealised: r2(h.totals.unrealised), realised: r2(h.totals.realised), dividends: r2(h.totals.dividends), last_day_change_pct: pctOf(h.totals.dayPct), positions: h.totals.positions },
         sectors: [...by].map(([sector, w]) => ({ sector, weight_pct: pctOf(w) })).sort((a, b) => b.weight_pct - a.weight_pct),
-        holdings: open.map((x) => { const s = sec(x.ref), f = st.rowById.get(s?.id)?.flat || {}; return { id: s?.id || x.ref, symbol: s?.symbol || null, name: s?.name || null, sector: s?.sector || null, quantity: x.qty, average_cost: r2(x.avgCost), price: r2(x.price), price_date: x.priceDate, price_currency: x.currency, value: r2(x.mvBase), weight_pct: pctOf(x.weight), profit: r2(x.unrealBase), profit_pct: pctOf(x.unrealPct), ret1M: r2(f.ret1M), ret12M: r2(f.ret12M), weekly_trend: f.mmaW || null }; }),
+        holdings: open.map((x) => { const s = sec(x.ref), f = st.rowById.get(s?.id)?.flat || {}; return { id: s?.id || x.ref, symbol: s?.symbol || parseOff(x.ref)?.symbol || null, name: s?.name || parseOff(x.ref)?.name || null, sector: s?.sector || null, quantity: x.qty, average_cost: r2(x.avgCost), price: r2(x.price), price_date: x.priceDate, price_currency: x.currency, value: r2(x.mvBase), weight_pct: pctOf(x.weight), profit: r2(x.unrealBase), profit_pct: pctOf(x.unrealPct), ret1M: r2(f.ret1M), ret12M: r2(f.ret12M), weekly_trend: f.mmaW || null }; }),
         ...(h.totals.missingPrice.length ? { without_a_price: h.totals.missingPrice.map((r) => sec(r)?.symbol || r) } : {}), ...(noRate.size ? { without_an_exchange_rate: [...noRate] } : {}), ...(ledger.warnings?.length ? { warnings: ledger.warnings.slice(0, 10) } : {}),
       };
     });

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { usePersistent } from "./storage.js";
 import { labelExtra } from "./currencyLabel.js";
 import { secRankCmp } from "../../engine/turnover.js";
+import { parseOff } from "../../engine/offRef.js";
 
 export const INDIA_PROXY_LABEL = "Nifty 500 (official NSE index)";
 // Indices come in three kinds (owner 2026-12-03): "Indices" = published by an exchange or index provider,
@@ -24,6 +25,7 @@ export function decodeRef(str, d) {
   const k = str.slice(0, 2), v = str.slice(2);
   if (k === "i:") return { kind: "index", key: v, label: d?.indexByKey?.get(v)?.name || v };
   if (k === "x:") return { kind: "x", key: fixExtraKey(v), label: v.replace(/^FX:/, "") };
+  if (k === "o:") { const o = parseOff(str); return { kind: "off", key: str, label: o.symbol, name: o.name }; }
   const id = k === "s:" ? v : str;
   const sec = d?.secById?.get(id);
   return { kind: "sec", id, label: sec ? `${sec.symbol} · ${sec.name}` : id };

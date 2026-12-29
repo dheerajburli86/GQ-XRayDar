@@ -16,7 +16,7 @@ export function MissingSplits({ pf, put, labelOf }) {
   const todo = useMemo(() => (data ? missingSplits(pf.txs, data, localToday()).filter((x) => !skip.includes(x.ref + x.date)) : []), [data, pf.txs, skip]);
   if (!todo.length) return null;
   const add = (list) => put({ txs: [...(pf.txs || []), ...list.map((x) => ({ id: uid(), type: "split", ref: x.ref, date: x.date, ratio: x.ratio, note: `${x.note} (${d.secById.get(x.ref.slice(2))?.country === "India" ? "NSE" : "FMP"})` }))] });
-  return <div className="note stack" style={{ gap: 6 }}><b>{todo.length} bonus or split not booked yet</b>
+  return <div className="note stack" style={{ gap: 6 }}><div className="row wrap" style={{ gap: 8 }}><b>{todo.length} bonus or split not booked yet</b>{todo.length > 1 && <button className="btn sm primary" onClick={() => add(todo)}>Add all {todo.length}</button>}</div>
     {todo.map((x) => <div key={x.ref + x.date} className="row wrap" style={{ gap: 8 }}><span>{x.date} · <b>{labelOf(x.ref)}</b>: {x.note}. {x.before.toLocaleString("en-IN")} shares become <b>{x.after.toLocaleString("en-IN")}</b>.</span><button className="btn sm primary" onClick={() => add([x])}>Add</button><button className="btn sm ghost" onClick={() => setSkip([...skip, x.ref + x.date])}>Not now</button></div>)}
     <div className="small muted">From NSE&apos;s corporate actions (India) and FMP&apos;s split list (US). If your quantities already include it (some broker files adjust old trades), do not add it.</div></div>;
 }

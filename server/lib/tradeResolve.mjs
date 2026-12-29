@@ -2,6 +2,8 @@
 // preferred for India, the US listing for US exchanges, largest listing first). Shared by the Portfolio page and the
 // server's import receiver (/api/import/*, /v1/import/*), so a file resolves the same way in both.
 import { secRankCmp } from "../../engine/turnover.js";
+import { majorCurrency } from "../../engine/fx.js";
+import { tradesInRupees } from "../../engine/homeCurrency.js";
 
 // closeOf(id) (optional): the stored close, so a trade price picks the listing it was really traded on when one
 // ticker exists on several exchanges (KRE: the US regional-bank ETF at ~$70 vs a Danish KRE at ~DKK 460, 15 Dec 2026).
@@ -15,10 +17,13 @@ export function tradeResolver(secs, { closeOf = null } = {}) {
     const bare = k.replace(/\.(NS|BO)$/, "");
     if (bare !== k) { if (!bySym.has(bare)) bySym.set(bare, []); bySym.get(bare).push(s); }
   }
-  return ({ symbol, isin, exchange, price }) => {
-    if (isin) { const s = byIsin.get(String(isin).toUpperCase()); if (s) return `s:${s.id}`; }
+  return ({ symbol, isin, exchange, price, currency = null }) => {
+    // a file that gives the currency: 2828 in HKD is not the 2828 of Tokyo, and Nutrien bought in New York in dollars is not its Toronto line in Canadian dollars
+    const sameCcy = (x) => !currency || majorCurrency(tradesInRupees(x.universe) ? "INR" : x.currency || "USD").major === majorCurrency(currency).major;
+    if (isin) { const s = byIsin.get(String(isin).toUpperCase()); if (s && sameCcy(s)) return `s:${s.id}`; }
     let hits = bySym.get(String(symbol || "").toUpperCase().replace(/-(EQ|BE|BZ|SM|ST)$/, "")) || [];
     if (exchange && /^(NSE|BSE)$/.test(exchange)) { const ind = hits.filter((x) => x.country === "India"); if (ind.length) hits = ind; }
+    hits = hits.filter(sameCcy);
     // US exchanges name the US listing (EWC on NYSE is the US ETF, not a same-ticker listing elsewhere, 2026-12-03)
     if (exchange && /^(NYSE|NASDAQ|AMEX|ARCA|NYSEARCA|BATS|CBOE|US)$/.test(exchange)) { const us = hits.filter((x) => x.country === "United States"); if (us.length) hits = us; }
     // a trade is in a tradable stock or fund, never in a house / reference index row of the same ticker

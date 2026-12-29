@@ -13,6 +13,7 @@
 //
 // Returns: time-weighted (TWR, daily chain-linking, flows at the close) and money-weighted (XIRR).
 
+import { optionRef, unlistedRef, parseOcc } from "./offRef.js";
 export const TX_TYPES = ["buy", "sell", "div", "split", "fee", "cash_in", "cash_out"];
 export const TX_LABEL = { buy: "Buy", sell: "Sell", div: "Dividend", split: "Split / bonus", fee: "Fee", cash_in: "Cash in", cash_out: "Cash out" };
 const DAY = 86400000;
@@ -541,8 +542,26 @@ const SYN = {
   note: ["note", "notes", "remarks", "comment"],
   level: ["levelofdetail", "level of detail"],
   assetClass: ["assetclass", "asset class", "asset_class", "security type", "sec type"],
+  tax: ["tax", "taxes"], code: ["code"], currency: ["currencyprimary", "currency", "ccy"], name: ["description"], under: ["underlyingsymbol", "underlying symbol", "underlying"], strike: ["strike"], expiry: ["expiry", "expiration", "expiry date"], right: ["put/call", "putcall", "right"], mult: ["multiplier"],
 };
 const TYPE_WORDS = { buy: "buy", b: "buy", purchase: "buy", bought: "buy", sell: "sell", s: "sell", sold: "sell", sale: "sell", dividend: "div", div: "div", split: "split", bonus: "split", fee: "fee", charges: "fee", deposit: "cash_in", "cash in": "cash_in", cash_in: "cash_in", withdrawal: "cash_out", "cash out": "cash_out", cash_out: "cash_out" };
+
+/** Sold first, bought back later: the ledger only follows what is owned, so a closed short is booked on the day it was closed (bought, then sold at the
+ *  earlier price): the profit is exact. One not bought back yet is left out and named. Only for sales the broker itself marks as opening a position. */
+function bookShorts(list) {
+  const closed = [], held = new Map(), out = [];
+  const pending = new Map(); // ref -> {sale, need}
+  for (const t0 of list) {
+    const { _short, ...t } = t0, q = held.get(t.ref) || 0, p = pending.get(t.ref);
+    if (t.type === "sell" && _short && q <= t.qty * 0.01) { if (p) { const m = p.sale, n = m.qty + t.qty; p.sale = { ...m, price: +((m.price * m.qty + t.price * t.qty) / n).toFixed(6), qty: +n.toFixed(6), fees: +(m.fees + t.fees).toFixed(4) }; p.need += t.qty; } else pending.set(t.ref, { sale: t, need: t.qty }); continue; }
+    out.push(t);
+    if (t.type === "buy") {
+      held.set(t.ref, q + t.qty);
+      if (p) { p.need -= t.qty; if (p.need <= p.sale.qty * 0.001) { out.push({ ...p.sale, date: t.date, note: `sold short on ${p.sale.date}` }); held.set(t.ref, q + t.qty - p.sale.qty); closed.push(t.ref); pending.delete(t.ref); } }
+    } else if (t.type === "sell") held.set(t.ref, Math.max(0, q - t.qty));
+  }
+  return { txs: out, closed, open: [...pending.keys()] };
+}
 
 /**
  * Broker CSV (Zerodha Console tradebook, or any file with date / symbol / type / quantity / price columns) to
@@ -566,6 +585,10 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   const col = Object.fromEntries(Object.entries(SYN).map(([k, names]) => [k, head.findIndex((h) => names.includes(h))]));
   // the trade date wins over a date / time stamp when both exist (IB: TradeDate is the exchange's session day, DateTime is local)
   if (col.date >= 0) { const pref = ["trade_date", "trade date", "tradedate"].map((n) => head.indexOf(n)).find((x) => x >= 0); if (pref != null) col.date = pref; }
+  // where the share is listed says more than where the order was filled (IB: "DARK", "IBKR")
+  { const l = ["listingexchange", "listing exchange"].map((n) => head.indexOf(n)).find((x) => x >= 0); if (l != null) col.exchange = l; }
+  // 3/4/2025 can be read two ways. When the same column also holds a date like 9/30/2024 and none like 30/9/2024, the whole file is month first.
+  if (col.date >= 0) { let mdy = 0, dmy = 0; for (let i = hi + 1; i < lines.length; i++) { const m = String(splitCsvLine(lines[i], sep)[col.date] || "").match(/^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}/); if (m) { if (+m[1] > 12) dmy++; else if (+m[2] > 12) mdy++; } } if (mdy && !dmy) dayFirst = false; else if (dmy && !mdy) dayFirst = true; }
   // A file with no quantity column but an "Amount" next to a Rate / Price: Amount is the number of shares (as in the
   // desk's IMB trade files), not a rupee value. A rupee value would sit beside a quantity column instead.
   if (col.qty < 0 && col.amount >= 0 && col.price >= 0) { col.qty = col.amount; col.amount = -1; }
@@ -574,34 +597,51 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   if (col.price < 0 && col.symbol >= 0 && (col.qty >= 0 || col.amount >= 0) && lines.slice(1).some((l) => /\b(buy|sell|b|s|bought|sold|purchase|sale)\b/i.test(l))) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: [`Could not find the price column (headers seen: ${head.join(", ")}).`] };
   if ((col.date < 0 && !fileDate) || col.symbol < 0) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: [col.date < 0 && col.symbol >= 0 ? "The file has no date column: give the trade date." : "Could not find the date and symbol columns."] };
   const agg = new Map(), missing = new Set(), errors = [];
-  let skipped = 0, skippedOther = 0;
+  let skipped = 0, skippedOther = 0, conversions = 0; const unlisted = new Set(), options = new Set(), alias = new Map();
   // Flex reports repeat each trade as EXECUTION lines and again as ORDER / summary lines: use the executions only.
   const hasExec = col.level >= 0 && lines.slice(hi + 1).some((l) => /^execution$/i.test(String(splitCsvLine(l, sep)[col.level] || "").trim()));
+  // a commission column with negative numbers writes costs as negatives, and a rare positive one is money back
+  const negFees = col.fees >= 0 && lines.slice(hi + 1).some((l) => +(splitCsvLine(l, sep)[col.fees] || 0) < 0), cost = (v) => (v == null || !Number.isFinite(v) ? 0 : negFees ? -v : Math.abs(v));
+  const wide = col.assetClass >= 0 && col.currency >= 0; // a full broker report: it says what each line is and its currency
+  // a share that changed its ticker keeps its ISIN: the ticker we know stands for the old one too (GXG is COLO today)
+  if (wide && col.isin >= 0) for (let i = hi + 1; i < lines.length; i++) { const c = splitCsvLine(lines[i], sep), isin = String(c[col.isin] || "").toUpperCase(); if (!isin || alias.has(isin) || !/^(STK|STOCK|ETF|EQ)/i.test(c[col.assetClass] || "")) continue; const r = resolve({ symbol: String(c[col.symbol] || "").toUpperCase().replace(/ ([A-Z])$/, ".$1"), isin, exchange: col.exchange >= 0 ? String(c[col.exchange] || "").toUpperCase() || null : null, currency: c[col.currency] || null, price: +c[col.price] || null }); if (r) alias.set(isin, r); }
   for (let i = hi + 1; i < lines.length; i++) {
     const c = splitCsvLine(lines[i], sep);
     if (/^(BOF|EOF|BOA|EOA|BOS|EOS|HEADER|FOOTER|FOOT)$/i.test(c[0]) && (c[0].toUpperCase() !== "HEADER" || i > hi)) continue; // section markers and repeated headers
     if (hasExec && !/^execution$/i.test(String(c[col.level] || "").trim())) continue;
     const get = (k) => (col[k] >= 0 ? c[col[k]] : "");
-    // Broker files (Interactive Brokers Flex) mix stocks, options and currency conversions in one sheet. Only stocks and
-    // ETFs become holdings; an option or an FX line is counted and left out, never booked as a share (an option's price
-    // is per contract of 100, so as a "stock" it would be wrong by a factor of 100).
-    if (col.assetClass >= 0) { const ac = String(get("assetClass") || "").trim().toUpperCase(); if (ac && !["STK", "STOCK", "ETF", "EQ", "EQUITY", "EQUITIES"].includes(ac)) { skippedOther++; continue; } }
+    // Broker files (Interactive Brokers Flex) mix stocks, options and currency conversions in one sheet. An option becomes a holding of its own, counted in
+    // contracts and priced per contract (quote x 100). A currency conversion only moves money between two pockets of the same cash: it is counted and left out.
+    const ac = String(get("assetClass") || "").trim().toUpperCase(), isOpt = /^OPT/.test(ac); let opt = null;
+    if (isOpt) {
+      const o = parseOcc(get("symbol")), r = String(get("right") || o?.right || "").trim().toUpperCase()[0], expiry = parseDate(get("expiry"), { dayFirst }) || o?.expiry, strike = +(get("strike") || o?.strike || 0), under = get("under") || o?.under, mult = +(get("mult") || 100);
+      if ((r === "C" || r === "P") && expiry && strike > 0 && under && mult > 0) opt = { ref: optionRef({ ccy: get("currency") || "USD", under, expiry, right: r, strike, mult }), mult };
+    }
+    if (ac === "CASH") { conversions++; continue; }
+    if (col.assetClass >= 0 && !opt) { if (ac && !["STK", "STOCK", "ETF", "EQ", "EQUITY", "EQUITIES"].includes(ac)) { skippedOther++; continue; } }
     const date = col.date < 0 ? fileDate : parseDate(get("date"), { dayFirst });
     const rawType = String(get("type") || "buy").toLowerCase().trim();
     const type = TYPE_WORDS[rawType] || null;
-    const symbol = String(get("symbol") || "").toUpperCase().replace(/^(NSE|BSE|NASDAQ|NYSE):/, "").trim();
+    const symbol = String(get("symbol") || "").toUpperCase().replace(/^(NSE|BSE|NASDAQ|NYSE):/, "").trim().replace(wide ? / ([A-Z])$/ : /$^/, ".$1"); // IB writes a share class as "BRK B"
     if (!date || !type || (!symbol && !["fee", "cash_in", "cash_out"].includes(type))) { skipped++; if (errors.length < 5) errors.push(`Row ${i + 1}: could not read ${!date ? "the date" : !type ? `the type “${rawType}”` : "the symbol"}`); continue; }
     const num = (k) => { const v = String(get(k) || "").replace(/[₹$,\s]/g, ""); return v === "" ? null : +v; };
     let ref = null;
-    if (symbol) { ref = resolve({ symbol, isin: String(get("isin") || "").trim().toUpperCase() || null, exchange: String(get("exchange") || "").trim().toUpperCase() || null, price: num("price") }); if (!ref) { missing.add(symbol); continue; } }
+    if (opt) { ref = opt.ref; options.add(ref); }
+    else if (symbol) {
+      const isin = String(get("isin") || "").trim().toUpperCase() || null, currency = String(get("currency") || "").trim().toUpperCase() || null;
+      ref = (isin && alias.get(isin)) || resolve({ symbol, isin, exchange: String(get("exchange") || "").trim().toUpperCase() || null, currency, price: num("price") });
+      if (!ref && wide && currency && isin) { ref = unlistedRef({ ccy: currency, symbol, isin }); unlisted.add(symbol); } // no prices here: kept, at the price of its own last trade
+      if (!ref) { missing.add(symbol); continue; }
+    }
     if (type === "buy" || type === "sell") {
-      const qty = Math.abs(num("qty") ?? NaN), price = num("price");
+      const qty = Math.abs(num("qty") ?? NaN), px0 = num("price"), price = opt && px0 != null ? +(px0 * opt.mult).toFixed(6) : px0;
       // a missing or empty price is NOT a zero price (2026-12-03: a "Buy Price" column went unread and every trade
       // was booked at 0, so the holdings showed nonsense)
       if (!(qty > 0) || price == null || !(price > 0)) { skipped++; if (errors.length < 5) errors.push(`Row ${i + 1}: ${!(qty > 0) ? "no quantity" : "no price"}`); continue; }
       const key = `${date}|${ref}|${type}`;
-      const a = agg.get(key) || { date, type, ref, qty: 0, value: 0, fees: 0, note: get("note") || "" };
-      a.qty += qty; a.value += qty * price; a.fees += Math.abs(num("fees") || 0); // brokers print commission as a negative number; it is a cost either way
+      const a = agg.get(key) || { date, type, ref, qty: 0, value: 0, fees: 0, note: get("note") || (ref.includes("|STK|") ? String(get("name") || "") : ""), opened: 0 };
+      if (type === "sell" && /(^|;)O(;|$)/.test(String(get("code") || ""))) a.opened += qty; // the broker says this sale OPENED a position: sold short
+      a.qty += qty; a.value += qty * price; a.fees += cost(num("fees")) + Math.abs(num("tax") || 0);
       agg.set(key, a);
     } else if (type === "split") {
       const ratio = num("ratio");
@@ -611,9 +651,10 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
       if (amount > 0) agg.set(`${date}|${ref}|${type}|${i}`, { date, type, ref, amount, note: get("note") || "" }); else skipped++;
     }
   }
-  const txs = [...agg.values()].map((a) => (a.type === "buy" || a.type === "sell" ? { date: a.date, type: a.type, ref: a.ref, qty: +a.qty.toFixed(6), price: +(a.value / a.qty).toFixed(6), fees: +a.fees.toFixed(4), note: a.note } : a));
+  const txs = [...agg.values()].map((a) => (a.type === "buy" || a.type === "sell" ? { date: a.date, type: a.type, ref: a.ref, qty: +a.qty.toFixed(6), price: +(a.value / a.qty).toFixed(6), fees: +a.fees.toFixed(4), note: a.note, ...(a.opened > a.qty * 0.9 ? { _short: true } : {}) } : a));
   txs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  return { txs, missing: [...missing], skipped, skippedOther, format, errors };
+  const shorts = bookShorts(txs);
+  return { txs: shorts.txs, shorts: shorts.closed, openShorts: shorts.open, missing: [...missing], skipped, skippedOther, conversions, options: options.size, unlisted: [...unlisted], format: wide && head.includes("levelofdetail") ? "ib" : format, errors };
 }
 
 /**

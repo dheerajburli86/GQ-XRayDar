@@ -1,4 +1,5 @@
 import { filingLines, filingRows } from "../engine/filingLine.js";
+import { parseOff } from "../engine/offRef.js";
 import { createCmots } from "./lib/cmots.mjs";
 import { createFeatures, seedFeatures } from "./lib/features.mjs";
 import { homeIndices } from "./lib/homeIndices.mjs";
@@ -234,7 +235,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const importAi = createAi({ key: cfg.xaiKey, model: cfg.xaiModel, url: cfg.xaiUrl });
   const importCtx = async () => {
     const st = await data.get();
-    const labelOf = (ref) => { const s = ref && st.secById.get(String(ref).replace(/^s:/, "")); return s ? `${s.symbol}${s.country && s.country !== "India" && s.country !== "United States" ? ` (${s.country})` : ""}` : null; };
+    const labelOf = (ref) => { const o = parseOff(ref); if (o) return o.symbol; const s = ref && st.secById.get(String(ref).replace(/^s:/, "")); return s ? `${s.symbol}${s.country && s.country !== "India" && s.country !== "United States" ? ` (${s.country})` : ""}` : null; };
     const priceOf = (id) => { const row = st.rowById.get(id); const v = row?.flat?.close; return Number.isFinite(v) ? v : null; };
     return { secs: st.secs, labelOf, priceOf, ai: importAi };
   };
@@ -1169,6 +1170,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/auth/app-login", async (req) => { const b = await readJson(req, 4_000); return appLogin.login({ login: b.login, password: b.password, ip: clientIp(req) }); });
   r.post("/api/auth/app-refresh", async (req) => appLogin.refresh(await readJson(req, 6_000)));
   r.get("/api/mini", async (req) => miniApp.view((await auth.web(req)).id));
+  r.put("/api/mini/order", async (req) => { const u = await auth.web(req); return miniApp.setOrder(u.id, await readJson(req, 100_000)); });
   r.get("/api/mini/search", async (req, _p, url) => { await auth.web(req); return miniApp.search(q(url, "q", "")); });
   r.patch("/api/me", async (req) => {
     const u = await auth.web(req);

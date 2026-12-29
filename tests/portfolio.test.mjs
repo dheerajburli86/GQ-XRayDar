@@ -279,7 +279,7 @@ test("prices on different days are reported as stale", () => {
   assert.equal(totals.priceDateOldest, "2026-12-14");
 });
 
-test("IB Flex layout: negative commission is a cost, options and FX rows are left out", async () => {
+test("IB Flex layout: negative commission is a cost, an option is a holding of its own, FX rows are left out", async () => {
   const { parseTradesCsv } = await import("../engine/portfolio.js");
   const csv = [
     "ClientAccountID,AssetClass,Symbol,ISIN,TradeDate,Buy/Sell,Quantity,Price,Commission",
@@ -289,19 +289,20 @@ test("IB Flex layout: negative commission is a cost, options and FX rows are lef
     "U1,CASH,HKD.USD,,2024-10-11,SELL,-1000,0.128,0",
   ].join("\n");
   const r = parseTradesCsv(csv, ({ symbol }) => "s:" + symbol, { dayFirst: false });
-  assert.equal(r.txs.length, 1);
+  assert.equal(r.txs.length, 2);
   assert.equal(r.txs[0].qty, 10);
   assert.equal(r.txs[0].fees, 2.0006);
-  assert.equal(r.skippedOther, 2);
+  assert.deepEqual([r.txs[1].ref, r.txs[1].qty, r.txs[1].price], ["o:USD|OPT|TSLA|2025-06-20|C|280|100", 1, 2180]);
+  assert.deepEqual([r.skippedOther, r.conversions], [0, 1]);
 });
 
 test("IB Trade Confirmation Flex: title line above the header, 20241001;093629 dates, order lines not double counted", async () => {
   const { parseTradesCsv } = await import("../engine/portfolio.js");
   const csv = [
-    '"BOF","U4996634","Trade Confirmation Flex","1","20241001","20241001;120000"',
+    '"BOF","U0000001","Trade Confirmation Flex","1","20241001","20241001;120000"',
     '"ClientAccountID","AssetClass","Symbol","ISIN","DateTime","TradeDate","Buy/Sell","Quantity","Price","Commission","LevelOfDetail"',
-    '"U4996634","STK","BABA","US01609W1027","20241001;093629","20240930","BUY","5","111.35","-1.0003","EXECUTION"',
-    '"U4996634","STK","BABA","US01609W1027","20241001;093629","20240930","BUY","5","111.35","-1.0003","ORDER"',
+    '"U0000001","STK","BABA","US01609W1027","20241001;093629","20240930","BUY","5","111.35","-1.0003","EXECUTION"',
+    '"U0000001","STK","BABA","US01609W1027","20241001;093629","20240930","BUY","5","111.35","-1.0003","ORDER"',
     '"EOF","1"',
   ].join("\n");
   const r = parseTradesCsv(csv, ({ symbol }) => "s:" + symbol, { dayFirst: true });
