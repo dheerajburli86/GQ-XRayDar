@@ -2,7 +2,7 @@
 const XRAYDAR = "https://gq-xraydar.vercel.app";
 const root = document.getElementById("app");
 const saved = { get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(`xl.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(`xl.${k}`) : localStorage.setItem(`xl.${k}`, JSON.stringify(v)); } catch { /* private window */ } } };
-const S = { tab: saved.get("tab") === "wl" ? "wl" : "pf", pf: saved.get("pf"), wl: saved.get("wl"), mode: saved.get("mode", "day"), sort: saved.get("sort", "list"), theme: saved.get("theme"), session: saved.get("session"), data: null, error: null, q: "", found: null, last: new Map() };
+const S = { tab: saved.get("tab") === "wl" ? "wl" : "pf", pf: saved.get("pf"), wl: saved.get("wl"), mode: saved.get("mode", "day"), sort: saved.get("sort", "list"), theme: saved.get("theme"), session: saved.get("session"), data: null, error: null, q: "", found: null, last: new Map(), menu: false, pick: false, one: { pf: false, wl: false } };
 
 // ---- drawing: text is always set as text, never as HTML
 function h(tag, props, ...kids) {
@@ -46,7 +46,19 @@ window.addEventListener("online", load);
 
 // ---- pieces
 const set = (k, v) => { S[k] = v; saved.set(k, v); draw(); };
-const chips = (list, on, key) => list.length > 1 && h("div", { class: "chips", role: "tablist" }, list.map((x) => h("button", { class: x.id === on ? "chip on" : "chip", role: "tab", "aria-selected": String(x.id === on), onclick: () => set(key, x.id) }, x.name)));
+const ICON = { pf: '<path d="M3 8h18v12H3zM8 8V5h8v3M3 13h18"/>', wl: '<path d="M4 6h16M4 12h16M4 18h10"/>', more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>', down: '<path d="M6 9l6 6 6-6"/>', back: '<path d="M15 5l-7 7 7 7"/>', get: '<path d="M12 3v12M7 11l5 5 5-5M4 20h16"/>' };
+const ic = (k, n = 22) => { const e = h("span", { class: "ic" }); e.innerHTML = `<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`; return e; };
+// Many portfolios (Sir, 29 Dec 2026): all of them first as tiles, two in a row; a tap opens one. Inside one, "My portfolios" drops down the numbered list.
+// The phone's own Back button goes from one portfolio back to the tiles.
+const WORD = { pf: "My portfolios", wl: "My watchlists" };
+function open(key, id) { const first = !S.one[key]; S.pick = false; S.one[key] = true; S[key] = id; saved.set(key, id); if (first) history.pushState({ one: key }, ""); draw(); scrollTo(0, 0); }
+const allTiles = () => { if (history.state?.one) history.back(); else { S.one[S.tab] = false; S.pick = false; draw(); } };
+window.addEventListener("popstate", () => { S.pick = false; S.menu = false; S.one = { pf: false, wl: false }; draw(); scrollTo(0, 0); });
+const tiles = (key, list, body) => [h("h1", { class: "ttl" }, WORD[key], h("small", null, ` ${list.length}`)), h("section", { class: "tiles" }, list.map((x, i) => h("button", { class: "tile", "data-f": `t${x.id}`, onclick: () => open(key, x.id) }, h("small", { class: "n" }, String(i + 1)), h("b", { class: "nm" }, x.name), body(x))))];
+const picker = (key, list, on, side1) => { if (list.length < 2) return h("h1", { class: "ttl" }, on.name); const n = list.indexOf(on) + 1;
+  return h("div", { class: "pick" }, h("button", { class: "sq", "aria-label": "See all as tiles", "data-f": "all", onclick: allTiles }, ic("back")),
+    h("button", { class: "drop", "aria-expanded": String(S.pick), "data-f": "drop", onclick: () => { S.pick = !S.pick; draw(); } }, h("span", null, h("small", null, `${WORD[key]} · ${n} of ${list.length}`), h("b", null, on.name)), ic("down")),
+    S.pick && h("ol", { class: "menu list" }, list.map((x, i) => h("li", null, h("button", { class: x === on ? "on" : "", "aria-current": x === on ? "true" : null, "data-f": `p${x.id}`, onclick: () => open(key, x.id) }, h("span", { class: "n" }, `${i + 1}.`), h("b", null, x.name), side1(x)))))); };
 const seg = (opts, on, key) => h("div", { class: "seg" }, opts.map(([k, l]) => h("button", { class: k === on ? "on" : "", "aria-pressed": String(k === on), onclick: () => set(key, k) }, l)));
 const dot = (r) => r.live ? h("i", { class: "dot", title: "Live price" }) : null;
 function price(r) { // a price that has just changed is lit for a moment
@@ -61,22 +73,25 @@ const empty = (title, text) => h("div", { class: "empty" }, h("b", null, title),
 
 function portfolioPage() {
   const all = S.data.portfolios; if (!all.length) return empty("No portfolio yet", "Add one in XRayDar, under Your Portfolio Manager. It shows here by itself.");
+  const one = (x) => h("small", { class: `mono ${side(x.dayPct)}` }, pct(x.dayPct));
+  if (all.length > 1 && !S.one.pf) return tiles("pf", all, (x) => [h("span", { class: "mono v" }, money(x.value, x.ccy)), h("small", { class: `mono ${side(x.day)}` }, `Today ${pct(x.dayPct)}`), h("small", { class: `mono ${side(x.open)}` }, `Total ${pct(x.openPct)}`)]);
   const p = all.find((x) => x.id === S.pf) || all[0], m = S.mode, k = m === "day" ? ["day", "dayPct"] : ["open", "openPct"];
-  return [chips(all, p.id, "pf"),
-    h("section", { class: "sum" }, h("small", null, `${p.name} · value in ${p.ccy}`), h("div", { class: "big mono" }, money(p.value, p.ccy)),
-      h("div", { class: "pair" }, h("div", null, h("small", null, "Today"), h("b", { class: `mono ${side(p.day)}` }, `${gain(p.day, p.ccy)} (${pct(p.dayPct)})`)), h("div", null, h("small", null, "Open Profit / Loss"), h("b", { class: `mono ${side(p.open)}` }, `${gain(p.open, p.ccy)} (${pct(p.openPct)})`)),
-        h("div", null, h("small", null, "Invested"), h("b", { class: "mono" }, money(p.cost, p.ccy))), p.cash != null && h("div", null, h("small", null, "Cash"), h("b", { class: "mono" }, `${money(p.cash, p.ccy)}${p.value > 0 ? ` (${((p.cash / p.value) * 100).toFixed(1)}%)` : ""}`))),
+  return [picker("pf", all, p, one),
+    h("section", { class: "sum" }, h("small", null, `Value in ${p.ccy}`), h("div", { class: "big mono" }, money(p.value, p.ccy)),
+      h("div", { class: "pair" }, h("div", null, h("small", null, "Today"), h("b", { class: `mono ${side(p.day)}` }, gain(p.day, p.ccy)), h("small", { class: `mono ${side(p.day)}` }, pct(p.dayPct))), h("div", null, h("small", null, "Open Profit / Loss"), h("b", { class: `mono ${side(p.open)}` }, gain(p.open, p.ccy)), h("small", { class: `mono ${side(p.open)}` }, pct(p.openPct))),
+        h("div", null, h("small", null, "Invested"), h("b", { class: "mono" }, money(p.cost, p.ccy))), p.cash != null && h("div", null, h("small", null, "Cash"), h("b", { class: "mono" }, money(p.cash, p.ccy)), p.value > 0 && h("small", { class: "mono" }, `${((p.cash / p.value) * 100).toFixed(1)}% of value`))),
       p.noDeposit && h("small", null, "Shares only: no cash deposit is entered for this portfolio in XRayDar."),
       p.unpriced > 0 && h("small", { class: "down" }, `${p.unpriced} holding${p.unpriced > 1 ? "s have" : " has"} no price and ${p.unpriced > 1 ? "are" : "is"} not in the value.`)),
     h("div", { class: "bar" }, h("b", null, `Holdings (${p.rows.filter((r) => !r.cash).length})`), seg([["day", "Today"], ["open", "Total"]], m, "mode")),
     h("section", { class: "list" }, p.rows.length ? p.rows.map((r) => r.cash ? row(r, [h("b", null, "Cash"), h("small", null, "Balance")], [h("b", { class: "mono" }, money(r.mv, p.ccy)), h("small", { class: "dim" }, r.weight == null ? "" : `${(r.weight * 100).toFixed(1)}% of total`)])
-      : row(r, [h("b", null, r.symbol), h("small", null, r.name), h("small", { class: "mono dim" }, `${num(r.qty, r.ccy, Number.isInteger(r.qty) ? 0 : 3)} × ${num(r.avg, r.ccy)} · ${r.weight == null ? "—" : `${(r.weight * 100).toFixed(1)}%`}`)], [price(r), h("small", { class: `mono ${side(r[k[0]])}` }, `${gain(r[k[0]], p.ccy)} (${pct(r[k[1]])})`), h("small", { class: "mono dim" }, money(r.mv, p.ccy))])) : h("p", { class: "pad dim" }, "No open holdings."))];
+      : row(r, [h("b", null, r.symbol), h("small", null, r.name), h("small", { class: "mono dim" }, `${num(r.qty, r.ccy, Number.isInteger(r.qty) ? 0 : 3)} × ${num(r.avg, r.ccy)}`)], [price(r), h("small", { class: `mono ${side(r[k[0]])}` }, `${gain(r[k[0]], p.ccy)} (${pct(r[k[1]])})`), h("small", { class: "mono dim" }, `${money(r.mv, p.ccy)}${r.weight == null ? "" : ` · ${(r.weight * 100).toFixed(1)}%`}`)])) : h("p", { class: "pad dim" }, "No open holdings."))];
 }
 function watchPage() {
   const all = S.data.watchlists; if (!all.length) return empty("No watchlist yet", "Make one in XRayDar, under Watchlists. It shows here by itself.");
+  const ups = (x) => x.items.filter((r) => r.pct > 0).length, downs = (x) => x.items.filter((r) => r.pct < 0).length, upDown = (x) => h("small", { class: "mono" }, h("span", { class: "up" }, `${ups(x)} up`), " · ", h("span", { class: "down" }, `${downs(x)} down`));
+  if (all.length > 1 && !S.one.wl) return tiles("wl", all, (x) => [h("small", null, `${x.items.length} tickers`), upDown(x)]);
   const w = all.find((x) => x.id === S.wl) || all[0], v = (r) => r.pct ?? -Infinity, items = [...w.items]; if (S.sort === "up") items.sort((a, b) => v(b) - v(a)); else if (S.sort === "down") items.sort((a, b) => (a.pct ?? Infinity) - (b.pct ?? Infinity));
-  const up = items.filter((r) => r.pct > 0).length, down = items.filter((r) => r.pct < 0).length;
-  return [chips(all, w.id, "wl"), h("div", { class: "bar" }, h("span", null, h("b", null, `${items.length} tickers `), h("small", null, h("span", { class: "up" }, `${up} up`), " · ", h("span", { class: "down" }, `${down} down`))), seg([["list", "My order"], ["up", "Gainers"], ["down", "Losers"]], S.sort, "sort")),
+  return [picker("wl", all, w, upDown), h("div", { class: "bar" }, h("span", null, h("b", null, `${items.length} tickers `), upDown(w)), seg([["list", "My order"], ["up", "Gainers"], ["down", "Losers"]], S.sort, "sort")),
     h("section", { class: "list" }, items.length ? items.map(quoteRow) : h("p", { class: "pad dim" }, "This list is empty."))];
 }
 let typing = null;
@@ -88,27 +103,31 @@ const foundList = () => h("section", { class: "list" }, typeof S.found === "stri
 let main = null, state = null;
 const TABS = [["pf", "Portfolio"], ["wl", "Watchlist"]];
 const isLight = () => (S.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")) === "light";
-const modeBtn = h("button", { class: "ghost", onclick: () => set("theme", isLight() ? "dark" : "light") });
+const modeBtn = h("button", { onclick: () => { S.menu = false; set("theme", isLight() ? "dark" : "light"); } });
+const moreBtn = h("button", { class: "sq", "aria-label": "Menu", "aria-expanded": "false", onclick: () => { S.menu = !S.menu; draw(); } }, ic("more")), getBtn = h("button", { onclick: () => { S.menu = false; install(); } }, "Install app"), sheet = h("div", { class: "sheet list" }, getBtn, modeBtn, h("button", { onclick: () => { if (confirm("Sign out of XRDinvesting on this device?")) signOut(); } }, "Sign out"));
+document.addEventListener("click", (e) => { if ((S.menu && !e.target.closest("header")) || (S.pick && !e.target.closest(".pick"))) { if (!e.target.isConnected) return; S.menu = S.pick = false; draw(); } });
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => applyTheme());
 const applyTheme = () => { modeBtn.textContent = isLight() ? "Dark mode" : "Light mode"; if (S.theme) document.documentElement.dataset.theme = S.theme; else delete document.documentElement.dataset.theme; };
 function draw() {
   applyTheme();
+  if (S.how) { main = null; return root.replaceChildren(installPage()); }
   if (!S.session) { main = null; return root.replaceChildren(loginPage()); }
   if (!main) {
     main = h("main"); state = h("small");
-    root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRDinvesting"), state), h("span", null, modeBtn, h("button", { class: "ghost", onclick: () => { if (confirm("Sign out of XRDinvesting on this device?")) signOut(); } }, "Sign out"))), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { set("tab", k); scrollTo(0, 0); } }, l))));
+    root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRDinvesting"), state), moreBtn, sheet), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { S.pick = S.menu = false; const again = S.tab === k; if (again && S.one[k]) return allTiles(); set("tab", k); scrollTo(0, 0); } }, ic(k), l))));
   }
-  const d = S.data, open = Object.entries(d?.markets || {}).filter(([, m]) => m?.live).map(([k]) => (k === "IN" ? "India" : "US"));
-  state.className = S.error ? "down" : ""; state.textContent = S.error || (!d ? "Loading…" : `${open.length ? `${open.join(" and ")} live` : "Markets closed, closing prices"} · ${new Date(d.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`);
+  sheet.hidden = !S.menu; moreBtn.setAttribute("aria-expanded", String(S.menu)); getBtn.hidden = standalone();
+  const d = S.data, live = Object.entries(d?.markets || {}).filter(([, m]) => m?.live).map(([k]) => (k === "IN" ? "India" : "US"));
+  state.className = S.error ? "down" : ""; state.textContent = S.error || (!d ? "Loading…" : `${live.length ? `${live.join(" and ")} live` : "Markets closed, closing prices"} · ${new Date(d.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`);
   for (const b of root.querySelectorAll("nav button")) { const on = b.dataset.tab === S.tab; b.className = on ? "on" : ""; b.setAttribute("aria-current", on ? "page" : "false"); }
   drawMain();
 }
 function drawMain() {
   if (!main) return; if (!S.data) return main.replaceChildren(h("p", { class: "pad dim" }, S.error || "Loading your portfolios…"));
-  const x = main.querySelector(".chips")?.scrollLeft || 0, page = S.tab !== "wl" ? portfolioPage() : S.found ? foundList() : watchPage(), holder = main.querySelector(".page");
+  const at = document.activeElement?.dataset?.f, x = main.querySelector(".menu")?.scrollTop || 0, page = S.tab !== "wl" ? portfolioPage() : S.found ? foundList() : watchPage(), holder = main.querySelector(".page");
   if (S.tab === "wl" && box.isConnected && holder) holder.replaceChildren(...[page].flat(3).filter(Boolean)); // the search box keeps its cursor
   else main.replaceChildren(...(S.tab === "wl" ? [h("div", { class: "find" }, box)] : []), h("div", { class: "page" }, page));
-  const c = main.querySelector(".chips"); if (c) c.scrollLeft = x;
+  const c = main.querySelector(".menu"); if (c) c.scrollTop = x; if (at) main.querySelector(`[data-f="${CSS.escape(at)}"]`)?.focus({ preventScroll: true }); // a redraw keeps the place
 }
 function loginPage() {
   const who = h("input", { name: "username", type: "text", autocomplete: "username", required: true, autocapitalize: "none" }), pass = h("input", { name: "password", type: "password", autocomplete: "current-password", required: true }), msg = h("p", { class: "down", role: "alert" }), go = h("button", { class: "btn main" }, "Sign in");
@@ -118,7 +137,22 @@ function loginPage() {
     eye.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${on ? '<path d="M3 3l18 18"/>' : ""}</svg>`; };
   pass.id = "pw"; pass.setAttribute("autocapitalize", "none"); pass.setAttribute("autocorrect", "off"); pass.spellcheck = false; eye.addEventListener("click", () => { showPw(pass.type === "password"); pass.focus(); }); showPw(false);
   return h("form", { class: "login", onsubmit: async (e) => { e.preventDefault(); showPw(false); go.disabled = true; msg.textContent = ""; go.textContent = "Signing in…"; try { keep(await call("/api/auth/app-login", { method: "POST", body: { login: who.value, password: pass.value }, open: true })); draw(); load(); } catch (x) { msg.textContent = x.message.replace(" Trying again by itself.", " Please try again."); go.disabled = false; go.textContent = "Sign in"; } } },
-    h("h1", null, "XRDinvesting"), h("p", { class: "dim" }, "Your portfolios and watchlists, with live prices. Use your XRayDar account."), h("label", null, "Email or phone number", who), h("div", { class: "pw" }, h("label", { for: "pw" }, "Password"), h("div", null, pass, eye)), msg, go);
+    h("h1", null, "XRDinvesting"), h("p", { class: "dim" }, "Your portfolios and watchlists, with live prices. Use your XRayDar account."), h("label", null, "Email or phone number", who), h("div", { class: "pw" }, h("label", { for: "pw" }, "Password"), h("div", null, pass, eye)), msg, go, !standalone() && h("button", { class: "btn line", type: "button", onclick: install }, ic("get"), "Install app on this phone"));
 }
+// ---- putting the app on the phone. Android / Chrome gives a real install window; iPhone has only the Share menu, so the steps are shown.
+let ask = null;
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, iPhone = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); ask = e; if (S.how) draw(); });
+window.addEventListener("appinstalled", () => { ask = null; S.how = "done"; draw(); });
+async function install() { if (!ask) { S.how = "steps"; return draw(); } const a = ask; ask = null; a.prompt(); const r = await a.userChoice.catch(() => null); if (S.how && r?.outcome !== "accepted") draw(); }
+function installPage() {
+  const steps = iPhone ? ["Open this page in Safari.", "Tap the Share button (a square with an arrow pointing up).", "Tap Add to Home Screen, then Add."] : ["Open this page in Chrome.", "Tap the three dots at the top right.", "Tap Install app or Add to Home screen, then Install."];
+  const go = () => { S.how = null; if (location.pathname !== "/") history.replaceState(null, "", "/"); draw(); load(); }, icon = h("img", { src: "/icons/icon-192.png", width: "88", height: "88", alt: "" });
+  if (S.how === "done") return h("div", { class: "login" }, icon, h("h1", null, "Installed"), h("p", { class: "dim" }, "XRDinvesting is now on your home screen with your other apps. Open it from there."), h("button", { class: "btn main", onclick: go }, "Continue here"));
+  return h("div", { class: "login" }, icon, h("h1", null, "Get XRDinvesting on your phone"), h("p", { class: "dim" }, "Your portfolios and watchlists, one tap from your home screen."),
+    ask && h("button", { class: "btn main", onclick: install }, ic("get"), "Install app"), h("b", null, ask ? "Or do it by hand" : "How to install"), h("ol", { class: "steps" }, steps.map((t) => h("li", null, t))), h("button", { class: ask ? "btn line" : "btn main", onclick: go }, "Open in the browser instead"));
+}
+if (location.pathname === "/install" && !standalone()) S.how = "steps";
+if (history.state?.one) history.replaceState(null, ""); // opened again: the tiles come first
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 draw(); load();
