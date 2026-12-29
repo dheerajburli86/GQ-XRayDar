@@ -45,7 +45,7 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   const me = (req) => auth.web(req), q = (url, k, d) => url.searchParams.get(k) ?? d;
 
   // ---- a notification on the phone for every new message (never to the person who wrote it)
-  webpush.setVapidDetails(appUrl || "https://ss-chat.vercel.app", vapid.publicKey, vapid.privateKey);
+  webpush.setVapidDetails(appUrl || "https://sschat-app.vercel.app", vapid.publicKey, vapid.privateKey);
   const LEFT = { TTL: 86400, urgency: "high", timeout: 10_000 };
   async function notify(roomId, m) {
     const { rows } = await pool.query(`select p.endpoint, p.keys, r.kind, r.name from ss_push p join tas_room_member rm on rm.user_id = p.user_id and rm.room_id = $1 join tas_room r on r.id = rm.room_id where p.user_id is distinct from $2::uuid`, [roomId, m.author?.id || null]);
