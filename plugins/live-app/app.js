@@ -112,8 +112,13 @@ function drawMain() {
 }
 function loginPage() {
   const who = h("input", { name: "username", type: "text", autocomplete: "username", required: true, autocapitalize: "none" }), pass = h("input", { name: "password", type: "password", autocomplete: "current-password", required: true }), msg = h("p", { class: "down", role: "alert" }), go = h("button", { class: "btn main" }, "Sign in");
-  return h("form", { class: "login", onsubmit: async (e) => { e.preventDefault(); go.disabled = true; msg.textContent = ""; go.textContent = "Signing in…"; try { keep(await call("/api/auth/app-login", { method: "POST", body: { login: who.value, password: pass.value }, open: true })); draw(); load(); } catch (x) { msg.textContent = x.message.replace(" Trying again by itself.", " Please try again."); go.disabled = false; go.textContent = "Sign in"; } } },
-    h("h1", null, "XRDinvesting"), h("p", { class: "dim" }, "Your portfolios and watchlists, with live prices. Use your XRayDar account."), h("label", null, "Email or phone number", who), h("label", null, "Password", pass), msg, go);
+  // the eye: shows the letters being typed, and hides them again
+  const eye = h("button", { class: "eye", type: "button", "aria-controls": "pw", "aria-pressed": "false" });
+  const showPw = (on) => { pass.type = on ? "text" : "password"; eye.setAttribute("aria-pressed", String(on)); eye.setAttribute("aria-label", on ? "Hide password" : "Show password"); eye.title = on ? "Hide password" : "Show password";
+    eye.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${on ? '<path d="M3 3l18 18"/>' : ""}</svg>`; };
+  pass.id = "pw"; pass.setAttribute("autocapitalize", "none"); pass.setAttribute("autocorrect", "off"); pass.spellcheck = false; eye.addEventListener("click", () => { showPw(pass.type === "password"); pass.focus(); }); showPw(false);
+  return h("form", { class: "login", onsubmit: async (e) => { e.preventDefault(); showPw(false); go.disabled = true; msg.textContent = ""; go.textContent = "Signing in…"; try { keep(await call("/api/auth/app-login", { method: "POST", body: { login: who.value, password: pass.value }, open: true })); draw(); load(); } catch (x) { msg.textContent = x.message.replace(" Trying again by itself.", " Please try again."); go.disabled = false; go.textContent = "Sign in"; } } },
+    h("h1", null, "XRDinvesting"), h("p", { class: "dim" }, "Your portfolios and watchlists, with live prices. Use your XRayDar account."), h("label", null, "Email or phone number", who), h("div", { class: "pw" }, h("label", { for: "pw" }, "Password"), h("div", null, pass, eye)), msg, go);
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 draw(); load();

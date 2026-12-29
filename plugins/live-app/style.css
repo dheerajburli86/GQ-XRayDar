@@ -26,4 +26,5 @@ nav button { flex: 1; max-width: 253px; min-height: 58px; color: var(--dim); fon
 .find { margin-bottom: 14px; } input { width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .empty { text-align: center; padding: 48px 16px; } .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 20px; border-radius: 8px; background: var(--on); color: var(--on-ink); font-weight: 600; text-decoration: none; } .btn:disabled { opacity: .6; }
 .login { display: grid; gap: 14px; max-width: 360px; margin: 0 auto; padding: 18vh 20px 40px; } .login h1, .login p { margin: 0; } .login label { display: grid; gap: 6px; font-size: 14px; }
+.pw { display: grid; gap: 6px; } .pw > div { position: relative; } .pw input { padding-right: 52px; } .eye { position: absolute; right: 2px; top: 0; bottom: 0; width: 46px; display: grid; place-items: center; color: var(--dim); } .eye:hover, .eye[aria-pressed="true"] { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .flash-up, .flash-down { animation: none; } }
