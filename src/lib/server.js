@@ -23,15 +23,17 @@ function trialUrl() {
     return localStorage.getItem("gq.backend") === "new" ? trim(env.VITE_API_TRIAL_URL) : "";
   } catch { return ""; }
 }
-export const API_URL = trim(env.VITE_API_URL) || trialUrl();
+// SS Chat is served with its own server behind the same address (plugins/ss-chat/vercel.json), so its address can change without a new build.
+const SS_ORIGIN = typeof window !== "undefined" && window.__SS_CHAT === true ? window.location.origin : "";
+export const API_URL = SS_ORIGIN || trim(env.VITE_API_URL) || trialUrl();
 export const SERVER_URL = API_URL || trim(env.VITE_TA_SERVER_URL);
 // Where other programs connect (bots, /v1 with an API key, /mcp): always ta-server itself.
 export const PUBLIC_API_URL = trim(env.VITE_TA_SERVER_URL) || SERVER_URL;
 export const SERVER_ON = !!SERVER_URL;
 const SB_ON = !!(API_URL || (env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY)) && env.VITE_DATA_SOURCE !== "demo";
 // Sign-in has its own Supabase project (owner, 2026-11-25), apart from the heatmap's data project above.
-const AUTH_URL = env.VITE_AUTH_SUPABASE_URL || env.VITE_SUPABASE_URL;
-const AUTH_KEY = env.VITE_AUTH_SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
+const AUTH_URL = SS_ORIGIN || env.VITE_AUTH_SUPABASE_URL || env.VITE_SUPABASE_URL;
+const AUTH_KEY = SS_ORIGIN ? "ss-chat" : env.VITE_AUTH_SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
 export const LOGIN_REQUIRED = SB_ON && (env.VITE_REQUIRE_LOGIN !== "false" || (typeof window !== "undefined" && window.__GQ_CHAT_ONLY === true)); // GQ Chat always needs a login
 export const ALLOWED_DOMAINS = String(env.VITE_ALLOWED_EMAIL_DOMAINS || "gquants.com").split(/[\s,]+/).filter(Boolean).map((x) => x.toLowerCase());
 export const SYNC_KEYS = /^(watchlists|metrics\.mine|metrics\.now|ask\.sources|learn\.courses|chat\.look|chat\.nicks|alerts\.rules|alerts\.inbox|notes|screens|workspaces|workspace\.current|layout\.[A-Za-z]+|paper|settings|assistant\.history|agent\.history|agent\.convos|agent\.ansLang|call\.marks|fin\.ccy|fin\.lines|portfolio\.compare|portfolio\.charts|research\.reports|tickers|ui\.sizes|navCollapsed|drawings|chartlab|chartlab\.templates|scanners|customIndices|deriv\.positions|deriv\.journal|deriv\.screens|deriv\.events|deriv\.alerts|deriv\.risk|deriv\.coach|customIndicators|projections|indSettings|tiles\.shortcuts|analyst\.studies|events|gp\.configs|brp\.baskets|portfolios|watchlists\.prefs|home\.layout|backtest\.patterns|indicatorSets|tiles\.studies|stock\.studies|portfolio\.cols|tiles\.current|stock\.tab|menu\.prefs|ui\.sounds|ui\.features|ui\.font|guide\.done|guide\.prefs|home\.launch|home\.cols|heatmaps\.order(\.v2)?|heatmaps\.hidden|navWidth(\.v2)?|analysis\.tiles|analysis\.tilesCols|intraday\.studies|whatif\.prices|chart\.paneOrder|chart\.overlayAll|chart\.panelMode|chart\.notes|exchange\.pref|intraday\.ma|paper\.deriv|pms\.limits|pms\.compare|orb\.list|stocks\.recent|newstv\.wall|mf\.[A-Za-z]+|deals\.follow|screens\.tracked|dcf\.inputs|results\.view|tables\.[A-Za-z0-9_]+)$/;

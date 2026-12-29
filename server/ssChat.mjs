@@ -1,0 +1,167 @@
+// SS Chat (Shankar Sir, 29 Dec 2026): GQ Chat as a product of its own, without anything of XRayDar. The chat itself is the same code (community.mjs,
+// extBots.mjs); the accounts, the messages and the files are in SS Chat's own database, and it holds no key of XRayDar. The page is plugins/ss-chat.
+import http from "node:http";
+import fs from "node:fs";
+import crypto from "node:crypto";
+import pg from "pg";
+import * as webpush from "web-push"; // its functions sit on the module itself
+import nodemailer from "nodemailer";
+import { createRouter, HttpError, readJson, send, withTimeout, RateLimiter } from "./lib/http.mjs";
+import { createAuth } from "./lib/auth.mjs";
+import { createAudit } from "./lib/audit.mjs";
+import { createOwnAuth } from "./lib/ownAuth.mjs";
+import { createPhoneLogin } from "./lib/phoneLogin.mjs";
+import { createCommunity } from "./lib/community.mjs";
+import { createExtBots } from "./lib/extBots.mjs";
+import { createBotAccess } from "./lib/chatBotAccess.mjs";
+import { createUserData } from "./lib/userdata.mjs";
+import { webhookAllowed } from "./lib/channels.mjs";
+
+const DOCS = /^(chat\.look|chat\.nicks|settings|ui\.[a-z]+)$/;
+const raw = (status, body, headers) => ({ __raw: { status, body, headers: { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store", "content-length": Buffer.byteLength(body || ""), ...headers } } });
+const csv = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
+
+/** Address of the person: the page is served by Vercel, which passes it on. */
+const ipOf = (req) => String(req.headers["x-vercel-forwarded-for"] || req.headers["x-real-ip"] || req.socket.remoteAddress || "").split(",")[0].trim();
+
+export async function createSsChat(env = process.env, { pool: given = null, log = console.log, mail: givenMail = null } = {}) {
+  if (!env.DATABASE_URL && !given) throw new Error("DATABASE_URL is not set");
+  const pool = given || new pg.Pool({ connectionString: env.DATABASE_URL, max: 10, connectionTimeoutMillis: 15_000, idleTimeoutMillis: 30_000, keepAlive: true, statement_timeout: 60_000, application_name: "ss-chat" });
+  if (!given) pool.on("error", (e) => log(`[db] ${e.message}`));
+  for (let i = 0; ; i++) { try { await pool.query(fs.readFileSync(new URL("./data/ssChat.sql", import.meta.url), "utf8")); break; } catch (e) { if (i >= 10 || given) throw e; log(`[db] not ready: ${e.message}`); await new Promise((r) => setTimeout(r, 3000)); } }
+  // secrets are made here once and stay in the database: none has to be typed anywhere
+  const keep = async (name, make) => { const { rows } = await pool.query(`select value from ss_key where name = $1`, [name]); if (rows[0]) return rows[0].value; await pool.query(`insert into ss_key (name, value) values ($1, $2) on conflict do nothing`, [name, make()]); return (await pool.query(`select value from ss_key where name = $1`, [name])).rows[0].value; };
+  const secret = await keep("session", () => crypto.randomBytes(48).toString("base64url")), vapid = JSON.parse(await keep("vapid", () => JSON.stringify(webpush.generateVAPIDKeys())));
+  const appUrl = String(env.APP_URL || "").replace(/\/$/, "");
+  const gmail = env.GMAIL_USER && env.GMAIL_APP_PASSWORD ? nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: env.GMAIL_USER.trim(), pass: env.GMAIL_APP_PASSWORD.replace(/\s+/g, "") }, connectionTimeout: 15000, socketTimeout: 20000 }) : null;
+  const mail = givenMail || (gmail ? (to, subject, text) => gmail.sendMail({ from: { name: "SS Chat", address: env.GMAIL_USER.trim() }, to, subject, text }) : null);
+  // the window is 15 minutes; an address shared by an office may try more often than one account
+  const tries = new RateLimiter(10, 900_000), wide = new RateLimiter(60, 900_000), limiter = { check: (k, n) => (n ? wide : tries).check(k) };
+  const own = createOwnAuth({ pool, secret, limiter, mail, appUrl });
+  const cfg = { openSignup: (env.OPEN_SIGNUP || "1") !== "0", allowedEmails: [], allowedDomains: [], adminEmails: String(env.ADMIN_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean), authMode: "own", authUrl: "http://own", authAnonKey: "own" };
+  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin }), extBots = createExtBots({ pool, community, log }), access = createBotAccess({ pool, extBots }), userdata = createUserData(pool);
+  const phoneLogin = createPhoneLogin({ pool, cfg, limiter: { check: (k) => limiter.check(k, k.startsWith("phone-ip:") ? 60 : 0) }, fetchImpl: own.fetchImpl });
+  const signups = new RateLimiter(10, 3_600_000), people = new RateLimiter(60), bots = new RateLimiter(240), all = new RateLimiter(900), upl = new RateLimiter(30);
+  const me = (req) => auth.web(req), q = (url, k, d) => url.searchParams.get(k) ?? d;
+
+  // ---- a notification on the phone for every new message (never to the person who wrote it)
+  webpush.setVapidDetails(appUrl || "https://ss-chat.vercel.app", vapid.publicKey, vapid.privateKey);
+  const LEFT = { TTL: 86400, urgency: "high", timeout: 10_000 };
+  async function notify(roomId, m) {
+    const { rows } = await pool.query(`select p.endpoint, p.keys, r.kind, r.name from ss_push p join tas_room_member rm on rm.user_id = p.user_id and rm.room_id = $1 join tas_room r on r.id = rm.room_id where p.user_id is distinct from $2::uuid`, [roomId, m.author?.id || null]);
+    const text = (m.title || m.body || (m.attachments?.[0]?.type === "sticker" ? "Sticker" : m.attachments?.length ? `File: ${m.attachments[0].name || "attachment"}` : "")).slice(0, 180), who = m.author?.name || "Someone";
+    await Promise.all(rows.map((r) => webpush.sendNotification({ endpoint: r.endpoint, keys: r.keys }, JSON.stringify(r.kind === "dm" ? { title: who, body: text, tag: roomId, url: `/#/community/${roomId}` } : { title: r.name, body: `${who}: ${text}`, tag: roomId, url: `/#/community/${roomId}` }), LEFT)
+      .catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return pool.query(`delete from ss_push where endpoint = $1`, [r.endpoint]); log(`[push] ${e.statusCode || e.message}`); return null; })));
+  }
+  community.onMessage(notify);
+
+  const r = createRouter();
+  r.get("/health", async () => { await pool.query("select 1"); return { ok: true, app: "ss-chat" }; });
+  // ---- accounts
+  r.post("/api/auth/signup", async (req) => {
+    if (!cfg.openSignup) throw new HttpError(403, "New accounts are closed. Ask the person who invited you."); signups.check(ipOf(req)); const b = await readJson(req, 10_000);
+    if (cfg.adminEmails.includes(String(b.email || "").trim().toLowerCase())) throw new HttpError(403, "This address is reserved."); return community.signup({ email: b.email, password: b.password, name: b.name, phone: b.phone });
+  });
+  r.post("/api/auth/phone-login", async (req) => { const b = await readJson(req, 4_000); return phoneLogin({ phone: b.phone, password: b.password, ip: ipOf(req) }); });
+  r.get("/api/me", async (req) => ({ ...(await auth.fresh(req)), shareBot: null, pushKey: vapid.publicKey, agentConnected: false, resetMail: !!mail }));
+  r.patch("/api/me", async (req) => { const u = await me(req), out = await community.setProfile(u, await readJson(req, 400_000)); auth.forgetUser(u.id); return out; });
+  r.get("/api/me/profile", async (req) => community.profile(await me(req)));
+  r.get("/api/me/export", async (req) => { const u = await me(req), [{ rows: [account] }, { rows: messages }] = await Promise.all([pool.query("select email, display_name, username, phone, created_at from tas_user where id = $1", [u.id]), pool.query("select room_id, created_at, body from tas_message where user_id = $1 order by id", [u.id])]); return { made: new Date().toISOString(), account, messages }; });
+  r.get("/api/avatar/:id", async (_req, { id }) => { const a = await community.avatar(id); return raw(200, a.data, { "content-type": a.mime, "content-length": a.data.length, "cache-control": "public, max-age=86400" }); });
+  r.get("/api/people", async (req, _p, url) => { const u = await me(req); people.check(u.id); return community.people(u, q(url, "q", "")); });
+  r.get("/api/docs", async (req, _p, url) => userdata.allDocs((await me(req)).id, { versions: url.searchParams.get("v") === "2" }));
+  r.put("/api/docs/:key", async (req, { key }) => { const u = await me(req), b = await readJson(req, 1_000_000); if (!DOCS.test(key)) return { key, value: b.value, version: null }; const out = await userdata.putDoc(u.id, key, b.value, "base" in b ? { base: b.base } : {}); if (out.conflict) throw new HttpError(409, "changed elsewhere", { conflict: true, value: out.value, version: out.version }); return { key, value: out.value, version: out.version }; });
+  r.post("/api/push/subscribe", async (req) => {
+    const u = await me(req), b = await readJson(req, 5_000); if (!webhookAllowed(b.endpoint) || !b.keys?.p256dh || !b.keys?.auth) throw new HttpError(400, "bad subscription");
+    await pool.query(`insert into ss_push (endpoint, user_id, keys) values ($1, $2, $3) on conflict (endpoint) do update set user_id = excluded.user_id, keys = excluded.keys`, [String(b.endpoint).slice(0, 1000), u.id, JSON.stringify({ p256dh: String(b.keys.p256dh).slice(0, 200), auth: String(b.keys.auth).slice(0, 100) })]); return { ok: true };
+  });
+  r.post("/api/push/unsubscribe", async (req) => { const u = await me(req), b = await readJson(req, 5_000); await pool.query(`delete from ss_push where endpoint = $1 and user_id = $2`, [String(b.endpoint || ""), u.id]); return { ok: true }; });
+  // ---- chats
+  r.get("/api/rooms", async (req) => community.myRooms(await me(req)));
+  r.get("/api/rooms/public", async (req, _p, url) => community.publicRooms(await me(req), q(url, "kind", "")));
+  r.get("/api/unread", async (req) => community.unread(await me(req)));
+  r.post("/api/rooms", async (req) => community.createRoom(await me(req), await readJson(req, 50_000)));
+  r.post("/api/rooms/dm", async (req) => community.dm(await me(req), (await readJson(req, 2_000)).userId));
+  r.get("/api/rooms/:id", async (req, { id }) => community.roomInfo(await me(req), id));
+  r.patch("/api/rooms/:id", async (req, { id }) => community.updateRoom(await me(req), id, await readJson(req, 10_000)));
+  r.delete("/api/rooms/:id", async (req, { id }) => community.deleteRoom(await me(req), id));
+  r.post("/api/rooms/:id/join", async (req, { id }) => community.join(await me(req), id));
+  r.post("/api/rooms/:id/members", async (req, { id }) => community.addMembers(await me(req), id, (await readJson(req, 50_000)).userIds));
+  r.delete("/api/rooms/:id/members/:uid", async (req, { id, uid }) => community.removeMember(await me(req), id, uid));
+  r.patch("/api/rooms/:id/members/:uid", async (req, { id, uid }) => community.setMemberRole(await me(req), id, uid, (await readJson(req, 2_000)).role));
+  r.get("/api/rooms/:id/messages", async (req, { id }, url) => community.messages(await me(req), id, { after: q(url, "after", 0), before: q(url, "before", 0), parent: url.searchParams.get("parent"), threads: q(url, "threads", "") === "1", limit: q(url, "limit", 60) }));
+  r.post("/api/rooms/:id/messages", async (req, { id }) => community.post(await me(req), id, await readJson(req, 400_000)));
+  r.post("/api/rooms/:id/read", async (req, { id }) => community.markRead(await me(req), id, (await readJson(req, 2_000)).lastId));
+  r.post("/api/messages/:id/react", async (req, { id }) => community.react(await me(req), id, (await readJson(req, 2_000)).emoji));
+  r.patch("/api/messages/:id", async (req, { id }) => community.editMessage(await me(req), id, await readJson(req, 50_000)));
+  r.delete("/api/messages/:id", async (req, { id }, url) => community.deleteMessage(await me(req), id, { scope: q(url, "scope", "everyone") }));
+  r.post("/api/rooms/:id/files", async (req, { id }, url) => {
+    const u = await me(req); upl.check(u.id); const parts = []; let size = 0; for await (const c of req) { size += c.length; if (size > 10 * 1024 * 1024) throw new HttpError(413, "Files can be at most 10 MB."); parts.push(c); }
+    return community.upload(u, id, { name: q(url, "name", "file"), mime: req.headers["content-type"], data: Buffer.concat(parts) });
+  });
+  const fileOut = (f) => raw(200, f.data, { "content-type": f.mime, "content-length": f.data.length, "content-disposition": `${/^image\//.test(f.mime) ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}`, "content-security-policy": "default-src 'none'; sandbox" });
+  r.get("/api/files/:id", async (req, { id }) => fileOut(await community.download(await me(req), id)));
+  // the record of a chat, for one's own files: everything a member can read, in India time
+  r.get("/api/rooms/:id/export", async (req, { id }) => {
+    const u = await me(req), info = await community.roomInfo(u, id);
+    const { rows } = await pool.query(`select x.id, to_char(x.created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') d, to_char(x.created_at at time zone 'Asia/Kolkata', 'HH24:MI:SS') t, coalesce(eb.name || ' (bot)', u.display_name, u.name, 'Former member') who, x.title, x.body, x.attachments, x.reply_to, x.edited_at is not null edited, x.deleted_at is not null deleted
+      from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id where x.room_id = $1 and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $2) order by x.id limit 200000`, [id, u.id]);
+    const body = "\uFEFF" + [["Message No", "Date (IST)", "Time (IST)", "From", "Message", "Files", "Reply To No", "Edited"], ...rows.map((m) => [m.id, m.d, m.t, m.who, m.deleted ? "[deleted]" : [m.title, m.body].filter(Boolean).join("\n"), m.deleted ? "" : (m.attachments || []).map((a) => a.name || a.title || a.type).join("; "), m.reply_to || "", m.edited ? "yes" : ""])].map((x) => x.map(csv).join(",")).join("\r\n");
+    return raw(200, body, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`${info.name} chat record.csv`)}` });
+  });
+  // ---- bots: their owners
+  r.get("/api/bots", async (req) => extBots.mine(await me(req)));
+  r.get("/api/bots/find", async (req, _p, url) => { const u = await me(req); people.check(u.id); return extBots.find(u, q(url, "q", "")); });
+  r.get("/api/bots/number", async (req, _p, url) => { const u = await me(req); people.check(u.id); return extBots.number(u, q(url, "want", ""), q(url, "bot", "") || null); });
+  r.post("/api/bots", async (req) => extBots.create(await me(req), await readJson(req, 5_000)));
+  r.patch("/api/bots/:id", async (req, { id }) => extBots.update(await me(req), id, await readJson(req, 5_000)));
+  r.post("/api/bots/:id/token", async (req, { id }) => extBots.rotate(await me(req), id));
+  r.delete("/api/bots/:id", async (req, { id }) => extBots.remove(await me(req), id));
+  r.get("/api/rooms/:id/bots", async (req, { id }) => extBots.inRoom(await me(req), id));
+  r.post("/api/rooms/:id/bots", async (req, { id }) => extBots.addToRoom(await me(req), id, (await readJson(req, 2_000)).botId));
+  r.delete("/api/rooms/:id/bots/:botId", async (req, { id, botId }) => extBots.removeFromRoom(await me(req), id, botId));
+  // ---- bots: themselves
+  const bot = async (req, url) => { const b = await access.withKey(req, url?.searchParams.get("key")); bots.check(b.id); return b; }, plain = (t) => raw(200, t, { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" });
+  r.get("/api/bot/v1/me", async (req) => { const b = await bot(req); return { id: b.id, name: b.name, rooms: await extBots.botRooms(b) }; });
+  r.get("/api/bot/v1/rooms", async (req) => extBots.botRooms(await bot(req)));
+  r.get("/api/bot/v1/updates", async (req, _p, url) => extBots.updates(await bot(req), { after: q(url, "after", 0), limit: q(url, "limit", 100), wait: q(url, "wait", 0) }));
+  r.get("/api/bot/v1/rooms/:id/messages", async (req, { id }, url) => extBots.history(await bot(req), id, { before: q(url, "before", 0), limit: q(url, "limit", 100) }));
+  r.post("/api/bot/v1/rooms/:id/messages", async (req, { id }) => extBots.post(await bot(req), id, await readJson(req, 50_000)));
+  r.get("/api/bot/v1/files/:id", async (req, { id }, url) => fileOut(await access.file(await bot(req, url), id)));
+  r.get("/api/bot/v1/read", async (req, _p, url) => plain(await access.readText(await bot(req, url), { chat: q(url, "chat", ""), after: q(url, "after", 0), limit: q(url, "limit", 100), query: q(url, "q", "") })));
+  const say = async (req, url, b) => { const x = await bot(req, url), m = await extBots.post(x, (await access.chatOf(x, b.chat || q(url, "chat", ""))).id, { text: b.text || q(url, "text", ""), replyTo: b.replyTo }); return plain(`sent, message #${m.id}\n`); };
+  r.get("/api/bot/v1/say", async (req, _p, url) => say(req, url, {}));
+  r.post("/api/bot/v1/say", async (req, _p, url) => say(req, url, await readJson(req, 50_000)));
+  r.post("/mcp", async (req, _p, url) => {
+    const b = await bot(req, url), m = await readJson(req, 200_000), out = Array.isArray(m) ? (await Promise.all(m.slice(0, 20).map((x) => access.rpc(b, x)))).filter(Boolean) : await access.rpc(b, m);
+    return !out || (Array.isArray(out) && !out.length) ? raw(202, "", {}) : raw(200, JSON.stringify(out), { "content-type": "application/json" });
+  });
+  r.get("/mcp", async () => raw(405, "", { allow: "POST" }));
+
+  const server = http.createServer(async (req, res) => {
+    const path = String(req.url).split("?")[0];
+    try {
+      const url = new URL(req.url, "http://x"); if (path !== "/health") all.check(req.headers.authorization || url.searchParams.get("key") || ipOf(req));
+      if (path.startsWith("/auth/v1/")) {
+        const x = await own.handle(req.method, path.slice(8), { headers: req.headers, query: url.searchParams, body: req.method === "GET" ? {} : await readJson(req, 10_000), ip: ipOf(req) });
+        if (x.body && path === "/auth/v1/user" && req.method === "PUT") auth.forgetUser(x.body.id); if (path === "/auth/v1/logout") auth.forget(req);
+        if (x.status === 204) { res.writeHead(204); return res.end(); } return send(res, x.status, x.body, req);
+      }
+      const m = r.match(req.method, path); if (!m) return send(res, 404, { error: "not found" }, req);
+      const out = await withTimeout(Promise.resolve().then(() => m.handler(req, m.params, url)), 60_000);
+      if (out?.__raw) { res.writeHead(out.__raw.status, out.__raw.headers); return res.end(out.__raw.body); }
+      return send(res, 200, out ?? { ok: true }, req);
+    } catch (e) {
+      if (!e.status || e.status >= 500) log(`[${req.method} ${path}] ${e.stack || e.message}`); // never the query: it can hold a bot's key
+      return send(res, e.status || 500, { ...(e.body || {}), error: e.status ? e.message : "Something went wrong. Try again.", msg: e.status ? e.message : undefined }, req);
+    }
+  });
+  server.requestTimeout = 120_000;
+  return { server, pool };
+}
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.on("unhandledRejection", (e) => console.log(`[unhandled] ${e?.stack || e}`));
+  const { server, pool } = await createSsChat(), port = Number(process.env.PORT) || 8788;
+  server.listen(port, "0.0.0.0", () => console.log(`[ss-chat] listening on ${port}`));
+  process.on("SIGTERM", () => { server.close(() => pool.end().finally(() => process.exit(0))); setTimeout(() => process.exit(0), 8000).unref(); });
+}

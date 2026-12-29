@@ -1247,3 +1247,10 @@ body.fs-picking, body.fs-picking * { cursor: crosshair !important; }
 }
 @media print { .phonebar { display: none !important; } }
 @media (max-width: 760px) { .tabs { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tabs button { flex: none; white-space: nowrap; } .g-here { bottom: calc(70px + env(safe-area-inset-bottom)) !important; width: calc(100vw - 24px); } .storage-note { bottom: calc(70px + env(safe-area-inset-bottom)); } }
+/* SS Chat (plugins/ss-chat): the chat as an installed app */
+.chat-main .wa { height: calc(100dvh - 86px); }
+.chat-top .btn.sm { min-height: 36px; } .ss-toast { position: fixed; z-index: 60; top: calc(64px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: min(420px, 92vw); }
+@media (max-width: 760px) { .chat-main .wa { height: calc(100dvh - 56px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 0; } .chat-top { padding-top: calc(8px + env(safe-area-inset-top)); gap: 8px; } .chat-main { padding-bottom: env(safe-area-inset-bottom); } .ss-word { display: none; } }
+.chat-top a.btn { display: inline-flex; align-items: center; } .signin a.btn { display: inline-flex; align-items: center; }
+@media (max-width: 480px) { .chat-top .t1 { white-space: nowrap; } .chat-top .brand:not(:only-child) .t1 { font-size: calc(15px * var(--fs, 1)); } .chat-top > * { flex-shrink: 0; } .chat-top > .grow { flex-shrink: 1; min-width: 0; } .chat-top .acct-name { display: none; } }
+@media (max-width: 372px) { .chat-top .brand:not(:only-child) .t1 { display: none; } }

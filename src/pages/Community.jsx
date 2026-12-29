@@ -23,9 +23,9 @@ import { copyText } from "../lib/exporters.js";
 import { TelegramIcon } from "../components/TelegramIcon.jsx";
 import { TgPeoplePicker, TgHandlesInput, parseHandles, SentNote } from "../components/SendToChat.jsx";
 import { startTelegramLink } from "../components/TelegramLink.jsx";
-import { CHAT_ONLY } from "../lib/chatOnly.js";
+import { CHAT_ONLY, SS_CHAT, CHAT_NAME } from "../lib/chatOnly.js";
 import { BotsInRoom, MyBots } from "../components/ExtBots.jsx";
-import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, chartHref, saveCopy, fmtSize, bumpUnread } from "../lib/community.js";
+import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, downloadRecord, chartHref, saveCopy, fmtSize, bumpUnread } from "../lib/community.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
 import { Ic } from "../components/Ic.jsx";
 
@@ -480,9 +480,10 @@ function Conversation({ roomId, threadId, me, onChanged }) {
         {!info.myRole && info.visibility === "public" && <button className="btn sm primary" onClick={async () => { await api("POST", `/api/rooms/${roomId}/join`); await reload(); onChanged(); }}>Join</button>}
         <button className="wa-icon wa-more" aria-label="More" aria-expanded={more} onClick={() => setMore(!more)}><Ic n="more" /></button>
         <span className={`wa-tools ${more ? "open" : ""}`} onClick={() => setMore(false)}>
-          {!isBoard && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}><Ic n="bot" /></button>}
+          {!isBoard && !SS_CHAT && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}><Ic n="bot" /></button>}
           {!isBoard && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)"><Ic n="plug" /></button>}
           {info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("members")} title="People"><Ic n="users" /></button>}
+          {SS_CHAT && info.myRole && <button className="wa-icon" onClick={() => downloadRecord(roomId, title).catch((e) => setNote(e.message))} title="Download this chat as a file (Excel opens it)"><Ic n="down" /></button>}
           <button className="wa-icon" onClick={() => setPanel("look")} title="Wallpaper, letter size and typeface"><Ic n="palette" /></button>
           {info.canManage && info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("settings")} title="Settings"><Ic n="gear" /></button>}
         </span>
@@ -570,7 +571,7 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
       {delFor && <DeleteDialog m={delFor} me={me} canManage={canManage} onChoose={doDelete} onClose={() => setDelFor(null)} />}
       <div className="wa-msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
         {bot && <div className="wa-banner"><Ic n="bot" /> GQ Bot is in this chat (added by {botBy}). {bot.mode === "all" ? "It reads every message and joins in when it can help." : "Write @GQBot to ask it something."}</div>}
-        <div className="wa-banner lock"><Ic n="lock" /> Only people in this conversation can read it{bot ? ", and GQ Bot" : ""}.</div>
+        <div className="wa-banner lock"><Ic n="lock" /> Only people in this conversation can read it{SS_CHAT ? ", and bots added to it" : ""}{bot ? ", and GQ Bot" : ""}.</div>
         {err && <div className="note warn">{err}</div>}
         {!msgs ? <div className="wa-empty">Loading…</div> : !msgs.length ? <div className="wa-empty">No messages yet. Say hello 👋</div> : (
           <>
@@ -649,7 +650,7 @@ function RoomSettings({ info, onClose, onChanged }) {
     <Modal title={`Settings: ${info.name}`} onClose={onClose}>
       <label className="stack" style={{ gap: 4 }}><span className="small muted">Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
       <label className="stack" style={{ gap: 4 }}><span className="small muted">Description</span><textarea rows={2} value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={500} /></label>
-      {info.kind !== "group" && <label className="row" style={{ gap: 8 }}><span className="small muted">Who can find and read it</span><select value={vis} onChange={(e) => setVis(e.target.value)}><option value="public">Everyone on XRayDar</option><option value="private">Only invited people</option></select></label>}
+      {info.kind !== "group" && <label className="row" style={{ gap: 8 }}><span className="small muted">Who can find and read it</span><select value={vis} onChange={(e) => setVis(e.target.value)}><option value="public">Everyone on {SS_CHAT ? CHAT_NAME : "XRayDar"}</option><option value="private">Only invited people</option></select></label>}
       <div className="row between"><button className="btn sm ghost" onClick={del} disabled={info.myRole !== "owner"} title={info.myRole !== "owner" ? "Only the owner can delete it" : ""}>Delete</button><button className="btn primary" onClick={save}>Save</button></div>
       {msg && <div className="note warn">{msg}</div>}
     </Modal>
@@ -675,7 +676,7 @@ function NewConversation({ kind, onClose, onCreated }) {
       {kind !== "dm" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus /></label>}
       {(kind === "room" || kind === "board") && <>
         <label className="stack" style={{ gap: 4 }}><span className="small muted">What is it about? (optional)</span><input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={500} /></label>
-        <label className="row" style={{ gap: 8 }}><span className="small muted">Who can find and read it</span><select value={vis} onChange={(e) => setVis(e.target.value)}><option value="public">Everyone on XRayDar</option><option value="private">Only invited people</option></select></label>
+        <label className="row" style={{ gap: 8 }}><span className="small muted">Who can find and read it</span><select value={vis} onChange={(e) => setVis(e.target.value)}><option value="public">Everyone on {SS_CHAT ? CHAT_NAME : "XRayDar"}</option><option value="private">Only invited people</option></select></label>
       </>}
       <div className="small muted">{kind === "dm" ? "Who do you want to message?" : "Invite people (optional)"}</div>
       <PeoplePicker value={kind === "dm" ? people.slice(0, 1) : people} onChange={(v) => setPeople(kind === "dm" ? v.slice(-1) : v)} />
@@ -733,7 +734,7 @@ function ProfileDialog({ me, profile, onClose, onSaved }) {
   );
 }
 
-const FILTERS = [["all", "All"], ["unread", "Unread"], ["dm", "Direct"], ["group", "Groups"], ["room", "Rooms"], ["board", "Boards"], ["bot", "With GQ Bot"]];
+const FILTERS = [["all", "All"], ["unread", "Unread"], ["dm", "Direct"], ["group", "Groups"], ["room", "Rooms"], ["board", "Boards"], ...(SS_CHAT ? [] : [["bot", "With GQ Bot"]])];
 export default function Community() {
   const acct = useAccount();
   const route = useRoute();
@@ -776,12 +777,12 @@ export default function Community() {
             <span className="row" style={{ gap: 2, position: "relative" }}>
               <a className="wa-icon" href={href("community", { browse: "room" })} title="Browse public rooms"><Ic n="globe" /></a>
               <a className="wa-icon" href={href("community", { browse: "board" })} title="Browse message boards"><Ic n="board" /></a>
-              <button className="wa-icon" title="Message to Telegram" onClick={() => setTgOpen(true)}><TelegramIcon size={20} /></button>
+              {!SS_CHAT && <button className="wa-icon" title="Message to Telegram" onClick={() => setTgOpen(true)}><TelegramIcon size={20} /></button>}
               <button className="wa-icon" title="My bots: connect your own bot (Grok or any other)" onClick={() => setBotsOpen(true)}><Ic n="plug" /></button>
               <button className="wa-icon" title="Chat look: wallpaper, letter size and typeface" onClick={() => setLookOpen(true)}><Ic n="palette" /></button>
               <button className="wa-icon" title="New chat" onClick={() => setNewMenu(!newMenu)}><Ic n="pen" /></button>
               {newMenu && <div className="wa-pop wa-menu" style={{ top: 36, right: 0, left: "auto", bottom: "auto" }} onMouseLeave={() => setNewMenu(false)}>
-                {[["tg", "✈ Message to Telegram"], ["dm", "New message"], ["group", "New group"], ["room", "# New room"], ["board", "New board"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setNewMenu(false); if (k === "tg") setTgOpen(true); else setCreating(k); }}>{k === "tg" ? <><TelegramIcon size={14} /> Message to Telegram</> : l}</button>)}
+                {[...(SS_CHAT ? [] : [["tg", "✈ Message to Telegram"]]), ["dm", "New message"], ["group", "New group"], ["room", "# New room"], ["board", "New board"]].map(([k, l]) => <button key={k} type="button" onClick={() => { setNewMenu(false); if (k === "tg") setTgOpen(true); else setCreating(k); }}>{k === "tg" ? <><TelegramIcon size={14} /> Message to Telegram</> : l}</button>)}
               </div>}
             </span>
           </div>
@@ -813,7 +814,7 @@ export default function Community() {
               ))}
             </div>
           ) : roomId ? <Conversation key={roomId} roomId={roomId} threadId={threadId} me={me} onChanged={refresh} />
-            : <div className="wa-empty"><Film scene="chat" /><h2>{CHAT_ONLY ? "GQ Chat" : "GQ XRayDar chat"}</h2><div className="small">Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</div></div>}
+            : <div className="wa-empty"><Film scene="chat" /><h2>{CHAT_ONLY ? CHAT_NAME : "GQ XRayDar chat"}</h2><div className="small">{SS_CHAT ? "Pick a chat on the left, or press the pen for a new message or group. Connect your own bot (Grok or any other) with the plug, then add it to a chat." : <>Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</>}</div></div>}
         </section>
       </div>}
       {lookOpen && <ChatLookDialog onClose={() => setLookOpen(false)} />}

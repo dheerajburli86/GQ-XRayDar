@@ -3,7 +3,7 @@
 import { LegalLinks } from "./PrivacySettings.jsx";
 import { clearAccountData } from "../lib/storage.js";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { CHAT_ONLY } from "../lib/chatOnly.js";
+import { CHAT_ONLY, SS_CHAT, CHAT_NAME } from "../lib/chatOnly.js";
 import { readRecoveryLink, resetErrorText } from "../lib/authLink.js";
 import { auth, LOGIN_REQUIRED, SERVER_ON, api, startSync, flushSync } from "../lib/server.js";
 import { rememberSession, savedAccounts, switchTo, addAnotherAccount, forgetAccount, takePrefillEmail, setAccountName } from "../lib/accounts.js";
@@ -56,7 +56,7 @@ export function AccountProvider({ children }) {
     return () => { live = false; clearTimeout(timer); };
   }, [session, refreshMe]);
 
-  const signOut = async () => { forgetAccount(session?.user?.email); await sendWaiting(); await auth?.signOut({ scope: "local" }); setMe(null); clearAccountData(); window.location.reload(); };
+  const signOut = async () => { await window.__beforeSignOut?.(); forgetAccount(session?.user?.email); await sendWaiting(); await auth?.signOut({ scope: "local" }); setMe(null); clearAccountData(); window.location.reload(); };
   const value = { session, me, meError, serverOn: SERVER_ON, refreshMe, signOut, email: session?.user?.email || me?.email || null };
 
   if (LOGIN_REQUIRED) {
@@ -74,7 +74,7 @@ export function AccountProvider({ children }) {
 }
 
 function Brand({ sub }) {
-  return <div className="brand"><div className="logo">GQ</div><div><div className="t1">{CHAT_ONLY ? "GQ Chat" : "GQ XRayDar"}</div><div className="t2">{sub}{CHAT_ONLY && sub === "Create your account" ? " · free, no XRayDar needed" : ""}</div></div></div>;
+  return <div className="brand"><div className="logo">{SS_CHAT ? "SS" : "GQ"}</div><div><div className="t1">{CHAT_ONLY ? CHAT_NAME : "GQ XRayDar"}</div><div className="t2">{sub}{CHAT_ONLY && !SS_CHAT && sub === "Create your account" ? " · free, no XRayDar needed" : ""}</div></div></div>;
 }
 function Blocked({ text, onSignOut }) {
   return <div className="loading-screen"><div className="box card stack" style={{ maxWidth: 420 }}><Brand sub="Account" /><div className="note warn">{text}</div><button className="btn" onClick={onSignOut}>Sign out</button></div></div>;
@@ -195,7 +195,7 @@ export function SignIn() {
         const { error } = await auth.resetPasswordForEmail(e, { redirectTo: window.location.origin + window.location.pathname });
         if (error) { if (error.status === 429) setWait(60); throw new Error(resetErrorText(error)); }
         setWait(60); setSentTo(e);
-        setNote(`If ${e} has an account, a reset email is on its way. Open the link in it straight away, on this device if you can. If it says the link was already used, type the code from the same email below. Nothing after a few minutes (check spam)? Ask an XRayDar admin to set a temporary password.`);
+        setNote(`If ${e} has an account, a reset email is on its way. Open the link in it straight away, on this device if you can. If it says the link was already used, type the code from the same email below. Nothing after a few minutes (check spam)? Ask an admin to set a temporary password.`);
       }
     } catch (x) { setErr(x.message); }
     finally { setBusy(false); }
@@ -240,7 +240,7 @@ export function SignIn() {
         <label className="stack" style={{ gap: 4 }}><span className="small muted">Code from the email (if it has one)</span>
           <div className="row"><input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} style={{ flex: 1 }} /><button type="button" className="btn sm" onClick={useCode} disabled={busy}>Use code</button></div></label>
       )}
-      {mode === "up" && <LegalLinks />}
+      {mode === "up" && (SS_CHAT ? <div className="small muted">Messages and files are kept on the SS Chat server, so there is a record of every chat.</div> : <LegalLinks />)}
       <div className="row between small">
         {mode === "forgot" ? <a href="#" onClick={(e) => { e.preventDefault(); go("in"); }}>Back to sign in</a> : <a href="#" onClick={(e) => { e.preventDefault(); go("forgot"); }}>Forgot password?</a>}
       </div>
@@ -265,7 +265,7 @@ export function AccountMenu() {
   };
   return (
     <span className="acct-menu">
-      <button className="btn sm ghost" onClick={() => { setOpen(!open); setName(acct.me?.displayName || ""); setMsg(null); }} title={acct.email || ""}><Ic n="user" /> {label}</button>
+      <button className="btn sm ghost" onClick={() => { setOpen(!open); setName(acct.me?.displayName || ""); setMsg(null); }} title={acct.email || ""}><Ic n="user" /> <span className="acct-name">{label}</span></button>
       {open && (
         <div className="acct-pop card stack" onMouseLeave={() => setOpen(false)}>
           <div className="small muted">{/\.invalid$/.test(acct.email || "") ? "Signed in with your phone number" : acct.email}{acct.me?.isAdmin ? " · admin" : ""}</div>
@@ -273,9 +273,9 @@ export function AccountMenu() {
             <div className="row"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} style={{ flex: 1 }} /><button className="btn sm" onClick={saveName}>Save</button></div></label>
           {auth && <label className="stack" style={{ gap: 4 }}><span className="small muted">New password</span>
             <div className="row"><input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} style={{ flex: 1 }} /><button className="btn sm" onClick={savePw}>Change</button></div></label>}
-          <div className="small muted">GQ Agent: {acct.me?.agentAccess?.enabled ? "on" : "off (an admin can switch it on)"}</div>
+          {!SS_CHAT && <div className="small muted">GQ Agent: {acct.me?.agentAccess?.enabled ? "on" : "off (an admin can switch it on)"}</div>}
           {msg && <div className="small">{msg}</div>}
-          {acct.me?.isAdmin && <div className="row" style={{ gap: 6 }} title="Internal tools, kept out of the menu"><span className="small muted">Admin:</span><a className="btn sm" href="#/data" onClick={() => setOpen(false)}>⛁ Data centre</a><a className="btn sm" href="#/admin" onClick={() => setOpen(false)}>⚿ People & access</a></div>}
+          {acct.me?.isAdmin && !SS_CHAT && <div className="row" style={{ gap: 6 }} title="Internal tools, kept out of the menu"><span className="small muted">Admin:</span><a className="btn sm" href="#/data" onClick={() => setOpen(false)}>⛁ Data centre</a><a className="btn sm" href="#/admin" onClick={() => setOpen(false)}>⚿ People & access</a></div>}
           {acct.session && <SwitchAccounts current={acct.email} />}
           {acct.session && <button className="btn sm" onClick={acct.signOut} title="Signs this account out everywhere on this device; the other remembered accounts stay">Sign out</button>}
         </div>

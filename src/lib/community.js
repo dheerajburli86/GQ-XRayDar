@@ -86,6 +86,12 @@ export async function downloadFile(id, name) {
   const a = document.createElement("a"); a.href = u; a.download = name || "file"; document.body.appendChild(a); a.click(); a.remove();
 }
 
+/** The whole conversation as a CSV file (SS Chat): number, date, time, who, message, files. */
+export async function downloadRecord(id, name) {
+  const r = await fetch(`${SERVER_URL}/api/rooms/${id}/export`, { headers: await authHeaders() }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Could not make the file. Try again.");
+  const u = URL.createObjectURL(await r.blob()), a = document.createElement("a"); a.href = u; a.download = `${String(name || "chat").replace(/[^\p{L}\p{N} ._-]+/gu, "").trim() || "chat"} chat record.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60_000);
+}
+
 /** A picture of a lightweight-charts chart (or a canvas), as a PNG Blob. */
 export async function chartPicture(chart) {
   const c = chart?.takeScreenshot ? chart.takeScreenshot() : chart;

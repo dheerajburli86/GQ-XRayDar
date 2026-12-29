@@ -1,5 +1,6 @@
 // Sharing levels for anything a person builds in XRayDar (Shankar Sir, 2026-11-24): only me / chosen people /
 // everyone. The share follows the owner's saved item, so people always see the current version.
+import { SS_CHAT } from "../lib/chatOnly.js";
 import { useEffect, useRef, useState } from "react";
 import { api, SERVER_ON, SERVER_URL } from "../lib/server.js";
 import { useAccount } from "./Account.jsx";
@@ -43,7 +44,7 @@ export function PeoplePicker({ value, onChange, placeholder = "Name, @username, 
         <span className="row" style={{ gap: 8, alignItems: "center" }}>{p.avatarV && SERVER_URL ? <img src={`${SERVER_URL}/api/avatar/${p.id}?v=${p.avatarV}`} alt="" className="pp-photo" /> : <span className="pp-ini">{String(p.name || "?")[0].toUpperCase()}</span>}
           <span>{p.name}{p.username && <span className="muted small"> @{p.username}</span>}</span></span>
         <span className="small muted">{p.matched === "phone" || p.matched === "phonePrefix" ? "matched phone · add" : p.matched === "email" ? "matched email · add" : "add"}</span></div>)}</div>}
-      {q.trim().length >= 2 && !found.length && <div className="small muted">Nobody found. Try their @username, email, or the first digits of their phone number. People appear once they have an XRayDar account.</div>}
+      {q.trim().length >= 2 && !found.length && <div className="small muted">Nobody found. Try their @username, email, or the first digits of their phone number. People appear once they have {SS_CHAT ? "an SS Chat" : "an XRayDar"} account.</div>}
     </div>
   );
 }

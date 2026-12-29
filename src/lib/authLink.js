@@ -9,7 +9,7 @@ export function readRecoveryLink(loc = typeof window !== "undefined" ? window.lo
 /** What the person is told when the auth server refuses to send (rate limit, address not allowed, ...). */
 export function resetErrorText(error) {
   const m = `${error?.code || ""} ${error?.message || ""}`;
-  if (error?.status === 429 || /rate.?limit|too many|over_email/i.test(m)) return "Too many reset emails were requested just now. Wait a few minutes (the limit is per hour), or ask an XRayDar admin to set a temporary password for you.";
-  if (/not authorized|not allowed|sending.*(disabled|failed)|smtp|error sending/i.test(m)) return "The reset email could not be sent from here. Ask an XRayDar admin to set a temporary password for you (People & access).";
+  if (error?.status === 429 || /rate.?limit|too many|over_email/i.test(m)) return "Too many reset emails were requested just now. Wait a few minutes (the limit is per hour), or ask an admin to set a temporary password for you.";
+  if (/not authorized|not allowed|sending.*(disabled|failed)|smtp|error sending/i.test(m)) return "The reset email could not be sent from here. Ask an admin to set a temporary password for you.";
   return error?.message || "Could not send the reset email. Try again.";
 }
