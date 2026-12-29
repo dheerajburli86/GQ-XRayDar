@@ -21,6 +21,9 @@ test("SS Chat: accounts, chats, record", { skip: !DB && "set SS_TEST_DATABASE_UR
     assert.equal((await call("POST", "/auth/v1/token?grant_type=password", { email: "ann@x.test", password: "nope-nope" })).j.error_code, "invalid_credentials"); assert.equal((await call("GET", "/api/rooms")).s, 401);
     assert.equal((await call("GET", "/api/rooms", null, `${a.slice(0, -3)}abc`)).s, 401);
     assert.equal((await call("POST", "/auth/v1/token?grant_type=refresh_token", { refresh_token: A.refresh_token })).s, 200);
+    // found by name, @username, exact email and a made-up number; the number belongs to one person
+    assert.equal((await call("PATCH", "/api/me", { phone: "+999 1234 5678" }, b)).s, 200); assert.ok((await call("PATCH", "/api/me", { phone: "99912345678" }, c)).s >= 400);
+    for (const q of ["Bo", "@bob", "bob@x.test", "+999 1234 5678", "12345678", "1234"]) { const x = (await call("GET", `/api/people?q=${encodeURIComponent(q)}`, null, a)).j; assert.equal(x[0]?.name, "Bob", q); assert.ok(!JSON.stringify(x).includes("5678") && !JSON.stringify(x).includes("x.test")); }
     // chats: only members read them
     const bobId = (await call("GET", "/api/people?q=bob", null, a)).j[0].id, g = (await call("POST", "/api/rooms", { kind: "group", name: "Custody", members: [bobId] }, a)).j;
     const m1 = (await call("POST", `/api/rooms/${g.id}/messages`, { body: "Please settle ABC, 100%" }, a)).j; await call("POST", `/api/rooms/${g.id}/messages`, { body: "=1+1", replyTo: m1.id }, b);

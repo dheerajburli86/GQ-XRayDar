@@ -726,7 +726,7 @@ function ProfileDialog({ me, profile, onClose, onSaved }) {
       <label className="stack" style={{ gap: 3 }}><span className="small muted">Name others see</span><input value={f.displayName} maxLength={40} onChange={(e) => setF({ ...f, displayName: e.target.value })} /></label>
       <label className="stack" style={{ gap: 3 }}><span className="small muted">Username (unique, like Telegram: others can find you by @username without your email)</span>
         <span className="row" style={{ gap: 4 }}><span className="mono">@</span><input value={f.username} maxLength={32} placeholder="e.g. ravi_k" onChange={(e) => setF({ ...f, username: e.target.value.replace(/^@/, "") })} /></span></label>
-      <label className="stack" style={{ gap: 3 }}><span className="small muted">Phone number (optional, private: never shown to anyone; someone who types your exact number can find you)</span><input value={f.phone} placeholder="+91 98765 43210" onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
+      <label className="stack" style={{ gap: 3 }}><span className="small muted">{SS_CHAT ? "Number (optional, real or made up, never shown to anyone; people can find you by it)" : "Phone number (optional, private: never shown to anyone; someone who types your exact number can find you)"}</span><input value={f.phone} placeholder={SS_CHAT ? "e.g. +999 1234 5678" : "+91 98765 43210"} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
       <div className="small muted">Your email is never shown to other people.</div>
       {msg && <div className="note warn">{msg}</div>}
       <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button></div>

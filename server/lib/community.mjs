@@ -140,7 +140,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const k = searchKind(t);
     const where = k.kind === "username" ? `lower(username) like $2 || '%'`
       : k.kind === "phone" ? `phone = $2`
-      : k.kind === "phonePrefix" ? `(phone like '+91' || $2 || '%' or phone like '+' || $2 || '%')`
+      : k.kind === "phonePrefix" ? `(phone like '+91' || $2 || '%' or phone like '+' || $2 || '%' or phone like '+999' || $2 || '%')`
       : k.kind === "email" ? `lower(email) = $2`
       : `(lower(coalesce(display_name, name, '')) like '%' || lower($2) || '%' or lower(username) like lower($2) || '%')`;
     const { rows } = await q(
@@ -156,7 +156,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     try {
       if (b.displayName !== undefined) { const n = clean(b.displayName, 40); if (n.length < 2) throw new Error("Use at least 2 characters for your name."); put("display_name", n); }
       if (b.username !== undefined) put("username", cleanUsername(b.username, { short: shortUsernames }));
-      if (b.phone !== undefined) put("phone", cleanPhone(b.phone));
+      if (b.phone !== undefined) put("phone", cleanPhone(b.phone, { madeUp: shortUsernames }));
       if (b.avatar !== undefined) { put("avatar", cleanAvatar(b.avatar)); sets.push(b.avatar ? "avatar_at = now()" : "avatar_at = null"); }
     } catch (e) { throw new HttpError(400, e.message); }
     if (!sets.length) return { ok: true };
