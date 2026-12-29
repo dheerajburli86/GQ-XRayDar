@@ -263,6 +263,7 @@ tab:Performance | click | Against a benchmark | Your return next to an index, wi
 tab:Risk | click | How bumpy it was | Swings, the deepest fall, and how much you could lose on a bad day.
 tab:Allocation | click | Where the money sits | By stock, sector, country and currency.
 tab:Income | click | Dividends and gains | What you were paid and what you booked.
+tab:Costs | click | Costs, tax and TDS | Say who the client is, set the brokerage, and see the year's charges, tax and TDS.
 tab:Transactions | click | Every trade | Add, correct or import trades here.
 tab:Rebalance | click | Back to target | Set target weights and see what to buy or sell to reach them.
 tab:Trailing stops | click | Protect a gain | A stop that only moves up. It can send you an alert. It never sells for you.

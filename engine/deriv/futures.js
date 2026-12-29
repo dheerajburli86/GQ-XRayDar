@@ -91,10 +91,10 @@ export const ROLL_METHODS = { unadjusted: "Unadjusted (raw splice)", backDiff: "
  * rate change is a one-line edit.
  */
 export const INDIA_COSTS = {
-  asOf: "2024-10-01",
+  asOf: "2026-04-01",
   brokeragePerOrder: 20,
-  stt: { futuresSell: 0.0002, optionsSellPremium: 0.001, optionsExercisedIntrinsic: 0.00125, deliveryBoth: 0.001 },
-  exchangeTxn: { futures: 0.0000173, optionsPremium: 0.0003503, equity: 0.0000297 },
+  stt: { futuresSell: 0.0005, optionsSellPremium: 0.0015, optionsExercisedIntrinsic: 0.0015, deliveryBoth: 0.001 },
+  exchangeTxn: { futures: 0.0000183, optionsPremium: 0.0003553, equity: 0.0000307 },
   sebiPerCrore: 10,
   stampBuy: { futures: 0.00002, options: 0.00003, delivery: 0.00015 },
   gst: 0.18,

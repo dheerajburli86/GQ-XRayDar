@@ -48,6 +48,7 @@ export const MODEL_VERSIONS = {
   portfolioTimeMachine: "1.0 portfolio as it stood on a date: trades, closes and splits cut at the date first; reveal holds the positions and revalues them later",
   scanRank: "1.0 every replayable scan run through the forward proof and ranked by win rate with earlier / later half; a record of the past",
   timeMachine: "1.0 every input cut at the date first; index, breadth, sector leaders, stock price; P/E is an estimate; no market-wide historical valuations",
+  indiaTax: "1.0 trading charges by date, capital-gains tax and TDS by client status (resident, HUF, NRI PIS / non-PIS, foreign person or company, FPI), FY 2025-26 and 2026-27",
   redFlags: "4.0 nineteen rules in four groups (contingent liabilities, auditor leaving, related-party filings; loss, free cash, dividends, new shares, receivable days, net worth added; interest cover, jump in borrowings, shrinking sales, falling margin added; cash conversion, CFO sign, other income share, debt to equity, pledge, promoter holding change); missing input reads not available",
   verdict: "1.0 quality / valuation (P/E vs own past) / momentum cards, 0-100, descriptive labels",
   scanLibrary: "1.0 categories from field groups, live counts, combine ALL / ANY, rewind of replayable scans",

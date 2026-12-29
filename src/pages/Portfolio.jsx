@@ -23,6 +23,8 @@ import { FactorView } from "../components/FactorView.jsx";
 import { MomentumMap } from "../components/MomentumMap.jsx";
 import { AllocationCharts } from "../components/AllocationCharts.jsx";
 import { PortfolioReview, DecisionJournal } from "../components/PortfolioReview.jsx";
+import { PortfolioTax, ClientStatus } from "../components/PortfolioTax.jsx";
+import { stampCharges } from "../../engine/indiaTax.js";
 import { REASONS } from "../../engine/tradeJournal.js";
 import { openAgent } from "../components/AgentPanel.jsx";
 import { PortfolioFundamentals } from "../components/PortfolioFundamentals.jsx";
@@ -215,6 +217,9 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
   }, [hist]);
 
   const secOf = (r) => (r.startsWith("s:") ? d.secById.get(r.slice(2)) || px?.unknown?.[r.slice(2)] || null : null);
+  // with "Count these charges" on, a trade that is added, imported or changed gets its charges at once
+  const putTx = (patch) => put((p) => { const x = typeof patch === "function" ? patch(p) : patch, client = x.client || p.client; return x.txs && client?.book ? { ...x, txs: stampCharges(x.txs, client, secOf) } : x; });
+  const fxInr = useMemo(() => makeFxAt(px, "INR"), [px]);
   const labelOf = (r) => { const s = secOf(r); return s ? s.symbol : decodeRef(r, d)?.label || r; };
   const rows = useMemo(() => hold.rows.map((h) => ({ ...h, id: h.ref, sec: secOf(h.ref), label: labelOf(h.ref) })), [hold]); // eslint-disable-line react-hooks/exhaustive-deps
   const openRows = useMemo(() => rows.filter((r) => r.open), [rows]);
@@ -224,8 +229,11 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
   const holdCcys = [...new Set(openRows.map((r) => majorCurrency(r.sec?.currency || "").major).filter(Boolean))];
   const ownCcy = holdCcys.length === 1 && holdCcys[0] !== base && BASES.includes(holdCcys[0]) ? holdCcys[0] : null;
 
+  // asked before a portfolio is used; one that already has trades keeps working while the question stands on top
+  if (!pf.client && !txs.length) return <ClientStatus pf={pf} put={put} />;
   return (
     <div className="stack">
+      {!pf.client && tab !== "tax" && <ClientStatus pf={pf} put={put} />}
       <div className="card row wrap" style={{ gap: 10 }}>
         <span className="row" style={{ gap: 4 }}><span className="small muted">Benchmark</span><InstrumentPicker value={benchRef} onChange={(r) => put({ benchmark: encodeRef(r) })} placeholder="e.g. Nifty 500, S&P 500" width={200} />{pf.benchmark && <button className="btn sm ghost" onClick={() => put({ benchmark: null })}>✕</button>}</span>
         <WatchlistSync pf={pf} openRows={openRows} />
@@ -269,11 +277,12 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
       )}
 
       {openRows.length > 0 && <PortfolioAsk pf={pf} base={base} openRows={openRows} totals={t} perf={perf} hist={hist} bench={bench} />}
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "review", label: "Review" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "factors", label: "Factors" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "journal", label: "Decision journal" }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "charts", label: "Charts" }, { value: "compare", label: "Compare" }, { value: "everything", label: "All assets" }, { value: "talk", label: "Interviews" }, { value: "tm", label: "Time machine" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: "holdings", label: "Holdings" }, { value: "review", label: "Review" }, { value: "perf", label: "Performance" }, { value: "risk", label: "Risk" }, { value: "factors", label: "Factors" }, { value: "alloc", label: "Allocation" }, { value: "income", label: "Income & gains" }, { value: "tax", label: "Costs & tax" }, { value: "tx", label: `Transactions (${txs.length})` }, { value: "journal", label: "Decision journal" }, { value: "rebal", label: "Rebalance" }, { value: "tsl", label: `Trailing Stops${[...stops.values()].some((x) => x.res?.status === "triggered") ? " ⚠" : ""}` }, { value: "xray", label: "X-ray" }, { value: "quality", label: "Quality" }, { value: "charts", label: "Charts" }, { value: "compare", label: "Compare" }, { value: "everything", label: "All assets" }, { value: "talk", label: "Interviews" }, { value: "tm", label: "Time machine" }]} />
 
-      {["tx", "holdings"].includes(tab) && <MissingSplits pf={pf} put={put} labelOf={labelOf} />}
-      {tab === "tx" && <Transactions pf={pf} put={put} ledger={ledger} labelOf={labelOf} fxAt={fxAt} />}
-      {tab !== "tx" && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
+      {["tx", "holdings"].includes(tab) && <MissingSplits pf={pf} put={putTx} labelOf={labelOf} />}
+      {tab === "tax" && <PortfolioTax pf={pf} put={put} secOf={secOf} labelOf={labelOf} fxInr={fxInr} />}
+      {tab === "tx" && <Transactions pf={pf} put={putTx} ledger={ledger} labelOf={labelOf} fxAt={fxAt} />}
+      {!["tx", "tax"].includes(tab) && !txs.length && <Empty>No trades yet. Open the Transactions tab to add trades or import your broker's CSV.</Empty>}
       {tab !== "tx" && txs.length > 0 && !px && loading && <Loading what="prices" />}
       {tab === "holdings" && txs.length > 0 && <Holdings rows={rows} base={base} stops={stops} cash={t.cash} />}
       {tab === "holdings" && txs.length > 0 && <CurrencyView rows={rows} base={base} realised={ledger.realised} />}
@@ -729,7 +738,7 @@ function Income({ txs, ledger, base, ccyOf, fxAt, cost, labelOf }) {
         {!gains.length ? <div className="small muted">Nothing sold yet.</div> : (
           <table className="tbl"><thead><tr><th>Period</th><th className="num">Sales</th><th className="num">Proceeds</th><th className="num">Cost</th><th className="num">Short term (≤ 12 months)</th><th className="num">Long term (&gt; 12 months)</th><th className="num">Total</th></tr></thead>
             <tbody>{gains.map((g) => <tr key={g.period}><td><b>{g.period}</b></td><td className="num">{g.count}</td><td className="num">{money(g.proceeds, base)}</td><td className="num">{money(g.cost, base)}</td><td className="num"><M v={g.short} c={base} sign /></td><td className="num"><M v={g.long} c={base} sign /></td><td className="num"><b><M v={g.short + g.long} c={base} sign /></b></td></tr>)}</tbody></table>)}
-        <div className="small muted">Matched first-in, first-out, with buy and sell charges in the cost and proceeds. This is a holding-period split only: tax rates, exemptions, grandfathering and set-offs are not applied, so check with your tax adviser.</div>
+        <div className="small muted">Matched first-in, first-out, with buy and sell charges in the cost and proceeds. This is a holding-period split only: tax rates, exemptions, grandfathering and set-offs are not applied here: the Costs &amp; Tax tab does that.</div>
       </div>
       {ledger.realised.length > 0 && (
         <DataTable exportName="realised_lots" rows={ledger.realised.map((r, i) => ({ ...r, id: i }))} initialSort={{ key: "sd", dir: "desc" }} pageSize={50}
@@ -773,7 +782,7 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
     put((p) => ({ txs: editId ? p.txs.map((x) => (x.id === editId ? tx : x)) : [...(p.txs || []), tx] }));
     setF({ ...BLANK, type: f.type, date: f.date }); setEditId(null);
   };
-  const edit = (t) => { setEditId(t.id); setF({ ...BLANK, ...t, qty: t.qty ?? "", price: t.price ?? "", fees: t.fees ?? "", amount: (t.ccy ? t.orig : t.amount) ?? "", ccy: t.ccy || "", rate: t.rate ?? "", ratio: t.ratio ?? "", note: t.note || "", tag: t.tag || "" }); setInst(t.ref ? decodeRef(t.ref, d) : null); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const edit = (t) => { setEditId(t.id); setF({ ...BLANK, ...t, qty: t.qty ?? "", price: t.price ?? "", fees: t.feesEst ? "" : t.fees ?? "", amount: (t.ccy ? t.orig : t.amount) ?? "", ccy: t.ccy || "", rate: t.rate ?? "", ratio: t.ratio ?? "", note: t.note || "", tag: t.tag || "" }); setInst(t.ref ? decodeRef(t.ref, d) : null); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const remove = (id) => { if (confirmTwice("Delete this transaction?")) put((p) => ({ txs: p.txs.filter((x) => x.id !== id) })); };
   const resolve = useMemo(() => tradeResolver(d), [d]);
   const parseAll = (files, text, dayFirst, date) => {
@@ -884,7 +893,7 @@ function Transactions({ pf, put, ledger, labelOf, fxAt }) {
               { key: "ref", label: "Holding", value: (t) => (t.ref ? labelOf(t.ref) : ""), render: (t) => (t.ref ? labelOf(t.ref) : "—") },
               { key: "qty", label: "Qty", num: true, value: (t) => t.qty ?? null, render: (t) => (t.qty != null ? fmtNum(t.qty, Number.isInteger(t.qty) ? 0 : 4) : "") },
               { key: "price", label: "Price", num: true, value: (t) => t.price ?? null, render: (t) => (t.price != null ? fmtNum(t.price) : "") },
-              { key: "fees", label: "Charges", num: true, value: (t) => t.fees ?? null, render: (t) => (t.fees ? fmtNum(t.fees) : "") },
+              { key: "fees", label: "Charges", num: true, value: (t) => t.fees ?? null, render: (t) => (t.fees ? <span title={t.feesEst ? "Estimated from the cost structure (Costs & tax)" : ""}>{fmtNum(t.fees)}{t.feesEst ? " est." : ""}</span> : "") },
               { key: "amount", label: `Amount (${pfBase}) / ratio`, num: true, value: (t) => t.amount ?? t.ratio ?? null, render: (t) => (t.amount != null ? <>{fmtNum(t.amount)}{t.ccy && <div className="small muted" title="Entered in this currency at this exchange rate (base units per 1)">{t.ccy} {fmtNum(t.orig)} @ {fmtNum(t.rate, 4)}</div>}</> : t.ratio != null ? `× ${t.ratio}` : "") },
               { key: "value", label: "Value", num: true, value: (t) => (t.qty != null ? t.qty * t.price : null), render: (t) => (t.qty != null ? fmtNum(t.qty * t.price) : "") },
               { key: "note", label: "Note", value: (t) => t.note || "", render: (t) => <span className="small">{t.note || ""}</span> },

@@ -126,7 +126,7 @@ test("futures basis, rollover, continuous series and costs", () => {
   assert.equal(cf.rolls.length, 1);
   assert.ok(near(cf.points[0].adj, 102, 1e-9) && cf.points[1].adj === 103);
   const c = legCost("OPT", -1, 100000);
-  assert.ok(near(c.stt, 100, 1e-9) && c.total > c.stt);
+  assert.ok(near(c.stt, 150, 1e-9) && c.total > c.stt);
 });
 
 test("strategy metrics: bull call spread bounds, iron condor two breakevens, straddle unlimited loss", () => {
