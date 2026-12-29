@@ -26,7 +26,7 @@ export function InstallPage() {
     <div className="loading-screen"><div className="box card stack signin" style={{ maxWidth: 400, width: "100%", textAlign: "center", alignItems: "center" }}>
       <img src="/icons/icon-192.png" width="88" height="88" alt="" style={{ borderRadius: 20 }} />
       <h1 style={{ margin: 0, fontSize: 24 }}>{done ? "Installed" : "Get SS Chat"}</h1>
-      <div>{done ? "SS Chat is now with your other apps. Open it from there." : "Your chats and your bots, one tap from your home screen."}</div>
+      <div>{done ? "SS Chat is now with your other apps. Open it from there." : "Your chats, one tap from your home screen."}</div>
       {!done && ask && <button className="btn primary" style={{ width: "100%", minHeight: 46 }} onClick={run}>Install app</button>}
       {!done && <div style={{ textAlign: "left", width: "100%" }}><b>{ask ? "Or do it by hand" : "How to install"}</b><ol style={{ margin: "8px 0 0", paddingLeft: "1.3em", display: "grid", gap: 8 }}>{steps.map((s) => <li key={s}>{s}</li>)}</ol></div>}
       <a className="btn" style={{ width: "100%", minHeight: 46, justifyContent: "center" }} href="/">{done ? "Continue here" : "Open in the browser instead"}</a>

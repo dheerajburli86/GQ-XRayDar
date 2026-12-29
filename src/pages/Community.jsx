@@ -481,7 +481,7 @@ function Conversation({ roomId, threadId, me, onChanged }) {
         <button className="wa-icon wa-more" aria-label="More" aria-expanded={more} onClick={() => setMore(!more)}><Ic n="more" /></button>
         <span className={`wa-tools ${more ? "open" : ""}`} onClick={() => setMore(false)}>
           {!isBoard && !SS_CHAT && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}><Ic n="bot" /></button>}
-          {!isBoard && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)"><Ic n="plug" /></button>}
+          {!isBoard && !SS_CHAT && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)"><Ic n="plug" /></button>}
           {info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("members")} title="People"><Ic n="users" /></button>}
           {SS_CHAT && info.myRole && <button className="wa-icon" onClick={() => downloadRecord(roomId, title).catch((e) => setNote(e.message))} title="Download this chat as a file (Excel opens it)"><Ic n="down" /></button>}
           <button className="wa-icon" onClick={() => setPanel("look")} title="Wallpaper, letter size and typeface"><Ic n="palette" /></button>
@@ -571,7 +571,7 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
       {delFor && <DeleteDialog m={delFor} me={me} canManage={canManage} onChoose={doDelete} onClose={() => setDelFor(null)} />}
       <div className="wa-msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
         {bot && <div className="wa-banner"><Ic n="bot" /> GQ Bot is in this chat (added by {botBy}). {bot.mode === "all" ? "It reads every message and joins in when it can help." : "Write @GQBot to ask it something."}</div>}
-        <div className="wa-banner lock"><Ic n="lock" /> Only people in this conversation can read it{SS_CHAT ? ", and bots added to it" : ""}{bot ? ", and GQ Bot" : ""}.</div>
+        <div className="wa-banner lock"><Ic n="lock" /> Only people in this conversation can read it{bot ? ", and GQ Bot" : ""}.</div>
         {err && <div className="note warn">{err}</div>}
         {!msgs ? <div className="wa-empty">Loading…</div> : !msgs.length ? <div className="wa-empty">No messages yet. Say hello 👋</div> : (
           <>
@@ -778,7 +778,7 @@ export default function Community() {
               <a className="wa-icon" href={href("community", { browse: "room" })} title="Browse public rooms"><Ic n="globe" /></a>
               <a className="wa-icon" href={href("community", { browse: "board" })} title="Browse message boards"><Ic n="board" /></a>
               {!SS_CHAT && <button className="wa-icon" title="Message to Telegram" onClick={() => setTgOpen(true)}><TelegramIcon size={20} /></button>}
-              <button className="wa-icon" title="My bots: connect your own bot (Grok or any other)" onClick={() => setBotsOpen(true)}><Ic n="plug" /></button>
+              {!SS_CHAT && <button className="wa-icon" title="My bots: connect your own bot (Grok or any other)" onClick={() => setBotsOpen(true)}><Ic n="plug" /></button>}
               <button className="wa-icon" title="Chat look: wallpaper, letter size and typeface" onClick={() => setLookOpen(true)}><Ic n="palette" /></button>
               <button className="wa-icon" title="New chat" onClick={() => setNewMenu(!newMenu)}><Ic n="pen" /></button>
               {newMenu && <div className="wa-pop wa-menu" style={{ top: 36, right: 0, left: "auto", bottom: "auto" }} onMouseLeave={() => setNewMenu(false)}>
@@ -814,7 +814,7 @@ export default function Community() {
               ))}
             </div>
           ) : roomId ? <Conversation key={roomId} roomId={roomId} threadId={threadId} me={me} onChanged={refresh} />
-            : <div className="wa-empty"><Film scene="chat" /><h2>{CHAT_ONLY ? CHAT_NAME : "GQ XRayDar chat"}</h2><div className="small">{SS_CHAT ? "Pick a chat on the left, or press the pen for a new message or group. Connect your own bot (Grok or any other) with the plug, then add it to a chat." : <>Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</>}</div></div>}
+            : <div className="wa-empty"><Film scene="chat" /><h2>{CHAT_ONLY ? CHAT_NAME : "GQ XRayDar chat"}</h2><div className="small">{SS_CHAT ? "Pick a chat on the left, or press the pen for a new message or group." : <>Pick a chat on the left, or press ✎ for a new message or group. Add 🤖 GQ Bot to any chat and it answers market questions, checks figures and summarises the discussion.</>}</div></div>}
         </section>
       </div>}
       {lookOpen && <ChatLookDialog onClose={() => setLookOpen(false)} />}

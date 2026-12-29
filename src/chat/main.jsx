@@ -23,7 +23,7 @@ function ChatShell() {
   return (
     <div className="chat-app">
       <header className="chat-top">
-        <a className="brand" href="#/community" style={{ padding: 0 }}><div className="logo">{SS_CHAT ? "SS" : "GQ"}</div><div><div className="t1">{CHAT_NAME}</div><div className="t2">{SS_CHAT ? "Your people and your bots, in one conversation" : "Your team and your bots, in one conversation"}</div></div></a>
+        <a className="brand" href="#/community" style={{ padding: 0 }}><div className="logo">{SS_CHAT ? "SS" : "GQ"}</div><div><div className="t1">{CHAT_NAME}</div><div className="t2">{SS_CHAT ? "All your conversations in one place" : "Your team and your bots, in one conversation"}</div></div></a>
         <div className="grow" />
         {SS_CHAT && acct.me && <SsTools me={acct.me} />}
         <div className="seg" title="Appearance">{[["light", "☀"], ["dark", "☾"]].map(([k, ic]) => <button key={k} className={theme === k ? "on" : ""} onClick={() => setTheme(k)}>{ic}</button>)}</div>

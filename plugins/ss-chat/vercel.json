@@ -6,13 +6,12 @@
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://ss-chat-server-production.up.railway.app/api/:path*" },
     { "source": "/auth/v1/:path*", "destination": "https://ss-chat-server-production.up.railway.app/auth/v1/:path*" },
-    { "source": "/mcp", "destination": "https://ss-chat-server-production.up.railway.app/mcp" },
     { "source": "/install", "destination": "/index.html" }
   ],
   "headers": [
     { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
     { "source": "/(sw.js|boot.js|index.html|manifest.webmanifest)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }] },
-    { "source": "/((?!api/|auth/|mcp).*)", "headers": [
+    { "source": "/((?!api/|auth/).*)", "headers": [
       { "key": "X-Content-Type-Options", "value": "nosniff" },
       { "key": "Referrer-Policy", "value": "no-referrer" },
       { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" }

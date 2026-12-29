@@ -1,5 +1,5 @@
-// SS Chat (Shankar Sir, 29 Dec 2026): GQ Chat as a product of its own, without anything of XRayDar. The chat itself is the same code (community.mjs,
-// extBots.mjs); the accounts, the messages and the files are in SS Chat's own database, and it holds no key of XRayDar. The page is plugins/ss-chat.
+// SS Chat (Shankar Sir, 29 Dec 2026): GQ Chat as a product of its own, without anything of XRayDar. The chat itself is the same code (community.mjs);
+// the accounts, the messages and the files are in SS Chat's own database, and it holds no key of XRayDar. The page is plugins/ss-chat.
 import http from "node:http";
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -12,8 +12,6 @@ import { createAudit } from "./lib/audit.mjs";
 import { createOwnAuth } from "./lib/ownAuth.mjs";
 import { createPhoneLogin } from "./lib/phoneLogin.mjs";
 import { createCommunity } from "./lib/community.mjs";
-import { createExtBots } from "./lib/extBots.mjs";
-import { createBotAccess } from "./lib/chatBotAccess.mjs";
 import { createUserData } from "./lib/userdata.mjs";
 import { webhookAllowed } from "./lib/channels.mjs";
 
@@ -38,9 +36,9 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   const tries = new RateLimiter(10, 900_000), wide = new RateLimiter(60, 900_000), limiter = { check: (k, n) => (n ? wide : tries).check(k), clear: (k) => tries.clear(k) };
   const own = createOwnAuth({ pool, secret, limiter, mail, appUrl });
   const cfg = { openSignup: (env.OPEN_SIGNUP || "1") !== "0", allowedEmails: [], allowedDomains: [], adminEmails: String(env.ADMIN_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean), authMode: "own", authUrl: "http://own", authAnonKey: "own" };
-  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true }), extBots = createExtBots({ pool, community, log }), access = createBotAccess({ pool, extBots }), userdata = createUserData(pool);
+  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true }), userdata = createUserData(pool);
   const phoneLogin = createPhoneLogin({ pool, cfg, limiter: { check: (k) => limiter.check(k, k.startsWith("phone-ip:") ? 60 : 0) }, fetchImpl: own.fetchImpl });
-  const signups = new RateLimiter(30, 3_600_000), people = new RateLimiter(60), bots = new RateLimiter(240), all = new RateLimiter(900), upl = new RateLimiter(30);
+  const signups = new RateLimiter(30, 3_600_000), people = new RateLimiter(60), all = new RateLimiter(900), upl = new RateLimiter(30);
   const me = (req) => auth.web(req), q = (url, k, d) => url.searchParams.get(k) ?? d;
 
   // ---- a notification on the phone for every new message (never to the person who wrote it)
@@ -116,39 +114,11 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     const body = "\uFEFF" + [["Message No", "Date (IST)", "Time (IST)", "From", "Message", "Files", "Reply To No", "Edited"], ...rows.map((m) => [m.id, m.d, m.t, m.who, m.deleted ? "[deleted]" : [m.title, m.body].filter(Boolean).join("\n"), m.deleted ? "" : (m.attachments || []).map((a) => a.name || a.title || a.type).join("; "), m.reply_to || "", m.edited ? "yes" : ""])].map((x) => x.map(csv).join(",")).join("\r\n");
     return raw(200, body, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`${info.name} chat record.csv`)}` });
   });
-  // ---- bots: their owners
-  r.get("/api/bots", async (req) => extBots.mine(await me(req)));
-  r.get("/api/bots/find", async (req, _p, url) => { const u = await me(req); people.check(u.id); return extBots.find(u, q(url, "q", "")); });
-  r.get("/api/bots/number", async (req, _p, url) => { const u = await me(req); people.check(u.id); return extBots.number(u, q(url, "want", ""), q(url, "bot", "") || null); });
-  r.post("/api/bots", async (req) => extBots.create(await me(req), await readJson(req, 5_000)));
-  r.patch("/api/bots/:id", async (req, { id }) => extBots.update(await me(req), id, await readJson(req, 5_000)));
-  r.post("/api/bots/:id/token", async (req, { id }) => extBots.rotate(await me(req), id));
-  r.delete("/api/bots/:id", async (req, { id }) => extBots.remove(await me(req), id));
-  r.get("/api/rooms/:id/bots", async (req, { id }) => extBots.inRoom(await me(req), id));
-  r.post("/api/rooms/:id/bots", async (req, { id }) => extBots.addToRoom(await me(req), id, (await readJson(req, 2_000)).botId));
-  r.delete("/api/rooms/:id/bots/:botId", async (req, { id, botId }) => extBots.removeFromRoom(await me(req), id, botId));
-  // ---- bots: themselves
-  const bot = async (req, url) => { const b = await access.withKey(req, url?.searchParams.get("key")); bots.check(b.id); return b; }, plain = (t) => raw(200, t, { "content-type": "text/plain; charset=utf-8", "x-robots-tag": "noindex" });
-  r.get("/api/bot/v1/me", async (req) => { const b = await bot(req); return { id: b.id, name: b.name, rooms: await extBots.botRooms(b) }; });
-  r.get("/api/bot/v1/rooms", async (req) => extBots.botRooms(await bot(req)));
-  r.get("/api/bot/v1/updates", async (req, _p, url) => extBots.updates(await bot(req), { after: q(url, "after", 0), limit: q(url, "limit", 100), wait: q(url, "wait", 0) }));
-  r.get("/api/bot/v1/rooms/:id/messages", async (req, { id }, url) => extBots.history(await bot(req), id, { before: q(url, "before", 0), limit: q(url, "limit", 100) }));
-  r.post("/api/bot/v1/rooms/:id/messages", async (req, { id }) => extBots.post(await bot(req), id, await readJson(req, 50_000)));
-  r.get("/api/bot/v1/files/:id", async (req, { id }, url) => fileOut(await access.file(await bot(req, url), id)));
-  r.get("/api/bot/v1/read", async (req, _p, url) => plain(await access.readText(await bot(req, url), { chat: q(url, "chat", ""), after: q(url, "after", 0), limit: q(url, "limit", 100), query: q(url, "q", "") })));
-  const say = async (req, url, b) => { const x = await bot(req, url), m = await extBots.post(x, (await access.chatOf(x, b.chat || q(url, "chat", ""))).id, { text: b.text || q(url, "text", ""), replyTo: b.replyTo }); return plain(`sent, message #${m.id}\n`); };
-  r.get("/api/bot/v1/say", async (req, _p, url) => say(req, url, {}));
-  r.post("/api/bot/v1/say", async (req, _p, url) => say(req, url, await readJson(req, 50_000)));
-  r.post("/mcp", async (req, _p, url) => {
-    const b = await bot(req, url), m = await readJson(req, 200_000), out = Array.isArray(m) ? (await Promise.all(m.slice(0, 20).map((x) => access.rpc(b, x)))).filter(Boolean) : await access.rpc(b, m);
-    return !out || (Array.isArray(out) && !out.length) ? raw(202, "", {}) : raw(200, JSON.stringify(out), { "content-type": "application/json" });
-  });
-  r.get("/mcp", async () => raw(405, "", { allow: "POST" }));
 
   const server = http.createServer(async (req, res) => {
     const path = String(req.url).split("?")[0];
     try {
-      const url = new URL(req.url, "http://x"); if (path !== "/health") all.check(req.headers.authorization || url.searchParams.get("key") || ipOf(req));
+      const url = new URL(req.url, "http://x"); if (path !== "/health") all.check(req.headers.authorization || ipOf(req));
       if (path.startsWith("/auth/v1/")) {
         const x = await own.handle(req.method, path.slice(8), { headers: req.headers, query: url.searchParams, body: req.method === "GET" ? {} : await readJson(req, 10_000), ip: ipOf(req) });
         if (x.body && path === "/auth/v1/user" && req.method === "PUT") auth.forgetUser(x.body.id); if (path === "/auth/v1/logout") auth.forget(req);
@@ -159,7 +129,7 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
       if (out?.__raw) { res.writeHead(out.__raw.status, out.__raw.headers); return res.end(out.__raw.body); }
       return send(res, 200, out ?? { ok: true }, req);
     } catch (e) {
-      if (!e.status || e.status >= 500) log(`[${req.method} ${path}] ${e.stack || e.message}`); // never the query: it can hold a bot's key
+      if (!e.status || e.status >= 500) log(`[${req.method} ${path}] ${e.stack || e.message}`); // never the query
       return send(res, e.status || 500, { ...(e.body || {}), error: e.status ? e.message : "Something went wrong. Try again.", msg: e.status ? e.message : undefined }, req);
     }
   });
