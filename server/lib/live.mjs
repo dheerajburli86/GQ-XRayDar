@@ -52,6 +52,7 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
   const prevClose = new Map();  // id -> {price, date} last settled close (returns_latest), for the live change
   const written = new Map();    // `${id}|${date}|${chunk}` -> bars written
   const lastFeed = { IN: 0, US: 0 };
+  let delayedUs = 0, stockFeedUs = 0, onAsk = null; // last delayed US price; last US share from the live feed; who wants to know what is on screen
   let lastPricesAt = null, lastIndiaAt = null, mapsAt = 0, running = false, timer = null, flushTimer = null, idleChecks = 0;
   let stats = { polls: 0, rows: 0, ticks: 0, flushedRows: 0, lastPollMs: 0, error: null };
 
@@ -115,6 +116,7 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
     const m = marketById.get(id);
     if (!m) return;
     if (ms > lastFeed[m]) lastFeed[m] = ms;
+    if (m === "US" && !direct && ms > stockFeedUs) stockFeedUs = ms;
     let b = books.get(id);
     if (!b) { b = newBook(); books.set(id, b); }
     if (addTick(b, m, { ms, price: p, cumVol: m === "US" ? vol : cumVol.get(id) ?? null })) stats.ticks++;
@@ -202,15 +204,23 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
 
   // -------------------------------------------------------------- read side (API)
   function status() {
-    const t = now();
+    const t = now(), markets = Object.fromEntries(Object.keys(MARKETS).map((m) => [m, marketState(m, lastFeed[m], t)]));
+    if (markets.US.open && t - delayedUs < 5 * 60_000 && t - (stockFeedUs || 0) > 3 * 60_000) markets.US = { ...markets.US, live: false, delayed: true, feed: "Yahoo Finance" }; // shares come late; only the index levels are live
     return {
-      asOf: t, markets: Object.fromEntries(Object.keys(MARKETS).map((m) => [m, marketState(m, lastFeed[m], t)])),
+      asOf: t, markets,
       quotes: quotes.size, books: books.size, stats, running, tfs: INTRADAY_TFS,
     };
   }
-  function getQuotes(ids) {
-    const out = {};
-    for (const id of ids) { const q = quotes.get(id); if (q) out[id] = { ...q, market: marketById.get(id) || null }; }
+  /** A price from a free source that runs behind (yahooQuotes.mjs). It never replaces a live one, and no intraday bars are made of it. */
+  function setDelayed(id, { price, prevClose, asOf, volume = null, currency = null, open = false, tz, source }) {
+    const was = quotes.get(id); if (was && !was.delayed && was.asOf > asOf - 20 * 60_000) return false;
+    quotes.set(id, { id, ...quoteFrom({ price, changeFrac: prevClose > 0 ? price / prevClose - 1 : null, ms: asOf, volume, currency }), delayed: true, open, tz, source });
+    if (open && marketById.get(id) === "US") delayedUs = now(); return true;
+  }
+  /** `feedOnly`: live feeds alone, for alerts */
+  function getQuotes(ids, { feedOnly = false } = {}) {
+    if (!feedOnly) onAsk?.(ids); const out = {};
+    for (const id of ids) { const q = quotes.get(id); if (q && !(feedOnly && q.delayed)) out[id] = { ...q, market: marketById.get(id) || null }; }
     return { ...status(), quotes: out };
   }
   async function bars(id, { tf = 5, days = 1 } = {}) {
@@ -268,5 +278,5 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
     onPrice(String(id), price, null, currency, chg, null, ms, true);
     return (seenAt.get(String(id)) || 0) > before;
   }
-  return { start, stop, poll, flush, prune, status, getQuotes, bars, loadMaps, restoreToday, ingest, _books: books, _quotes: quotes };
+  return { start, stop, poll, flush, prune, status, getQuotes, bars, loadMaps, restoreToday, ingest, setDelayed, watchAsks: (fn) => { onAsk = fn; }, _books: books, _quotes: quotes };
 }

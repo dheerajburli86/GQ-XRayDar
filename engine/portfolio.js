@@ -151,7 +151,7 @@ export function holdings(ledger, { quote = () => null, fxNow = () => 1 } = {}) {
     const totalBase = (unrealBase ?? 0) + p.realisedBase + p.divBase;
     rows.push({
       ref: p.ref, qty: p.qty, open: p.qty > 0, avgCost: p.qty > 0 ? p.costLocal / p.qty : null, costLocal: p.costLocal, costBase: p.costBase,
-      price, prevClose: prev, currency: q.currency || null, live: !!q.live, provisional: !!q.provisional, priceDate: pd, priceNote: q.note || null,
+      price, prevClose: prev, currency: q.currency || null, live: !!q.live, ...(q.delayed ? { delayed: true } : {}), provisional: !!q.provisional, priceDate: pd, priceNote: q.note || null,
       mvLocal, mvBase, dayBase: day, dayStartBase: startLocal * fx, dayExitedBase: exitedLocal * fx, dayExitedStartBase: exitedStart * fx, dayExitedQty: exitedQty,
       dayPct: price != null && prev ? price / prev - 1 : null,
       unrealLocal: mvLocal != null ? mvLocal - p.costLocal : null, unrealBase, unrealPct: unrealBase != null && p.costBase > 0 ? unrealBase / p.costBase : null,

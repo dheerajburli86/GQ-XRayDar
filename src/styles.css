@@ -379,6 +379,7 @@ textarea.notes { width: 100%; min-height: 70px; }
 
 /* ---- watchlists, portfolio, BRP (2026-11-29) ---- */
 .live-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #16a34a; margin-left: 4px; vertical-align: middle; animation: livepulse 1.6s infinite; }
+.live-dot.late { background: var(--warn); animation: none; }
 .wl-flag { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line); padding: 0; cursor: pointer; }
 .wl-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
 .wl-tile { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 8px; border: 2px solid transparent; color: var(--text); text-decoration: none; font-size: calc(12px * var(--fs, 1)); min-height: 64px; }

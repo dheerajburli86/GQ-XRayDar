@@ -20,6 +20,7 @@ nav button { flex: 1; max-width: 253px; min-height: 58px; color: var(--dim); fon
 .row { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; color: inherit; text-decoration: none; } .row + .row { border-top: 1px solid var(--line); } a.row:active { background: var(--line); }
 .row .l, .row .r { display: grid; align-content: start; min-width: 0; } .row .l { flex: 1; } .row .l > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .row .r { flex: none; text-align: right; } .row .up { color: var(--up); } .row .down { color: var(--down); }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--up); margin-left: 6px; vertical-align: middle; }
+.dot.late { background: #d99100; }
 @keyframes up { from { background: color-mix(in srgb, var(--up) 45%, transparent); } } @keyframes down { from { background: color-mix(in srgb, var(--down) 45%, transparent); } } .flash-up { animation: up 1.2s; } .flash-down { animation: down 1.2s; }
 .find { margin-bottom: 14px; } input { width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .empty { text-align: center; padding: 48px 16px; } .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 20px; border-radius: 8px; background: var(--on); color: var(--on-ink); font-weight: 600; text-decoration: none; } .btn:disabled { opacity: .6; }

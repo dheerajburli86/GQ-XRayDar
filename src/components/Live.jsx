@@ -20,28 +20,28 @@ const n2 = (v) => (v == null || !Number.isFinite(v) ? "—" : v.toLocaleString("
 const pct = (v) => (v == null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`);
 
 /** "● LIVE" while the stock's market is open and its feed is fresh; else when the last price is from. */
-export function MarketBadge({ market, state, asOf }) {
+export function MarketBadge({ market, state, asOf, tz }) {
   if (!market) return null;
   if (state?.live) return <span className="live-badge on" title={`Live: ${state.feed}`}>● LIVE</span>;
-  if (state?.open) return <span className="live-badge stale" title="The market is open but the feed has not updated for 3 minutes">● DELAYED</span>;
-  return <span className="live-badge off" title={state?.feed || ""}>Closed{asOf ? ` · ${fmtClock(asOf, MARKET_TZ[market])}` : ""}</span>;
+  if (state?.open) return <span className="live-badge stale" title={state.delayed ? `${state.feed}, up to 20 minutes behind` : "The market is open but the feed has not updated for 3 minutes"}>● DELAYED</span>;
+  return <span className="live-badge off" title={state?.feed || ""}>Closed{asOf ? ` · ${fmtClock(asOf, tz || MARKET_TZ[market])}` : ""}</span>;
 }
 
 /** Last price, change and volume for one security (nothing for markets without a live feed). */
 export function LiveQuote({ sec, compact = false }) {
   const market = marketOf(sec);
-  const { quotes, markets } = useLiveQuotes(market && SERVER_ON ? [sec.id] : []);
+  const { quotes, markets } = useLiveQuotes(sec?.id && SERVER_ON ? [sec.id] : []);
   const q = quotes[sec?.id];
-  if (!market || !q) return null;
-  const st = markets?.[market];
+  if (!q || (!market && !q.delayed)) return null;
+  const st = q.delayed ? { open: q.open, delayed: true, feed: q.source } : markets?.[market];
   if (compact) return <span className="live-q"><b className="mono">{n2(q.price)}</b> <span className={signClass(q.changePct)}>{pct(q.changePct)}</span></span>;
   return (
     <div className="live-strip">
-      <span className="lp mono">{q.currency === "INR" ? "₹" : q.currency === "USD" ? "$" : ""}{n2(q.price)}</span>
+      <span className="lp mono">{q.delayed && q.currency && q.currency !== "USD" ? `${q.currency} ` : q.currency === "INR" ? "₹" : q.currency === "USD" ? "$" : ""}{n2(q.price)}</span>
       <span className={`mono ${signClass(q.change)}`}>{q.change != null ? `${q.change > 0 ? "+" : ""}${n2(q.change)}` : ""} ({pct(q.changePct)})</span>
       {q.volume != null && <span className="small muted">Vol {Math.round(q.volume).toLocaleString("en-IN")}{market === "IN" ? " (NSE + BSE)" : ""}</span>}
       {q.prevClose != null && <span className="small muted">Prev close {n2(q.prevClose)}</span>}
-      <MarketBadge market={market} state={st} asOf={q.asOf} />
+      <MarketBadge market={market || "OTHER"} tz={q.tz} state={st} asOf={q.asOf} />
     </div>
   );
 }

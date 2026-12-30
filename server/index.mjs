@@ -34,6 +34,7 @@ import { createScorecard } from "./lib/scorecard.mjs";
 import { createAgentProxy } from "./lib/agent.mjs";
 import { createFo, foConfig } from "./lib/fo.mjs";
 import { createLive } from "./lib/live.mjs";
+import { createYahooQuotes } from "./lib/yahooQuotes.mjs";
 import { createLiveIndices } from "./lib/liveIndices.mjs";
 import { createKiteDeriv, kiteDerivConfig } from "./lib/kiteDeriv.mjs";
 import { createChatBot } from "./lib/chatBot.mjs";
@@ -162,7 +163,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   const audit = createAudit(pool, log);
   const tokens = createTokens(pool);
   const channels = createChannels(cfg, fetchImpl, log);
-  const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log, alertBots, book: createPmsBook({ pool, data }), liveBars: (id) => live.bars(id, { tf: 5, days: 1 }), business: { search: (w, o) => business.search(w, o) }, liveQuotes: (ids) => live.getQuotes(ids).quotes }); // live and business are created below; only called during a tick
+  const alerts = createAlertEngine({ cfg, pool, data, telegram, push, channels, log, alertBots, book: createPmsBook({ pool, data }), liveBars: (id) => live.bars(id, { tf: 5, days: 1 }), business: { search: (w, o) => business.search(w, o) }, liveQuotes: (ids) => live.getQuotes(ids, { feedOnly: true }).quotes }); // live and business are created below; only called during a tick
   const digests = createDigests({ cfg, pool, data, analysis, telegram, log });
   const glocomDaily = createGlocomDaily({ pool, data, shareBot, log });
   const tasks = createTasks({ pool, analysis, userdata, telegram, log });
@@ -177,6 +178,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // live derivatives (every future and option Kite lists) through the dedicated Kite Connect app
   const kd = deps.kiteDeriv || createKiteDeriv({ pool, log, fetchImpl, cfg: kiteDerivConfig(cfg.env || process.env) });
   const liveIdx = live.ingest ? createLiveIndices({ pool, live, apiKey: (cfg.env || process.env).FMP_API_KEY, fetchImpl, log }) : null;
+  const yahoo = live.setDelayed ? createYahooQuotes({ pool, live, fetchImpl, log }) : null; if (yahoo) live.watchAsks(yahoo.ask);
   const limiter = new RateLimiter(cfg.rateLimitPerMin);
   const r = createRouter();
   // Institutional PMS backend (/api/v1): ledger, cash, positions, NAV, performance, risk, reconciliation. Needs the 20261218 migration.
@@ -849,7 +851,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   });
 
   // ------------------------------------------------------------- live quotes and intraday bars (web + agent)
-  r.get("/api/live/status", async (req) => { await auth.any(req); return { ...live.status(), indices: liveIdx?.status() || null }; });
+  r.get("/api/live/status", async (req) => { await auth.any(req); return { ...live.status(), indices: liveIdx?.status() || null, delayed: yahoo?.status() || null }; });
   r.get("/api/live/quotes", async (req, _, url) => {
     await auth.any(req);
     const ids = String(q(url, "ids", "")).split(",").map((x) => x.trim()).filter(Boolean).slice(0, 3000);
@@ -1505,10 +1507,10 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
       log(`[jobs] F&O collector every ${foCfg.pollMinutes} min (backfill ${foCfg.backfill} sessions, chains kept ${foCfg.keepChains})`);
     }
     if (kd.start()) log("[jobs] live derivatives feed (Kite) started");
-    if (process.env.LIVE_ENABLED !== "false") { live.start().catch((e) => log(`[live] start failed: ${e.message}`)); liveIdx?.start(); }
+    if (process.env.LIVE_ENABLED !== "false") { live.start().catch((e) => log(`[live] start failed: ${e.message}`)); liveIdx?.start(); yahoo?.start(); }
     log(`[jobs] alerts every ${cfg.alertPollMinutes} min; tasks + digests every minute (morning ${cfg.morningSummaryTime} IST weekdays, weekly ${cfg.weeklySummaryTime} IST)`);
   }
-  async function close() { timers.forEach(clearInterval); shareBot.stop(); groupBot.stop(); Object.values(alertBots).forEach((b) => b.stop()); kd.stop(); liveIdx?.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
+  async function close() { timers.forEach(clearInterval); shareBot.stop(); groupBot.stop(); Object.values(alertBots).forEach((b) => b.stop()); kd.stop(); liveIdx?.stop(); yahoo?.stop(); await live.stop().catch(() => {}); stream?.close(); await new Promise((res) => server.close(res)); if (!deps.pool) await pool.end(); }
 
   return { server, pool, startJobs, close, alerts, tasks, digests, data, analysis, fo, audit, tokens, live, kiteDeriv: kd };
 }

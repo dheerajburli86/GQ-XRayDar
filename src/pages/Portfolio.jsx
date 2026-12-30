@@ -42,7 +42,7 @@ import { currencySplit, realisedSplit, fxReturnSplit } from "../../engine/curren
 import { TrailingStops, TslCell, useTrailingStops } from "../components/TrailingStops.jsx";
 import { marketOf } from "../../engine/intraday.js";
 import { majorCurrency } from "../../engine/fx.js";
-import { pickQuote } from "../../engine/liveQuote.js";
+import { pickQuote, quoteMoment } from "../../engine/liveQuote.js";
 import { makeFxAt, loadFxMap } from "../lib/pmsData.js";
 import { tradeResolver as sharedResolver, splitNew } from "../../server/lib/tradeResolve.mjs";
 import {
@@ -128,7 +128,7 @@ export default function Portfolio() {
 
   return (
     <div className="stack pf-page">
-      <PageHead title="Your Portfolio Manager" sub="Your real holdings from your trades: live prices for India and US stocks in market hours, profit and loss, time- and money-weighted returns, risk against a benchmark, allocation, dividends, realised gains by year and rebalancing.">
+      <PageHead title="Your Portfolio Manager" sub="Your real holdings from your trades: live prices for Indian stocks and delayed prices for US and global stocks in market hours, profit and loss, time- and money-weighted returns, risk against a benchmark, allocation, dividends, realised gains by year and rebalancing.">
         <Select label="Portfolio" value={curId || ""} options={pfs.map((p) => ({ value: p.id, label: `${p.name} (${(p.txs || []).length} trades)` }))} onChange={pick} />
         {pf && <Select label="Show values in" value={pf.base || "INR"} options={BASES} onChange={changeBase} />}
         <input placeholder="New portfolio name" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} style={{ width: 160 }} />
@@ -178,7 +178,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
 
   // ---- live quotes for open India / US holdings
   const ledger = useMemo(() => runLedger(txs, { ccyOf, fxAt, cashAccount: pf.cashAccount === true }), [txs, px, fxAt, pf.cashAccount]); // eslint-disable-line react-hooks/exhaustive-deps
-  const openSecIds = [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2)).filter((id) => marketOf(d.secById.get(id) || px?.unknown?.[id]));
+  const openSecIds = [...ledger.positions.values()].filter((p) => p.qty > 0 && p.ref.startsWith("s:")).map((p) => p.ref.slice(2));
   const { quotes, markets } = useLiveQuotes(openSecIds);
   // Price rule (audit 16 Dec 2026): a live tick is used only while that market is trading. Once it has closed the price is the
   // stored OFFICIAL close, and the previous close is the stored bar before it, never a live feed's last-trade change.
@@ -191,7 +191,7 @@ function PortfolioBody({ pf, put, tab, setTab, changeBase, pfs, setPfs }) {
     const m = sec ? marketOf(sec) : null;
     const lq = r.startsWith("s:") && !closeOnly ? quotes[r.slice(2)] : null;
     const n = s ? s.close.length : 0, bars = s ? [n - 2, n - 1].filter((i) => i >= 0).map((i) => ({ date: s.time[i], close: s.close[i] })) : [];
-    return pickQuote({ bars, currency: s?.currency, live: lq, liveDate: lq?.asOf && m ? sessionDate(lq.asOf, MARKET_TZ[m]) : null, marketLive: !!(m && markets?.[m]?.live), today: today() });
+    return pickQuote({ bars, currency: s?.currency, ...quoteMoment(lq, m, markets, (x) => MARKET_TZ[x], sessionDate), today: today() });
   };
   const hold = useMemo(() => holdings(ledger, { quote, fxNow: (c) => fxAt(c, today()) }), [ledger, quotes, px, fxAt]); // eslint-disable-line react-hooks/exhaustive-deps
   // a Cash account with no deposit entered would start from borrowed money, and a return on that means nothing: the shares are then measured by themselves (as XRDinvesting does)
@@ -346,7 +346,7 @@ function holdingColumns(base, setPanel) {
     C("totpct", "Total PnL %", { num: true, title: "Total P&L (unrealised + realised + dividends) over the money put into the holding", value: (r) => (r.buysBase > 0 ? r.totalBase / r.buysBase : null), render: (r) => <P v={r.buysBase > 0 ? r.totalBase / r.buysBase : null} /> }),
     C("totpnl", `PnL (${sym(base)})`, { num: true, value: (r) => r.totalBase, render: (r) => <M v={r.totalBase} c={base} sign /> }),
     C("mv", `Current Value (${sym(base)})`, { num: true, value: (r) => r.mvBase, render: (r) => money(r.mvBase, base) }),
-    C("px", "Close Price", { num: true, value: (r) => r.price, render: (r) => <span className="mono" title={r.live ? "Live" : r.priceDate ? `Close ${r.priceDate}` : ""}>{fmtNum(r.price)}{r.live && <span className="live-dot" />}</span> }),
+    C("px", "Close Price", { num: true, value: (r) => r.price, render: (r) => <span className="mono" title={r.live ? "Live" : r.delayed ? "Yahoo Finance, up to 20 minutes behind" : r.priceDate ? `Close ${r.priceDate}` : ""}>{fmtNum(r.price)}{r.live && <span className="live-dot" />}{r.delayed && <span className="live-dot late" />}</span> }),
     C("qty", "Quantity", { num: true, value: (r) => r.qty, render: (r) => fmtNum(r.qty, Number.isInteger(r.qty) ? 0 : 4) }),
     C("daypct", "Daily P&L %", { num: true, value: (r) => r.dayPct, render: (r) => <P v={r.dayPct} /> }),
     C("daypnl", `Daily PnL (${sym(base)})`, { num: true, value: (r) => r.dayBase, render: (r) => <M v={r.dayBase} c={base} sign /> }),

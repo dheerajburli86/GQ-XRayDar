@@ -10,8 +10,8 @@ import { marketOf } from "../../engine/intraday.js";
 /** { price, prevClose, live } for a security whose market is open and whose feed has a price; null otherwise. */
 export function useLiveLine(sec) {
   const market = sec ? marketOf(sec) : null;
-  const { quotes, markets } = useLiveQuotes(market && SERVER_ON ? [sec.id] : []);
+  const { quotes, markets } = useLiveQuotes(sec?.id && SERVER_ON ? [sec.id] : []);
   const q = quotes?.[sec?.id], st = markets?.[market];
-  const price = q?.price, prev = q?.prevClose, open = !!(st?.live || st?.open), live = !!st?.live;
-  return useMemo(() => (market && open && Number.isFinite(price) && price > 0 ? { price, prevClose: Number.isFinite(prev) && prev > 0 ? prev : null, live } : null), [market, open, live, price, prev]);
+  const price = q?.price, prev = q?.prevClose, late = !!q?.delayed, open = late ? !!q.open : !!(market && (st?.live || st?.open)), live = !late && !!st?.live;
+  return useMemo(() => (open && Number.isFinite(price) && price > 0 ? { price, prevClose: Number.isFinite(prev) && prev > 0 ? prev : null, live } : null), [open, live, price, prev]);
 }

@@ -65,7 +65,7 @@ export default function Watchlists() {
     const r = d.rowById.get(id), sec = r?.sec || d.secById.get(id);
     return sec ? { ...(r || { snap: null }), id, sec, order: i } : null;
   }).filter(Boolean) : []), [wl, d.rowById, d.secById]);
-  const { quotes, markets } = useLiveQuotes(rows.filter((r) => marketOf(r.sec)).map((r) => r.id));
+  const { quotes, markets } = useLiveQuotes(rows.map((r) => r.id));
   const live = (r) => quotes[r.id] || null;
   const priceOf = (r) => live(r)?.price ?? fieldValue("close", r) ?? null; // screen rows carry `flat`, read through the field registry
   const dayOf = (r) => { const q = live(r); if (q?.changePct != null) return q.changePct / 100; const v = fieldValue("ret1D", r); return v == null ? null : v / 100; };

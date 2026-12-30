@@ -81,7 +81,7 @@ const picker = (key, list, on, side1) => { if (list.length < 2) return h("h1", {
     h("button", { class: "drop", "aria-expanded": String(S.pick), "data-f": "drop", onclick: () => { S.pick = !S.pick; draw(); } }, h("span", null, h("small", null, `${WORD[key]} · ${n} of ${list.length}`), h("b", null, on.name)), ic("down")),
     S.pick && h("ol", { class: "menu list" }, list.map((x, i) => h("li", null, h("button", { class: x === on ? "on" : "", "aria-current": x === on ? "true" : null, "data-f": `p${x.id}`, onclick: () => open(key, x.id) }, h("span", { class: "n" }, `${i + 1}.`), h("b", null, x.name), side1(x)))))); };
 const seg = (opts, on, key) => h("div", { class: "seg" }, opts.map(([k, l]) => h("button", { class: k === on ? "on" : "", "aria-pressed": String(k === on), onclick: () => set(key, k) }, l)));
-const dot = (r) => r.live ? h("i", { class: "dot", title: "Live price" }) : null;
+const dot = (r) => r.live ? h("i", { class: "dot", title: "Live price" }) : r.delayed ? h("i", { class: "dot late", title: "Yahoo Finance, up to 20 minutes behind" }) : null;
 function price(r) { // a price that has just changed is lit for a moment
   const k = r.id, was = S.last.get(k); if (r.price != null) S.last.set(k, r.price);
   const move = was != null && r.price != null && was !== r.price ? (r.price > was ? " flash-up" : " flash-down") : "";
@@ -89,7 +89,7 @@ function price(r) { // a price that has just changed is lit for a moment
 }
 const isStock = (id) => /^[0-9a-f-]{36}$/i.test(id || "");
 const row = (r, left, right) => h(isStock(r.id) ? "a" : "div", { class: "row", ...(isStock(r.id) ? { href: `${XRAYDAR}/#/stock/${r.id}`, target: "_blank", rel: "noopener" } : {}) }, h("span", { class: "l" }, left), h("span", { class: "r" }, right));
-const quoteRow = (r) => row(r, [h("b", null, r.symbol), h("small", null, [r.name !== r.symbol && r.name, r.exchange].filter(Boolean).join(" · "))], [price(r), h("small", { class: `mono ${side(r.pct)}` }, r.pct == null ? "No price yet" : `${r.chg > 0 ? "+" : r.chg < 0 ? "−" : ""}${num(r.chg, r.ccy)} (${pct(r.pct)})`), !r.live && r.date && h("small", { class: "dim" }, `Close ${day(r.date)}`)]);
+const quoteRow = (r) => row(r, [h("b", null, r.symbol), h("small", null, [r.name !== r.symbol && r.name, r.exchange].filter(Boolean).join(" · "))], [price(r), h("small", { class: `mono ${side(r.pct)}` }, r.pct == null ? "No price yet" : `${r.chg > 0 ? "+" : r.chg < 0 ? "−" : ""}${num(r.chg, r.ccy)} (${pct(r.pct)})`), !r.live && !r.delayed && r.date && h("small", { class: "dim" }, `Close ${day(r.date)}`)]);
 const empty = (title, text) => h("div", { class: "empty" }, h("b", null, title), h("p", null, text), h("a", { class: "btn", href: XRAYDAR, target: "_blank", rel: "noopener" }, "Open XRayDar"));
 
 function portfolioPage() {
@@ -140,8 +140,8 @@ function draw() {
     root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRDinvesting"), state), moreBtn, sheet), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { S.pick = S.menu = false; if (S.move) { S.move = null; draw(); } const again = S.tab === k; if (again && S.one[k]) return allTiles(); set("tab", k); scrollTo(0, 0); } }, ic(k), l))));
   }
   sheet.hidden = !S.menu; moreBtn.setAttribute("aria-expanded", String(S.menu)); getBtn.hidden = standalone();
-  const d = S.data, live = Object.entries(d?.markets || {}).filter(([, m]) => m?.live).map(([k]) => (k === "IN" ? "India" : "US"));
-  state.className = S.error ? "down" : ""; state.textContent = S.error || (!d ? "Loading…" : `${live.length ? `${live.join(" and ")} live` : "Markets closed, closing prices"} · ${new Date(d.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`);
+  const d = S.data, late = d && (d.portfolios.some((p) => p.rows.some((r) => r.delayed)) || d.watchlists.some((w) => w.items.some((r) => r.delayed))), live = Object.entries(d?.markets || {}).filter(([, m]) => m?.live).map(([k]) => (k === "IN" ? "India" : "US"));
+  state.className = S.error ? "down" : ""; state.textContent = S.error || (!d ? "Loading…" : `${[live.length && `${live.join(" and ")} live`, late && `${live.length ? "" : "Global prices "}${live.length ? "global " : ""}delayed`].filter(Boolean).join(", ") || "Markets closed, closing prices"} · ${new Date(d.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`);
   for (const b of root.querySelectorAll("nav button")) { const on = b.dataset.tab === S.tab; b.className = on ? "on" : ""; b.setAttribute("aria-current", on ? "page" : "false"); }
   drawMain();
 }
