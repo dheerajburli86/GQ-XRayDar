@@ -84,6 +84,10 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     await pool.query(`insert into ss_push (endpoint, user_id, keys) values ($1, $2, $3) on conflict (endpoint) do update set user_id = excluded.user_id, keys = excluded.keys`, [String(b.endpoint).slice(0, 1000), u.id, JSON.stringify({ p256dh: String(b.keys.p256dh).slice(0, 200), auth: String(b.keys.auth).slice(0, 100) })]); return { ok: true };
   });
   r.post("/api/push/unsubscribe", async (req) => { const u = await me(req), b = await readJson(req, 5_000); await pool.query(`delete from ss_push where endpoint = $1 and user_id = $2`, [String(b.endpoint || ""), u.id]); return { ok: true }; });
+  r.post("/api/push/test", async (req) => { // to the person's own devices, after 5 seconds: time to close the app and hear what the phone does
+    const u = await me(req); tries.check(`test:${u.id}`); const { rows } = await pool.query(`select endpoint, keys from ss_push where user_id = $1`, [u.id]); if (!rows.length) throw new HttpError(400, "Turn on message notifications first.");
+    setTimeout(() => rows.forEach((x) => webpush.sendNotification({ endpoint: x.endpoint, keys: x.keys }, JSON.stringify({ title: "GQ Chat", body: "This is a test notification.", tag: "test", url: "/" }), LEFT).catch((e) => log(`[push] test: ${e.statusCode || e.message}`))), 5000).unref(); return { ok: true };
+  });
   // a phone whose push service refuses: which browser and what it said, in the log only
   r.post("/api/push/problem", async (req) => { const u = await me(req); people.check(u.id); const b = await readJson(req, 3_000), one = (v, n) => String(v || "").replace(/[^\x20-\x7e]/g, " ").slice(0, n); log(`[push] refused on a device: ${one(b.error, 200)}${b.brave ? " (Brave)" : ""} | ${one(req.headers["user-agent"], 200)}`); return { ok: true }; });
   // ---- online, last seen, typing: in memory (one replica), last seen also in the database once a minute

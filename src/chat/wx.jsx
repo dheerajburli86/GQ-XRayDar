@@ -3,14 +3,14 @@
 // The name, the icon, the drawings of the wallpaper and the symbols are our own: it works like the messengers people know, and is not made to pass for one.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, ArrowLeft, Bell, BellOff, Camera, ChevronDown, ChevronRight, Copy, Download, FileText, Forward, Hash, Image as Picture, KeyRound, LogOut, MessageSquareText, Mic, Moon, Pause, Pencil, Pin, PinOff, Play, Reply, Search, SendHorizontal, Settings as Gear, Star, StarOff, Trash2, Volume2, UserRoundPlus, UsersRound, UserRoundMinus, ShieldCheck, ShieldOff, MessageSquarePlus, Info,  ClipboardList, Type, UserRound, Check, CheckCheck, Smartphone } from "lucide-react";
+import { Archive, ArrowLeft, Bell, BellOff, Camera, ChevronDown, ChevronRight, Copy, Download, FileText, Forward, Hash, Image as Picture, KeyRound, LogOut, MessageSquareText, Mic, Moon, Pause, Pencil, Pin, PinOff, Play, Reply, Search, SendHorizontal, Settings as Gear, Star, StarOff, Trash2, Volume2, UserRoundPlus, UsersRound, UserRoundMinus, ShieldCheck, ShieldOff, MessageSquarePlus, Info,  ClipboardList, Type, UserRound, Check, CheckCheck, Smartphone, Music2, BellRing, ListChecks, X as Close } from "lucide-react";
 import { api, auth } from "../lib/server.js";
 import { fileUrl, uploadFile, downloadFile } from "../lib/community.js";
 import { usePersistent } from "../lib/storage.js";
 import { FONT_SIZES, getFontSize, setFontSize } from "../lib/fontSize.js";
 import { navigate } from "../lib/router.js";
 import { Modal, PeoplePicker } from "../components/Share.jsx";
-import { chatSound } from "./wxSound.js";
+import { chatSound, TONES, tryTone } from "./wxSound.js";
 import { THEME_KEY } from "../lib/chatOnly.js";
 
 const I = ({ i, s = 24, w = 1.9 }) => { const X = i; return <X size={s} strokeWidth={w} aria-hidden />; };
@@ -43,15 +43,18 @@ export function useHold(open) {
 }
 /** A menu at a point of the screen, kept inside it. items: [icon, label, onPick, danger] */
 export function PopMenu({ at, items, onClose, top = null }) {
-  const ref = useRef(null), [pos, setPos] = useState(null);
+  const ref = useRef(null), [pos, setPos] = useState(null), born = useRef(0);
+  useEffect(() => { born.current = Date.now(); }, []);
+  // the finger that opened the menu is still down: the phone's own long-press comes a moment later and must not close it (seen on Android, 30 Dec 2026)
+  const outside = () => { if (Date.now() - born.current > 700) onClose(); };
   useEffect(() => { const b = ref.current.getBoundingClientRect(); setPos({ left: Math.max(8, Math.min(at.x, window.innerWidth - b.width - 8)), top: Math.max(8, Math.min(at.y, window.innerHeight - b.height - 8)) }); const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [at, onClose]);
-  return createPortal(<div className="wx-veil" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
+  return createPortal(<div className="wx-veil" onMouseDown={(e) => e.target === e.currentTarget && outside()} onContextMenu={(e) => { e.preventDefault(); outside(); }}>
     <div className="wx-popwrap" ref={ref} style={pos || { left: 0, top: 0, visibility: "hidden" }}>
       {top}
       <div className="wx-pop" role="menu">{items.filter(Boolean).map(([ic, label, run, danger]) => <button key={label} type="button" role="menuitem" className={danger ? "danger" : ""} onClick={() => { onClose(); run(); }}><span>{label}</span>{ic && <I i={ic} s={20} />}</button>)}</div>
     </div></div>, document.body);
 }
-export const ICONS = { UsersRound, MessageSquarePlus, Hash, ClipboardList, Info, UserRoundPlus, Archive, Bell, BellOff, Pin, PinOff, Reply, Forward, Copy, Star, StarOff, Pencil, Trash2, Download, Search };
+export const ICONS = { UsersRound, MessageSquarePlus, Hash, ClipboardList, Info, UserRoundPlus, Archive, Bell, BellOff, Pin, PinOff, Reply, Forward, Copy, Star, StarOff, Pencil, Trash2, Download, Search, CheckCheck: ListChecks };
 export const Tick = ({ kind }) => <span className={`wa-tick ${kind === "read" ? "read" : ""}`} title={kind === "read" ? "Read" : kind === "some" ? "Read by some" : "Sent"}>{kind === "sent" ? <Check size={16} strokeWidth={2.2} /> : <CheckCheck size={17} strokeWidth={2.2} />}</span>;
 export const HeadBack = () => <I i={ArrowLeft} />;
 export const Chevron = () => <I i={ChevronDown} s={20} />;
@@ -150,15 +153,17 @@ export function EmojiGrid({ onPick }) {
 }
 
 // ---------------------------------------------------------------- forward, search in a chat, files of a chat, starred
-export function ForwardDialog({ m, onClose, onInfo }) {
+/** The bar over the chat while messages are selected. acts: [icon, label, run] */
+export const SelectBar = ({ n, acts, onClose }) => <div className="wx-selbar" role="toolbar" aria-label="Selected messages"><button type="button" className="wa-icon" aria-label="Stop selecting" onClick={onClose}><I i={Close} /></button><b>{n}</b><span />{acts.filter(Boolean).map(([ic, l, run]) => <button key={l} type="button" className="wa-icon" title={l} aria-label={l} disabled={!n} onClick={run}><I i={ic} s={22} /></button>)}</div>;
+export function ForwardDialog({ list, onClose, onInfo, onDone }) {
   const [rooms, setRooms] = useState(null), [to, setTo] = useState([]), [q, setQ] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => { api("GET", "/api/rooms").then((l) => setRooms(l.filter((r) => r.kind !== "board"))).catch((e) => { onInfo(e.message); onClose(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async () => {
     setBusy(true); let ok = 0;
-    for (const id of to) { try { // a file belongs to the chat it was sent in, so the other chat gets its own copy
+    for (const id of to) { try { for (const m of list) { // a file belongs to the chat it was sent in, so the other chat gets its own copy
       const att = []; for (const a of m.attachments || []) { if (a.type !== "file") { att.push(a); continue; } const blob = await (await fetch(await fileUrl(a.fileId))).blob(), up = await uploadFile(id, new Blob([blob], { type: a.mime }), a.name); att.push({ type: "file", fileId: up.id, name: up.name, mime: up.mime, size: up.size }); }
-      await api("POST", `/api/rooms/${id}/messages`, { body: m.body || "", attachments: att }); ok++; } catch (e) { onInfo(e.message); } }
-    onClose(); if (ok) onInfo(ok === 1 ? "Forwarded." : `Forwarded to ${ok} chats.`);
+      await api("POST", `/api/rooms/${id}/messages`, { body: m.body || "", attachments: att }); } ok++; } catch (e) { onInfo(e.message); } }
+    onClose(); if (ok) onDone?.(); if (ok) onInfo(ok === 1 ? "Forwarded." : `Forwarded to ${ok} chats.`);
   };
   return <Modal title="Forward to" onClose={onClose}><input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="wx-pick">{!rooms ? "Loading…" : rooms.filter((r) => String(r.name).toLowerCase().includes(q.toLowerCase())).map((r) => <label key={r.id}><input type="checkbox" checked={to.includes(r.id)} onChange={(e) => setTo((x) => (e.target.checked ? [...x, r.id].slice(-5) : x.filter((i) => i !== r.id)))} /><span>{r.name}</span></label>)}</div>
@@ -231,7 +236,7 @@ export function WxNav({ tab, unread }) {
 const SIZE_NAMES = { 14: "Small", 16: "Medium", 18: "Large", 22: "Extra large" };
 const Row = ({ ic, title, sub, onClick, children }) => <div className={`wx-row ${onClick ? "press" : ""}`} {...(onClick ? { role: "button", tabIndex: 0, onClick, onKeyDown: (e) => e.key === "Enter" && onClick() } : {})}><I i={ic} s={23} /><span><b>{title}</b>{sub && <small>{sub}</small>}</span>{children || (onClick && <I i={ChevronRight} s={18} />)}</div>;
 export function WxSettings({ acct, avatar, notify, install, onProfile, onLook, onStarred }) {
-  const [theme, setTheme] = usePersistent(THEME_KEY, "light"), [px, setPx] = useState(getFontSize), [, setLook] = usePersistent("chat.look", {}), [pw, setPw] = useState(null), [msg, setMsg] = useState(null), [snd, setSnd] = usePersistent("chat.sounds", true);
+  const [theme, setTheme] = usePersistent(THEME_KEY, "light"), [px, setPx] = useState(getFontSize), [, setLook] = usePersistent("chat.look", {}), [pw, setPw] = useState(null), [msg, setMsg] = useState(null), [snd, setSnd] = usePersistent("chat.sounds", true), [tone, setTone] = usePersistent("chat.tone", "two"), [picking, setPicking] = useState(false), [how, setHow] = useState(false);
   const size = (v) => { setFontSize(v); setPx(v); setLook((l) => ({ ...(l || {}), size: null })); };
   const i = FONT_SIZES.indexOf(px);
   const savePw = async (e) => { e.preventDefault(); if (pw.length < 4) return setMsg("Use at least 4 characters."); const { error } = await auth.updateUser({ password: pw }); setMsg(error ? error.message : "Password changed."); if (!error) setPw(null); return undefined; };
@@ -246,7 +251,15 @@ export function WxSettings({ acct, avatar, notify, install, onProfile, onLook, o
       <div className="wx-sample"><div className="wa-bubble mine"><div className="wa-text">This is how your messages will look.</div></div></div></div>
     <h3>Notifications</h3>
     <Row ic={notify.on ? Bell : BellOff} title="Message notifications" sub={notify.on ? "On for this device. The number of unread messages shows on the app's icon." : notify.on === null ? notify.hint : "Off. Turn them on to see new messages and the count on the app's icon."}>{notify.on !== null && <button type="button" role="switch" aria-checked={!!notify.on} aria-label="Message notifications" className={`wx-switch ${notify.on ? "on" : ""}`} onClick={notify.toggle}><i /></button>}</Row>
-    <Row ic={Volume2} title="Sounds" sub="When you send a message and when one arrives while the app is open"><button type="button" role="switch" aria-checked={!!snd} aria-label="Sounds" className={`wx-switch ${snd ? "on" : ""}`} onClick={() => { setSnd(!snd); if (!snd) setTimeout(() => chatSound("send"), 80); }}><i /></button></Row>
+    <Row ic={Volume2} title="Sounds in the app" sub="When you send a message and when one arrives while the app is open"><button type="button" role="switch" aria-checked={!!snd} aria-label="Sounds" className={`wx-switch ${snd ? "on" : ""}`} onClick={() => { setSnd(!snd); if (!snd) setTimeout(() => chatSound("send"), 80); }}><i /></button></Row>
+    <Row ic={Music2} title="Notification sound" sub={(TONES[tone] || TONES.two)[0]} onClick={() => setPicking(true)} />
+    <Row ic={Smartphone} title="Sound when the app is closed" sub="Your phone plays its own sound. See how to change it" onClick={() => setHow(true)} />
+    {notify.on && <Row ic={BellRing} title="Send a test notification" sub="Comes after 5 seconds, so you can lock the phone and listen" onClick={notify.test} />}
+    {picking && <Modal title="Notification sound" onClose={() => setPicking(false)}><div className="wx-pick wx-tones" role="radiogroup" aria-label="Notification sound">{Object.entries(TONES).map(([k, [name]]) => <label key={k}><input type="radio" name="tone" checked={(TONES[tone] ? tone : "two") === k} onChange={() => setTone(k)} onClick={() => tryTone(k)} />{name}</label>)}</div><small className="muted">Tap one to hear it. It plays while GQ Chat is open.{!snd && " Sounds in the app are off now: switch them on to hear it."}</small></Modal>}
+    {how && <Modal title="Sound when the app is closed" onClose={() => setHow(false)}><div className="stack">
+      {/iphone|ipad|ipod/i.test(navigator.userAgent) ? <p>An iPhone plays its standard sound for GQ Chat, and it cannot be changed. If you hear nothing, open the phone&apos;s Settings, Notifications, GQ Chat, and switch on Sounds. Check that the ring switch is not on silent.</p>
+        : <ol className="wx-steps"><li>Press and hold the GQ Chat icon on the home screen, then tap App info.</li><li>Tap Notifications, then the line for notifications from this app (often called General or the site&apos;s name).</li><li>Set it to Alert or Default, not Silent. Then tap Sound and choose any sound on the phone.</li><li>Come back here and tap Send a test notification.</li></ol>}
+      <small className="muted">The names differ a little between phones. If GQ Chat runs in the browser, look for Chrome&apos;s notifications instead.</small></div></Modal>}
     <h3>Chats and account</h3>
     <Row ic={Star} title="Starred messages" onClick={onStarred} />
     {install && <Row ic={Smartphone} title="Install the app" sub="Put GQ Chat on your home screen" onClick={install} />}

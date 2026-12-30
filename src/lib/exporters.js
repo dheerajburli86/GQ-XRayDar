@@ -1,4 +1,5 @@
 // CSV and Excel export. Excel uses exceljs, loaded only when an export is asked for.
+import { loadExcel } from "./bigLibs.js";
 export function downloadBlob(blob, filename) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -15,7 +16,7 @@ export function exportCsv(filename, columns, rows) {
 }
 /** sheets: [{name, columns:[{label, value(r)}], rows, note?}] */
 export async function exportXlsx(filename, sheets) {
-  const { default: ExcelJS } = await import("exceljs");
+  const ExcelJS = await loadExcel();
   const wb = new ExcelJS.Workbook();
   wb.creator = "GQ XRayDar";
   for (const s of sheets) {

@@ -7,6 +7,7 @@
 //   explain        a plain-English read of the chart; ask the GQ Agent about it
 //   export         PNG, PDF; notes saved next to the chart
 // Everything shown is computed by the engine from stored prices.
+import { loadPdf } from "../lib/bigLibs.js";
 import { StartTiles } from "../components/StartTiles.jsx";
 import { newHoverRegistry, hoverSeries, hoverLine, hoverPick, fmtHover } from "../lib/chartHover.js";
 import { TechnicalRatingPanel } from "../components/TechnicalRating.jsx";
@@ -267,7 +268,7 @@ export default function ChartLab({ route }) {
   const pdf = async () => {
     const c = chartRef.current?.takeScreenshot?.();
     if (!c) return;
-    const { jsPDF } = await import("jspdf");
+    const { jsPDF } = await loadPdf();
     const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
     const W = doc.internal.pageSize.getWidth();
     doc.setFontSize(14); doc.text(`${sec.symbol} · ${sec.name}`, 30, 32);

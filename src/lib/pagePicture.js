@@ -1,11 +1,12 @@
 // A picture of whatever is on screen (owner: chart downloads on every screen). The page is
 // rendered with html2canvas (it copies chart canvases too), a title line is added on top, and
 // the result is saved as PNG or as an A4 landscape PDF.
+import { loadHtml2canvas } from "./bigLibs.js";
 import { savePng, savePdf } from "./snapshot.js";
 import { localToday } from "./today.js";
 
 export async function pagePicture(el, { title = document.title, subtitle = "", bare = false } = {}) {
-  const { default: html2canvas } = await import("html2canvas");
+  const html2canvas = await loadHtml2canvas();
   const bg = bare ? "#ffffff" : getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#ffffff";
   const fg = getComputedStyle(document.documentElement).getPropertyValue("--text").trim() || "#000000";
   const shot = await html2canvas(el, { backgroundColor: bg, scale: bare ? 2 : Math.min(2, window.devicePixelRatio || 1), useCORS: true, logging: false,

@@ -3,6 +3,7 @@
 // chart's takeScreenshot() cannot capture the screen. This copies every canvas under `root` onto
 // one canvas at its on-screen position, then writes the text labels on top.
 // The title line (stock, timeframe, date, source) is always added so a picture is never anonymous.
+import { loadPdf } from "./bigLibs.js";
 import { downloadBlob } from "./exporters.js";
 
 const TITLE_H = 28;
@@ -49,7 +50,7 @@ export function savePng(canvas, filename) {
 
 /** A4 landscape PDF: the picture scaled to the page, with a footer line. */
 export async function savePdf(canvas, filename, { footer = "GQ XRayDar" } = {}) {
-  const { jsPDF } = await import("jspdf");
+  const { jsPDF } = await loadPdf();
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
   const maxW = W - 40, maxH = H - 56;

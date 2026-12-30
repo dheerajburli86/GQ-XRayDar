@@ -1,4 +1,5 @@
 // Read a CSV / text file, or the first sheet of an Excel (.xlsx) file, as CSV text for the import parsers.
+import { loadExcel } from "./bigLibs.js";
 const csvCell = (v) => {
   if (v == null) return "";
   if (v instanceof Date) return v.toISOString().slice(0, 10);
@@ -11,7 +12,7 @@ export async function fileToCsvText(file) {
     if (/\.xls$/i.test(file.name)) throw new Error("Old .xls files are not supported: save it as .xlsx or .csv first.");
     return file.text();
   }
-  const { default: ExcelJS } = await import("exceljs");
+  const ExcelJS = await loadExcel();
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await file.arrayBuffer());
   const ws = wb.worksheets[0];

@@ -30,7 +30,7 @@ import { confirmTwice } from "../lib/confirmTwice.js";
 import { Ic } from "../components/Ic.jsx";
 import { usePersistent } from "../lib/storage.js";
 import * as Wx from "../chat/wx.jsx";
-import { chatSound } from "../chat/wxSound.js";
+import { chatSound, ring } from "../chat/wxSound.js";
 import { useNotify, useInstall } from "../chat/ssApp.jsx";
 
 const KIND_LABEL = { room: "Room", board: "Board", group: "Group", dm: "Direct" };
@@ -172,10 +172,10 @@ function Ticks({ m, reads }) {
 // WhatsApp-style delete: "Delete for me" hides it for this person only; "Delete for everyone" (own messages, or a
 // chat manager moderating) leaves "This message was deleted" for all.
 function DeleteDialog({ m, me, canManage, topic, onChoose, onClose }) {
-  const mine = !m.bot && m.author?.id === me;
+  const mine = [m].flat().every((x) => !x.bot && x.author?.id === me);
   const everyone = mine || canManage;
   return (
-    <Modal title={topic ? "Delete topic?" : "Delete message?"} onClose={onClose} width={380}>
+    <Modal title={topic ? "Delete topic?" : Array.isArray(m) && m.length > 1 ? `Delete ${m.length} messages?` : "Delete message?"} onClose={onClose} width={380}>
       <div className="stack">
         {topic && <div className="small muted">A topic's replies go with it.</div>}
         {everyone && <button type="button" className="btn danger" onClick={() => onChoose("everyone")}>Delete for everyone</button>}
@@ -186,14 +186,14 @@ function DeleteDialog({ m, me, canManage, topic, onChoose, onClose }) {
     </Modal>
   );
 }
-function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onReply, onReact, reads, showAuthor = true, onJump, first = true, onForward, star }) {
+function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onReply, onReact, reads, showAuthor = true, onJump, first = true, onForward, star, sel = null }) {
   const mine = !m.bot && m.author.id === me;
   const { name: nick } = useNicknames();
   const onlySticker = !m.body && !m.title && m.attachments?.length > 0 && m.attachments.every((a) => a.type === "sticker");
   const [picker, setPicker] = useState(false);
   const [at, setAt] = useState(null), [drag, setDrag] = useState(0), swipe = useRef(null); // GQ Chat app: the menu of a message, and pulling it to the right to reply
   const hold = Wx.useHold(setAt), { ICONS: K } = Wx;
-  const touch = !SS_CHAT || compact || m.deleted ? {} : { ...hold,
+  const touch = !SS_CHAT || compact || m.deleted || sel?.on ? {} : { ...hold,
     onTouchStart: (e) => { hold.onTouchStart(e); swipe.current = [e.touches[0].clientX, e.touches[0].clientY, 0]; },
     onTouchMove: (e) => { hold.onTouchMove(e); const s = swipe.current; if (!s || !onReply) return; const dx = e.touches[0].clientX - s[0], dy = Math.abs(e.touches[0].clientY - s[1]); if (dy > 24 && !s[2]) { swipe.current = null; setDrag(0); return; } if (dx > 14 && dx > dy) { s[2] = Math.min(72, dx - 14); setDrag(s[2]); } },
     onTouchEnd: (e) => { hold.onTouchEnd(e); const d = swipe.current?.[2] || 0; swipe.current = null; setDrag(0); if (d > 52) onReply(m); } };
@@ -214,7 +214,8 @@ function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onRep
   }
   if (m.deleted) return <div className={`wa-row ${mine ? "mine" : ""}`}><div className="wa-bubble deleted">{SS_CHAT ? "" : "🚫 "}{m.deletedBy === me ? "You deleted this message" : "This message was deleted"}</div></div>;
   return (
-    <div className={`wa-row ${mine ? "mine" : ""} ${first ? "first" : ""} ${m.reactions?.length ? "reacted" : ""}`} id={`msg-${m.id}`}>
+    <div className={`wa-row ${mine ? "mine" : ""} ${first ? "first" : ""} ${m.reactions?.length ? "reacted" : ""} ${at || sel?.has(m.id) ? "picked" : ""} ${sel?.on ? "picking" : ""}`} id={`msg-${m.id}`}
+      {...(sel?.on ? { role: "checkbox", tabIndex: 0, "aria-checked": sel.has(m.id), onClickCapture: (e) => { e.preventDefault(); e.stopPropagation(); sel.toggle(m.id); }, onKeyDown: (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); sel.toggle(m.id); } } } : {})}>
       {drag > 0 && <span className="wx-swipe" style={{ opacity: Math.min(1, drag / 52) }}><Ic n="reply" /></span>}
       <div {...touch} style={drag ? { transform: `translateX(${drag}px)` } : undefined} className={`wa-bubble ${mine ? "mine" : m.bot ? "bot" : m.author?.ext ? "bot ext" : ""} ${onlySticker ? "sticker" : ""}`}>
         {!mine && (showAuthor || m.bot || m.author?.ext) && <div className="wa-author" style={m.bot ? undefined : { color: colorOf(m.author.botId || m.author.id || m.author.name) }}>{m.bot ? "GQ Bot" : m.author?.ext ? `🔌 ${m.author.name}` : nick(m.author.id, m.author.name)}{m.author?.ext && <span className="wa-botlabel">bot</span>}</div>}
@@ -235,6 +236,7 @@ function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onRep
           m.body && [K.Copy, "Copy", () => copyText(m.body).then((ok) => onInfo(ok ? "Copied." : "Could not copy."))],
           onForward && [K.Forward, "Forward", () => onForward(m)],
           star && (star.has(m.id) ? [K.StarOff, "Remove star", () => star.toggle(m)] : [K.Star, "Star", () => star.toggle({ ...m, by: mine ? "You" : nick(m.author.id, m.author.name), body: say() })]),
+          sel && [K.CheckCheck, "Select", () => sel.toggle(m.id)],
           mine && m.body && [K.Pencil, "Edit", () => onEdit(m)],
           [K.Trash2, "Delete", () => onDelete(m), true]]} />}
         {picker && <div className="wa-react-pick" onMouseLeave={() => setPicker(false)}>{REACTIONS.map((e) => <button type="button" key={e} onClick={() => { setPicker(false); onReact(m, e); }}>{e}</button>)}</div>}
@@ -613,9 +615,13 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
     const lastId = msgs?.length ? msgs[msgs.length - 1].id : 0;
     if (lastId) api("POST", `/api/rooms/${roomId}/read`, { lastId }).then(() => { bumpUnread(); onRead?.(); }).catch(() => {});
   }, [msgs, roomId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [delFor, setDelFor] = useState(null);
-  const doDelete = async (scope) => { const m = delFor; setDelFor(null); if (!m) return; try { await api("DELETE", `/api/messages/${m.id}?scope=${scope}`); if (scope === "me") hide(m.id); else remove(m.id); } catch (e) { onInfo(e.message); } };
+  const [delFor, setDelFor] = useState(null); // one message, or the selected ones
+  const doDelete = async (scope) => { const l = [delFor].flat().filter(Boolean); setDelFor(null); setPicked(null); for (const m of l) try { await api("DELETE", `/api/messages/${m.id}?scope=${scope}`); if (scope === "me") hide(m.id); else remove(m.id); } catch (e) { onInfo(e.message); break; } };
   const del = (m) => setDelFor(m);
+  const [picked, setPicked] = useState(null), chosen = picked ? (msgs || []).filter((m) => picked.includes(m.id) && !m.deleted) : []; // selecting messages: ids, or null
+  const sel = SS_CHAT ? { on: !!picked, has: (id) => !!picked?.includes(id), toggle: (id) => setPicked((l) => { const n = l?.includes(id) ? l.filter((x) => x !== id) : [...(l || []), id]; return n.length ? n : null; }) } : null;
+  const byOf = (m) => (m.bot ? "GQ Bot" : m.author?.id === me ? "You" : m.author?.name), done = () => setPicked(null);
+  useEffect(() => { if (!picked) return undefined; const k = (e) => e.key === "Escape" && setPicked(null); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [picked]);
   const saveEdit = async () => { try { upsert(await api("PATCH", `/api/messages/${editing.id}`, { body: editing.body })); setEditing(null); } catch (e) { onInfo(e.message); } };
   const react = async (m, emoji) => { try { const r = await api("POST", `/api/messages/${m.id}/react`, { emoji }); patch(m.id, { reactions: r.reactions }); } catch (e) { onInfo(e.message); } };
   const rows = [];
@@ -624,7 +630,7 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
     const dk = dayKey(m.createdAt);
     if (dk !== lastDay) { rows.push(<div key={`d${m.id}`} className="wa-day">{dayLabel(m.createdAt)}</div>); lastDay = dk; lastAuthor = null; }
     const who = m.bot ? "bot" : m.author.id;
-    rows.push(<Message key={m.id} m={m} me={me} canManage={canManage} reads={meta.reads} showAuthor={groupish && who !== lastAuthor} first={who !== lastAuthor} star={star} onForward={SS_CHAT ? setFwd : null} onJump={SS_CHAT ? find : jump}
+    rows.push(<Message key={m.id} m={m} me={me} canManage={canManage} reads={meta.reads} showAuthor={groupish && who !== lastAuthor} first={who !== lastAuthor} star={star} sel={sel} onForward={SS_CHAT ? (x) => setFwd([x]) : null} onJump={SS_CHAT ? find : jump}
       onEdit={(x) => setEditing({ id: x.id, body: x.body })} onDelete={del} onInfo={onInfo} onReply={canPost ? setReplyTo : null} onReact={canReact ? react : null} />);
     lastAuthor = who;
   }
@@ -645,7 +651,12 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
         {meta.botTyping && <div className="wa-typing"><Ic n="bot" /> GQ Bot is typing…</div>}
       </div>
       {SS_CHAT && away && <button type="button" className="wx-down" aria-label="Newest messages" onClick={() => { const b = box.current; b.scrollTo({ top: b.scrollHeight, behavior: "smooth" }); }}><Wx.Chevron /></button>}
-      {fwd && <Wx.ForwardDialog m={fwd} onClose={() => setFwd(null)} onInfo={onInfo} />}
+      {fwd && <Wx.ForwardDialog list={fwd} onClose={() => setFwd(null)} onInfo={onInfo} onDone={done} />}
+      {picked && <Wx.SelectBar n={chosen.length} onClose={done} acts={[
+        canPost && chosen.length === 1 && [Wx.ICONS.Reply, "Reply", () => { setReplyTo(chosen[0]); done(); }],
+        [Wx.ICONS.Star, "Star", () => { chosen.filter((m) => !star.has(m.id)).forEach((m) => star.toggle({ ...m, by: byOf(m), body: m.body || m.attachments?.[0]?.name || "Attachment" })); done(); onInfo("Starred."); }],
+        [Wx.ICONS.Copy, "Copy", () => { const l = chosen.filter((m) => m.body); copyText(l.length === 1 ? l[0].body : l.map((m) => `${byOf(m)}: ${m.body}`).join("\n")).then((ok) => onInfo(ok && l.length ? "Copied." : "Nothing to copy.")); done(); }],
+        [Wx.ICONS.Forward, "Forward", () => setFwd(chosen)], [Wx.ICONS.Trash2, "Delete", () => setDelFor(chosen)]]} />}
       {canPost && <Composer roomId={roomId} isBoard={isBoard} parentId={parent} onInfo={onInfo} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} botOn={!!bot}
         onSent={(m) => { if (SS_CHAT) chatSound("send"); stick.current = true; setReplyTo(null); upsert(m); }} />}
       {editing && (
@@ -926,7 +937,7 @@ function PhoneApp({ acct, me, route, roomId, threadId, browse, rooms, pub, err, 
   const others = Wx.usePeople(tab === "chats" ? filter : "").filter((p) => !list.some((r) => r.with?.id === p.id));
   const talk = async (p) => { const r = await api("POST", "/api/rooms/dm", { userId: p.id }); setFilter(""); refresh(); navigate(`community/${r.id}`); };
   const seen = useRef(null); // a message in another chat, while the app is open
-  useEffect(() => { if (!rooms) return; const was = seen.current, now = new Map(rooms.map((r) => [r.id, r.unread || 0])); seen.current = now; if (was && !document.hidden && rooms.some((r) => r.id !== roomId && r.unread > (was.get(r.id) || 0) && !Wx.isMuted(r.id) && !r.last?.mine)) chatSound("other"); }, [rooms, roomId]);
+  useEffect(() => { if (!rooms) return; const was = seen.current, now = new Map(rooms.map((r) => [r.id, r.unread || 0])); seen.current = now; if (was && !document.hidden && rooms.some((r) => r.id !== roomId && r.unread > (was.get(r.id) || 0) && !Wx.isMuted(r.id) && !r.last?.mine)) ring(); }, [rooms, roomId]);
   const K = Wx.ICONS, opens = (e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.right - 210, y: b.bottom + 4 }); };
   return (
     <div className={`wa wx ${roomId || browse ? "has-room" : ""}`}>
