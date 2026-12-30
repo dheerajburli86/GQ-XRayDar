@@ -544,6 +544,7 @@ const SYN = {
   assetClass: ["assetclass", "asset class", "asset_class", "security type", "sec type"],
   tax: ["tax", "taxes"], code: ["code"], currency: ["currencyprimary", "currency", "ccy"], name: ["description"], under: ["underlyingsymbol", "underlying symbol", "underlying"], strike: ["strike"], expiry: ["expiry", "expiration", "expiry date"], right: ["put/call", "putcall", "right"], mult: ["multiplier"],
 };
+const MARKET_PRICE = ["cmp", "ltp", "current price", "current market price", "market price", "last price", "last traded price"];
 const TYPE_WORDS = { buy: "buy", b: "buy", purchase: "buy", bought: "buy", sell: "sell", s: "sell", sold: "sell", sale: "sell", dividend: "div", div: "div", split: "split", bonus: "split", fee: "fee", charges: "fee", deposit: "cash_in", "cash in": "cash_in", cash_in: "cash_in", withdrawal: "cash_out", "cash out": "cash_out", cash_out: "cash_out" };
 
 /** Sold first, bought back later: the ledger only follows what is owned, so a closed short is booked on the day it was closed (bought, then sold at the
@@ -582,7 +583,12 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   }
   const sep = sepOf(lines[hi]);
   const head = headOf(lines[hi]);
-  const col = Object.fromEntries(Object.entries(SYN).map(([k, names]) => [k, head.findIndex((h) => names.includes(h))]));
+  const col = Object.fromEntries(Object.entries(SYN).map(([k, names]) => [k, head.findIndex((h) => names.includes(h))])), notes = [];
+  // "Price (₹)", "Trade Price (INR)": the unit behind the name is not part of the name
+  const plain = head.map((h) => h.replace(/\s*[([](₹|rs\.?|inr|usd|\$|nos?\.?)[)\]]$/, "").trim());
+  for (const [k, names] of Object.entries(SYN)) if (col[k] < 0) col[k] = plain.findIndex((h, i) => h !== head[i] && names.includes(h));
+  // the desk's order lists give the market price at the time of the order ("CMP") and no other price: used only when each line says buy or sell
+  if (col.price < 0 && col.type >= 0) { col.price = plain.findIndex((h) => MARKET_PRICE.includes(h)); if (col.price >= 0) notes.push(`The price was taken from the column “${splitCsvLine(lines[hi], sep)[col.price]}”.`); }
   // the trade date wins over a date / time stamp when both exist (IB: TradeDate is the exchange's session day, DateTime is local)
   if (col.date >= 0) { const pref = ["trade_date", "trade date", "tradedate"].map((n) => head.indexOf(n)).find((x) => x >= 0); if (pref != null) col.date = pref; }
   // where the share is listed says more than where the order was filled (IB: "DARK", "IBKR")
@@ -654,7 +660,7 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   const txs = [...agg.values()].map((a) => (a.type === "buy" || a.type === "sell" ? { date: a.date, type: a.type, ref: a.ref, qty: +a.qty.toFixed(6), price: +(a.value / a.qty).toFixed(6), fees: +a.fees.toFixed(4), note: a.note, ...(a.opened > a.qty * 0.9 ? { _short: true } : {}) } : a));
   txs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const shorts = bookShorts(txs);
-  return { txs: shorts.txs, shorts: shorts.closed, openShorts: shorts.open, missing: [...missing], skipped, skippedOther, conversions, options: options.size, unlisted: [...unlisted], format: wide && head.includes("levelofdetail") ? "ib" : format, errors };
+  return { txs: shorts.txs, shorts: shorts.closed, openShorts: shorts.open, missing: [...missing], skipped, skippedOther, conversions, options: options.size, unlisted: [...unlisted], format: wide && head.includes("levelofdetail") ? "ib" : format, errors: [...notes, ...errors] };
 }
 
 /**

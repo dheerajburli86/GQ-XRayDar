@@ -429,3 +429,13 @@ test("a holding bought before a split is worth what was paid for it, not a third
   // more bought after it
   assert.equal(valueHistory([buy, split, { type: "buy", ref: "s:DXJ", date: "2026-11-23", qty: 4, price: 62 }], s).value.at(-1), 40 * 62);
 });
+
+test("the desk's order list: a blank first line, 'No. of Shares', 'CMP (₹)' as the price, '-' for a missing ISIN, the date from the file name (30 Dec 2026)", () => {
+  const csv = ",,,,,,\nAction,Symbol,Name,ISIN,No. of Shares,CMP (₹),Trade Value (₹)\nSELL,CYIENT,CYIENT,-,290,1410.4,409016\nBUY,ABB,ABB India Limited,INE117A01022,38,7633,290054";
+  const r = parseTradesCsv(csv, ({ symbol }) => `s:${symbol}`, { defaultDate: "2026-12-30" });
+  assert.deepEqual(r.txs.map((t) => [t.date, t.type, t.ref, t.qty, t.price]), [["2026-12-30", "sell", "s:CYIENT", 290, 1410.4], ["2026-12-30", "buy", "s:ABB", 38, 7633]]);
+  assert.match(r.errors[0], /CMP/);
+  // a real price column wins over the market price, and a list without buy / sell is not a trade file
+  assert.equal(parseTradesCsv("Date,Symbol,Action,Qty,CMP,Price (₹)\n2026-12-30,ABB,BUY,1,99,50", () => "s:x").txs[0].price, 50);
+  assert.equal(parseTradesCsv("Date,Symbol,Qty,CMP\n2026-12-30,ABB,1,99", () => "s:x").txs.length, 0);
+});
