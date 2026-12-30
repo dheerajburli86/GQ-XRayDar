@@ -52,7 +52,7 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
   const prevClose = new Map();  // id -> {price, date} last settled close (returns_latest), for the live change
   const written = new Map();    // `${id}|${date}|${chunk}` -> bars written
   const lastFeed = { IN: 0, US: 0 };
-  let delayedUs = 0, stockFeedUs = 0, onAsk = null; // last delayed US price; last US share from the live feed; who wants to know what is on screen
+  let delayedUs = 0, stockFeedUs = 0, onAsk = null, minutes = null; // last delayed US price; last US share from the live feed; who wants to know what is on screen
   let lastPricesAt = null, lastIndiaAt = null, mapsAt = 0, running = false, timer = null, flushTimer = null, idleChecks = 0;
   let stats = { polls: 0, rows: 0, ticks: 0, flushedRows: 0, lastPollMs: 0, error: null };
 
@@ -141,7 +141,7 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
     const { rows: pr } = await pool.query(
       `select instrument_id::text as id, price_native::float8 as p, price_usd::float8 as pu, currency, change_pct_1d::float8 as c, volume::float8 as v,
               (extract(epoch from as_of) * 1000)::float8 as ms
-         from prices where as_of > $1 order by as_of`, [since]);
+         from prices x where as_of > $1 and coalesce(to_jsonb(x)->>'source', '') <> 'yahoo' order by as_of`, [since]);
     let iv = [];
     try {
       const sinceI = lastIndiaAt ? new Date(lastIndiaAt - OVERLAP_MS).toISOString() : new Date(t0 - 96 * 3600_000).toISOString();
@@ -228,6 +228,10 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
     if (!m) return { id, market: null, bars: [], sessions: [], note: "No live feed for this instrument (India and US stocks and ETFs only)." };
     const n = INTRADAY_TFS.includes(Number(tf)) ? Number(tf) : 5;
     const nd = Math.max(1, Math.min(3, Number(days) || 1));
+    // no live US feed: Yahoo's own one-minute bars, complete and with volume, up to 20 minutes behind (owner, 30 Dec 2026)
+    if (m === "US" && minutes && now() - stockFeedUs > 10 * 60_000) {
+      const all = await minutes(id); if (all?.length) { const sessions = all.slice(-nd); return { id, market: m, tf: n, tz: MARKETS[m].tz, feed: "Yahoo Finance, up to 20 minutes behind", delayed: true, sessions: sessions.map((s) => s.date), bars: chartBars(m, sessions, n), quote: quotes.get(id) || null, state: status().markets.US }; }
+    }
     const { rows } = await pool.query(
       `select session::text as session, chunk, bars from tas_intraday
         where instrument_id = $1 and session in (select distinct session from tas_intraday where instrument_id = $1 order by session desc limit $2)
@@ -278,5 +282,5 @@ export function createLive({ pool, data, log = console.log, now = () => Date.now
     onPrice(String(id), price, null, currency, chg, null, ms, true);
     return (seenAt.get(String(id)) || 0) > before;
   }
-  return { start, stop, poll, flush, prune, status, getQuotes, bars, loadMaps, restoreToday, ingest, setDelayed, watchAsks: (fn) => { onAsk = fn; }, _books: books, _quotes: quotes };
+  return { start, stop, poll, flush, prune, status, getQuotes, bars, loadMaps, restoreToday, ingest, setDelayed, watchAsks: (fn) => { onAsk = fn; }, minutesFrom: (fn) => { minutes = fn; }, _books: books, _quotes: quotes };
 }

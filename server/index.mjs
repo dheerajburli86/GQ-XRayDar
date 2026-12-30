@@ -178,7 +178,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   // live derivatives (every future and option Kite lists) through the dedicated Kite Connect app
   const kd = deps.kiteDeriv || createKiteDeriv({ pool, log, fetchImpl, cfg: kiteDerivConfig(cfg.env || process.env) });
   const liveIdx = live.ingest ? createLiveIndices({ pool, live, apiKey: (cfg.env || process.env).FMP_API_KEY, fetchImpl, log }) : null;
-  const yahoo = live.setDelayed ? createYahooQuotes({ pool, live, fetchImpl, log }) : null; if (yahoo) live.watchAsks(yahoo.ask);
+  const yahoo = live.setDelayed ? createYahooQuotes({ pool, live, fetchImpl, log }) : null; if (yahoo) { live.watchAsks(yahoo.ask); live.minutesFrom(yahoo.minutes); }
   const limiter = new RateLimiter(cfg.rateLimitPerMin);
   const r = createRouter();
   // Institutional PMS backend (/api/v1): ledger, cash, positions, NAV, performance, risk, reconciliation. Needs the 20261218 migration.

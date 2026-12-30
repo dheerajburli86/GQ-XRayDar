@@ -117,7 +117,7 @@ export function IntradayChart({ sec, height = 280 }) {
   return (
     <div className="card tight">
       <div className="row between" style={{ padding: "0 4px 4px" }}>
-        <span className="small muted">Intraday · {market === "IN" ? "NSE / BSE · Zerodha Kite feed · IST" : "US · Massive feed · New York time"}{data?.sessions?.length ? ` · ${data.sessions.join(", ")}` : ""}</span>
+        <span className="small muted">Intraday · {market === "IN" ? "NSE / BSE · Zerodha Kite feed · IST" : data?.delayed ? "US · Yahoo Finance, up to 20 minutes behind · New York time" : "US · New York time"}{data?.sessions?.length ? ` · ${data.sessions.join(", ")}` : ""}</span>
         <span className="row" style={{ gap: 6 }}>
           <Seg value={Number(tf)} options={INTRADAY_TFS.map((t) => ({ value: t, label: TF_LABEL[t] }))} onChange={setTf} />
           <Seg value={Number(days)} options={[{ value: 1, label: "Today" }, { value: 2, label: "2 days" }, { value: 3, label: "3 days" }]} onChange={setDays} />
@@ -135,13 +135,13 @@ export function IntradayChart({ sec, height = 280 }) {
         </div>
       )}
       {res.err && !bars.length ? <div className="note warn">{res.err}</div>
-        : !bars.length ? <div className="empty" style={{ minHeight: 120 }}>No intraday bars yet. They build from the live feed during market hours ({market === "IN" ? "09:15-15:30 IST" : "09:30-16:00 New York"}) and the last three sessions are kept.</div>
+        : !bars.length ? <div className="empty" style={{ minHeight: 120 }}>{market === "US" ? "No intraday bars for this one: Yahoo Finance has none. " : "No intraday bars yet. "}They build from the live feed during market hours ({market === "IN" ? "09:15-15:30 IST" : "09:30-16:00 New York"}) and the last three sessions are kept.</div>
           : <>
             <TvChart height={height} title={sec.symbol || sec.name} series={priceSeries} sync={sync} onReady={timeOpts} rangeKey={`${id}:${tf}:${days}`} />
             <TvChart height={80} series={series.vol} sync={sync} onReady={timeOpts} rangeKey={`${id}:${tf}:${days}:v`} />
             {extra.panes.map((pn) => <StudyPane key={pn.key} pane={pn} time={extra.time} last={false} tf="D" from="" height={110} sync={sync} rangeKey={`${id}:${tf}:${days}:${pn.key}`} />)}
           </>}
-      <div className="small muted" style={{ padding: "4px 4px 0" }}>Bars are built from the feed's once-a-second prices, so a spike shorter than that can be missed; volume is the change in the exchange's cumulative day volume{market === "IN" ? " (NSE + BSE)" : ""}.</div>
+      <div className="small muted" style={{ padding: "4px 4px 0" }}>{data?.delayed ? "One-minute prices from Yahoo Finance, regular trading hours only." : `Bars are built from the feed's once-a-second prices, so a spike shorter than that can be missed; volume is the change in the exchange's cumulative day volume${market === "IN" ? " (NSE + BSE)" : ""}.`}</div>
     </div>
   );
 }

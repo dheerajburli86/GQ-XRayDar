@@ -3,6 +3,7 @@
 // shown as delayed. A price is taken only when Yahoo's previous close, or the price, agrees with the close we store (another company under the same ticker, or another unit, is refused).
 import { yahooSymbols } from "../../engine/reference/yahooSymbol.js";
 import { majorCurrency } from "../../engine/fx.js";
+import { sessionSlot } from "../../engine/intraday.js";
 export const YAHOO = "Yahoo Finance"; const LATE = 25 * 60_000, near = (a, b) => a > 0 && b > 0 && Math.abs(a / b - 1) < 0.1;
 
 /** Yahoo's answer for one symbol -> {price, prev, ms, open, start, end, tz, currency, volume}, or null */
@@ -11,6 +12,17 @@ export function readSpark(meta, now = Date.now()) {
   const start = Number(r?.start) * 1000 || 0, end = Number(r?.end) * 1000 || 0, prev = Number(meta.previousClose ?? meta.chartPreviousClose);
   // a holiday still has a trading period: the exchange counts as open only when a trade of this session has come. The last delayed trades arrive after the bell
   return { price, prev: prev > 0 ? prev : null, ms, start, end, open: now >= start && now < end + 20 * 60_000 && ms >= start, tz: meta.exchangeTimezoneName || "UTC", currency: meta.currency || null, volume: Number(meta.regularMarketVolume) || null };
+}
+
+/** Yahoo's one-minute chart -> [{date, rows: [[slot, o, h, l, c, v]]}], oldest first, regular hours only. Empty minutes are left out; the closing print joins the last minute. */
+export function readMinutes(r, market) {
+  const q = r?.indicators?.quote?.[0], days = new Map(); if (!q) return [];
+  (r.timestamp || []).forEach((t, i) => {
+    const [o, h, l, c] = [q.open?.[i], q.high?.[i], q.low?.[i], q.close?.[i]], s = sessionSlot(market, t * 1000); if (!s || ![o, h, l, c].every((x) => x > 0)) return;
+    if (!days.has(s.date)) days.set(s.date, new Map()); const d = days.get(s.date), was = d.get(s.slot), v = q.volume?.[i] || 0;
+    d.set(s.slot, was ? [s.slot, was[1], Math.max(was[2], h), Math.min(was[3], l), c, was[5] + v] : [s.slot, o, h, l, c, v]);
+  });
+  return [...days].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([date, m]) => ({ date, rows: [...m.values()].sort((a, b) => a[0] - b[0]) }));
 }
 
 export function createYahooQuotes({ pool, live, fetchImpl = fetch, log = console.log, now = () => Date.now(), everyMs = 10_000, max = 1500 }) {
@@ -55,5 +67,18 @@ export function createYahooQuotes({ pool, live, fetchImpl = fetch, log = console
       if (due.length && t - said > 3600_000) { said = t; log(`[yahoo] ${want.length} wanted, ${due.length} asked, ${st.answered} answers so far${st.refused.length ? `, not used: ${st.refused.slice(-12).join(", ")}` : ""}`); }
     } catch (e) { st.error = e.message; log(`[yahoo] ${e.message}`); } finally { busy = false; }
   }
-  return { ask, tick, start() { setTimeout(tick, 15_000).unref?.(); timer = setInterval(tick, everyMs); timer.unref?.(); }, stop() { clearInterval(timer); }, status: () => ({ ...st, held: held.size, asked: asked.size, targets: targets.size }) };
+  const charts = new Map(); // id -> {at, data} | {at, busy}: somebody looks at the intraday chart
+  /** One-minute bars of the last five sessions of a US share, or null when Yahoo has none for it. Kept for a minute, so many viewers cost one request. */
+  async function minutes(id, market = "US") {
+    const c = charts.get(id), t = now(); if (c && t - c.at < 55_000) return c.data; if (t < pause) return c?.data || null;
+    const data = (async () => {
+      if (!targets.has(id) || t - targets.get(id).learnt > 3600_000) await learn([id]); const x = targets.get(id); if (!x?.names.length || !(x.last > 0)) return null;
+      st.requests++; const res = await fetchImpl(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(x.names[x.nth])}?interval=1m&range=5d&includePrePost=false`, { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(12_000) });
+      if ([401, 403, 429].includes(res.status)) pause = now() + 15 * 60_000; if (!res.ok) { if (res.status === 404) return null; throw new Error(`Yahoo answered HTTP ${res.status}`); }
+      const r = (await res.json())?.chart?.result?.[0], m = r?.meta; // the same check as for a price: another company under this ticker is refused
+      return m && majorCurrency(m.currency).major === majorCurrency(x.currency).major && (near(m.previousClose, x.last) || near(m.regularMarketPrice, x.last)) ? readMinutes(r, market) : null;
+    })().catch((e) => { log(`[yahoo] chart: ${e.message}`); return c?.data || null; });
+    if (charts.size > 200) charts.delete(charts.keys().next().value); charts.delete(id); charts.set(id, { at: t, data }); return data;
+  }
+  return { ask, minutes, tick, start() { setTimeout(tick, 15_000).unref?.(); timer = setInterval(tick, everyMs); timer.unref?.(); }, stop() { clearInterval(timer); }, status: () => ({ ...st, held: held.size, asked: asked.size, targets: targets.size }) };
 }
