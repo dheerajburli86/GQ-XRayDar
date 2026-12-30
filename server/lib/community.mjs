@@ -75,7 +75,7 @@ export function normaliseAccess(a, { isAdmin = false } = {}) {
   return { enabled, sources: enabled ? sources : [] };
 }
 
-export function createCommunity({ pool, audit = { event() {} }, authAdmin = null, shortUsernames = false, minPassword = 8 }) {
+export function createCommunity({ pool, audit = { event() {} }, authAdmin = null, shortUsernames = false, minPassword = 8, adminsPromote = false }) {
   const q = (sql, args) => pool.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0] || null;
   // what other people see of someone: name, @username and whether there is a photo (never the email or phone)
@@ -332,7 +332,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     needUuid(uid, "person");
     if (!["admin", "member"].includes(role)) throw new HttpError(400, "role must be admin or member");
     const r = await canRead(user, roomId);
-    if (!(user.isAdmin || r.my_role === "owner")) throw new HttpError(403, "only the owner can change roles");
+    if (!(user.isAdmin || r.my_role === "owner" || (adminsPromote && r.my_role === "admin"))) throw new HttpError(403, "only the owner can change roles"); // GQ Chat: any admin of a group makes admins
     await q(`update tas_room_member set role = $3 where room_id = $1 and user_id = $2 and role <> 'owner'`, [roomId, uid, role]);
     return { ok: true };
   }

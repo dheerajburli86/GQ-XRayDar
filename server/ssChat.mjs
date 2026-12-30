@@ -36,7 +36,7 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   const tries = new RateLimiter(10, 900_000), wide = new RateLimiter(60, 900_000), limiter = { check: (k, n) => (n ? wide : tries).check(k), clear: (k) => tries.clear(k) };
   const own = createOwnAuth({ pool, secret, limiter, mail, appUrl });
   const cfg = { openSignup: (env.OPEN_SIGNUP || "1") !== "0", allowedEmails: [], allowedDomains: [], adminEmails: String(env.ADMIN_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean), authMode: "own", authUrl: "http://own", authAnonKey: "own" };
-  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true, minPassword: MIN_PASSWORD }), userdata = createUserData(pool);
+  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true, minPassword: MIN_PASSWORD, adminsPromote: true }), userdata = createUserData(pool);
   const phoneLogin = createPhoneLogin({ pool, cfg, limiter: { check: (k) => limiter.check(k, k.startsWith("phone-ip:") ? 60 : 0) }, fetchImpl: own.fetchImpl });
   const signups = new RateLimiter(30, 3_600_000), people = new RateLimiter(60), all = new RateLimiter(900), upl = new RateLimiter(30);
   const me = (req) => auth.web(req), q = (url, k, d) => url.searchParams.get(k) ?? d;

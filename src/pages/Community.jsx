@@ -519,7 +519,7 @@ function Conversation({ roomId, threadId, me, onChanged }) {
       <div className="wa-head">
         <a className="wa-icon wa-back" href={href("community")} title="All chats" aria-label="Back to all chats">{SS_CHAT ? <Wx.HeadBack /> : "←"}</a>
         <Avatar name={title} id={info.with?.id || info.id} kind={info.kind === "dm" ? null : info.kind} size={SS_CHAT ? 40 : 38} photo={info.kind === "dm" ? avatarUrl(info.with?.id, info.with?.avatarV) : null} />
-        <div className="who" onClick={() => (info.kind !== "dm" ? setPanel("members") : info.with && setRenaming(info.with))} title={info.kind === "dm" ? "Give a nickname" : "People in this chat"} role="button" tabIndex={0}>
+        <div className="who" onClick={() => (SS_CHAT ? setPanel("info") : info.kind !== "dm" ? setPanel("members") : info.with && setRenaming(info.with))} title={SS_CHAT ? "Info" : info.kind === "dm" ? "Give a nickname" : "People in this chat"} role="button" tabIndex={0}>
           <b>{title}{info.bot && <span className="wa-botdot" title="GQ Bot is in this chat"> 🤖</span>}</b>
           {sub && <div className="sub">{sub}</div>}
         </div>
@@ -529,12 +529,14 @@ function Conversation({ roomId, threadId, me, onChanged }) {
         <span className={`wa-tools ${more ? "open" : ""}`} onClick={() => setMore(false)}>
           {!isBoard && !SS_CHAT && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}><Ic n="bot" /></button>}
           {!isBoard && !SS_CHAT && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)"><Ic n="plug" /></button>}
-          {info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("members")} title="People"><Ic n="users" /></button>}
+          {info.kind !== "dm" && !SS_CHAT && <button className="wa-icon" onClick={() => setPanel("members")} title="People"><Ic n="users" /></button>}
+          {SS_CHAT && info.kind !== "dm" && info.myRole && (info.canManage || info.kind === "group") && <button className="wa-icon" onClick={() => setPanel("add")} title="Add people"><Wx.ICONS.UserRoundPlus size={20} aria-hidden /></button>}
+          {SS_CHAT && <button className="wa-icon" onClick={() => setPanel("info")} title={info.kind === "dm" ? "Contact" : `${KIND_LABEL[info.kind] === "Group" ? "Group" : info.kind[0].toUpperCase() + info.kind.slice(1)} info`}><Wx.ICONS.Info size={20} aria-hidden /></button>}
           {SS_CHAT && info.myRole && <button className="wa-icon" onClick={() => downloadRecord(roomId, title).catch((e) => setNote(e.message))} title="Export chat"><Ic n="down" /></button>}
           {SS_CHAT && <><button className="wa-icon" title="Search" onClick={() => setPanel("search")}><Ic n="search" /></button><button className="wa-icon" title="Media and documents" onClick={() => setPanel("media")}><Ic n="file" /></button>
             <button className="wa-icon" title={prefs.muted.includes(roomId) ? "Unmute notifications" : "Mute notifications"} onClick={() => { setNote(prefs.muted.includes(roomId) ? "Notifications are on for this chat." : "Muted: this chat sends no notifications."); prefs.toggle("muted", roomId); }}><Ic n="bell" /></button></>}
           <button className="wa-icon" onClick={() => setPanel("look")} title={SS_CHAT ? "Wallpaper" : "Wallpaper, letter size and typeface"}><Ic n="palette" /></button>
-          {info.canManage && info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("settings")} title="Settings"><Ic n="gear" /></button>}
+          {info.canManage && info.kind !== "dm" && (!SS_CHAT || info.kind !== "group") && <button className="wa-icon" onClick={() => setPanel("settings")} title="Settings"><Ic n="gear" /></button>}
         </span>
       </div>
       {note && <div className="wa-toast" role="status">{note}</div>}
@@ -543,6 +545,9 @@ function Conversation({ roomId, threadId, me, onChanged }) {
             canPost={!!info.myRole || info.visibility === "public"} onRead={onChanged} groupish={info.kind !== "dm"} bot={info.bot} botBy={botBy} canReact={!!info.myRole} onPresence={setPresence} jumpTo={jumpTo} roomName={title} />}
       {panel === "search" && <Wx.SearchChat roomId={roomId} onClose={() => setPanel(null)} onPick={(id) => setJumpTo({ id })} />}
       {panel === "media" && <Wx.MediaDialog roomId={roomId} onClose={() => setPanel(null)} onInfo={setNote} />}
+      {(panel === "info" || panel === "add") && <Wx.ChatInfo key={panel} info={info} me={me} title={title} nick={nick} start={panel === "add" ? "add" : null} muted={prefs.muted.includes(roomId)}
+        face={(m, size) => <Avatar name={m ? nick(m.id, m.name) : title} id={m?.id || info.id} kind={m ? null : info.kind} size={size} photo={m ? avatarUrl(m.id, m.avatarV) : null} />}
+        onMute={() => prefs.toggle("muted", roomId)} onSearch={() => setPanel("search")} onMedia={() => setPanel("media")} onRename={setRenaming} onClose={() => setPanel(null)} onChanged={reload} onLeft={() => { setPanel(null); navigate("community"); onChanged(); }} />}
       {panel === "look" && <ChatLookDialog roomId={roomId} roomName={title} onClose={() => setPanel(null)} />}
       {renaming && <NicknameDialog person={renaming} onClose={() => setRenaming(null)} />}
       {panel === "members" && <Members onRename={setRenaming} info={info} me={me} onClose={() => setPanel(null)} onChanged={async () => { await reload(); onChanged(); }} />}
@@ -730,7 +735,9 @@ function NewConversation({ kind, onClose, onCreated }) {
       onCreated(await api("POST", "/api/rooms", { kind, name, description: desc, visibility: vis, members: people.map((p) => p.id) }));
     } catch (e) { setMsg(e.message); }
   };
-  const title = { room: "New chat room", board: "New message board", group: "New group chat", dm: "New direct message" }[kind];
+  // GQ Chat: a press on a person opens the chat, nothing else to press
+  const pick = (v) => { setPeople(kind === "dm" ? v.slice(-1) : v); if (SS_CHAT && kind === "dm" && v.length) api("POST", "/api/rooms/dm", { userId: v[v.length - 1].id }).then(onCreated).catch((e) => setMsg(e.message)); };
+  const title = SS_CHAT && kind === "dm" ? "New message" : SS_CHAT && kind === "group" ? "New group" : { room: "New chat room", board: "New message board", group: "New group chat", dm: "New direct message" }[kind];
   return (
     <Modal title={title} onClose={onClose}>
       {kind !== "dm" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus /></label>}
@@ -738,9 +745,9 @@ function NewConversation({ kind, onClose, onCreated }) {
         <label className="stack" style={{ gap: 4 }}><span className="small muted">What is it about? (optional)</span><input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={500} /></label>
         <label className="row" style={{ gap: 8 }}><span className="small muted">Who can find and read it</span><select value={vis} onChange={(e) => setVis(e.target.value)}><option value="public">Everyone on {SS_CHAT ? CHAT_NAME : "XRayDar"}</option><option value="private">Only invited people</option></select></label>
       </>}
-      <div className="small muted">{kind === "dm" ? "Who do you want to message?" : "Invite people (optional)"}</div>
-      <PeoplePicker value={kind === "dm" ? people.slice(0, 1) : people} onChange={(v) => setPeople(kind === "dm" ? v.slice(-1) : v)} />
-      <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" onClick={create}>{kind === "dm" ? "Open conversation" : "Create"}</button></div>
+      <div className="small muted">{kind === "dm" ? "Who do you want to message?" : SS_CHAT ? "Add people" : "Invite people (optional)"}</div>
+      <PeoplePicker value={kind === "dm" ? people.slice(0, 1) : people} onChange={pick} />
+      <div className="row" style={{ justifyContent: "flex-end" }} hidden={SS_CHAT && kind === "dm"}><button className="btn primary" onClick={create}>{kind === "dm" ? "Open conversation" : "Create"}</button></div>
       {msg && <div className="note warn">{msg}</div>}
     </Modal>
   );
@@ -925,7 +932,7 @@ function PhoneApp({ acct, me, route, roomId, threadId, browse, rooms, pub, err, 
       <aside className="wa-side">
         <div className="wa-side-head"><span className="row" style={{ gap: 4 }}>{arch && <a className="wa-icon" href={href("community")} aria-label="Back"><Wx.HeadBack /></a>}<b className={tab === "chats" ? "wx-title" : ""}>{title}</b></span>
           {tab !== "settings" && <button className="wa-icon" aria-label="More" onClick={opens}><Ic n="more" /></button>}</div>
-        {menu && <Wx.PopMenu at={menu} onClose={() => setMenu(null)} items={[[null, "New message", () => setCreating("dm")], [null, "New group", () => setCreating("group")], [null, "New room", () => setCreating("room")], [null, "New board", () => setCreating("board")], [null, "Starred messages", () => setStars(true)], [null, "Settings", () => navigate("community", { tab: "settings" })]]} />}
+        {menu && <Wx.PopMenu at={menu} onClose={() => setMenu(null)} items={menu.plus ? [[K.MessageSquarePlus, "New message", () => setCreating("dm")], [K.UsersRound, "New group", () => setCreating("group")], [K.Hash, "New room", () => setCreating("room")]] : [[null, "New message", () => setCreating("dm")], [null, "New group", () => setCreating("group")], [null, "New room", () => setCreating("room")], [null, "New board", () => setCreating("board")], [null, "Starred messages", () => setStars(true)], [null, "Settings", () => navigate("community", { tab: "settings" })]]} />}
         {err && <div className="note warn">{err}</div>}
         {tab === "settings" ? <Wx.WxSettings acct={acct} avatar={avatar} notify={notify} install={inst.installed ? null : inst.ask ? inst.run : () => { window.location.href = "/install"; }} onProfile={() => setProfileOpen(true)} onLook={() => setLookOpen(true)} onStarred={() => setStars(true)} /> : <>
           <div className="wa-search"><span><Ic n="search" /></span><input placeholder="Search" aria-label="Search chats" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
@@ -937,7 +944,7 @@ function PhoneApp({ acct, me, route, roomId, threadId, browse, rooms, pub, err, 
             {!rooms ? <div className="muted" style={{ padding: 20 }}>Loading…</div> : list.map((r) => <ChatRow key={r.id} r={r} active={r.id === roomId} nick={nick} prefs={prefs} />)}
             {rooms && !list.length && <div className="wx-none">{low || chip !== "all" ? "No chats found." : arch ? "No archived chats." : tab === "chats" ? "No chats yet. Press the green button to start one." : `No ${tab} yet.`}</div>}
           </div>
-          {!arch && <button type="button" className="wx-fab" aria-label="New chat" title="New chat" onClick={() => setCreating({ rooms: "room", boards: "board" }[tab] || "dm")}><Ic n="newchat" /></button>}
+          {!arch && <button type="button" className="wx-fab" aria-label="New chat" title="New chat" onClick={(e) => { if (tab !== "chats") return setCreating(tab === "rooms" ? "room" : "board"); const b = e.currentTarget.getBoundingClientRect(); return setMenu({ x: b.right - 210, y: b.top - 210, plus: true }); }}><Ic n="newchat" /></button>}
         </>}
       </aside>
       <section className="wa-main" style={lookCss}>

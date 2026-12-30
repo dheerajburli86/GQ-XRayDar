@@ -3,13 +3,13 @@
 // The name, the icon, the drawings of the wallpaper and the symbols are our own: it works like the messengers people know, and is not made to pass for one.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, ArrowLeft, Bell, BellOff, Camera, ChevronDown, ChevronRight, Copy, Download, FileText, Forward, Hash, Image as Picture, KeyRound, LogOut, MessageSquareText, Mic, Moon, Pause, Pencil, Pin, PinOff, Play, Reply, Search, SendHorizontal, Settings as Gear, Star, StarOff, Trash2, Volume2, ClipboardList, Type, UserRound, Check, CheckCheck, Smartphone } from "lucide-react";
+import { Archive, ArrowLeft, Bell, BellOff, Camera, ChevronDown, ChevronRight, Copy, Download, FileText, Forward, Hash, Image as Picture, KeyRound, LogOut, MessageSquareText, Mic, Moon, Pause, Pencil, Pin, PinOff, Play, Reply, Search, SendHorizontal, Settings as Gear, Star, StarOff, Trash2, Volume2, UserRoundPlus, UsersRound, UserRoundMinus, ShieldCheck, ShieldOff, MessageSquarePlus, Info,  ClipboardList, Type, UserRound, Check, CheckCheck, Smartphone } from "lucide-react";
 import { api, auth } from "../lib/server.js";
 import { fileUrl, uploadFile, downloadFile } from "../lib/community.js";
 import { usePersistent } from "../lib/storage.js";
 import { FONT_SIZES, getFontSize, setFontSize } from "../lib/fontSize.js";
 import { navigate } from "../lib/router.js";
-import { Modal } from "../components/Share.jsx";
+import { Modal, PeoplePicker } from "../components/Share.jsx";
 import { chatSound } from "./wxSound.js";
 import { THEME_KEY } from "../lib/chatOnly.js";
 
@@ -51,7 +51,7 @@ export function PopMenu({ at, items, onClose, top = null }) {
       <div className="wx-pop" role="menu">{items.filter(Boolean).map(([ic, label, run, danger]) => <button key={label} type="button" role="menuitem" className={danger ? "danger" : ""} onClick={() => { onClose(); run(); }}><span>{label}</span>{ic && <I i={ic} s={20} />}</button>)}</div>
     </div></div>, document.body);
 }
-export const ICONS = { Archive, Bell, BellOff, Pin, PinOff, Reply, Forward, Copy, Star, StarOff, Pencil, Trash2, Download, Search };
+export const ICONS = { UsersRound, MessageSquarePlus, Hash, ClipboardList, Info, UserRoundPlus, Archive, Bell, BellOff, Pin, PinOff, Reply, Forward, Copy, Star, StarOff, Pencil, Trash2, Download, Search };
 export const Tick = ({ kind }) => <span className={`wa-tick ${kind === "read" ? "read" : ""}`} title={kind === "read" ? "Read" : kind === "some" ? "Read by some" : "Sent"}>{kind === "sent" ? <Check size={16} strokeWidth={2.2} /> : <CheckCheck size={17} strokeWidth={2.2} />}</span>;
 export const HeadBack = () => <I i={ArrowLeft} />;
 export const Chevron = () => <I i={ChevronDown} s={20} />;
@@ -175,6 +175,46 @@ export function MediaDialog({ roomId, onClose, onInfo }) {
   const [l, setL] = useState(null); useEffect(() => { api("GET", `/api/rooms/${roomId}/media`).then(setL).catch(() => setL([])); }, [roomId]);
   const pics = (l || []).filter((x) => /^image\//.test(x.file.mime)), rest = (l || []).filter((x) => !/^image\//.test(x.file.mime));
   return <Modal title="Media and documents" onClose={onClose}>{!l ? "Loading…" : !l.length ? <span className="muted">Nothing has been shared in this chat yet.</span> : <><div className="wx-thumbs">{pics.map((x) => <Thumb key={`${x.id}${x.file.fileId}`} id={x.file.fileId} name={x.file.name} />)}</div><div className="wx-hits">{rest.map((x) => <button key={`${x.id}${x.file.fileId}`} type="button" onClick={() => downloadFile(x.file.fileId, x.file.name).catch((e) => onInfo(e.message))}><span>{/^audio/.test(x.file.mime) ? "Voice message" : x.file.name}</span><span className="muted small">{when(x.at)}</span></button>)}</div></>}</Modal>;
+}
+
+// ---------------------------------------------------------------- tapping the name at the top of a chat
+const Do = ({ ic, l, run }) => <button type="button" onClick={run}><I i={ic} /><span>{l}</span></button>;
+/** Who is in the chat and what can be done: add, remove, make admin, message, leave. `info` = the chat as the server describes it. */
+export function ChatInfo({ info, me, title, face, nick, muted, start = null, onMute, onSearch, onMedia, onRename, onClose, onChanged, onLeft }) {
+  const dm = info.kind === "dm", what = { group: "Group", room: "Room", board: "Board" }[info.kind], low = what?.toLowerCase();
+  const [adding, setAdding] = useState(start === "add"), [picked, setPicked] = useState([]), [menu, setMenu] = useState(null), [edit, setEdit] = useState(null), [msg, setMsg] = useState(null), [busy, setBusy] = useState(false);
+  const admin = info.canManage, canAdd = !dm && (admin || (info.kind === "group" && info.myRole));
+  const act = async (fn, done) => { setBusy(true); setMsg(null); try { await fn(); await onChanged(); done?.(); } catch (e) { setMsg(e.message); } finally { setBusy(false); } };
+  const at = (m) => `/api/rooms/${info.id}/members/${m.id}`, name = (m) => (m.id === me ? "You" : nick(m.id, m.name));
+  const message = async (m) => { try { const r = await api("POST", "/api/rooms/dm", { userId: m.id }); onClose(); navigate(`community/${r.id}`); } catch (e) { setMsg(e.message); } };
+  const press = (m, e) => { if (m.id === me) return; const b = e.currentTarget.getBoundingClientRect(); setMenu({ at: { x: b.left + b.width / 2 - 60, y: b.bottom - 8 }, items: [
+    [MessageSquareText, `Message ${name(m)}`, () => message(m)],
+    admin && m.role === "member" && [ShieldCheck, "Make admin", () => act(() => api("PATCH", at(m), { role: "admin" }))],
+    admin && m.role === "admin" && [ShieldOff, "Remove as admin", () => act(() => api("PATCH", at(m), { role: "member" }))],
+    [Pencil, "Change the name only you see", () => onRename({ id: m.id, name: m.name })],
+    admin && m.role !== "owner" && [UserRoundMinus, `Remove from ${low}`, () => window.confirm(`Remove ${name(m)} from ${title}?`) && act(() => api("DELETE", at(m))), true]] }); };
+  const leave = () => window.confirm(`Leave ${title}?`) && act(async () => { await api("DELETE", at({ id: me })); }, onLeft), wipe = () => window.confirm(`Delete ${title} for everyone, with all its messages? This cannot be undone.`) && act(async () => { await api("DELETE", `/api/rooms/${info.id}`); }, onLeft);
+  if (adding) return <div className="wx-info"><div className="wa-head"><button type="button" className="wa-icon" aria-label="Back" onClick={() => (start === "add" ? onClose() : setAdding(false))}><I i={ArrowLeft} /></button><div className="who"><b>Add people</b><div className="sub">to {title}</div></div></div>
+    <div className="wx-addbox"><PeoplePicker value={picked} onChange={setPicked} placeholder="Search a name or number" />
+      {msg && <div className="note warn">{msg}</div>}
+      <button type="button" className="btn primary" disabled={!picked.length || busy} onClick={() => act(() => api("POST", `/api/rooms/${info.id}/members`, { userIds: picked.map((p) => p.id) }), () => { setPicked([]); setAdding(false); })}>{picked.length > 1 ? `Add ${picked.length} people` : picked.length ? `Add ${picked[0].name}` : "Add"}</button></div></div>;
+  return <div className="wx-info">
+    <div className="wa-head"><button type="button" className="wa-icon" aria-label="Back" onClick={onClose}><I i={ArrowLeft} /></button><div className="who"><b>{dm ? "Contact" : `${what} info`}</b></div></div>
+    <div className="wx-infobody">
+      <div className="wx-infotop">{face(dm ? info.with : null, 96)}
+        {edit === null ? <h2>{title}{admin && !dm && <button type="button" className="wa-icon" title="Change the name" aria-label="Change the name" onClick={() => setEdit(info.name || "")}><I i={Pencil} s={19} /></button>}</h2>
+          : <form className="wx-pw" onSubmit={(e) => { e.preventDefault(); if (edit.trim()) act(() => api("PATCH", `/api/rooms/${info.id}`, { name: edit.trim() }), () => setEdit(null)); }}><input autoFocus aria-label="Name" value={edit} maxLength={80} onChange={(e) => setEdit(e.target.value)} /><button className="btn primary" disabled={busy}>Save</button></form>}
+        <small>{dm ? (info.with?.username && info.with.username !== info.with.name.toLowerCase() ? `@${info.with.username}` : "") : `${what} · ${info.memberCount} ${info.memberCount === 1 ? "member" : "members"}`}</small>{info.description && <p>{info.description}</p>}</div>
+      <div className="wx-acts">{canAdd && <Do ic={UserRoundPlus} l="Add" run={() => setAdding(true)} />}<Do ic={Search} l="Search" run={onSearch} /><Do ic={Picture} l="Media" run={onMedia} /><Do ic={muted ? Bell : BellOff} l={muted ? "Unmute" : "Mute"} run={onMute} />{dm && <Do ic={Pencil} l="Rename" run={() => onRename(info.with)} />}</div>
+      {msg && <div className="note warn" style={{ margin: "0 18px 10px" }}>{msg}</div>}
+      {!dm && <><h3>{info.memberCount} {info.memberCount === 1 ? "member" : "members"}</h3>
+        {canAdd && <button type="button" className="wx-mem" onClick={() => setAdding(true)}><i className="wx-plus"><I i={UserRoundPlus} s={22} /></i><b>Add people</b></button>}
+        {info.members.map((m) => <button type="button" key={m.id} className="wx-mem" onClick={(e) => press(m, e)}>{face(m, 44)}<span><b>{name(m)}</b>{m.username && m.username !== m.name.toLowerCase() && <small>@{m.username}</small>}</span>{m.role !== "member" && <em>Admin</em>}</button>)}
+        {info.myRole && <button type="button" className="wx-mem danger" onClick={leave}><i><I i={LogOut} s={22} /></i><b>Leave {low}</b></button>}
+        {info.myRole === "owner" && <button type="button" className="wx-mem danger" onClick={wipe}><i><I i={Trash2} s={22} /></i><b>Delete {low}</b></button>}</>}
+    </div>
+    {menu && <PopMenu at={menu.at} items={menu.items} onClose={() => setMenu(null)} />}
+  </div>;
 }
 
 // ---------------------------------------------------------------- the bar at the bottom (at the left on a computer) and Settings
