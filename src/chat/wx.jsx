@@ -177,6 +177,12 @@ export function MediaDialog({ roomId, onClose, onInfo }) {
   return <Modal title="Media and documents" onClose={onClose}>{!l ? "Loading…" : !l.length ? <span className="muted">Nothing has been shared in this chat yet.</span> : <><div className="wx-thumbs">{pics.map((x) => <Thumb key={`${x.id}${x.file.fileId}`} id={x.file.fileId} name={x.file.name} />)}</div><div className="wx-hits">{rest.map((x) => <button key={`${x.id}${x.file.fileId}`} type="button" onClick={() => downloadFile(x.file.fileId, x.file.name).catch((e) => onInfo(e.message))}><span>{/^audio/.test(x.file.mime) ? "Voice message" : x.file.name}</span><span className="muted small">{when(x.at)}</span></button>)}</div></>}</Modal>;
 }
 
+/** Everybody on GQ Chat whose name starts with what is typed in the search box of the chat list. */
+export function usePeople(text) {
+  const [r, setR] = useState({ for: "", list: [] }), t = text.trim();
+  useEffect(() => { if (!t) return undefined; const w = setTimeout(() => api("GET", `/api/people?q=${encodeURIComponent(t)}`).then((list) => setR({ for: t, list })).catch(() => {}), 150); return () => clearTimeout(w); }, [t]);
+  return t ? r.list : [];
+}
 // ---------------------------------------------------------------- tapping the name at the top of a chat
 const Do = ({ ic, l, run }) => <button type="button" onClick={run}><I i={ic} /><span>{l}</span></button>;
 /** Who is in the chat and what can be done: add, remove, make admin, message, leave. `info` = the chat as the server describes it. */
@@ -195,7 +201,7 @@ export function ChatInfo({ info, me, title, face, nick, muted, start = null, onM
     admin && m.role !== "owner" && [UserRoundMinus, `Remove from ${low}`, () => window.confirm(`Remove ${name(m)} from ${title}?`) && act(() => api("DELETE", at(m))), true]] }); };
   const leave = () => window.confirm(`Leave ${title}?`) && act(async () => { await api("DELETE", at({ id: me })); }, onLeft), wipe = () => window.confirm(`Delete ${title} for everyone, with all its messages? This cannot be undone.`) && act(async () => { await api("DELETE", `/api/rooms/${info.id}`); }, onLeft);
   if (adding) return <div className="wx-info"><div className="wa-head"><button type="button" className="wa-icon" aria-label="Back" onClick={() => (start === "add" ? onClose() : setAdding(false))}><I i={ArrowLeft} /></button><div className="who"><b>Add people</b><div className="sub">to {title}</div></div></div>
-    <div className="wx-addbox"><PeoplePicker value={picked} onChange={setPicked} placeholder="Search a name or number" />
+    <div className="wx-addbox"><PeoplePicker value={picked} onChange={setPicked} exclude={info.members.map((m) => m.id)} placeholder="Search a name or number" />
       {msg && <div className="note warn">{msg}</div>}
       <button type="button" className="btn primary" disabled={!picked.length || busy} onClick={() => act(() => api("POST", `/api/rooms/${info.id}/members`, { userIds: picked.map((p) => p.id) }), () => { setPicked([]); setAdding(false); })}>{picked.length > 1 ? `Add ${picked.length} people` : picked.length ? `Add ${picked[0].name}` : "Add"}</button></div></div>;
   return <div className="wx-info">

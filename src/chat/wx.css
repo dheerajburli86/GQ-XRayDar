@@ -23,6 +23,9 @@ html.wx-app[data-theme="dark"] { --bg: #0c1317; --panel: #131c21; --panel-2: #1f
 .wx-none { padding: 40px 28px; text-align: center; color: var(--muted); }
 .wx-ask { display: flex; align-items: center; gap: 12px; margin: 4px 14px 8px; padding: 12px; border-radius: 14px; background: var(--gq-soft); } .wx-ask > .lucide { color: var(--gq); } .wx-ask span { flex: 1; min-width: 0; display: grid; gap: 2px; } .wx-ask small { color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.35; } .wx-ask .btn { flex: none; min-height: 36px; }
 .wx-fab { position: absolute; right: 18px; bottom: 20px; width: 56px; height: 56px; border: 0; border-radius: 17px; background: var(--wx-green); color: #fff; font-size: 22px; box-shadow: 0 3px 10px rgba(0,0,0,.28); cursor: pointer; } [data-theme="dark"] .wx-fab { color: #06190e; } .wx-fab .ic-t { margin: 0; }
+.wx-h3 { margin: 14px 18px 4px; font-size: calc(13px * var(--fs, 1)); font-weight: 600; color: var(--gq); } .wx .wx-person { width: 100%; background: none; font: inherit; text-align: left; color: var(--text); cursor: pointer; }
+.wx-app .modal .qt-list, .wx-addbox .qt-list { max-height: min(46vh, 420px); overflow-y: auto; margin: 0 -6px; } .wx-app .qt-list .it { padding: 10px 8px; border-radius: 10px; font-size: calc(15px * var(--fs, 1)); } .wx-app .pp-photo, .wx-app .pp-ini { width: 40px; height: 40px; }
+.wx-app .ss-toast { width: max-content; max-width: min(440px, calc(100vw - 28px)); }
 /* the bar */
 .wx-nav { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; align-items: center; background: var(--wx-rail); border-right: 1px solid var(--line); }
 .wx-nav button { display: grid; justify-items: center; gap: 3px; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 11.5px; padding: 4px 0; width: 100%; } .wx-nav button:last-child { margin-top: auto; }

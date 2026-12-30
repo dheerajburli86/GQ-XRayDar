@@ -36,28 +36,66 @@ export function InstallPage() {
 const bytes = (b64) => Uint8Array.from(atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const canPush = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const current = async () => (canPush() ? (await navigator.serviceWorker.ready).pushManager.getSubscription() : null);
+// Chrome hands the registration to Google's push service on the phone. When that refuses ("push service error") the page cannot repair it, so: try again a few
+// times with a clean start, then fall back to notifications the app shows by itself while it is open or in the background, and say what to change on the phone.
+const LOCAL = "gq.localNotify", localOn = () => { try { return localStorage.getItem(LOCAL) === "1"; } catch { return false; } }, setLocal = (v) => { try { if (v) localStorage.setItem(LOCAL, "1"); else localStorage.removeItem(LOCAL); } catch { /* not kept */ } };
+const isBrave = async () => { try { return !!(await navigator.brave?.isBrave?.()); } catch { return false; } };
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("The phone's push service did not answer.")), ms))]);
+async function subscribe(key) {
+  let last;
+  for (const wait of [0, 1500, 4000]) {
+    if (wait) await new Promise((ok) => setTimeout(ok, wait));
+    try {
+      const sw = await navigator.serviceWorker.ready, had = await sw.pushManager.getSubscription();
+      if (had && !wait) return had;
+      if (had) await had.unsubscribe().catch(() => {});
+      return await within(sw.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }), 20000);
+    } catch (e) { last = e; if (e.name === "NotAllowedError") break; }
+  }
+  throw last;
+}
+/** Without the push service: looks every 20 seconds while the app is in the background, and shows what is new. The phone may put a background app to sleep after some minutes. */
+function useLocalNotify() {
+  useEffect(() => {
+    let was = null; const look = async () => {
+      if (!localOn() || !document.hidden || !("Notification" in window) || Notification.permission !== "granted") { was = null; return; }
+      const rooms = await api("GET", "/api/rooms?quiet=1").catch(() => null); if (!rooms) return;
+      let muted = []; try { muted = JSON.parse(localStorage.getItem("gqta.v1.chat.prefs") || "{}")?.muted || []; } catch { /* none */ }
+      const now = new Map(rooms.map((r) => [r.id, r.unread || 0])), sw = await navigator.serviceWorker.ready;
+      if (was) for (const r of rooms) if (r.unread > (was.get(r.id) || 0) && !muted.includes(r.id) && r.last && !r.last.mine) await sw.showNotification(r.name || "GQ Chat", { body: r.kind !== "dm" && r.last.by ? `${r.last.by}: ${r.last.body}` : r.last.body || "New message", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: r.id, renotify: true, data: { url: `/#/community/${r.id}` } }).catch(() => {});
+      was = now;
+    };
+    const t = setInterval(look, 20000), v = () => document.hidden && look(); document.addEventListener("visibilitychange", v); return () => { clearInterval(t); document.removeEventListener("visibilitychange", v); };
+  }, []);
+}
 /** Notifications of this device: {on: true | false | null (not possible here), toggle, hint, msg}. */
 export function useNotify(me) {
   const [on, setOn] = useState(null), [msg, setMsg] = useState(null);
   useEffect(() => { // a device that already receives them now receives them for the account that is signed in
     if (!window.__SS_CHAT) return undefined;
-    current().then((s) => { const yes = !!s && Notification.permission === "granted"; setOn(canPush() ? yes : null); if (yes) api("POST", "/api/push/subscribe", s.toJSON()).catch(() => {}); }).catch(() => {});
+    current().then((s) => { const ok = canPush() && Notification.permission === "granted", yes = !!s && ok; if (yes) setLocal(false); setOn(canPush() ? yes || (ok && localOn()) : null); if (yes) api("POST", "/api/push/subscribe", s.toJSON()).catch(() => {}); }).catch(() => {});
     window.__beforeSignOut = async () => { try { const s = await current(); if (s) { await api("POST", "/api/push/unsubscribe", { endpoint: s.endpoint }); await s.unsubscribe(); } } catch { /* signing out goes on */ } };
     return () => { delete window.__beforeSignOut; };
   }, [me.id]);
-  useEffect(() => { if (!msg) return undefined; const t = setTimeout(() => setMsg(null), 6000); return () => clearTimeout(t); }, [msg]);
+  useEffect(() => { if (!msg) return undefined; const t = setTimeout(() => setMsg(null), msg.length > 90 ? 15000 : 6000); return () => clearTimeout(t); }, [msg]);
   const toggle = async () => {
     try {
-      if (on) { await window.__beforeSignOut?.(); setOn(false); return setMsg("Notifications are off on this device."); }
+      if (on) { setLocal(false); await window.__beforeSignOut?.(); setOn(false); return setMsg("Notifications are off on this device."); }
       if ((await Notification.requestPermission()) !== "granted") return setMsg("Notifications are blocked. Allow them for GQ Chat in the browser's or the phone's settings.");
-      const sw = await navigator.serviceWorker.ready, s = (await sw.pushManager.getSubscription()) || (await sw.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(me.pushKey) }));
-      await api("POST", "/api/push/subscribe", s.toJSON()); setOn(true); return setMsg("Notifications are on for this device.");
+      setMsg("Switching notifications on…"); let s;
+      try { s = await subscribe(me.pushKey); } catch (e) {
+        const brave = await isBrave(); api("POST", "/api/push/problem", { error: `${e.name}: ${e.message}`, brave }).catch(() => {}); setLocal(true); setOn(true);
+        return setMsg(brave ? "Notifications work while the app is open or in the background. To get them always: in Brave open Settings, Privacy and security, switch on \"Use Google services for push messaging\", then switch this off and on again."
+          : "Notifications work while the app is open or in the background. To get them always, update Chrome and Google Play services on the phone, restart it, then switch this off and on again.");
+      }
+      setLocal(false); await api("POST", "/api/push/subscribe", s.toJSON()); setOn(true); return setMsg("Notifications are on for this device.");
     } catch (e) { return setMsg(e.message || "Could not switch notifications on."); }
   };
   return { on, toggle, msg, hint: iPhone && !standalone() ? "On an iPhone, install the app first; then turn them on here." : "This browser has no notifications." };
 }
 /** The unread count: in the tab's title, on the app's icon, and the notifications of chats that were read go away (on Android they are what marks the icon). */
 export function UnreadBadge() {
+  useLocalNotify();
   useEffect(() => onUnread((n) => {
     document.title = n ? `(${n}) GQ Chat` : "GQ Chat";
     try { (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {}); } catch { /* no badge here */ }

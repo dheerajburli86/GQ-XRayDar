@@ -747,7 +747,7 @@ function NewConversation({ kind, onClose, onCreated }) {
       </>}
       <div className="small muted">{kind === "dm" ? "Who do you want to message?" : SS_CHAT ? "Add people" : "Invite people (optional)"}</div>
       <PeoplePicker value={kind === "dm" ? people.slice(0, 1) : people} onChange={pick} />
-      <div className="row" style={{ justifyContent: "flex-end" }} hidden={SS_CHAT && kind === "dm"}><button className="btn primary" onClick={create}>{kind === "dm" ? "Open conversation" : "Create"}</button></div>
+      {!(SS_CHAT && kind === "dm") && <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" onClick={create}>{kind === "dm" ? "Open conversation" : "Create"}</button></div>}
       {msg && <div className="note warn">{msg}</div>}
     </Modal>
   );
@@ -923,6 +923,8 @@ function PhoneApp({ acct, me, route, roomId, threadId, browse, rooms, pub, err, 
     .sort((a, b) => prefs.pinned.includes(b.id) - prefs.pinned.includes(a.id));
   const archived = all.filter((r) => prefs.archived.includes(r.id)), unread = all.filter((r) => r.unread > 0 && !prefs.archived.includes(r.id)).length;
   const title = { chats: CHAT_NAME, rooms: "Rooms", boards: "Boards", settings: "Settings", archived: "Archived" }[tab] || CHAT_NAME, avatar = <Avatar name={acct.me.displayName || acct.me.name} id={me} size={58} photo={avatarUrl(me, myProfile?.avatarV)} />;
+  const others = Wx.usePeople(tab === "chats" ? filter : "").filter((p) => !list.some((r) => r.with?.id === p.id));
+  const talk = async (p) => { const r = await api("POST", "/api/rooms/dm", { userId: p.id }); setFilter(""); refresh(); navigate(`community/${r.id}`); };
   const seen = useRef(null); // a message in another chat, while the app is open
   useEffect(() => { if (!rooms) return; const was = seen.current, now = new Map(rooms.map((r) => [r.id, r.unread || 0])); seen.current = now; if (was && !document.hidden && rooms.some((r) => r.id !== roomId && r.unread > (was.get(r.id) || 0) && !Wx.isMuted(r.id) && !r.last?.mine)) chatSound("other"); }, [rooms, roomId]);
   const K = Wx.ICONS, opens = (e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.right - 210, y: b.bottom + 4 }); };
@@ -935,14 +937,15 @@ function PhoneApp({ acct, me, route, roomId, threadId, browse, rooms, pub, err, 
         {menu && <Wx.PopMenu at={menu} onClose={() => setMenu(null)} items={menu.plus ? [[K.MessageSquarePlus, "New message", () => setCreating("dm")], [K.UsersRound, "New group", () => setCreating("group")], [K.Hash, "New room", () => setCreating("room")]] : [[null, "New message", () => setCreating("dm")], [null, "New group", () => setCreating("group")], [null, "New room", () => setCreating("room")], [null, "New board", () => setCreating("board")], [null, "Starred messages", () => setStars(true)], [null, "Settings", () => navigate("community", { tab: "settings" })]]} />}
         {err && <div className="note warn">{err}</div>}
         {tab === "settings" ? <Wx.WxSettings acct={acct} avatar={avatar} notify={notify} install={inst.installed ? null : inst.ask ? inst.run : () => { window.location.href = "/install"; }} onProfile={() => setProfileOpen(true)} onLook={() => setLookOpen(true)} onStarred={() => setStars(true)} /> : <>
-          <div className="wa-search"><span><Ic n="search" /></span><input placeholder="Search" aria-label="Search chats" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
+          <div className="wa-search"><span><Ic n="search" /></span><input placeholder="Search chats and people" aria-label="Search chats and people" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
           {tab === "chats" && <div className="wa-chips">{[["all", "All"], ["unread", "Unread"], ["dm", "Direct"], ["group", "Groups"]].map(([k, l]) => <button key={k} type="button" className={`wa-chip ${chip === k ? "on" : ""}`} onClick={() => setChip(k)}>{l}</button>)}</div>}
           <div className="wa-list">
             {notify.on === false && !asked && tab === "chats" && <div className="wx-ask"><K.Bell size={24} aria-hidden /><span><b>Turn on notifications</b><small>See new messages at once, and an unread mark on the app&apos;s icon.</small></span><button type="button" className="btn primary sm" onClick={notify.toggle}>Turn on</button><button type="button" className="wa-icon" aria-label="Not now" onClick={() => setAsked(true)}>✕</button></div>}
             {(tab === "rooms" || tab === "boards") && <a className="wx-line" href={href("community", { tab, browse: tab === "rooms" ? "room" : "board" })}><Ic n="globe" /> Find public {tab}</a>}
             {tab === "chats" && archived.length > 0 && !low && <a className="wx-line" href={href("community", { tab: "archived" })}><K.Archive size={20} aria-hidden /> Archived <span>{archived.length}</span></a>}
             {!rooms ? <div className="muted" style={{ padding: 20 }}>Loading…</div> : list.map((r) => <ChatRow key={r.id} r={r} active={r.id === roomId} nick={nick} prefs={prefs} />)}
-            {rooms && !list.length && <div className="wx-none">{low || chip !== "all" ? "No chats found." : arch ? "No archived chats." : tab === "chats" ? "No chats yet. Press the green button to start one." : `No ${tab} yet.`}</div>}
+            {others.length > 0 && <><h3 className="wx-h3">People on {CHAT_NAME}</h3>{others.map((p) => <button key={p.id} type="button" className="wa-item wx-person" onClick={() => talk(p)}><Avatar name={nick(p.id, p.name)} id={p.id} size={50} photo={avatarUrl(p.id, p.avatarV)} /><span className="mid"><b className="name">{nick(p.id, p.name)}</b><span className="prev">Tap to message</span></span></button>)}</>}
+            {rooms && !list.length && !others.length && <div className="wx-none">{low || chip !== "all" ? "No chats found." : arch ? "No archived chats." : tab === "chats" ? "No chats yet. Press the green button to start one." : `No ${tab} yet.`}</div>}
           </div>
           {!arch && <button type="button" className="wx-fab" aria-label="New chat" title="New chat" onClick={(e) => { if (tab !== "chats") return setCreating(tab === "rooms" ? "room" : "board"); const b = e.currentTarget.getBoundingClientRect(); return setMenu({ x: b.right - 210, y: b.top - 210, plus: true }); }}><Ic n="newchat" /></button>}
         </>}

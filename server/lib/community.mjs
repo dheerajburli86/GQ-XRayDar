@@ -75,7 +75,7 @@ export function normaliseAccess(a, { isAdmin = false } = {}) {
   return { enabled, sources: enabled ? sources : [] };
 }
 
-export function createCommunity({ pool, audit = { event() {} }, authAdmin = null, shortUsernames = false, minPassword = 8, adminsPromote = false }) {
+export function createCommunity({ pool, audit = { event() {} }, authAdmin = null, shortUsernames = false, minPassword = 8, adminsPromote = false, openDirectory = false }) {
   const q = (sql, args) => pool.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0] || null;
   // what other people see of someone: name, @username and whether there is a photo (never the email or phone)
@@ -138,6 +138,12 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
    */
   async function people(user, text) {
     const t = clean(text, 80);
+    if (openDirectory && (t.length < 2 || searchKind(t).kind === "name")) { // GQ Chat (owner, 30 Dec 2026): everybody can be found. Nothing typed = all, one letter = names that start with it; never an email or a number
+      const { rows } = await q(`select id, name, display_name, username, avatar_at from (select *, lower(coalesce(display_name, name, '')) as n from tas_user) u
+        where id <> $1 and coalesce(role, 'analyst') <> 'disabled' and ($2 = '' or starts_with(n, $2) or starts_with(lower(username), $2) or (length($2) > 1 and strpos(n, $2) > 0))
+        order by starts_with(n, $2) desc, n limit 500`, [user.id, t.toLowerCase()]);
+      return rows.map((r) => ({ ...person(r), matched: "name" }));
+    }
     if (t.length < 2) return [];
     const k = searchKind(t);
     const where = k.kind === "username" ? `lower(username) like $2 || '%'`

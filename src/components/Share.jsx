@@ -23,16 +23,17 @@ export function Modal({ title, onClose, children, width = 480 }) {
 }
 
 /** Search people by name (or exact email); returns their id and display name. Never shows emails. */
-export function PeoplePicker({ value, onChange, placeholder = "Name, @username, or start of a phone number…" }) {
+export function PeoplePicker({ value, onChange, exclude = [], placeholder = SS_CHAT ? "Search a name" : "Name, @username, or start of a phone number…" }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState([]);
   const t = useRef(null);
   useEffect(() => {
     clearTimeout(t.current);
-    if (q.trim().length < 2) { setFound([]); return undefined; }
-    t.current = setTimeout(() => api("GET", `/api/people?q=${encodeURIComponent(q.trim())}`).then(setFound).catch(() => setFound([])), 250);
+    if (!SS_CHAT && q.trim().length < 2) { setFound([]); return undefined; }
+    t.current = setTimeout(() => api("GET", `/api/people?q=${encodeURIComponent(q.trim())}`).then(setFound).catch(() => setFound([])), SS_CHAT ? 120 : 250); // GQ Chat lists everybody at once, then narrows with every letter
     return () => clearTimeout(t.current);
   }, [q]);
+  const shown = SS_CHAT ? found.filter((p) => !exclude.includes(p.id) && !value.some((x) => x.id === p.id)) : found;
   const add = (p) => { if (!value.some((x) => x.id === p.id)) onChange([...value, p]); setQ(""); setFound([]); };
   return (
     <div className="stack" style={{ gap: 6 }}>
@@ -40,11 +41,11 @@ export function PeoplePicker({ value, onChange, placeholder = "Name, @username, 
         {value.map((p) => <span key={p.id} className="chip">{p.name}<button className="btn sm ghost" onClick={() => onChange(value.filter((x) => x.id !== p.id))} aria-label={`Remove ${p.name}`}>✕</button></span>)}
       </div>
       <input value={q} placeholder={placeholder} onChange={(e) => setQ(e.target.value)} />
-      {found.length > 0 && <div className="qt-list">{found.map((p) => <div key={p.id} className="it" onMouseDown={() => add(p)}>
+      {shown.length > 0 && <div className="qt-list">{shown.map((p) => <div key={p.id} className="it" onMouseDown={() => add(p)}>
         <span className="row" style={{ gap: 8, alignItems: "center" }}>{p.avatarV && SERVER_URL ? <img src={`${SERVER_URL}/api/avatar/${p.id}?v=${p.avatarV}`} alt="" className="pp-photo" /> : <span className="pp-ini">{String(p.name || "?")[0].toUpperCase()}</span>}
-          <span>{p.name}{p.username && <span className="muted small"> @{p.username}</span>}</span></span>
-        <span className="small muted">{p.matched === "phone" || p.matched === "phonePrefix" ? "matched phone · add" : p.matched === "email" ? "matched email · add" : "add"}</span></div>)}</div>}
-      {q.trim().length >= 2 && !found.length && <div className="small muted">Nobody found. Try their @username, email, or the first digits of their {SS_CHAT ? "" : "phone "}number. People appear once they have {SS_CHAT ? "a GQ Chat" : "an XRayDar"} account.</div>}
+          <span>{p.name}{p.username && !(SS_CHAT && p.username === p.name.toLowerCase()) && <span className="muted small"> @{p.username}</span>}</span></span>
+        <span className="small muted">{p.matched === "phone" || p.matched === "phonePrefix" ? "matched phone · add" : p.matched === "email" ? "matched email · add" : SS_CHAT ? "" : "add"}</span></div>)}</div>}
+      {q.trim().length >= (SS_CHAT ? 1 : 2) && !shown.length && <div className="small muted">Nobody found. Try their @username, email, or the first digits of their {SS_CHAT ? "" : "phone "}number. People appear once they have {SS_CHAT ? "a GQ Chat" : "an XRayDar"} account.</div>}
     </div>
   );
 }

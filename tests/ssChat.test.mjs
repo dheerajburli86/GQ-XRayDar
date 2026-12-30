@@ -27,6 +27,10 @@ test("SS Chat: accounts, chats, record", { skip: !DB && "set SS_TEST_DATABASE_UR
     // found by name, @username, exact email and a made-up number; the number belongs to one person
     assert.equal((await call("PATCH", "/api/me", { phone: "+999 1234 5678" }, b)).s, 200); assert.ok((await call("PATCH", "/api/me", { phone: "99912345678" }, c)).s >= 400);
     for (const q of ["Bo", "@bob", "bob@x.test", "+999 1234 5678", "12345678", "1234"]) { const x = (await call("GET", `/api/people?q=${encodeURIComponent(q)}`, null, a)).j; assert.equal(x[0]?.name, "Bob", q); assert.ok(!JSON.stringify(x).includes("5678") && !JSON.stringify(x).includes("x.test")); }
+    // everybody can be found: nothing typed = all, a letter = the names that start with it; no email or number in the answer
+    const names = async (q) => (await call("GET", `/api/people?q=${encodeURIComponent(q)}`, null, a)).j.map((x) => x.name);
+    assert.ok((await names("")).includes("Bob") && (await names("")).length >= 4 && !(await names("")).includes("Ann")); assert.deepEqual(await names("b"), ["Bob"]); assert.deepEqual(await names("S"), ["Shankar Sharma"]); assert.deepEqual(await names("%"), []); assert.equal((await names("sharma"))[0], "Shankar Sharma");
+    assert.ok(!(await call("GET", "/api/people?q=", null, a)).t.includes("@"));
     // chats: only members read them
     const bobId = (await call("GET", "/api/people?q=bob", null, a)).j[0].id, g = (await call("POST", "/api/rooms", { kind: "group", name: "Custody", members: [bobId] }, a)).j;
     // an admin of a group makes admins too; a member does not; the owner stays

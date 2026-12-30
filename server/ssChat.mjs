@@ -36,7 +36,7 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   const tries = new RateLimiter(10, 900_000), wide = new RateLimiter(60, 900_000), limiter = { check: (k, n) => (n ? wide : tries).check(k), clear: (k) => tries.clear(k) };
   const own = createOwnAuth({ pool, secret, limiter, mail, appUrl });
   const cfg = { openSignup: (env.OPEN_SIGNUP || "1") !== "0", allowedEmails: [], allowedDomains: [], adminEmails: String(env.ADMIN_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean), authMode: "own", authUrl: "http://own", authAnonKey: "own" };
-  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true, minPassword: MIN_PASSWORD, adminsPromote: true }), userdata = createUserData(pool);
+  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true, minPassword: MIN_PASSWORD, adminsPromote: true, openDirectory: true }), userdata = createUserData(pool);
   const phoneLogin = createPhoneLogin({ pool, cfg, limiter: { check: (k) => limiter.check(k, k.startsWith("phone-ip:") ? 60 : 0) }, fetchImpl: own.fetchImpl });
   const signups = new RateLimiter(30, 3_600_000), people = new RateLimiter(60), all = new RateLimiter(900), upl = new RateLimiter(30);
   const me = (req) => auth.web(req), q = (url, k, d) => url.searchParams.get(k) ?? d;
@@ -84,6 +84,8 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     await pool.query(`insert into ss_push (endpoint, user_id, keys) values ($1, $2, $3) on conflict (endpoint) do update set user_id = excluded.user_id, keys = excluded.keys`, [String(b.endpoint).slice(0, 1000), u.id, JSON.stringify({ p256dh: String(b.keys.p256dh).slice(0, 200), auth: String(b.keys.auth).slice(0, 100) })]); return { ok: true };
   });
   r.post("/api/push/unsubscribe", async (req) => { const u = await me(req), b = await readJson(req, 5_000); await pool.query(`delete from ss_push where endpoint = $1 and user_id = $2`, [String(b.endpoint || ""), u.id]); return { ok: true }; });
+  // a phone whose push service refuses: which browser and what it said, in the log only
+  r.post("/api/push/problem", async (req) => { const u = await me(req); people.check(u.id); const b = await readJson(req, 3_000), one = (v, n) => String(v || "").replace(/[^\x20-\x7e]/g, " ").slice(0, n); log(`[push] refused on a device: ${one(b.error, 200)}${b.brave ? " (Brave)" : ""} | ${one(req.headers["user-agent"], 200)}`); return { ok: true }; });
   // ---- online, last seen, typing: in memory (one replica), last seen also in the database once a minute
   const seen = new Map(), saved = new Map(), typing = new Map(), ONLINE = 12_000, TYPING = 6_000;
   const here = (u) => { const t = Date.now(); seen.set(u.id, t); if (t - (saved.get(u.id) || 0) > 60_000) { saved.set(u.id, t); pool.query("update tas_user set seen_at = now() where id = $1", [u.id]).catch(() => {}); } };
@@ -101,7 +103,8 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   });
   r.get("/api/rooms/:id/media", async (req, { id }) => { const u = await me(req); await community.canRead(u, id); return (await pool.query(`select x.id::float8 id, a.v as file, x.created_at at from tas_message x, jsonb_array_elements(x.attachments) a(v) where ${inChat} and a.v->>'type' = 'file' order by x.id desc limit 200`, [id, u.id])).rows; });
   // ---- chats
-  r.get("/api/rooms", async (req) => { const u = await me(req); here(u); return community.myRooms(u); });
+  r.get("/api/rooms", async (req, _p, url) => { const u = await me(req); if (!url.searchParams.has("quiet")) here(u); // a look from the background does not make a person "online"
+    return community.myRooms(u); });
   r.get("/api/rooms/public", async (req, _p, url) => community.publicRooms(await me(req), q(url, "kind", "")));
   r.get("/api/unread", async (req) => community.unread(await me(req)));
   r.post("/api/rooms", async (req) => community.createRoom(await me(req), await readJson(req, 50_000)));
