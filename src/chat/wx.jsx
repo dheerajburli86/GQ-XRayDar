@@ -29,6 +29,29 @@ export function useStarred() {
   return { list, has: (id) => list.some((x) => x.id === id), toggle: (m) => setL((x) => { const a = Array.isArray(x) ? x : []; return a.some((y) => y.id === m.id) ? a.filter((y) => y.id !== m.id) : [m, ...a].slice(0, 500); }) };
 }
 
+/** The phone's Back closes what is open on top (a photo, the info page, a selection) and not the chat below it. */
+export function useBack(onClose) {
+  const f = useRef(onClose); useEffect(() => { f.current = onClose; });
+  useEffect(() => {
+    let popped = false; const id = `wx${Date.now()}${Math.random()}`; window.history.pushState({ wx: id }, "", window.location.href);
+    const pop = () => { if (window.history.state?.wx === id) return; popped = true; f.current(); }; window.addEventListener("popstate", pop);
+    return () => { window.removeEventListener("popstate", pop); if (!popped && window.history.state?.wx === id) window.history.back(); };
+  }, []);
+}
+/** A photo on the whole screen. An installed app cannot open it in a new tab. */
+export const showPhoto = (src, name, fileId) => window.dispatchEvent(new CustomEvent("wx-photo", { detail: { src, name, fileId } }));
+export function PhotoViewer() {
+  const [p, setP] = useState(null);
+  useEffect(() => { const on = (e) => setP(e.detail); window.addEventListener("wx-photo", on); return () => window.removeEventListener("wx-photo", on); }, []);
+  return p ? <Photo p={p} onClose={() => setP(null)} /> : null;
+}
+function Photo({ p, onClose }) {
+  const [big, setBig] = useState(false); useBack(onClose);
+  useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  return createPortal(<div className="wx-photo" role="dialog" aria-label="Photo"><div><button type="button" className="wa-icon" aria-label="Close" onClick={onClose}><I i={ArrowLeft} /></button><b>{p.name}</b><button type="button" className="wa-icon" title="Save" aria-label="Save" onClick={() => downloadFile(p.fileId, p.name).catch(() => {})}><I i={Download} /></button></div>
+    <span className={big ? "big" : ""} onClick={(e) => e.target === e.currentTarget && onClose()}><img src={p.src} alt={p.name || ""} onClick={() => setBig(!big)} /></span></div>, document.body);
+}
+
 /** Press and hold (or the right mouse button) opens a menu; a short press stays a press. */
 export function useHold(open) {
   const t = useRef(null), at = useRef(null), fired = useRef(false);
@@ -154,7 +177,8 @@ export function EmojiGrid({ onPick }) {
 
 // ---------------------------------------------------------------- forward, search in a chat, files of a chat, starred
 /** The bar over the chat while messages are selected. acts: [icon, label, run] */
-export const SelectBar = ({ n, acts, onClose }) => <div className="wx-selbar" role="toolbar" aria-label="Selected messages"><button type="button" className="wa-icon" aria-label="Stop selecting" onClick={onClose}><I i={Close} /></button><b>{n}</b><span />{acts.filter(Boolean).map(([ic, l, run]) => <button key={l} type="button" className="wa-icon" title={l} aria-label={l} disabled={!n} onClick={run}><I i={ic} s={22} /></button>)}</div>;
+export const SelectBar = (p) => { useBack(p.onClose); return <SelectRow {...p} />; };
+const SelectRow = ({ n, acts, onClose }) => <div className="wx-selbar" role="toolbar" aria-label="Selected messages"><button type="button" className="wa-icon" aria-label="Stop selecting" onClick={onClose}><I i={Close} /></button><b>{n}</b><span />{acts.filter(Boolean).map(([ic, l, run]) => <button key={l} type="button" className="wa-icon" title={l} aria-label={l} disabled={!n} onClick={run}><I i={ic} s={22} /></button>)}</div>;
 export function ForwardDialog({ list, onClose, onInfo, onDone }) {
   const [rooms, setRooms] = useState(null), [to, setTo] = useState([]), [q, setQ] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => { api("GET", "/api/rooms").then((l) => setRooms(l.filter((r) => r.kind !== "board"))).catch((e) => { onInfo(e.message); onClose(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -175,7 +199,7 @@ export function SearchChat({ roomId, onPick, onClose }) {
   useEffect(() => { if (q.trim().length < 2) { setL(null); return undefined; } const t = setTimeout(() => api("GET", `/api/rooms/${roomId}/search?q=${encodeURIComponent(q.trim())}`).then(setL).catch(() => setL([])), 300); return () => clearTimeout(t); }, [q, roomId]);
   return <Modal title="Search" onClose={onClose}><input autoFocus placeholder="Search in this chat" value={q} onChange={(e) => setQ(e.target.value)} /><div className="wx-hits">{l && !l.length && <span className="muted">No messages found.</span>}{(l || []).map((m) => <button key={m.id} type="button" onClick={() => { onClose(); onPick(m.id); }}><span className="muted small">{m.by} · {when(m.at)}</span><span>{m.body}</span></button>)}</div></Modal>;
 }
-function Thumb({ id, name }) { const [u, setU] = useState(null); useEffect(() => { let on = true; fileUrl(id).then((x) => on && setU(x)).catch(() => {}); return () => { on = false; }; }, [id]); return <button type="button" className="wx-thumb" title={name} onClick={() => u && window.open(u, "_blank", "noopener")}>{u && <img src={u} alt={name} />}</button>; }
+function Thumb({ id, name }) { const [u, setU] = useState(null); useEffect(() => { let on = true; fileUrl(id).then((x) => on && setU(x)).catch(() => {}); return () => { on = false; }; }, [id]); return <button type="button" className="wx-thumb" title={name} onClick={() => u && showPhoto(u, name, id)}>{u && <img src={u} alt={name} />}</button>; }
 export function MediaDialog({ roomId, onClose, onInfo }) {
   const [l, setL] = useState(null); useEffect(() => { api("GET", `/api/rooms/${roomId}/media`).then(setL).catch(() => setL([])); }, [roomId]);
   const pics = (l || []).filter((x) => /^image\//.test(x.file.mime)), rest = (l || []).filter((x) => !/^image\//.test(x.file.mime));
@@ -194,6 +218,7 @@ const Do = ({ ic, l, run }) => <button type="button" onClick={run}><I i={ic} /><
 export function ChatInfo({ info, me, title, face, nick, muted, start = null, onMute, onSearch, onMedia, onRename, onClose, onChanged, onLeft }) {
   const dm = info.kind === "dm", what = { group: "Group", room: "Room", board: "Board" }[info.kind], low = what?.toLowerCase();
   const [adding, setAdding] = useState(start === "add"), [picked, setPicked] = useState([]), [menu, setMenu] = useState(null), [edit, setEdit] = useState(null), [msg, setMsg] = useState(null), [busy, setBusy] = useState(false);
+  useBack(() => (adding && start !== "add" ? setAdding(false) : onClose()));
   const admin = info.canManage, canAdd = !dm && (admin || (info.kind === "group" && info.myRole));
   const act = async (fn, done) => { setBusy(true); setMsg(null); try { await fn(); await onChanged(); done?.(); } catch (e) { setMsg(e.message); } finally { setBusy(false); } };
   const at = (m) => `/api/rooms/${info.id}/members/${m.id}`, name = (m) => (m.id === me ? "You" : nick(m.id, m.name));

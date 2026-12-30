@@ -6,6 +6,17 @@ import { ring } from "./wxSound.js";
 
 const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const iPhone = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1), android = /android/i.test(navigator.userAgent);
+// The app was first installed as "SS Chat" from another address. A phone keeps the name an app was installed with and writes it over every notification, and
+// nothing on our side can change that: only installing it from the new address does.
+const NEW_HOST = "gqchat-app.vercel.app";
+export const OLD_HOST = window.__SS_CHAT === true && /^(sschat-app|ss-chat-neon)\.vercel\.app$/.test(window.location.hostname);
+const newAddress = async (path) => { const s = await Promise.race([current().catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 1500))]); return `https://${NEW_HOST}${path}${s ? `#old=${encodeURIComponent(s.endpoint)}` : ""}`; };
+export const openNewApp = () => { const w = window.open("about:blank", "_blank"); newAddress("/install").then((u) => { if (w) w.location.href = u; else window.location.href = u; }); };
+/** In the browser the old address moves on to the new one by itself. True while it does. */
+export function moveOn() { if (!OLD_HOST || standalone()) return false; newAddress(window.location.pathname === "/install" ? "/install" : "/").then((u) => window.location.replace(u)); return true; }
+// the notifications of the old address end when they are switched on here, so no message is announced twice
+const OLD = "gq.oldPush"; try { const m = /^#old=(.+)$/.exec(window.location.hash); if (window.__SS_CHAT && m) { localStorage.setItem(OLD, decodeURIComponent(m[1])); window.history.replaceState(null, "", window.location.pathname); } } catch { /* not kept */ }
+const oldPush = () => { try { return localStorage.getItem(OLD) || undefined; } catch { return undefined; } }, dropOld = () => { try { localStorage.removeItem(OLD); } catch { /* fine */ } };
 export const wantsInstallPage = () => window.__SS_CHAT === true && window.location.pathname === "/install" && !standalone();
 
 /** The browser's own install window, when it offers one (Android and Chrome / Edge on a computer). index.html keeps the event that comes before React is ready. */
@@ -89,7 +100,7 @@ export function useNotify(me) {
         return setMsg(brave ? "Notifications work while the app is open or in the background. To get them always: in Brave open Settings, Privacy and security, switch on \"Use Google services for push messaging\", then switch this off and on again."
           : "Notifications work while the app is open or in the background. To get them always, update Chrome and Google Play services on the phone, restart it, then switch this off and on again.");
       }
-      setLocal(false); await api("POST", "/api/push/subscribe", s.toJSON()); setOn(true); return setMsg("Notifications are on for this device.");
+      setLocal(false); await api("POST", "/api/push/subscribe", { ...s.toJSON(), replaces: oldPush() }); dropOld(); setOn(true); return setMsg("Notifications are on for this device.");
     } catch (e) { return setMsg(e.message || "Could not switch notifications on."); }
   };
   const test = async () => { // in 5 seconds, so there is time to close the app or lock the phone

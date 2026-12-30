@@ -28,13 +28,13 @@ export function PeoplePicker({ value, onChange, exclude = [], placeholder = SS_C
   const [found, setFound] = useState([]);
   const t = useRef(null);
   useEffect(() => {
-    clearTimeout(t.current);
+    clearTimeout(t.current); let on = true; // an older, slower answer never replaces a newer one
     if (!SS_CHAT && q.trim().length < 2) { setFound([]); return undefined; }
-    t.current = setTimeout(() => api("GET", `/api/people?q=${encodeURIComponent(q.trim())}`).then(setFound).catch(() => setFound([])), SS_CHAT ? 120 : 250); // GQ Chat lists everybody at once, then narrows with every letter
-    return () => clearTimeout(t.current);
+    t.current = setTimeout(() => api("GET", `/api/people?q=${encodeURIComponent(q.trim())}`).then((l) => on && setFound(l)).catch(() => on && setFound([])), SS_CHAT ? 120 : 250); // GQ Chat lists everybody at once, then narrows with every letter
+    return () => { on = false; clearTimeout(t.current); };
   }, [q]);
   const shown = SS_CHAT ? found.filter((p) => !exclude.includes(p.id) && !value.some((x) => x.id === p.id)) : found;
-  const add = (p) => { if (!value.some((x) => x.id === p.id)) onChange([...value, p]); setQ(""); setFound([]); };
+  const add = (p) => { if (!value.some((x) => x.id === p.id)) onChange([...value, p]); setQ(""); if (!SS_CHAT) setFound([]); }; // GQ Chat: the list stays, so several people can be picked one after another
   return (
     <div className="stack" style={{ gap: 6 }}>
       <div className="row wrap" style={{ gap: 4 }}>

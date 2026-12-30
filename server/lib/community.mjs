@@ -75,7 +75,7 @@ export function normaliseAccess(a, { isAdmin = false } = {}) {
   return { enabled, sources: enabled ? sources : [] };
 }
 
-export function createCommunity({ pool, audit = { event() {} }, authAdmin = null, shortUsernames = false, minPassword = 8, adminsPromote = false, openDirectory = false }) {
+export function createCommunity({ pool, audit = { event() {} }, authAdmin = null, shortUsernames = false, minPassword = 8, adminsPromote = false, openDirectory = false, anyFile = false, perMinute = 30, onAdded = null }) {
   const q = (sql, args) => pool.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0] || null;
   // what other people see of someone: name, @username and whether there is a photo (never the email or phone)
@@ -84,6 +84,9 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   const listeners = [];
   const onMessage = (fn) => listeners.push(fn);
   const emit = (roomId, m) => { for (const f of listeners) { try { Promise.resolve(f(roomId, m)).catch(() => {}); } catch { /* never fails the send */ } } return m; };
+
+  // GQ Chat: what was written before a person came does not count as unread for them
+  const START = openDirectory ? "(select coalesce(max(id), 0) from tas_message where room_id = $1)" : "0";
 
   // ------------------------------------------------------------ accounts
   async function signup({ email, password, name, phone }) {
@@ -298,7 +301,8 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const vis = kind === "group" ? "private" : visibility === "public" ? "public" : "private";
     const r = await one(`insert into tas_room (kind, name, description, visibility, created_by) values ($1, $2, $3, $4, $5) returning *`, [kind, n, clean(description, 500) || null, vis, user.id]);
     await q(`insert into tas_room_member (room_id, user_id, role) values ($1, $2, 'owner')`, [r.id, user.id]);
-    await addMembers(user, r.id, members, { skipCheck: true });
+    const { ids } = await addMembers(user, r.id, members, { skipCheck: true });
+    onAdded?.(user, r, ids);
     return roomOut({ ...r, my_role: "owner" });
   }
   async function dm(user, otherId) {
@@ -319,8 +323,10 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     if (r.kind === "dm") throw new HttpError(400, "a direct conversation is between two people; start a group instead");
     if (!skipCheck && !manage(user, r) && !(r.kind === "group" && r.my_role)) throw new HttpError(403, "only the owner or an admin of this room can add people");
     const list = [...new Set((ids || []).filter(isUuid))].slice(0, 200);
-    if (list.length) await q(`insert into tas_room_member (room_id, user_id) select $1, u.id from tas_user u where u.id = any($2::uuid[]) and coalesce(u.role, 'analyst') <> 'disabled' on conflict do nothing`, [roomId, list]);
-    return { added: list.length };
+    if (!list.length) return { added: 0, ids: [] };
+    const { rows } = await q(`insert into tas_room_member (room_id, user_id, last_read_id) select $1, u.id, ${START} from tas_user u where u.id = any($2::uuid[]) and coalesce(u.role, 'analyst') <> 'disabled' on conflict do nothing returning user_id`, [roomId, list]);
+    const added = rows.map((x) => x.user_id); if (!skipCheck) onAdded?.(user, r, added);
+    return { added: added.length, ids: added };
   }
   async function removeMember(user, roomId, uid) {
     needUuid(uid, "person");
@@ -345,7 +351,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   async function join(user, roomId) {
     const r = await canRead(user, roomId);
     if (r.my_role) return roomOut(r);
-    await q(`insert into tas_room_member (room_id, user_id) values ($1, $2) on conflict do nothing`, [roomId, user.id]);
+    await q(`insert into tas_room_member (room_id, user_id, last_read_id) values ($1, $2, ${START}) on conflict do nothing`, [roomId, user.id]);
     return roomOut({ ...r, my_role: "member" });
   }
   async function updateRoom(user, roomId, { name, description, visibility }) {
@@ -491,7 +497,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
       rt = Number(p.id);
     }
     const recent = await one(`select count(*)::int as n from tas_message where user_id = $1 and created_at > now() - interval '1 minute'`, [user.id]);
-    if (recent.n >= 30) throw new HttpError(429, "You are sending messages too fast. Wait a minute.");
+    if (recent.n >= perMinute) throw new HttpError(429, "You are sending messages too fast. Wait a minute.");
     const m = await one(`insert into tas_message (room_id, user_id, parent_id, title, body, attachments, reply_to) values ($1, $2, $3, $4, $5, $6, $7) returning *`,
       [roomId, user.id, pid, t, text, JSON.stringify(att), rt]);
     await q(`update tas_room set last_msg_at = now() where id = $1`, [roomId]);
@@ -603,8 +609,9 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const r = await canRead(user, roomId);
     if (!r.my_role) throw new HttpError(403, "join this room first");
     const n = clean(name, 200).replace(/[\\/]/g, "_") || "file";
-    const t = String(mime || "").toLowerCase().split(";")[0].trim();
-    if (!FILE_TYPES.test(t)) throw new HttpError(415, "This file type cannot be shared. Use a picture, video, sound, PDF, text/CSV, Excel, Word, PowerPoint, JSON or ZIP file.");
+    let t = String(mime || "").toLowerCase().split(";")[0].trim();
+    if (!FILE_TYPES.test(t) && anyFile) t = "application/octet-stream"; // GQ Chat takes every file; one the app does not know can only be saved, never opened as a page
+    else if (!FILE_TYPES.test(t)) throw new HttpError(415, "This file type cannot be shared. Use a picture, video, sound, PDF, text/CSV, Excel, Word, PowerPoint, JSON or ZIP file.");
     if (!data?.length) throw new HttpError(400, "the file is empty");
     if (data.length > MAX_FILE) throw new HttpError(413, "Files can be at most 10 MB.");
     const f = await one(`insert into tas_file (owner_id, room_id, name, mime, size, data) values ($1, $2, $3, $4, $5, $6) returning id, name, mime, size`, [user.id, roomId, n, t, data.length, data]);

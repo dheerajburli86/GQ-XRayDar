@@ -36,22 +36,27 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   const tries = new RateLimiter(10, 900_000), wide = new RateLimiter(60, 900_000), limiter = { check: (k, n) => (n ? wide : tries).check(k), clear: (k) => tries.clear(k) };
   const own = createOwnAuth({ pool, secret, limiter, mail, appUrl });
   const cfg = { openSignup: (env.OPEN_SIGNUP || "1") !== "0", allowedEmails: [], allowedDomains: [], adminEmails: String(env.ADMIN_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean), authMode: "own", authUrl: "http://own", authAnonKey: "own" };
-  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true, minPassword: MIN_PASSWORD, adminsPromote: true, openDirectory: true }), userdata = createUserData(pool);
+  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true, minPassword: MIN_PASSWORD, adminsPromote: true, openDirectory: true, anyFile: true, perMinute: 200, onAdded: (by, room, ids) => { told(by, room, ids).catch((e) => log(`[push] added: ${e.message}`)); } }), userdata = createUserData(pool);
   const phoneLogin = createPhoneLogin({ pool, cfg, limiter: { check: (k) => limiter.check(k, k.startsWith("phone-ip:") ? 60 : 0) }, fetchImpl: own.fetchImpl });
-  const signups = new RateLimiter(30, 3_600_000), people = new RateLimiter(60), all = new RateLimiter(900), upl = new RateLimiter(30);
+  const signups = new RateLimiter(30, 3_600_000), people = new RateLimiter(60), all = new RateLimiter(900), upl = new RateLimiter(120);
   const me = (req) => auth.web(req), q = (url, k, d) => url.searchParams.get(k) ?? d;
 
   // ---- a notification on the phone for every new message (never to the person who wrote it)
   webpush.setVapidDetails(appUrl || "https://sschat-app.vercel.app", vapid.publicKey, vapid.privateKey);
   const LEFT = { TTL: 86400, urgency: "high", timeout: 10_000 };
+  const pushTo = (x, body) => webpush.sendNotification({ endpoint: x.endpoint, keys: x.keys }, JSON.stringify(body), LEFT).catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return pool.query(`delete from ss_push where endpoint = $1`, [x.endpoint]); log(`[push] ${e.statusCode || e.message}`); return null; });
+  /** Added to a group: said on the phone, as nothing is written in the group itself. */
+  async function told(by, room, ids) {
+    const who = (ids || []).filter((x) => x !== by.id); if (!who.length) return; const { rows } = await pool.query(`select endpoint, keys from ss_push where user_id = any($1::uuid[])`, [who]);
+    await Promise.all(rows.map((x) => pushTo(x, { title: room.name, body: `${by.displayName || by.name} added you`, tag: room.id, url: `/#/community/${room.id}` })));
+  }
   async function notify(roomId, m) {
     // a muted chat (chat.prefs) stays quiet; the number on the app's icon goes along, so it is right while the app is closed
     const { rows } = await pool.query(`select p.endpoint, p.keys, p.user_id, r.kind, r.name from ss_push p join tas_room_member rm on rm.user_id = p.user_id and rm.room_id = $1 join tas_room r on r.id = rm.room_id
       left join tas_user_doc d on d.user_id = p.user_id and d.key = 'chat.prefs' where p.user_id is distinct from $2::uuid and not coalesce(d.value->'muted' ? $1::text, false)`, [roomId, m.author?.id || null]);
     const text = (m.title || m.body || attachmentLabel(m.attachments)).slice(0, 180), who = m.author?.name || "Someone", counts = new Map();
     for (const id of new Set(rows.map((r) => r.user_id))) counts.set(id, (await community.unread({ id })).unread);
-    await Promise.all(rows.map((r) => webpush.sendNotification({ endpoint: r.endpoint, keys: r.keys }, JSON.stringify({ ...(r.kind === "dm" ? { title: who, body: text } : { title: r.name, body: `${who}: ${text}` }), tag: roomId, url: `/#/community/${roomId}`, unread: counts.get(r.user_id) }), LEFT)
-      .catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return pool.query(`delete from ss_push where endpoint = $1`, [r.endpoint]); log(`[push] ${e.statusCode || e.message}`); return null; })));
+    await Promise.all(rows.map((r) => pushTo(r, { ...(r.kind === "dm" ? { title: who, body: text } : { title: r.name, body: `${who}: ${text}` }), tag: roomId, url: `/#/community/${roomId}`, unread: counts.get(r.user_id) })));
   }
   community.onMessage(notify);
 
@@ -81,7 +86,9 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   r.put("/api/docs/:key", async (req, { key }) => { const u = await me(req), b = await readJson(req, 1_000_000); if (!DOCS.test(key)) return { key, value: b.value, version: null }; const out = await userdata.putDoc(u.id, key, b.value, "base" in b ? { base: b.base } : {}); if (out.conflict) throw new HttpError(409, "changed elsewhere", { conflict: true, value: out.value, version: out.version }); return { key, value: out.value, version: out.version }; });
   r.post("/api/push/subscribe", async (req) => {
     const u = await me(req), b = await readJson(req, 5_000); if (!webhookAllowed(b.endpoint) || !b.keys?.p256dh || !b.keys?.auth) throw new HttpError(400, "bad subscription");
-    await pool.query(`insert into ss_push (endpoint, user_id, keys) values ($1, $2, $3) on conflict (endpoint) do update set user_id = excluded.user_id, keys = excluded.keys`, [String(b.endpoint).slice(0, 1000), u.id, JSON.stringify({ p256dh: String(b.keys.p256dh).slice(0, 200), auth: String(b.keys.auth).slice(0, 100) })]); return { ok: true };
+    await pool.query(`insert into ss_push (endpoint, user_id, keys) values ($1, $2, $3) on conflict (endpoint) do update set user_id = excluded.user_id, keys = excluded.keys`, [String(b.endpoint).slice(0, 1000), u.id, JSON.stringify({ p256dh: String(b.keys.p256dh).slice(0, 200), auth: String(b.keys.auth).slice(0, 100) })]);
+    if (b.replaces && b.replaces !== b.endpoint) await pool.query(`delete from ss_push where endpoint = $1 and user_id = $2`, [String(b.replaces).slice(0, 1000), u.id]); // the same phone, from the old address
+    return { ok: true };
   });
   r.post("/api/push/unsubscribe", async (req) => { const u = await me(req), b = await readJson(req, 5_000); await pool.query(`delete from ss_push where endpoint = $1 and user_id = $2`, [String(b.endpoint || ""), u.id]); return { ok: true }; });
   r.post("/api/push/test", async (req) => { // to the person's own devices, after 5 seconds: time to close the app and hear what the phone does

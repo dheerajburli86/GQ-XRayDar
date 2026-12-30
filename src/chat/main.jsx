@@ -14,7 +14,7 @@ import "./wx.css";
 import { usePersistent } from "../lib/storage.js";
 import { setSkin } from "../lib/chatLook.js";
 import { SS_CHAT, CHAT_NAME, THEME_KEY } from "../lib/chatOnly.js";
-import { UnreadBadge, InstallPage, wantsInstallPage } from "./ssApp.jsx";
+import { UnreadBadge, InstallPage, wantsInstallPage, moveOn } from "./ssApp.jsx";
 
 function ChatShell() {
   const route = useRoute();
@@ -42,4 +42,4 @@ function ChatShell() {
 if (SS_CHAT) { document.documentElement.classList.add("wx-app"); setSkin(); } else import("../lib/fonts.js").then((m) => m.applyFont(m.savedFont()));
 import("../lib/fontSize.js").then((m) => m.applyFontSize());
 document.documentElement.dataset.theme = resolveTheme((() => { try { return JSON.parse(localStorage.getItem("gqta.v1." + THEME_KEY)) || (SS_CHAT ? "light" : "dark"); } catch { return SS_CHAT ? "light" : "dark"; } })());
-createRoot(document.getElementById("root")).render(<StrictMode><ErrorBoundary title={`${CHAT_NAME} hit a problem`}>{wantsInstallPage() ? <InstallPage /> : <AccountProvider><ChatShell /></AccountProvider>}</ErrorBoundary></StrictMode>);
+if (!moveOn()) createRoot(document.getElementById("root")).render(<StrictMode><ErrorBoundary title={`${CHAT_NAME} hit a problem`}>{wantsInstallPage() ? <InstallPage /> : <AccountProvider><ChatShell /></AccountProvider>}</ErrorBoundary></StrictMode>);

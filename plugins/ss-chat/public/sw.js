@@ -11,7 +11,7 @@ self.addEventListener("push", (e) => {
   let p = {}; try { p = e.data.json(); } catch { /* empty */ }
   if (Number.isFinite(p.unread)) try { (p.unread ? self.navigator.setAppBadge?.(p.unread) : self.navigator.clearAppBadge?.())?.catch(() => {}); } catch { /* no badge on this system */ }
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (cs) => {
-    if (cs.some((c) => c.focused && c.visibilityState === "visible" && c.url.includes(p.tag || "-"))) return null; // that very chat is open in front of them
+    if (cs.some((c) => c.focused && c.visibilityState === "visible" && c.url.includes(`/community/${p.tag}`))) return null; // that very chat is open in front of them
     // the open app plays the sound the person chose; when it cannot, the notification sounds by itself (the phone's own sound)
     const played = (await Promise.all(cs.map((c) => new Promise((ok) => { const m = new MessageChannel(); m.port1.onmessage = (x) => ok(x.data); setTimeout(() => ok("no"), 700); c.postMessage({ type: "ring" }, [m.port2]); })))).some((x) => x !== "no");
     return self.registration.showNotification(p.title || "GQ Chat", { body: p.body || "New message", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: p.tag, renotify: !!p.tag, silent: played, ...(played ? {} : { vibrate: [250, 120, 250] }), data: { url: p.url || "/" } });
