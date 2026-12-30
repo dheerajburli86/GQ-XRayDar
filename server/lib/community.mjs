@@ -486,7 +486,11 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     for (const a of att) {
       if (a.type === "file" || (a.type === "chart" && a.fileId)) {
         const f = await one(`select owner_id, room_id from tas_file where id = $1`, [a.fileId]);
-        if (!f || f.room_id !== roomId || f.owner_id !== user.id) throw new HttpError(400, "attach files to this conversation before sending them");
+        if (f && f.room_id !== roomId) { // forwarded: a file belongs to the chat it was sent in, so this chat gets a copy of its own, if the person may see the first one
+          await canRead(user, f.room_id);
+          a.fileId = (await one(`insert into tas_file (owner_id, room_id, name, mime, size, data) select $2, $3, name, mime, size, data from tas_file where id = $1 returning id`, [a.fileId, user.id, roomId])).id; continue;
+        }
+        if (!f || f.owner_id !== user.id) throw new HttpError(400, "attach files to this conversation before sending them");
       }
       if (a.type === "share") await getShare(user, a.shareId); // you can only point at something you can see
     }

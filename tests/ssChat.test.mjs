@@ -83,3 +83,17 @@ test("GQ Chat: the feature list group is fed by XRayDar", { skip: !DB && "set SS
     const three = await feed({ done: two.j.changes.at(-1).id, features: [F(1, "First thing", "Live"), F(3, "Third thing")], hash: "h3" }); assert.equal(three.j.hash, "h3"); assert.deepEqual(three.j.changes, []); assert.equal((await call("GET", `/api/rooms/${room}/features`, null, dj)).j.features.length, 2);
   } finally { server.close(); await pool.end(); }
 });
+
+test("GQ Chat: a forwarded picture is copied into the other chat, and only by somebody who can see it", { skip: !DB && "set SS_TEST_DATABASE_URL" }, async () => {
+  const { createSsChat } = await import("../server/ssChat.mjs"), { server, pool } = await createSsChat({ DATABASE_URL: DB, APP_URL: "https://chat.test" }, { log: () => {} });
+  await pool.query("delete from tas_room; delete from tas_user; delete from ss_login"); await new Promise((r) => server.listen(0, r)); const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, path, body, auth, type = "application/json") => { const r = await fetch(base + path, { method, headers: { "content-type": type, ...(auth ? { authorization: auth } : {}) }, body: body && (Buffer.isBuffer(body) ? body : JSON.stringify(body)) }), b = Buffer.from(await r.arrayBuffer()); let j = null; try { j = JSON.parse(b); } catch { /* a file */ } return { s: r.status, j, b }; };
+  try {
+    const join = async (username) => { const u = (await call("POST", "/api/auth/signup", { username, password: "1234" })).j; return { id: u.id, key: `Bearer ${(await call("POST", "/auth/v1/token?grant_type=password", { email: username, password: "1234" })).j.access_token}` }; };
+    const a = await join("Ann"), b = await join("Bob"), c = await join("New Person"), ab = (await call("POST", "/api/rooms/dm", { userId: b.id }, a.key)).j.id, bc = (await call("POST", "/api/rooms/dm", { userId: c.id }, b.key)).j.id, ac = (await call("POST", "/api/rooms/dm", { userId: c.id }, a.key)).j.id, pic = Buffer.from("picture");
+    const up = (await call("POST", `/api/rooms/${ab}/files?name=a.png`, pic, a.key, "image/png")).j, m = (await call("POST", `/api/rooms/${ab}/messages`, { body: "look", attachments: [{ type: "file", fileId: up.id, name: "a.png", mime: "image/png", size: 7 }] }, a.key)).j;
+    const f = await call("POST", `/api/rooms/${bc}/messages`, { body: m.body, attachments: m.attachments }, b.key); assert.equal(f.s, 200); const id = f.j.attachments[0].fileId; assert.notEqual(id, up.id); // Bob forwards Ann's picture
+    assert.deepEqual((await call("GET", `/api/files/${id}`, null, c.key)).b, pic); assert.ok((await call("GET", `/api/files/${up.id}`, null, c.key)).s >= 403);
+    assert.ok((await call("POST", `/api/rooms/${ac}/messages`, { body: "", attachments: m.attachments }, c.key)).s >= 403); // the new person cannot pull a file out of a chat they are not in
+  } finally { server.close(); await pool.end(); }
+});

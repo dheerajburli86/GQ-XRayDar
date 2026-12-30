@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Archive, ArrowLeft, Bell, BellOff, Camera, ChevronDown, ChevronRight, Copy, Download, FileText, Forward, Hash, Image as Picture, KeyRound, LogOut, MessageSquareText, Mic, Moon, Pause, Pencil, Pin, PinOff, Play, Reply, Search, SendHorizontal, Settings as Gear, Star, StarOff, Trash2, Volume2, UserRoundPlus, UsersRound, UserRoundMinus, ShieldCheck, ShieldOff, MessageSquarePlus, Info,  ClipboardList, Type, UserRound, Check, CheckCheck, Smartphone, Music2, BellRing, ListChecks, X as Close } from "lucide-react";
 import { api, auth } from "../lib/server.js";
-import { fileUrl, uploadFile, downloadFile } from "../lib/community.js";
+import { fileUrl, downloadFile } from "../lib/community.js";
 import { usePersistent } from "../lib/storage.js";
 import { FONT_SIZES, getFontSize, setFontSize } from "../lib/fontSize.js";
 import { navigate } from "../lib/router.js";
@@ -180,17 +180,17 @@ export function EmojiGrid({ onPick }) {
 export const SelectBar = (p) => { useBack(p.onClose); return <SelectRow {...p} />; };
 const SelectRow = ({ n, acts, onClose }) => <div className="wx-selbar" role="toolbar" aria-label="Selected messages"><button type="button" className="wa-icon" aria-label="Stop selecting" onClick={onClose}><I i={Close} /></button><b>{n}</b><span />{acts.filter(Boolean).map(([ic, l, run]) => <button key={l} type="button" className="wa-icon" title={l} aria-label={l} disabled={!n} onClick={run}><I i={ic} s={22} /></button>)}</div>;
 export function ForwardDialog({ list, onClose, onInfo, onDone }) {
-  const [rooms, setRooms] = useState(null), [to, setTo] = useState([]), [q, setQ] = useState(""), [busy, setBusy] = useState(false);
-  useEffect(() => { api("GET", "/api/rooms").then((l) => setRooms(l.filter((r) => r.kind !== "board"))).catch((e) => { onInfo(e.message); onClose(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [all, setAll] = useState(null), [to, setTo] = useState([]), [q, setQ] = useState(""), [busy, setBusy] = useState(false);
+  // the chats, then everybody one has not written to yet (a new person has no chat to choose)
+  useEffect(() => { Promise.all([api("GET", "/api/rooms"), api("GET", "/api/people?q=").catch(() => [])]).then(([rooms, people]) => { const known = new Set(rooms.map((r) => r.with?.id).filter(Boolean)); setAll([...rooms.filter((r) => r.kind !== "board").map((r) => ({ id: r.id, name: r.name })), ...people.filter((p) => !known.has(p.id)).map((p) => ({ id: p.id, name: p.name, person: true }))]); }).catch((e) => { onInfo(e.message); onClose(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async () => {
-    setBusy(true); let ok = 0;
-    for (const id of to) { try { for (const m of list) { // a file belongs to the chat it was sent in, so the other chat gets its own copy
-      const att = []; for (const a of m.attachments || []) { if (a.type !== "file") { att.push(a); continue; } const blob = await (await fetch(await fileUrl(a.fileId))).blob(), up = await uploadFile(id, new Blob([blob], { type: a.mime }), a.name); att.push({ type: "file", fileId: up.id, name: up.name, mime: up.mime, size: up.size }); }
-      await api("POST", `/api/rooms/${id}/messages`, { body: m.body || "", attachments: att }); } ok++; } catch (e) { onInfo(e.message); } }
-    onClose(); if (ok) onDone?.(); if (ok) onInfo(ok === 1 ? "Forwarded." : `Forwarded to ${ok} chats.`);
+    setBusy(true); let ok = 0, bad = null;
+    for (const x of to) try { const id = x.person ? (await api("POST", "/api/rooms/dm", { userId: x.id })).id : x.id; for (const m of list) await api("POST", `/api/rooms/${id}/messages`, { body: m.body || "", attachments: m.attachments || [] }); ok++; } catch (e) { bad = `Not sent to ${x.name}: ${e.message}`; } // the server copies the files
+    onClose(); if (ok) onDone?.(); onInfo(bad || (ok === 1 ? "Forwarded." : `Forwarded to ${ok} chats.`));
   };
+  const hit = (all || []).filter((r) => String(r.name).toLowerCase().includes(q.trim().toLowerCase())), has = (r) => to.some((x) => x.id === r.id);
   return <Modal title="Forward to" onClose={onClose}><input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-    <div className="wx-pick">{!rooms ? "Loading…" : rooms.filter((r) => String(r.name).toLowerCase().includes(q.toLowerCase())).map((r) => <label key={r.id}><input type="checkbox" checked={to.includes(r.id)} onChange={(e) => setTo((x) => (e.target.checked ? [...x, r.id].slice(-5) : x.filter((i) => i !== r.id)))} /><span>{r.name}</span></label>)}</div>
+    <div className="wx-pick">{!all ? "Loading…" : !hit.length ? "Nobody by that name." : hit.map((r) => <label key={r.id}><input type="checkbox" checked={has(r)} onChange={() => setTo((l) => (has(r) ? l.filter((x) => x.id !== r.id) : [...l, r].slice(-5)))} /><span>{r.name}</span></label>)}</div>
     <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={!to.length || busy} onClick={send}>{busy ? "Sending…" : "Send"}</button></div></Modal>;
 }
 const when = (d) => new Date(d).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
