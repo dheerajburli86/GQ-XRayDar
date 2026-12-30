@@ -647,6 +647,7 @@ export const MANUAL_OVERRIDE = {
   "us_stocks": {
     "AAPG": "Pharmaceuticals, Biotechnology, and Life Sciences",
     "ACH": "Health Care Equipment and Services",
+    "ACCH": "Health Care Equipment and Services",
     "ACRE": "Financial Services",
     "ADAG": "Pharmaceuticals, Biotechnology, and Life Sciences",
     "ADUR": "Commercial and Professional Services",
@@ -770,6 +771,7 @@ export const MANUAL_OVERRIDE = {
     "GBFH": "Banks",
     "GBLI": "Insurance",
     "GETY": "Media and Entertainment",
+    "GETYQ": "Media and Entertainment",
     "GFI": "Materials",
     "GGAL": "Banks",
     "GRRR": "Software and Services",
