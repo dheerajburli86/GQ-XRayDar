@@ -117,7 +117,7 @@ export function UnreadBadge() {
   useEffect(() => onUnread((n) => {
     document.title = n ? `(${n}) GQ Chat` : "GQ Chat";
     try { (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {}); } catch { /* no badge here */ }
-    if (!n) navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications()).then((l) => l?.forEach((x) => x.close())).catch(() => {});
+    if (!n) navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications()).then((l) => l?.forEach((x) => x.data?.call || x.close())).catch(() => {});
   }), []);
   return null;
 }

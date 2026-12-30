@@ -98,3 +98,40 @@ test("GQ Chat: a forwarded picture is copied into the other chat, and only by so
     assert.ok((await call("POST", `/api/rooms/${ac}/messages`, { body: "", attachments: m.attachments }, c.key)).s >= 403); // the new person cannot pull a file out of a chat they are not in
   } finally { server.close(); await pool.end(); }
 });
+
+test("GQ Chat: calls between two people", { skip: !DB && "set SS_TEST_DATABASE_URL" }, async () => {
+  assert.match(DB, /localhost|127\.0\.0\.1/); const { createSsChat } = await import("../server/ssChat.mjs");
+  const { server, pool } = await createSsChat({ DATABASE_URL: DB, APP_URL: "https://chat.test", TURN_URL: "turn:relay.test:1?transport=tcp", TURN_SECRET: "s3cret" }, { log: () => {} });
+  await pool.query("delete from tas_room; delete from tas_user; delete from ss_login"); await new Promise((r) => server.listen(0, r)); const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (m, p, body, key) => { const r = await fetch(base + p, { method: m, headers: { ...(body ? { "content-type": "application/json" } : {}), ...(key ? { authorization: `Bearer ${key}` } : {}) }, body: body ? JSON.stringify(body) : undefined }), j = await r.json().catch(() => null); return { s: r.status, j }; };
+  try {
+    const join = async (n) => { await call("POST", "/api/auth/signup", { password: "1234", username: n }); return (await call("POST", "/auth/v1/token?grant_type=password", { email: n, password: "1234" })).j.access_token; };
+    const a = await join("Ann"), b = await join("Bob"), c = await join("Cat"), id = async (n) => (await call("GET", `/api/people?q=${n}`, null, n === "Ann" ? b : a)).j[0].id, bob = await id("Bob"), cat = await id("Cat");
+    const dm = (await call("POST", "/api/rooms/dm", { userId: bob }, a)).j.id, dm2 = (await call("POST", "/api/rooms/dm", { userId: bob }, c)).j.id, g = (await call("POST", "/api/rooms", { kind: "group", name: "G", members: [bob, cat] }, a)).j.id;
+    const ev = async (t, after, x = "") => (await call("GET", `/api/calls/events?after=${after}${x}`, null, t)).j, A = "aaaaaaaa", B = "bbbbbbbb", last = async (t) => (await call("GET", `/api/rooms/${dm}/messages`, null, t)).j.messages.at(-1);
+    assert.equal((await call("POST", "/api/calls", { roomId: g, cid: A }, a)).s, 400); assert.equal((await call("POST", "/api/calls", { roomId: dm, cid: A }, c)).s, 403); assert.equal((await call("GET", "/api/calls/events")).s, 401);
+    let na = (await ev(a, -1)).n; const nb = (await ev(b, -1)).n, waiting = ev(b, nb), t0 = Date.now();
+    const k = (await call("POST", "/api/calls", { roomId: dm, video: true, cid: A }, a)).j; assert.ok(k.id && !k.key); assert.match(k.ice[1].username, /^\d+:/); assert.ok(!JSON.stringify(k).includes("s3cret"));
+    const ring = (await waiting).events[0]; assert.ok(Date.now() - t0 < 2000); assert.equal(ring.t, "ring"); assert.equal(ring.call.from.name, "Ann"); assert.ok(!JSON.stringify(ring).includes("key")); assert.equal((await ev(b, -1)).events[0].call.id, k.id);
+    assert.equal((await call("POST", `/api/calls/${k.id}/answer`, { cid: B }, c)).s, 404); assert.equal((await call("POST", `/api/calls/${k.id}/signal`, { cid: A, data: {} }, a)).s, 409); assert.equal((await call("POST", `/api/calls/${k.id}/decline`, { key: "wrong" })).s, 200); // a wrong key does nothing
+    assert.equal((await call("POST", `/api/calls/${k.id}/answer`, { cid: B }, b)).s, 200); assert.equal((await call("POST", `/api/calls/${k.id}/answer`, { cid: "cccccccc" }, b)).s, 409); // a second device is too late
+    assert.equal((await call("POST", `/api/calls/${k.id}/signal`, { cid: A, data: { sdp: 1 } }, a)).s, 200); assert.equal((await call("POST", `/api/calls/${k.id}/signal`, { cid: "cccccccc", data: {} }, b)).s, 403);
+    let e = await ev(a, na); assert.deepEqual(e.events.map((x) => x.t), ["answered"]); na = e.n; e = await ev(b, nb); assert.deepEqual(e.events.map((x) => x.t), ["ring", "taken", "signal"]); assert.equal(e.events[2].cid, B);
+    assert.equal((await call("POST", "/api/calls", { roomId: dm2, cid: "dddddddd" }, c)).j.busy, true); // Bob is in a call
+    await call("POST", `/api/calls/${k.id}/end`, { cid: B }, b); e = await ev(a, na); assert.equal(e.events[0].status, "answered"); await new Promise((r) => setTimeout(r, 200));
+    let m = await last(b); assert.equal(m.attachments[0].type, "call"); assert.equal(m.attachments[0].status, "answered"); assert.equal(m.author.name, "Ann"); let rooms = (await call("GET", "/api/rooms", null, b)).j; assert.equal(rooms.find((r) => r.id === dm).unread, 0); assert.equal(rooms.find((r) => r.id === dm).last.body, "📞 Video call"); assert.equal(rooms.find((r) => r.id === dm2).unread, 1);
+    // given up by the caller: missed, unread for Bob only
+    const k2 = (await call("POST", "/api/calls", { roomId: dm, cid: A }, a)).j; await call("POST", `/api/calls/${k2.id}/end`, { cid: A }, a); await new Promise((r) => setTimeout(r, 200)); m = await last(b); assert.equal(m.attachments[0].status, "missed");
+    rooms = (await call("GET", "/api/rooms", null, b)).j; assert.equal(rooms.find((r) => r.id === dm).unread, 1); assert.equal(rooms.find((r) => r.id === dm).last.body, "📞 Missed voice call"); assert.equal((await call("GET", "/api/rooms", null, a)).j.find((r) => r.id === dm).unread, 0);
+    // both call at the same moment; a decline; a person cannot write a call line
+    const k3 = (await call("POST", "/api/calls", { roomId: dm, cid: A }, a)).j, x = (await call("POST", "/api/calls", { roomId: dm, cid: B }, b)).j; assert.equal(x.id, k3.id); assert.equal(x.pickUp, true); await call("POST", `/api/calls/${k3.id}/end`, { cid: B }, b); await new Promise((r) => setTimeout(r, 200)); assert.equal((await last(a)).attachments[0].status, "declined");
+    assert.ok((await call("POST", `/api/rooms/${dm}/messages`, { attachments: [{ type: "call", status: "missed" }] }, a)).s >= 400);
+    const log = (await call("GET", "/api/calls", null, b)).j; assert.equal(log.length, 4); assert.equal(log[0].with.name, "Ann"); assert.equal((await call("GET", "/api/calls", null, a)).j.length, 3);
+  } finally { server.close(); server.closeAllConnections?.(); await pool.end(); }
+});
+test("GQ Chat: the phone rings again and again until somebody answers, and Decline works from the notification", async () => {
+  const { createCalls } = await import("../server/lib/calls.mjs"), rung = [], quiet = [], lines = [], wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const c = createCalls({ room: async (u) => ({ from: { id: u.id, name: "Ann" }, to: { id: "b", name: "Bob" } }), ring: async (x) => rung.push(x), quiet: async (x, how) => quiet.push(how), record: async (x, status) => lines.push(status), ringMs: 200, pushEvery: 40, waitMs: 50 });
+  await c.start({ id: "a" }, { roomId: "r", cid: "aaaaaaaa" }); await wait(110); assert.ok(rung.length >= 3); c.declineByKey(rung[0].id, `${rung[0].key}x`); assert.equal(lines.length, 0); c.declineByKey(rung[0].id, rung[0].key); assert.deepEqual([lines, quiet], [["declined"], ["declined"]]); const n = rung.length; await wait(100); assert.equal(rung.length, n);
+  await c.start({ id: "a" }, { roomId: "r", cid: "aaaaaaaa" }); await wait(260); assert.deepEqual(lines, ["declined", "missed"]); assert.deepEqual((await c.events({ id: "b" }, { after: -1 })).events, []); c.stop();
+});

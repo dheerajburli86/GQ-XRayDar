@@ -3,7 +3,7 @@
 // The name, the icon, the drawings of the wallpaper and the symbols are our own: it works like the messengers people know, and is not made to pass for one.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, ArrowLeft, Bell, BellOff, Camera, ChevronDown, ChevronRight, Copy, Download, FileText, Forward, Hash, Image as Picture, KeyRound, LogOut, MessageSquareText, Mic, Moon, Pause, Pencil, Pin, PinOff, Play, Reply, Search, SendHorizontal, Settings as Gear, Star, StarOff, Trash2, Volume2, UserRoundPlus, UsersRound, UserRoundMinus, ShieldCheck, ShieldOff, MessageSquarePlus, Info,  ClipboardList, Type, UserRound, Check, CheckCheck, Smartphone, Music2, BellRing, ListChecks, X as Close } from "lucide-react";
+import { Archive, ArrowLeft, Bell, BellOff, Camera, ChevronDown, ChevronRight, Copy, Download, FileText, Forward, Hash, Image as Picture, KeyRound, LogOut, Phone, Video, MessageSquareText, Mic, Moon, Pause, Pencil, Pin, PinOff, Play, Reply, Search, SendHorizontal, Settings as Gear, Star, StarOff, Trash2, Volume2, UserRoundPlus, UsersRound, UserRoundMinus, ShieldCheck, ShieldOff, MessageSquarePlus, Info,  ClipboardList, Type, UserRound, Check, CheckCheck, Smartphone, Music2, BellRing, ListChecks, X as Close } from "lucide-react";
 import { api, auth } from "../lib/server.js";
 import { fileUrl, downloadFile } from "../lib/community.js";
 import { usePersistent } from "../lib/storage.js";
@@ -11,6 +11,7 @@ import { FONT_SIZES, getFontSize, setFontSize } from "../lib/fontSize.js";
 import { navigate } from "../lib/router.js";
 import { Modal, PeoplePicker } from "../components/Share.jsx";
 import { chatSound, TONES, tryTone } from "./wxSound.js";
+import { RINGTONES, saveOwn, startRing, stopRing } from "./ringtone.js";
 import { THEME_KEY } from "../lib/chatOnly.js";
 
 const I = ({ i, s = 24, w = 1.9 }) => { const X = i; return <X size={s} strokeWidth={w} aria-hidden />; };
@@ -215,7 +216,7 @@ export function usePeople(text) {
 // ---------------------------------------------------------------- tapping the name at the top of a chat
 const Do = ({ ic, l, run }) => <button type="button" onClick={run}><I i={ic} /><span>{l}</span></button>;
 /** Who is in the chat and what can be done: add, remove, make admin, message, leave. `info` = the chat as the server describes it. */
-export function ChatInfo({ info, me, title, face, nick, muted, start = null, onMute, onSearch, onMedia, onRename, onClose, onChanged, onLeft }) {
+export function ChatInfo({ info, me, title, face, nick, muted, start = null, onCall = null, onMute, onSearch, onMedia, onRename, onClose, onChanged, onLeft }) {
   const dm = info.kind === "dm", what = { group: "Group", room: "Room", board: "Board" }[info.kind], low = what?.toLowerCase();
   const [adding, setAdding] = useState(start === "add"), [picked, setPicked] = useState([]), [menu, setMenu] = useState(null), [edit, setEdit] = useState(null), [msg, setMsg] = useState(null), [busy, setBusy] = useState(false);
   useBack(() => (adding && start !== "add" ? setAdding(false) : onClose()));
@@ -241,7 +242,7 @@ export function ChatInfo({ info, me, title, face, nick, muted, start = null, onM
         {edit === null ? <h2>{title}{admin && !dm && <button type="button" className="wa-icon" title="Change the name" aria-label="Change the name" onClick={() => setEdit(info.name || "")}><I i={Pencil} s={19} /></button>}</h2>
           : <form className="wx-pw" onSubmit={(e) => { e.preventDefault(); if (edit.trim()) act(() => api("PATCH", `/api/rooms/${info.id}`, { name: edit.trim() }), () => setEdit(null)); }}><input autoFocus aria-label="Name" value={edit} maxLength={80} onChange={(e) => setEdit(e.target.value)} /><button className="btn primary" disabled={busy}>Save</button></form>}
         <small>{dm ? (info.with?.username && info.with.username !== info.with.name.toLowerCase() ? `@${info.with.username}` : "") : `${what} · ${info.memberCount} ${info.memberCount === 1 ? "member" : "members"}`}</small>{info.description && <p>{info.description}</p>}</div>
-      <div className="wx-acts">{canAdd && <Do ic={UserRoundPlus} l="Add" run={() => setAdding(true)} />}<Do ic={Search} l="Search" run={onSearch} /><Do ic={Picture} l="Media" run={onMedia} /><Do ic={muted ? Bell : BellOff} l={muted ? "Unmute" : "Mute"} run={onMute} />{dm && <Do ic={Pencil} l="Rename" run={() => onRename(info.with)} />}</div>
+      <div className="wx-acts">{onCall && <><Do ic={Phone} l="Call" run={() => onCall(false)} /><Do ic={Video} l="Video" run={() => onCall(true)} /></>}{canAdd && <Do ic={UserRoundPlus} l="Add" run={() => setAdding(true)} />}<Do ic={Search} l="Search" run={onSearch} /><Do ic={Picture} l="Media" run={onMedia} /><Do ic={muted ? Bell : BellOff} l={muted ? "Unmute" : "Mute"} run={onMute} />{dm && <Do ic={Pencil} l="Rename" run={() => onRename(info.with)} />}</div>
       {msg && <div className="note warn" style={{ margin: "0 18px 10px" }}>{msg}</div>}
       {!dm && <><h3>{info.memberCount} {info.memberCount === 1 ? "member" : "members"}</h3>
         {canAdd && <button type="button" className="wx-mem" onClick={() => setAdding(true)}><i className="wx-plus"><I i={UserRoundPlus} s={22} /></i><b>Add people</b></button>}
@@ -255,13 +256,14 @@ export function ChatInfo({ info, me, title, face, nick, muted, start = null, onM
 
 // ---------------------------------------------------------------- the bar at the bottom (at the left on a computer) and Settings
 export function WxNav({ tab, unread }) {
-  const go = { chats: () => navigate("community"), rooms: () => navigate("community", { tab: "rooms" }), boards: () => navigate("community", { tab: "boards" }), settings: () => navigate("community", { tab: "settings" }) };
-  return <nav className="wx-nav">{[["chats", MessageSquareText, "Chats"], ["rooms", Hash, "Rooms"], ["boards", ClipboardList, "Boards"], ["settings", Gear, "Settings"]].map(([k, ic, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={go[k]}><i><I i={ic} s={24} w={tab === k ? 2.3 : 1.8} />{k === "chats" && unread > 0 && <em>{unread > 99 ? "99+" : unread}</em>}</i><span>{l}</span></button>)}</nav>;
+  const go = { calls: () => navigate("community", { tab: "calls" }), chats: () => navigate("community"), rooms: () => navigate("community", { tab: "rooms" }), boards: () => navigate("community", { tab: "boards" }), settings: () => navigate("community", { tab: "settings" }) };
+  return <nav className="wx-nav">{[["chats", MessageSquareText, "Chats"], ["calls", Phone, "Calls"], ["rooms", Hash, "Rooms"], ["boards", ClipboardList, "Boards"], ["settings", Gear, "Settings"]].map(([k, ic, l]) => <button key={k} type="button" className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={go[k]}><i><I i={ic} s={24} w={tab === k ? 2.3 : 1.8} />{k === "chats" && unread > 0 && <em>{unread > 99 ? "99+" : unread}</em>}</i><span>{l}</span></button>)}</nav>;
 }
 const SIZE_NAMES = { 14: "Small", 16: "Medium", 18: "Large", 22: "Extra large" };
 const Row = ({ ic, title, sub, onClick, children }) => <div className={`wx-row ${onClick ? "press" : ""}`} {...(onClick ? { role: "button", tabIndex: 0, onClick, onKeyDown: (e) => e.key === "Enter" && onClick() } : {})}><I i={ic} s={23} /><span><b>{title}</b>{sub && <small>{sub}</small>}</span>{children || (onClick && <I i={ChevronRight} s={18} />)}</div>;
 export function WxSettings({ acct, avatar, notify, install, onProfile, onLook, onStarred }) {
-  const [theme, setTheme] = usePersistent(THEME_KEY, "light"), [px, setPx] = useState(getFontSize), [, setLook] = usePersistent("chat.look", {}), [pw, setPw] = useState(null), [msg, setMsg] = useState(null), [snd, setSnd] = usePersistent("chat.sounds", true), [tone, setTone] = usePersistent("chat.tone", "two"), [picking, setPicking] = useState(false), [how, setHow] = useState(false);
+  const [theme, setTheme] = usePersistent(THEME_KEY, "light"), [px, setPx] = useState(getFontSize), [, setLook] = usePersistent("chat.look", {}), [pw, setPw] = useState(null), [msg, setMsg] = useState(null), [snd, setSnd] = usePersistent("chat.sounds", true), [tone, setTone] = usePersistent("chat.tone", "two"), [picking, setPicking] = useState(false), [how, setHow] = useState(false), [rt, setRt] = usePersistent("chat.ringtone", "classic"), [ownName, setOwnName] = usePersistent("chat.ringName", ""), [rings, setRings] = useState(false), [ringMsg, setRingMsg] = useState(null);
+  const ownRing = async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; setRingMsg(null); try { await saveOwn(f); setOwnName(f.name); setRt("own"); startRing("own", { once: true }); } catch (er) { setRingMsg(er.message); } };
   const size = (v) => { setFontSize(v); setPx(v); setLook((l) => ({ ...(l || {}), size: null })); };
   const i = FONT_SIZES.indexOf(px);
   const savePw = async (e) => { e.preventDefault(); if (pw.length < 4) return setMsg("Use at least 4 characters."); const { error } = await auth.updateUser({ password: pw }); setMsg(error ? error.message : "Password changed."); if (!error) setPw(null); return undefined; };
@@ -278,10 +280,15 @@ export function WxSettings({ acct, avatar, notify, install, onProfile, onLook, o
     <Row ic={notify.on ? Bell : BellOff} title="Message notifications" sub={notify.on ? "On for this device. The number of unread messages shows on the app's icon." : notify.on === null ? notify.hint : "Off. Turn them on to see new messages and the count on the app's icon."}>{notify.on !== null && <button type="button" role="switch" aria-checked={!!notify.on} aria-label="Message notifications" className={`wx-switch ${notify.on ? "on" : ""}`} onClick={notify.toggle}><i /></button>}</Row>
     <Row ic={Volume2} title="Sounds in the app" sub="When you send a message and when one arrives while the app is open"><button type="button" role="switch" aria-checked={!!snd} aria-label="Sounds" className={`wx-switch ${snd ? "on" : ""}`} onClick={() => { setSnd(!snd); if (!snd) setTimeout(() => chatSound("send"), 80); }}><i /></button></Row>
     <Row ic={Music2} title="Notification sound" sub={(TONES[tone] || TONES.two)[0]} onClick={() => setPicking(true)} />
+    <Row ic={Phone} title="Ringtone for calls" sub={rt === "own" && ownName ? ownName : (RINGTONES[rt] || RINGTONES.classic)[0]} onClick={() => setRings(true)} />
     <Row ic={Smartphone} title="Sound when the app is closed" sub="Your phone plays its own sound. See how to change it" onClick={() => setHow(true)} />
     {notify.on && <Row ic={BellRing} title="Send a test notification" sub="Comes after 5 seconds, so you can lock the phone and listen" onClick={notify.test} />}
     {notify.on && /android/i.test(navigator.userAgent) && <Row ic={Bell} title="If notifications come late" sub="Phone settings, Apps, Chrome, Battery: choose Unrestricted. Do the same for GQ Chat if it is in that list" />}
     {picking && <Modal title="Notification sound" onClose={() => setPicking(false)}><div className="wx-pick wx-tones" role="radiogroup" aria-label="Notification sound">{Object.entries(TONES).map(([k, [name]]) => <label key={k}><input type="radio" name="tone" checked={(TONES[tone] ? tone : "two") === k} onChange={() => setTone(k)} onClick={() => tryTone(k)} />{name}</label>)}</div><small className="muted">Tap one to hear it. It plays while GQ Chat is open.{!snd && " Sounds in the app are off now: switch them on to hear it."}</small></Modal>}
+    {rings && <Modal title="Ringtone for calls" onClose={() => { stopRing(); setRings(false); }}><div className="wx-pick wx-tones" role="radiogroup" aria-label="Ringtone">{Object.entries(RINGTONES).map(([k, [name]]) => <label key={k}><input type="radio" name="ringtone" checked={(rt === "own" ? ownName ? "own" : "classic" : RINGTONES[rt] ? rt : "classic") === k} onChange={() => setRt(k)} onClick={() => startRing(k, { once: true })} />{name}</label>)}
+      {ownName && <label><input type="radio" name="ringtone" checked={rt === "own"} onChange={() => setRt("own")} onClick={() => startRing("own", { once: true })} />{ownName}</label>}</div>
+      <label className="btn">{ownName ? "Choose another sound from this device" : "Choose a sound from this device"}<input type="file" accept="audio/*" hidden onChange={ownRing} /></label>{ringMsg && <div className="note warn">{ringMsg}</div>}
+      <small className="muted">Tap one to hear it. It rings while GQ Chat is open. When the app is closed, the phone&apos;s own notification sound repeats until you answer.</small></Modal>}
     {how && <Modal title="Sound when the app is closed" onClose={() => setHow(false)}><div className="stack">
       {/iphone|ipad|ipod/i.test(navigator.userAgent) ? <p>An iPhone plays its standard sound for GQ Chat, and it cannot be changed. If you hear nothing, open the phone&apos;s Settings, Notifications, GQ Chat, and switch on Sounds. Check that the ring switch is not on silent.</p>
         : <ol className="wx-steps"><li>Press and hold the GQ Chat icon on the home screen, then tap App info.</li><li>Tap Notifications, then the line for notifications from this app (often called General or the site&apos;s name).</li><li>Set it to Alert or Default, not Silent. Then tap Sound and choose any sound on the phone.</li><li>Come back here and tap Send a test notification.</li></ol>}

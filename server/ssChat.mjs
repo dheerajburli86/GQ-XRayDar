@@ -13,6 +13,7 @@ import { createOwnAuth, MIN_PASSWORD } from "./lib/ownAuth.mjs";
 import { createPhoneLogin } from "./lib/phoneLogin.mjs";
 import { createCommunity, attachmentLabel } from "./lib/community.mjs";
 import { createFeatureFeed } from "./lib/featureFeed.mjs";
+import { createCalls } from "./lib/calls.mjs";
 import { createUserData } from "./lib/userdata.mjs";
 import { webhookAllowed } from "./lib/channels.mjs";
 
@@ -44,9 +45,9 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
 
   // ---- a notification on the phone for every new message (never to the person who wrote it)
   webpush.setVapidDetails(appUrl || "https://sschat-app.vercel.app", vapid.publicKey, vapid.privateKey);
-  const LEFT = { TTL: 86400, urgency: "high", timeout: 10_000 };
+  const LEFT = { TTL: 86400, urgency: "high", timeout: 10_000 }, RINGS = { ...LEFT, TTL: 30 }; // a ringing push is of no use half a minute later
   const sent = new Map(); // push id -> when it left; the phone answers when it has it, so the log shows whether a phone holds notifications back
-  const pushTo = (x, body) => { const id = crypto.randomUUID(), t = Date.now(); if (sent.size > 2000) for (const [k, at] of sent) if (t - at > 86_400_000 || sent.size > 5000) sent.delete(k); sent.set(id, t); return webpush.sendNotification({ endpoint: x.endpoint, keys: x.keys }, JSON.stringify({ ...body, id }), LEFT).catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return pool.query(`delete from ss_push where endpoint = $1`, [x.endpoint]); log(`[push] ${e.statusCode || e.message}`); return null; }); };
+  const pushTo = (x, body, how = LEFT) => { const id = crypto.randomUUID(), t = Date.now(); if (sent.size > 2000) for (const [k, x] of sent) if (t - x.at > 86_400_000 || sent.size > 5000) sent.delete(k); sent.set(id, { at: t, call: body.call }); return webpush.sendNotification({ endpoint: x.endpoint, keys: x.keys }, JSON.stringify({ ...body, id }), how).catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return pool.query(`delete from ss_push where endpoint = $1`, [x.endpoint]); log(`[push] ${e.statusCode || e.message}`); return null; }); };
   /** Added to a group: said on the phone, as nothing is written in the group itself. */
   async function told(by, room, ids) {
     const who = (ids || []).filter((x) => x !== by.id); if (!who.length) return; const { rows } = await pool.query(`select endpoint, keys from ss_push where user_id = any($1::uuid[])`, [who]);
@@ -61,6 +62,14 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     await Promise.all(rows.map((r) => pushTo(r, { ...(r.kind === "dm" ? { title: who, body: text } : { title: r.name, body: `${who}: ${text}` }), tag: roomId, url: `/#/community/${roomId}`, unread: counts.get(r.user_id) })));
   }
   community.onMessage(notify);
+  // ---- calls: the phone rings by a push every few seconds, as an app that is closed cannot play a sound of its own
+  const devices = async (id, room) => (await pool.query(`select p.endpoint, p.keys, coalesce(d.value->'muted' ? $2::text, false) as muted from ss_push p left join tas_user_doc d on d.user_id = p.user_id and d.key = 'chat.prefs' where p.user_id = $1`, [id, room])).rows, kindOf = (c) => (c.video ? "video call" : "voice call");
+  const calls = createCalls({ relay: { url: env.TURN_URL, secret: env.TURN_SECRET }, log,
+    room: async (u, id) => { const r = await community.roomInfo(u, id); if (r.kind !== "dm" || !r.with?.id) throw new HttpError(400, "Calls work in a chat with one person."); return { from: r.members.filter((m) => m.id === u.id).map((m) => ({ id: m.id, name: m.name, avatarV: m.avatarV }))[0], to: { id: r.with.id, name: r.with.name, avatarV: r.with.avatarV } }; },
+    ring: async (c) => { const l = await devices(c.to.id, c.room); if (calls.ringingFor(c.id)) await Promise.all(l.map((x) => pushTo(x, { type: "call", call: c.id, key: c.key, at: Date.now(), title: c.from.name, body: `Incoming ${kindOf(c)}`, room: c.room, url: `/#/community/${c.room}` }, RINGS))); },
+    quiet: async (c, status) => { const l = (await devices(c.to.id, c.room)).filter((x) => status !== "missed" || x.muted); /* a missed call comes as a message, unless the chat is muted */ await Promise.all(l.map((x) => pushTo(x, { type: "call-end", call: c.id, room: c.room, title: c.from.name, body: status === "taken" ? "Answered" : status === "missed" ? "Missed call" : "Call declined", url: `/#/community/${c.room}` }, RINGS))); },
+    record: (c, status, secs) => community.callLine(c.from, c.to, c.room, { video: c.video, status, secs }) });
+  const dial = new RateLimiter(12);
   const feed = createFeatureFeed({ pool, community, keyHash: env.FEATURE_FEED_KEY_SHA256, notify, told, log }), feedTries = new RateLimiter(30);
 
   const r = createRouter();
@@ -99,7 +108,7 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     setTimeout(() => rows.forEach((x) => pushTo(x, { title: "GQ Chat", body: "This is a test notification.", tag: "test", url: "/" })), 5000).unref(); return { ok: true };
   });
   // no sign-in: the service worker has none, and an id is only known to the phone that got it
-  r.post("/api/push/got", async (req) => { const { id } = await readJson(req, 500), at = sent.get(id); if (at) { sent.delete(id); const ua = String(req.headers["user-agent"] || ""); log(`[push] arrived after ${((Date.now() - at) / 1000).toFixed(1)} s, ${/android/i.test(ua) ? "Android" : /iphone|ipad/i.test(ua) ? "iPhone" : "computer"}`); } return { ok: true }; });
+  r.post("/api/push/got", async (req) => { const { id } = await readJson(req, 500), x = sent.get(id), at = x?.at; if (at) { sent.delete(id); if (x.call) calls.rang(x.call); const ua = String(req.headers["user-agent"] || ""); log(`[push] arrived after ${((Date.now() - at) / 1000).toFixed(1)} s, ${/android/i.test(ua) ? "Android" : /iphone|ipad/i.test(ua) ? "iPhone" : "computer"}`); } return { ok: true }; });
   // a phone whose push service refuses: which browser and what it said, in the log only
   r.post("/api/push/problem", async (req) => { const u = await me(req); people.check(u.id); const b = await readJson(req, 3_000), one = (v, n) => String(v || "").replace(/[^\x20-\x7e]/g, " ").slice(0, n); log(`[push] refused on a device: ${one(b.error, 200)}${b.brave ? " (Brave)" : ""} | ${one(req.headers["user-agent"], 200)}`); return { ok: true }; });
   // ---- online, last seen, typing: in memory (one replica), last seen also in the database once a minute
@@ -118,6 +127,15 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     return (await pool.query(`select x.id::float8 id, left(x.body, 200) body, x.created_at at, coalesce(u.display_name, u.name) "by" from tas_message x left join tas_user u on u.id = x.user_id where ${inChat} and position(lower($3) in lower(x.body)) > 0 order by x.id desc limit 100`, [id, u.id, t])).rows;
   });
   r.get("/api/rooms/:id/media", async (req, { id }) => { const u = await me(req); await community.canRead(u, id); return (await pool.query(`select x.id::float8 id, a.v as file, x.created_at at from tas_message x, jsonb_array_elements(x.attachments) a(v) where ${inChat} and a.v->>'type' = 'file' order by x.id desc limit 200`, [id, u.id])).rows; });
+  // ---- calls
+  r.get("/api/calls", async (req) => community.callLog(await me(req)));
+  r.get("/api/calls/events", async (req, _p, url) => { const u = await me(req); let end = null; const gone = () => end?.(), so = req.socket; so.once("close", gone); return calls.events(u, { after: Number(q(url, "after", -1)), call: q(url, "call", "") }, (f) => { end = f; }).finally(() => so.off("close", gone)); });
+  r.post("/api/calls", async (req) => { const u = await me(req); dial.check(u.id); return calls.start(u, await readJson(req, 2_000)); });
+  r.post("/api/calls/:id/rang", async (req, { id }) => { await me(req); calls.rang(id); return { ok: true }; });
+  r.post("/api/calls/:id/answer", async (req, { id }) => calls.answer(await me(req), id, await readJson(req, 2_000)));
+  r.post("/api/calls/:id/signal", async (req, { id }) => calls.signal(await me(req), id, await readJson(req, 100_000)));
+  r.post("/api/calls/:id/end", async (req, { id }) => calls.end(await me(req), id, await readJson(req, 2_000)));
+  r.post("/api/calls/:id/decline", async (req, { id }) => calls.declineByKey(id, (await readJson(req, 500)).key)); // from the notification: no sign-in there, the key came with the push
   // ---- chats
   r.get("/api/rooms", async (req, _p, url) => { const u = await me(req); if (!url.searchParams.has("quiet")) here(u); // a look from the background does not make a person "online"
     return community.myRooms(u); });
@@ -175,7 +193,7 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
       return send(res, e.status || 500, { ...(e.body || {}), error: e.status ? e.message : "Something went wrong. Try again.", msg: e.status ? e.message : undefined }, req);
     }
   });
-  server.requestTimeout = 120_000;
+  server.requestTimeout = 120_000; server.on("close", () => calls.stop());
   return { server, pool };
 }
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {

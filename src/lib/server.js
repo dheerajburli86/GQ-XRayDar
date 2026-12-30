@@ -54,15 +54,15 @@ export async function authHeaders() {
   return { ...(t ? { authorization: `Bearer ${t}` } : {}), ...(!t && env.VITE_DEV_EMAIL ? { "x-dev-email": env.VITE_DEV_EMAIL } : {}) };
 }
 
-export async function api(method, path, body) {
+export async function api(method, path, body, { signal, keepalive } = {}) {
   if (!SERVER_ON) throw new Error("The Technical Analysis server is not connected (VITE_TA_SERVER_URL).");
   const t = await token();
   let r;
   // the agent can think for a couple of minutes; everything else should answer well within one
   const ms = /\/api\/agent/.test(path) ? 180_000 : 60_000;
   try { r = await fetch(SERVER_URL + path, {
-    signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined,
-    method,
+    signal: signal || (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined),
+    method, ...(keepalive ? { keepalive } : {}),
     headers: { "content-type": "application/json", ...(t ? { authorization: `Bearer ${t}` } : {}), ...(!t && env.VITE_DEV_EMAIL ? { "x-dev-email": env.VITE_DEV_EMAIL } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   }); } catch (e) { throw new Error(e?.name === "TimeoutError" ? "The server took too long to answer. Try again." : "Could not reach the server. Check the connection and try again."); }

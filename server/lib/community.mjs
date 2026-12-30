@@ -51,7 +51,7 @@ const MAX_ATTACH = 10;
 const MAX_FILE = 10 * 1024 * 1024;
 const FILE_TYPES = /^(image\/(png|jpeg|gif|webp)|audio\/(webm|mp4|mpeg|ogg|aac|wav|x-m4a|3gpp|amr)|video\/(mp4|webm|quicktime|3gpp)|application\/pdf|text\/(plain|csv)|application\/(vnd\.openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document|presentationml\.presentation)|vnd\.ms-excel|msword|json|zip))$/;
 /** What an attachment is called where only a line of text fits: the quote of a reply, a notification. */
-export const attachmentLabel = (l) => { const a = l?.[0]; return !a ? "" : a.type === "sticker" ? "Sticker" : /^audio\//.test(a.mime) ? "🎤 Voice message" : /^image\//.test(a.mime) ? "📷 Photo" : /^video\//.test(a.mime) ? "🎥 Video" : a.type === "file" ? `📄 ${a.name || "Document"}` : "📎 attachment"; };
+export const attachmentLabel = (l) => { const a = l?.[0]; return !a ? "" : a.type === "call" ? `📞 ${a.status === "missed" ? "Missed " : ""}${a.video ? "video" : "voice"} call`.replace(/(📞 )(v)/, (_, x, v) => x + v.toUpperCase()) : a.type === "sticker" ? "Sticker" : /^audio\//.test(a.mime) ? "🎤 Voice message" : /^image\//.test(a.mime) ? "📷 Photo" : /^video\//.test(a.mime) ? "🎥 Video" : a.type === "file" ? `📄 ${a.name || "Document"}` : "📎 attachment"; };
 // drop control characters (keep tab and newline) so names and messages cannot carry terminal / layout tricks
 const clean = (s, n) => [...String(s ?? "")].filter((ch) => { const c = ch.charCodeAt(0); return c === 9 || c === 10 || c === 13 || c >= 32; }).join("").trim().slice(0, n);
 const isUuid = (s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s || ""));
@@ -380,7 +380,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const { rows } = await q(
       `select r.*, m.role as my_role, m.last_read_id,
               (select count(*)::int from tas_message x where x.room_id = r.id and x.id > m.last_read_id and x.deleted_at is null and x.user_id is distinct from $1 and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1)) as unread,
-              (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when x.attachments->0->>'type' = 'sticker' then 'Sticker' when x.attachments->0->>'mime' like 'audio/%' then '🎤 Voice message' when x.attachments->0->>'mime' like 'image/%' then '📷 Photo' when x.attachments->0->>'mime' like 'video/%' then '🎥 Video' when x.attachments->0->>'type' = 'file' then '📄 ' || coalesce(x.attachments->0->>'name', 'Document') when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', case when x.bot then 'GQ Bot' else coalesce(u.display_name, u.name) end, 'byId', x.user_id, 'mine', x.user_id = $1, 'bot', x.bot)
+              (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when x.attachments->0->>'type' = 'call' then '📞 ' || case when x.attachments->0->>'status' = 'missed' then 'Missed ' || case when x.attachments->0->>'video' = 'true' then 'video' else 'voice' end else case when x.attachments->0->>'video' = 'true' then 'Video' else 'Voice' end end || ' call' when x.attachments->0->>'type' = 'sticker' then 'Sticker' when x.attachments->0->>'mime' like 'audio/%' then '🎤 Voice message' when x.attachments->0->>'mime' like 'image/%' then '📷 Photo' when x.attachments->0->>'mime' like 'video/%' then '🎥 Video' when x.attachments->0->>'type' = 'file' then '📄 ' || coalesce(x.attachments->0->>'name', 'Document') when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', case when x.bot then 'GQ Bot' else coalesce(u.display_name, u.name) end, 'byId', x.user_id, 'mine', x.user_id = $1, 'bot', x.bot)
                  from tas_message x left join tas_user u on u.id = x.user_id where x.room_id = r.id and x.deleted_at is null and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1) order by x.id desc limit 1) as last,
               (select coalesce(u.display_name, u.name) from tas_room_member o join tas_user u on u.id = o.user_id where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_name,
               (select o.user_id from tas_room_member o where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_with,
@@ -510,6 +510,21 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     return emit(roomId, msgOut(withQ, user.id));
   }
 
+  /** The line a call leaves in the chat (calls.mjs only: a person cannot send one). A missed call is unread and announced; any other is not news to either of them. */
+  async function callLine(from, to, roomId, { video, status, secs }) {
+    const m = await one(`insert into tas_message (room_id, user_id, body, attachments) values ($1, $2, '', $3) returning *`, [roomId, from.id, JSON.stringify([{ type: "call", video: !!video, status, secs: secs || 0 }])]);
+    await q(`update tas_room set last_msg_at = now() where id = $1`, [roomId]);
+    await q(`update tas_room_member r set last_read_id = $3 where room_id = $1 and user_id = any($2::uuid[]) and not exists (select 1 from tas_message x where x.room_id = $1 and x.id > r.last_read_id and x.id < $3 and x.user_id is distinct from r.user_id and x.deleted_at is null)`, [roomId, status === "missed" ? [from.id] : [from.id, to.id], m.id]);
+    const out = msgOut({ ...m, author_name: from.name }); return status === "missed" ? emit(roomId, out) : out;
+  }
+  /** The calls of a person, newest first. */
+  async function callLog(user) {
+    const { rows } = await q(`select x.id::float8 id, x.room_id room, x.created_at at, x.user_id = $1 as mine, x.attachments->0 as call, o.id as with_id, coalesce(o.display_name, o.name) as with_name, o.avatar_at
+      from tas_room_member m join tas_room r on r.id = m.room_id and r.kind = 'dm' join tas_message x on x.room_id = r.id and x.attachments->0->>'type' = 'call' and x.deleted_at is null left join tas_room_member om on om.room_id = r.id and om.user_id <> $1 left join tas_user o on o.id = om.user_id
+      where m.user_id = $1 and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1) order by x.id desc limit 200`, [user.id]);
+    return rows.map((x) => ({ id: x.id, room: x.room, at: x.at, mine: x.mine, ...x.call, with: { id: x.with_id, name: x.with_name || "Former member", ...(x.avatar_at ? { avatarV: new Date(x.avatar_at).getTime() } : {}) } }));
+  }
+
   // ------------------------------------------------------------ reactions and GQ Bot
   async function react(user, id, emoji) {
     if (!REACTIONS.includes(emoji)) throw new HttpError(400, "that reaction is not available");
@@ -634,6 +649,6 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     shareItem, updateShare, removeShare, myShares, library, getShare, refreshFromDoc,
     createRoom, dm, addMembers, removeMember, setMemberRole, join, updateRoom, deleteRoom, roomInfo, myRooms, publicRooms, unread, setProfile, avatar, profile,
     messages, post, editMessage, deleteMessage, markRead, upload, download,
-    react, setBot, botPost, extBotPost, onMessage, msgOut, withReplies, membership, manage, botContext, botOff: (roomId) => q(`update tas_room set bot_on = false where id = $1`, [roomId]),
+    callLine, callLog, react, setBot, botPost, extBotPost, onMessage, msgOut, withReplies, membership, manage, botContext, botOff: (roomId) => q(`update tas_room set bot_on = false where id = $1`, [roomId]),
   };
 }
