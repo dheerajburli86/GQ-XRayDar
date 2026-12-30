@@ -12,6 +12,7 @@ import { createAudit } from "./lib/audit.mjs";
 import { createOwnAuth, MIN_PASSWORD } from "./lib/ownAuth.mjs";
 import { createPhoneLogin } from "./lib/phoneLogin.mjs";
 import { createCommunity, attachmentLabel } from "./lib/community.mjs";
+import { createFeatureFeed } from "./lib/featureFeed.mjs";
 import { createUserData } from "./lib/userdata.mjs";
 import { webhookAllowed } from "./lib/channels.mjs";
 
@@ -59,6 +60,7 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     await Promise.all(rows.map((r) => pushTo(r, { ...(r.kind === "dm" ? { title: who, body: text } : { title: r.name, body: `${who}: ${text}` }), tag: roomId, url: `/#/community/${roomId}`, unread: counts.get(r.user_id) })));
   }
   community.onMessage(notify);
+  const feed = createFeatureFeed({ pool, community, keyHash: env.FEATURE_FEED_KEY_SHA256, notify, told, log }), feedTries = new RateLimiter(30);
 
   const r = createRouter();
   r.get("/health", async () => { await pool.query("select 1"); return { ok: true, app: "ss-chat" }; });
@@ -123,6 +125,10 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   r.get("/api/rooms/:id", async (req, { id }) => community.roomInfo(await me(req), id));
   r.patch("/api/rooms/:id", async (req, { id }) => community.updateRoom(await me(req), id, await readJson(req, 10_000)));
   r.delete("/api/rooms/:id", async (req, { id }) => community.deleteRoom(await me(req), id));
+  r.get("/api/rooms/:id/features", async (req, { id }) => feed.list(await me(req), id));
+  r.post("/api/rooms/:id/features", async (req, { id }) => feed.add(await me(req), id, await readJson(req, 10_000)));
+  r.patch("/api/rooms/:id/features/:fid", async (req, { id, fid }) => feed.change(await me(req), id, fid, await readJson(req, 10_000)));
+  r.post("/api/feed/features", async (req) => { if (!feed.allowed(req.headers.authorization)) { feedTries.check(`feed:${ipOf(req)}`); throw new HttpError(401, "not allowed"); } return feed.take(await readJson(req, 6_000_000)); });
   r.post("/api/rooms/:id/join", async (req, { id }) => community.join(await me(req), id));
   r.post("/api/rooms/:id/members", async (req, { id }) => community.addMembers(await me(req), id, (await readJson(req, 50_000)).userIds));
   r.delete("/api/rooms/:id/members/:uid", async (req, { id, uid }) => community.removeMember(await me(req), id, uid));

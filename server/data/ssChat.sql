@@ -59,3 +59,11 @@ create table if not exists tas_file (
 create index if not exists tas_file_room on tas_file (room_id);
 create table if not exists ss_push (endpoint text primary key, user_id uuid not null references tas_user(id) on delete cascade, keys jsonb not null, created_at timestamptz not null default now());
 create index if not exists ss_push_user on ss_push (user_id);
+-- the feature list group: a copy of XRayDar's list, how far its feed has come, and what was added or changed here and is not there yet (server/lib/featureFeed.mjs)
+alter table tas_room add column if not exists features_on boolean not null default false;
+create sequence if not exists ss_feature_id start 1000000000;
+create table if not exists tas_feature (id bigint primary key default nextval('ss_feature_id'), no text unique, section text not null default 'New', sub_section text, title text not null, detail text, today text, status text not null default 'Not started',
+  progress real not null default 0, priority text, source text, asked_by text, target date, note text, updated_at timestamptz not null default now(), needs_paid boolean);
+create table if not exists ss_feature_feed (id int primary key check (id = 1), post bigint not null default 0, hash text);
+insert into ss_feature_feed (id) values (1) on conflict do nothing;
+create table if not exists ss_feature_change (id bigserial primary key, kind text not null, detail jsonb not null, at timestamptz not null default now());

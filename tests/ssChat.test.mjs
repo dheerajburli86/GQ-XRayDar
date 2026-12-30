@@ -57,3 +57,29 @@ test("SS Chat: accounts, chats, record", { skip: !DB && "set SS_TEST_DATABASE_UR
     assert.equal((await call("POST", "/auth/v1/logout?scope=local", null, a)).s, 204); assert.equal((await call("GET", "/api/me", null, a)).s, 401); assert.equal((await call("GET", "/health")).j.app, "ss-chat");
   } finally { server.close(); await pool.end(); }
 });
+
+test("GQ Chat: the feature list group is fed by XRayDar", { skip: !DB && "set SS_TEST_DATABASE_URL" }, async () => {
+  const { createSsChat } = await import("../server/ssChat.mjs"), { createHash } = await import("node:crypto"), key = "k".repeat(40);
+  const { server, pool } = await createSsChat({ DATABASE_URL: DB, APP_URL: "https://chat.test", FEATURE_FEED_KEY_SHA256: createHash("sha256").update(key).digest("hex") }, { log: () => {} });
+  await pool.query("delete from tas_room; delete from tas_user; delete from ss_login; delete from tas_feature; delete from ss_feature_change; update ss_feature_feed set post = 0, hash = null"); await new Promise((r) => server.listen(0, r)); const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, path, body, auth) => { const r = await fetch(base + path, { method, headers: { "content-type": "application/json", ...(auth ? { authorization: auth } : {}) }, body: body && JSON.stringify(body) }); return { s: r.status, j: await r.json().catch(() => null) }; };
+  const feed = (b, k = key) => call("POST", "/api/feed/features", b, `Feed ${k}`), F = (id, title, status = "Not started") => ({ id, no: `N-${id}`, section: "New ideas", title, status, progress: 0, updated_at: new Date().toISOString() });
+  try {
+    const join = async (username) => { await call("POST", "/api/auth/signup", { username, password: "1234" }); return `Bearer ${(await call("POST", "/auth/v1/token?grant_type=password", { email: username, password: "1234" })).j.access_token}`; };
+    const dj = await join("Dheeraj"), alok = await join("Alok Sir"), other = await join("Someone");
+    assert.equal((await feed({}, "x".repeat(40))).s, 401); assert.equal((await call("POST", "/api/feed/features", {}, dj)).s, 401); assert.equal((await feed({ posts: [] })).j.waiting, "no group yet");
+    assert.deepEqual((await feed({ people: true })).j.people.map((p) => p.name), ["Dheeraj", "Alok Sir", "Someone"]);
+    assert.equal((await feed({ setup: { name: "List", members: [{ username: "nobody", role: "owner" }] } })).s, 400);
+    const at = "2026-12-24T09:00:00Z", png = Buffer.from("picture"), fileId = "135c0a27-558e-4f75-881a-48d6fed108eb";
+    const one = await feed({ setup: { name: "XRayDar Feature List", members: [{ username: "Dheeraj", role: "owner" }, { username: "alok sir" }] }, posts: [{ id: 1, at, body: "Old post", quiet: true }, { id: 2, at, by: "Alok Sir", body: "Please add", quiet: true, files: [{ fileId, name: "a.png", mime: "image/png", size: png.length, data: png.toString("base64") }] }], features: [F(1, "First thing"), F(2, "Second thing")], hash: "h1" });
+    assert.equal(one.s, 200); assert.equal(one.j.post, 2); assert.equal(one.j.hash, "h1"); const room = one.j.setup.room;
+    const m = (await call("GET", `/api/rooms/${room}/messages`, null, alok)).j.messages; assert.deepEqual(m.map((x) => [x.author.name, x.body]), [["GQ Bot", "Old post"], ["Alok Sir", "Please add"]]); assert.equal(m[1].attachments[0].fileId, fileId);
+    assert.equal((await call("GET", "/api/unread", null, dj)).j.unread, 0); assert.equal((await call("GET", `/api/rooms/${room}/features`, null, other)).s >= 403, true);
+    // a repeated call writes nothing twice; a new post counts as unread
+    await feed({ posts: [{ id: 2, at, body: "Please add" }, { id: 3, at: new Date().toISOString(), body: "Feature list update" }] }); assert.equal((await call("GET", `/api/rooms/${room}/messages`, null, dj)).j.messages.length, 3); assert.equal((await call("GET", "/api/unread", null, dj)).j.unread, 1);
+    // added and changed here: shown at once, handed over until it is confirmed, never overwritten by an older list
+    assert.equal((await call("POST", `/api/rooms/${room}/features`, { title: "Third thing" }, alok)).s, 200); assert.equal((await call("PATCH", `/api/rooms/${room}/features/1`, { status: "Live" }, alok)).s, 403); assert.equal((await call("PATCH", `/api/rooms/${room}/features/1`, { status: "Live" }, dj)).s, 200);
+    const two = await feed({ features: [F(1, "First thing")], hash: "h2" }); assert.equal(two.j.hash, "h1"); assert.deepEqual(two.j.changes.map((x) => [x.kind, x.detail.title, x.detail.askedBy || x.detail.status]), [["add", "Third thing", "Alok Sir"], ["status", "First thing", "Live"]]);
+    const three = await feed({ done: two.j.changes.at(-1).id, features: [F(1, "First thing", "Live"), F(3, "Third thing")], hash: "h3" }); assert.equal(three.j.hash, "h3"); assert.deepEqual(three.j.changes, []); assert.equal((await call("GET", `/api/rooms/${room}/features`, null, dj)).j.features.length, 2);
+  } finally { server.close(); await pool.end(); }
+});
