@@ -17,7 +17,7 @@ export function createFeatureFeed({ pool, community, keyHash, notify = async () 
   };
   const room = async (c = pool) => (await c.query(`select id, name from tas_room where features_on order by created_at limit 1`)).rows[0];
 
-  const parts = new Map(); // a picture on its way in pieces: file id -> [base64, ...]
+  const parts = new Map(); // a picture on its way, in pieces: file id -> [base64, ...]
   function part({ fileId, n, of, data }) { if (!(of > 0 && of <= 60 && n >= 0 && n < of)) throw new HttpError(400, "bad piece"); if (parts.size > 5) parts.clear(); const l = parts.get(fileId) || Array(of).fill(null); l[n] = String(data); parts.set(fileId, l); return l.filter(Boolean).length; }
   const whole = (f) => { const l = f.data ? [f.data] : parts.get(f.fileId); if (!l?.every(Boolean)) throw new HttpError(409, `the picture ${f.name} is not complete`); return Buffer.from(l.join(""), "base64"); };
 
