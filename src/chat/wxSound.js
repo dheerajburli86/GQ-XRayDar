@@ -29,7 +29,8 @@ export async function ring(from = "page") {
   const t = Date.now(); if (t - rang < (from === "push" ? 4000 : 9000)) return "played";
   try { if (make().state !== "running") await Promise.race([ctx.resume(), new Promise((ok) => setTimeout(ok, 300))]); if (ctx.state !== "running") return "no"; rang = t; chatSound("other"); return "played"; } catch { return "no"; }
 }
-if (typeof window !== "undefined" && window.__SS_CHAT) navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.type === "ring") ring("push").then((r) => e.ports[0]?.postMessage(r)); });
+// a page that was asleep gets old requests when it wakes: those are not played (Sir, 30 Dec 2026: "it beeps when I open the app")
+if (typeof window !== "undefined" && window.__SS_CHAT) navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.type === "ring" && Date.now() - e.data.at < 2000) ring("push").then((r) => e.ports[0]?.postMessage(r)); });
 /** Plays one to listen to it, also while sounds are off. */
 export function tryTone(k) { try { const go = () => TONES[k][1](); if (make().state === "running") go(); else ctx.resume().then(go).catch(() => {}); } catch { /* no sound here */ } }
 const SOUND = { send: () => { tick(0, 0.022, 0.5); tone(1150, 520, 0, 0.055, 0.22); }, in: () => { tone(420, 780, 0, 0.075, 0.24); }, other: () => (TONES[toneKey()] || TONES.two)[1]() };

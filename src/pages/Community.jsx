@@ -25,7 +25,7 @@ import { TgPeoplePicker, TgHandlesInput, parseHandles, SentNote } from "../compo
 import { startTelegramLink } from "../components/TelegramLink.jsx";
 import { CHAT_ONLY, SS_CHAT, CHAT_NAME } from "../lib/chatOnly.js";
 import { BotsInRoom, MyBots } from "../components/ExtBots.jsx";
-import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, downloadRecord, chartHref, saveCopy, fmtSize, bumpUnread } from "../lib/community.js";
+import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, downloadRecord, chartHref, saveCopy, fmtSize, bumpUnread, onNews } from "../lib/community.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
 import { Ic } from "../components/Ic.jsx";
 import { usePersistent } from "../lib/storage.js";
@@ -470,19 +470,24 @@ function useMessages(roomId, { parent = null, threads = false, me = null } = {})
   useEffect(() => { loadInitial(); }, [loadInitial]);
   useEffect(() => {
     if (threads) { const t = setInterval(() => api("GET", `/api/rooms/${roomId}/messages?limit=60${qs}`).then((r) => setMsgs(r.messages)).catch(() => {}), POLL_MS * 4); return () => clearInterval(t); }
-    let n = 0;
-    const t = setInterval(async () => {
-      if (document.hidden) return;
+    let n = 0, busy = false, again = false, quiet = false, dead = false; // quiet: what came while the app was away makes no sound when it is opened
+    const look = async () => {
+      if (document.hidden) { quiet = true; return; }
+      if (busy) { again = true; return; } busy = true;
       try {
         // every 5th poll re-reads the latest page, so reactions, edits and read ticks on older messages refresh too
         const full = ++n % 5 === 0;
         const r = await api("GET", full ? `/api/rooms/${roomId}/messages?limit=60${qs}` : `/api/rooms/${roomId}/messages?after=${last.current}${qs}`);
+        if (dead) return;
         setMeta({ reads: r.reads || null, botTyping: !!r.botTyping, presence: r.presence || null });
-        if (SS_CHAT && last.current && !Wx.isMuted(roomId) && r.messages.some((m) => m.id > last.current && m.kind !== "system" && (m.bot || m.author?.id !== me))) chatSound("in");
+        const still = quiet; quiet = false;
+        if (SS_CHAT && !still && last.current && !Wx.isMuted(roomId) && r.messages.some((m) => m.id > last.current && m.kind !== "system" && (m.bot || m.author?.id !== me))) chatSound("in");
         if (r.messages.length) { last.current = Math.max(last.current, ...r.messages.map((m) => m.id)); setMsgs((cur) => merge(cur, r.messages)); }
       } catch { /* the next tick retries */ }
-    }, POLL_MS);
-    return () => clearInterval(t);
+      busy = false; if (again && !dead) { again = false; look(); }
+    };
+    const t = setInterval(look, POLL_MS), gone = () => { if (document.hidden) quiet = true; }; document.addEventListener("visibilitychange", gone);
+    const off = SS_CHAT ? onNews(look) : null; return () => { dead = true; clearInterval(t); document.removeEventListener("visibilitychange", gone); off?.(); };
   }, [roomId, qs, threads, me]);
   const firstId = useRef(null); useEffect(() => { firstId.current = msgs?.[0]?.id; }, [msgs]);
   const older = async () => {
@@ -838,7 +843,7 @@ export default function Community() {
   const [myProfile, setMyProfile] = useState(null);
   useEffect(() => { if (acct.me) api("GET", "/api/me/profile").then(setMyProfile).catch(() => {}); }, [acct.me, profileOpen]);
   const refresh = useCallback(() => api("GET", "/api/rooms").then(setRooms).catch((e) => setErr(e.message)), []);
-  useEffect(() => { if (acct.me) { refresh(); const t = setInterval(() => { if (!document.hidden) refresh(); }, 10_000); return () => clearInterval(t); } return undefined; }, [acct.me, refresh]);
+  useEffect(() => { if (acct.me) { refresh(); const t = setInterval(() => { if (!document.hidden) refresh(); }, SS_CHAT ? 4_000 : 10_000), off = SS_CHAT ? onNews(refresh) : null; return () => { clearInterval(t); off?.(); }; } return undefined; }, [acct.me, refresh]);
   useEffect(() => { if (browse && acct.me) api("GET", `/api/rooms/public?kind=${browse}`).then(setPub).catch((e) => setErr(e.message)); }, [browse, acct.me]);
 
   if (!SERVER_ON || !acct.me) return <>{!CHAT_ONLY && <PageHead title={CHAT_NAME} />}<Empty>{SERVER_ON ? "Sign in to join rooms, boards and chats." : "Chat needs the GQ server, which is not connected on this copy of the app."}</Empty></>;
@@ -940,7 +945,8 @@ function PhoneApp({ acct, me, route, roomId, threadId, browse, rooms, pub, err, 
   const others = Wx.usePeople(tab === "chats" ? filter : "").filter((p) => !list.some((r) => r.with?.id === p.id));
   const talk = async (p) => { try { const r = await api("POST", "/api/rooms/dm", { userId: p.id }); setFilter(""); refresh(); navigate(`community/${r.id}`); } catch (e) { window.alert(e.message); } };
   const seen = useRef(null); // a message in another chat, while the app is open
-  useEffect(() => { if (!rooms) return; const was = seen.current, now = new Map(rooms.map((r) => [r.id, r.unread || 0])); seen.current = now; if (was && !document.hidden && rooms.some((r) => r.id !== roomId && r.unread > (was.get(r.id) || 0) && !Wx.isMuted(r.id) && !r.last?.mine)) ring(); }, [rooms, roomId]);
+  useEffect(() => { const f = () => { if (document.hidden) seen.current = null; }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []); // what came while the app was away was announced by the phone: no second sound on opening
+  useEffect(() => { if (!rooms || document.hidden) return; const was = seen.current, now = new Map(rooms.map((r) => [r.id, r.unread || 0])); seen.current = now; if (was && !document.hidden && rooms.some((r) => r.id !== roomId && r.unread > (was.get(r.id) || 0) && !Wx.isMuted(r.id) && !r.last?.mine)) ring(); }, [rooms, roomId]);
   const K = Wx.ICONS, opens = (e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.right - 210, y: b.bottom + 4 }); };
   return (
     <div className={`wa wx ${roomId || browse ? "has-room" : ""}`}>

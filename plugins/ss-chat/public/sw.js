@@ -10,10 +10,14 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let p = {}; try { p = e.data.json(); } catch { /* empty */ }
   if (Number.isFinite(p.unread)) try { (p.unread ? self.navigator.setAppBadge?.(p.unread) : self.navigator.clearAppBadge?.())?.catch(() => {}); } catch { /* no badge on this system */ }
+  if (p.id) e.waitUntil(fetch("/api/push/got", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: p.id }) }).catch(() => {})); // how long the push took, for the server's log
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (cs) => {
+    for (const c of cs) c.postMessage({ type: "new", room: p.tag }); // the open app reads the message now, not at its next look
     if (cs.some((c) => c.focused && c.visibilityState === "visible" && c.url.includes(`/community/${p.tag}`))) return null; // that very chat is open in front of them
     // the open app plays the sound the person chose; when it cannot, the notification sounds by itself (the phone's own sound)
-    const played = (await Promise.all(cs.map((c) => new Promise((ok) => { const m = new MessageChannel(); m.port1.onmessage = (x) => ok(x.data); setTimeout(() => ok("no"), 700); c.postMessage({ type: "ring" }, [m.port2]); })))).some((x) => x !== "no");
+    // a phone app in the background is asleep: it is not asked, so the notification comes at once
+    const phone = /android|iphone|ipad|ipod/i.test(self.navigator.userAgent), ask = cs.filter((c) => !phone || c.visibilityState === "visible");
+    const played = (await Promise.all(ask.map((c) => new Promise((ok) => { const m = new MessageChannel(); m.port1.onmessage = (x) => ok(x.data); setTimeout(() => ok("no"), 700); c.postMessage({ type: "ring", at: Date.now() }, [m.port2]); })))).some((x) => x !== "no");
     return self.registration.showNotification(p.title || "GQ Chat", { body: p.body || "New message", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: p.tag, renotify: !!p.tag, silent: played, ...(played ? {} : { vibrate: [250, 120, 250] }), data: { url: p.url || "/" } });
   }));
 });

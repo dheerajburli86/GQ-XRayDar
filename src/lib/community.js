@@ -142,6 +142,11 @@ export function onUnread(fn) {
     if (!subs.size) { clearTimeout(timer); timer = null; if (typeof window !== "undefined" && wake) { window.removeEventListener("focus", wake); document.removeEventListener("visibilitychange", wake); } wake = null; }
   };
 }
+/** GQ Chat: calls fn when a push says there is something new ("new") and when the app comes back to the front ("back"). */
+export function onNews(fn) {
+  const sw = typeof navigator !== "undefined" ? navigator.serviceWorker : null, msg = (e) => e.data?.type === "new" && !document.hidden && fn("new"), vis = () => !document.hidden && fn("back");
+  sw?.addEventListener("message", msg); document.addEventListener("visibilitychange", vis); return () => { sw?.removeEventListener("message", msg); document.removeEventListener("visibilitychange", vis); };
+}
 export function bumpUnread() { fetchUnread(); }
 
 export const fmtWhen = (iso) => {
