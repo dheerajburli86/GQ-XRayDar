@@ -35,8 +35,8 @@ export function createYahooQuotes({ pool, live, fetchImpl = fetch, log = console
   }
   async function get(batch) {
     st.requests++; const res = await fetchImpl(`https://query1.finance.yahoo.com/v7/finance/spark?symbols=${batch.map((x) => encodeURIComponent(x.names[x.nth])).join(",")}&range=1d&interval=1d`, { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(12_000) });
-    if (!res.ok) { if ([401, 403, 429].includes(res.status)) pause = now() + 15 * 60_000; throw new Error(`Yahoo answered HTTP ${res.status}`); }
-    const by = new Map(((await res.json())?.spark?.result || []).map((r) => [r.symbol, r.response?.[0]?.meta])), t = now();
+    if (!res.ok && res.status !== 404) { if ([401, 403, 429].includes(res.status)) pause = now() + 15 * 60_000; throw new Error(`Yahoo answered HTTP ${res.status}`); }
+    const by = new Map(((res.status === 404 ? null : await res.json()) /* 404 = it knows none of these */?.spark?.result || []).map((r) => [r.symbol, r.response?.[0]?.meta])), t = now();
     for (const x of batch) {
       const q = readSpark(by.get(x.names[x.nth]), t), ok = q && majorCurrency(q.currency).major === majorCurrency(x.currency).major && (near(q.prev, x.last) || near(q.price, x.last)); x.at = t;
       if (!ok) { if (x.nth + 1 < x.names.length) { x.nth++; x.at = 0; } else { x.nth = 0; x.miss = (x.miss || 0) + 1; st.refused = [...st.refused.filter((s) => s !== x.names[0]), x.names[0]].slice(-40); } continue; }
