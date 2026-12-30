@@ -117,7 +117,7 @@ function Sounds() {
   const ask = async () => { if (typeof Notification === "undefined") return; setPerm(await Notification.requestPermission()); };
   return (
     <div className="card stack">
-      <Row label="New chat message" help="Plays when someone messages you in GQ Chat."><span className="row" style={{ gap: 6 }}><Select value={s.chat} options={SOUNDS} onChange={(v) => { set({ chat: v }); playSound(v, s.volume); }} /><button className="btn sm" onClick={() => playSound(s.chat, s.volume)}>▶ Test</button></span></Row>
+      <Row label="New chat message" help="Plays when someone messages you in XRD Chat."><span className="row" style={{ gap: 6 }}><Select value={s.chat} options={SOUNDS} onChange={(v) => { set({ chat: v }); playSound(v, s.volume); }} /><button className="btn sm" onClick={() => playSound(s.chat, s.volume)}>▶ Test</button></span></Row>
       <Row label="New alert" help="Plays when one of your alerts fires while the app is open."><span className="row" style={{ gap: 6 }}><Select value={s.alert} options={SOUNDS} onChange={(v) => { set({ alert: v }); playSound(v, s.volume); }} /><button className="btn sm" onClick={() => playSound(s.alert, s.volume)}>▶ Test</button></span></Row>
       <Row label="Volume"><span className="row" style={{ gap: 8 }}><input type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => set({ volume: +e.target.value })} onMouseUp={() => playSound(s.chat, s.volume)} /><span className="mono small">{Math.round(s.volume * 100)}%</span></span></Row>
       <Row label="Pop-up notifications" help="A notification from your browser, even when this tab is in the background.">
@@ -153,7 +153,7 @@ function Home() {
       <Row label="Sections on the home page" help="They are widgets like the others: move and resize them on the home page."><div className="stack" style={{ gap: 4 }}>
         <Check checked={has("launch-cc")} onChange={(v) => toggle("launch-cc", { type: "launch", section: "cc" }, v)}>Central Command (Indian / US / Global)</Check>
         <Check checked={has("launch-ac")} onChange={(v) => toggle("launch-ac", { type: "launch", section: "ac" }, v)}>Analysis Centre shortcuts</Check>
-        <Check checked={has("launch-ue")} onChange={(v) => toggle("launch-ue", { type: "launch", section: "ue" }, v)}>User Essentials (GQ Chat, Portfolio, Watchlists)</Check>
+        <Check checked={has("launch-ue")} onChange={(v) => toggle("launch-ue", { type: "launch", section: "ue" }, v)}>User Essentials (XRD Chat, Portfolio, Watchlists)</Check>
         <Check checked={has("guide")} onChange={(v) => toggle("guide", { type: "guide" }, v)}>Guide to Every Page</Check>
       </div></Row>
       <Row label="Welcome" help="Ray greets you when you open XRayDar and asks what you want to work on."><Seg value={g.welcome} options={[{ value: "full", label: "Full screen" }, { value: "small", label: "Small card" }, { value: "off", label: "Off" }]} onChange={(v) => setG({ ...g, welcome: v })} /></Row>
@@ -177,7 +177,7 @@ function Features() {
         <Row label="Plain words on every page" help="One simple sentence under each page title, the figures said in words, and How to read this page."><Seg value={f.plainWords !== false ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, plainWords: v === "on" })} /></Row>
         <Row label="Left menu shows" help="Main pages is a short menu of the pages most people use. Nothing is removed: every other page is still found by search."><Seg value={f.mainMenu ? "main" : "all"} options={[{ value: "all", label: "All pages" }, { value: "main", label: "Main pages" }]} onChange={(v) => setF({ ...f, mainMenu: v === "main" })} /></Row>
         <Row label="GQ Agent button" help="The ✦ GQ Agent button in the top bar and under Central Command in the left menu."><Seg value={f.agentTab ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, agentTab: v === "on" })} /></Row>
-        <Row label="GQ Chat button in the top bar"><Seg value={f.chatButton ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, chatButton: v === "on" })} /></Row>
+        <Row label="XRD Chat button in the top bar"><Seg value={f.chatButton ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, chatButton: v === "on" })} /></Row>
         <Row label="Download and share buttons" help="PNG / PDF under View in the top bar."><Seg value={f.topTools ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, topTools: v === "on" })} /></Row>
         <Row label="Resize any section" help="Drag the edge or the corner of a card, table or chart on any page. View in the top bar puts sizes back."><Seg value={f.resize ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={(v) => setF({ ...f, resize: v === "on" })} /></Row>
         <Row label="Back button" help="The big ← Back at the top of every page."><Seg value={f.backBar ? "on" : "off"} options={[{ value: "on", label: "Show" }, { value: "off", label: "Hide" }]} onChange={(v) => setF({ ...f, backBar: v === "on" })} /></Row>

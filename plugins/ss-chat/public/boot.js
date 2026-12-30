@@ -1,5 +1,5 @@
 // Runs before the app: which app this is, and the browser's install offer, which can come before the page is ready.
-window.__GQ_CHAT_ONLY = true; window.__SS_CHAT = true;
+window.__GQ_CHAT_ONLY = true; window.__SS_CHAT = true; // GQ Chat, the separate app; inside the code it keeps its first name, SS
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); window.__installAsk = e; window.dispatchEvent(new Event("ss-install")); });
 // A page left open takes a new version by itself: asked for when the app comes to the front, loaded once nothing is being typed.
 if ("serviceWorker" in navigator) {

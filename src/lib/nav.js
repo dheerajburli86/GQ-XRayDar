@@ -30,7 +30,7 @@ const NAV_RAW = [
     ["chart", "📈", "Charts", [["chart", "📈", "Chart Lab"], ["screens/RSIACC", "∿", "RSIACC"], ["screens/RSCACC", "∿", "RSCACC"], ["screens/RSIMMA", "≡", "RSIMMA"], ["screens/RSCMMA", "≡", "RSCMMA"], ["brp", "⫶", "Basket Relative (BRP)"], ["tiles", "▦", "Multi-Tile Screen"], ["orb", "◐", "Opening Range and Sessions"], ["workspace", "⊞", "Multi-Chart Workspace"], ["indicators", "ƒ", "Indicator Library"]]],
     ["scores", "✦", "Research", [["scores", "★", "AI Setup Scores"], ["research", "✍", "AI Research Report"], ["results", "₹", "India Results & Events"], ["filings", "🗎", "Company Filings & Big Deals"], ["interviews", "🎙", "Management Interviews"], ["aireads", "✎", "AI Company Reports"], ["supply", "⛓", "Supply Chain Map"], ["findco", "⌕", "Find Companies"], ["assistant", "✦", "GQ Agent (Full Page)"], ["backtest", "⟲", "Backtest & Patterns"], ["method", "ℹ", "How the Numbers Are Made"]]],
     ["alerts", "◉", "My Work", [["alerts", "◉", "Alerts"], ["tasks", "☑", "Tasks"], ["notes", "✐", "Research Notes"]]],
-    ["community", "💬", "Community", [["community", "💬", "GQ Chat"], ["telegram", "✉", "Link Telegram"], ["finxray", "◈", "GQ FinXray"], ["connect", "⌁", "MCP Connector (Connect AI Apps)"]]],
+    ["community", "💬", "Community", [["community", "💬", "XRD Chat"], ["telegram", "✉", "Link Telegram"], ["finxray", "◈", "GQ FinXray"], ["connect", "⌁", "MCP Connector (Connect AI Apps)"]]],
   ]],
   // internal tools: never in the sidebar (owner, Dec 2026); admins open them from the account menu
   ["Admin", [["data", "⛁", "Data Centre"], ["admin", "⚿", "People & Access"]]],

@@ -82,7 +82,7 @@ export const WIDGETS = {
   shortcuts: { label: "Shortcuts", desc: "Your favourite pages, one click away" },
   portfolio: { label: "Portfolio", desc: "Value, today's change and the biggest holdings of one portfolio" },
   pfperf: { label: "Portfolio Performance", desc: "Market value, daily and open P/L, benchmark and every holding, like a broker app" },
-  chat: { label: "GQ Chat", desc: "Unread messages and your latest conversations" },
+  chat: { label: "XRD Chat", desc: "Unread messages and your latest conversations" },
   xasset: { label: "Cross Asset Comparison", desc: "Equities, bonds, commodities, currencies and crypto as coloured tiles" },
   heatmap: { label: "Market Heatmap", desc: "The sectors of one market as coloured tiles, for today or a longer period" },
   charts: { label: "Price Charts", desc: "One to four small price charts side by side" },
@@ -466,12 +466,12 @@ function ChatWidget({ w }) {
     load(); const t = setInterval(() => { if (!document.hidden) load(); }, 30_000);
     return () => { off = true; clearInterval(t); };
   }, [unread]);
-  if (!SERVER_ON) return <div className="small muted">GQ Chat needs the TA server.</div>;
+  if (!SERVER_ON) return <div className="small muted">XRD Chat needs the TA server.</div>;
   if (err) return <div className="small muted">Sign in to see your chats.</div>;
   const list = (rooms || []).filter((r) => r.kind !== "board").slice(0, w.w === "full" ? 10 : 6);
   return (
     <>
-      <div className="row between" style={{ marginBottom: 6 }}><span className="small">{unread > 0 ? <b className="pos">{unread} unread</b> : <span className="muted">No unread messages</span>}</span><a className="btn sm primary" href={href("community")}>Open GQ Chat</a></div>
+      <div className="row between" style={{ marginBottom: 6 }}><span className="small">{unread > 0 ? <b className="pos">{unread} unread</b> : <span className="muted">No unread messages</span>}</span><a className="btn sm primary" href={href("community")}>Open XRD Chat</a></div>
       {!rooms ? <div className="small muted">Loading chats…</div> : !list.length ? <div className="small muted">No conversations yet.</div> : (
         <div className="chatw-list">{list.map((r) => (
           <a key={r.id} className="chatw-row" href={href(`community/${r.id}`)}>

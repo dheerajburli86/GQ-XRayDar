@@ -1,4 +1,4 @@
-// Connect your own bot (a Grok bot or any program) to GQ Chat. "My bots" creates a bot and shows its token once;
+// Connect your own bot (a Grok bot or any program) to XRD Chat. "My bots" creates a bot and shows its token once;
 // in a conversation, 🔌 adds one of your bots there. A bot then receives every message of that chat and can reply.
 import { useCallback, useEffect, useState } from "react";
 import { api, PUBLIC_API_URL } from "../lib/server.js";
@@ -64,7 +64,7 @@ function NumberPicker({ start = "", botId = "", onChange, onSave, busy }) {
         {onSave && <button className="btn sm primary" disabled={busy || !(digits.length === 0 ? start : digits.length === 8 && st?.free)} onClick={() => onSave(digits ? `+999 ${v}` : "")}>{digits || !start ? "Save number" : "Remove number"}</button>}
       </div>
       {st?.ideas?.length > 0 && <div className="row wrap small" style={{ gap: 6 }}><span className="muted">Free now:</span>{st.ideas.map((n) => <button type="button" key={n} className="btn sm ghost" onClick={() => set(n.replace(/^\+999\s*/, ""))}>{n}</button>)}</div>}
-      <div className="small muted">A made-up number, only for finding the bot in GQ Chat. It cannot be called or texted, and no two bots can have the same one.</div>
+      <div className="small muted">A made-up number, only for finding the bot in XRD Chat. It cannot be called or texted, and no two bots can have the same one.</div>
     </div>
   );
 }

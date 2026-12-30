@@ -33,7 +33,7 @@ export const WIDGET_HELP = {
   shortcuts: E("Shortcuts", "Buttons for the pages you use most.", "They save clicks: your favourite pages are one tap from home.", "Press Customise to add or remove pages."),
   portfolio: E("Portfolio", "A summary of one of your portfolios: total value, today's change and the biggest holdings.", "You see how your money is doing today without opening the full Portfolio Manager.", "Press Customise to pick the portfolio. Click it to open the Portfolio Manager."),
   pfperf: E("Portfolio Performance", "One of your portfolios at a glance: what it is worth now, the profit or loss today (Daily P/L) and on what you still hold (Open P/L), its benchmark index over the same time, a line of portfolio against benchmark since your first trade, and every holding with quantity, average buy price and profit or loss.", "To see in seconds whether your money did better or worse than the market, today and since you started.", "Pick the portfolio in Customise. Switch Daily / Open above the list. Click a holding to open its page. The benchmark is the one set in Your Portfolio Manager (Nifty 500 or S&P 500 if none)."),
-  chat: E("GQ Chat", "How many unread messages you have and your latest conversations.", "You notice new messages from colleagues straight away.", "Click a conversation to open it in GQ Chat."),
+  chat: E("XRD Chat", "How many unread messages you have and your latest conversations.", "You notice new messages from colleagues straight away.", "Click a conversation to open it in XRD Chat."),
   xasset: E("Cross Asset Comparison", "Shares, bonds, commodities, currencies and crypto as coloured tiles: green rose, red fell.", "It shows which kinds of investment money is moving into or out of.", "Press Customise to choose the period; click a tile to see it in full."),
   heatmap: E("Market Heatmap", "The sectors of one market as coloured tiles: green rose, red fell, size shows how big the sector is.", "In one look you see which parts of the market are leading or lagging.", "Pick the market and period at the top of the widget; click a tile to open the full heatmap."),
   charts: E("Price Charts", "One to four small price charts of the shares or indices you choose.", "You watch the trend of the things you care about without opening the chart page.", "Press Customise to choose the instruments and the period; click a chart to open it in Chart Lab."),
@@ -41,7 +41,7 @@ export const WIDGET_HELP = {
 };
 
 const SHORTCUT_HELP = {
-  community: E("GQ Chat", "Messages with your colleagues: one-to-one chats, groups and rooms. Charts and lists can be shared in them.", "Discussing a stock or a chart with the team in one place, next to the data, is faster than switching apps.", "Click it to open GQ Chat. Pick a conversation on the left or start a new one."),
+  community: E("XRD Chat", "Messages with your colleagues: one-to-one chats, groups and rooms. Charts and lists can be shared in them.", "Discussing a stock or a chart with the team in one place, next to the data, is faster than switching apps.", "Click it to open XRD Chat. Pick a conversation on the left or start a new one."),
   portfolio: PAGE_HELP.portfolio,
   watchlists: PAGE_HELP.watchlists,
 };

@@ -30,7 +30,7 @@ export function SendToChatButton({ title }) {
   if (!SERVER_ON || !acct.me) return null;
   return (
     <>
-      <button className="btn sm" data-html2canvas-ignore onClick={() => setOpen(true)} title="Share a picture of this screen, with a link to it, in GQ Chat or on Telegram">↗ Share</button>
+      <button className="btn sm" data-html2canvas-ignore onClick={() => setOpen(true)} title="Share a picture of this screen, with a link to it, in XRD Chat or on Telegram">↗ Share</button>
       {open && <SendDialog title={title} onClose={() => setOpen(false)} />}
     </>
   );

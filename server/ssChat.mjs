@@ -1,5 +1,5 @@
-// SS Chat (Shankar Sir, 29 Dec 2026): GQ Chat as a product of its own, without anything of XRayDar. The chat itself is the same code (community.mjs);
-// the accounts, the messages and the files are in SS Chat's own database, and it holds no key of XRayDar. The page is plugins/ss-chat.
+// GQ Chat, first called SS Chat (Shankar Sir, 29-30 Dec 2026): the chat of XRayDar (XRD Chat) as a product of its own, without anything of XRayDar. The chat itself is the same code (community.mjs);
+// the accounts, the messages and the files are in its own database, and it holds no key of XRayDar. The page is plugins/ss-chat.
 import http from "node:http";
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -9,13 +9,13 @@ import * as webpush from "web-push"; // its functions sit on the module itself
 import { createRouter, HttpError, readJson, send, withTimeout, RateLimiter } from "./lib/http.mjs";
 import { createAuth } from "./lib/auth.mjs";
 import { createAudit } from "./lib/audit.mjs";
-import { createOwnAuth } from "./lib/ownAuth.mjs";
+import { createOwnAuth, MIN_PASSWORD } from "./lib/ownAuth.mjs";
 import { createPhoneLogin } from "./lib/phoneLogin.mjs";
-import { createCommunity } from "./lib/community.mjs";
+import { createCommunity, attachmentLabel } from "./lib/community.mjs";
 import { createUserData } from "./lib/userdata.mjs";
 import { webhookAllowed } from "./lib/channels.mjs";
 
-const DOCS = /^(chat\.look|chat\.nicks|settings|ui\.[a-z]+)$/;
+const DOCS = /^(chat\.look|chat\.nicks|chat\.prefs|chat\.starred|settings|ui\.[a-z]+)$/;
 const raw = (status, body, headers) => ({ __raw: { status, body, headers: { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store", "content-length": Buffer.byteLength(body || ""), ...headers } } });
 const csv = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
 
@@ -36,7 +36,7 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   const tries = new RateLimiter(10, 900_000), wide = new RateLimiter(60, 900_000), limiter = { check: (k, n) => (n ? wide : tries).check(k), clear: (k) => tries.clear(k) };
   const own = createOwnAuth({ pool, secret, limiter, mail, appUrl });
   const cfg = { openSignup: (env.OPEN_SIGNUP || "1") !== "0", allowedEmails: [], allowedDomains: [], adminEmails: String(env.ADMIN_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean), authMode: "own", authUrl: "http://own", authAnonKey: "own" };
-  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true }), userdata = createUserData(pool);
+  const auth = createAuth(cfg, pool, own.fetchImpl), audit = createAudit(pool, log), community = createCommunity({ pool, audit, authAdmin: own.admin, shortUsernames: true, minPassword: MIN_PASSWORD }), userdata = createUserData(pool);
   const phoneLogin = createPhoneLogin({ pool, cfg, limiter: { check: (k) => limiter.check(k, k.startsWith("phone-ip:") ? 60 : 0) }, fetchImpl: own.fetchImpl });
   const signups = new RateLimiter(30, 3_600_000), people = new RateLimiter(60), all = new RateLimiter(900), upl = new RateLimiter(30);
   const me = (req) => auth.web(req), q = (url, k, d) => url.searchParams.get(k) ?? d;
@@ -45,9 +45,12 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   webpush.setVapidDetails(appUrl || "https://sschat-app.vercel.app", vapid.publicKey, vapid.privateKey);
   const LEFT = { TTL: 86400, urgency: "high", timeout: 10_000 };
   async function notify(roomId, m) {
-    const { rows } = await pool.query(`select p.endpoint, p.keys, r.kind, r.name from ss_push p join tas_room_member rm on rm.user_id = p.user_id and rm.room_id = $1 join tas_room r on r.id = rm.room_id where p.user_id is distinct from $2::uuid`, [roomId, m.author?.id || null]);
-    const text = (m.title || m.body || (m.attachments?.[0]?.type === "sticker" ? "Sticker" : m.attachments?.length ? `File: ${m.attachments[0].name || "attachment"}` : "")).slice(0, 180), who = m.author?.name || "Someone";
-    await Promise.all(rows.map((r) => webpush.sendNotification({ endpoint: r.endpoint, keys: r.keys }, JSON.stringify(r.kind === "dm" ? { title: who, body: text, tag: roomId, url: `/#/community/${roomId}` } : { title: r.name, body: `${who}: ${text}`, tag: roomId, url: `/#/community/${roomId}` }), LEFT)
+    // a muted chat (chat.prefs) stays quiet; the number on the app's icon goes along, so it is right while the app is closed
+    const { rows } = await pool.query(`select p.endpoint, p.keys, p.user_id, r.kind, r.name from ss_push p join tas_room_member rm on rm.user_id = p.user_id and rm.room_id = $1 join tas_room r on r.id = rm.room_id
+      left join tas_user_doc d on d.user_id = p.user_id and d.key = 'chat.prefs' where p.user_id is distinct from $2::uuid and not coalesce(d.value->'muted' ? $1::text, false)`, [roomId, m.author?.id || null]);
+    const text = (m.title || m.body || attachmentLabel(m.attachments)).slice(0, 180), who = m.author?.name || "Someone", counts = new Map();
+    for (const id of new Set(rows.map((r) => r.user_id))) counts.set(id, (await community.unread({ id })).unread);
+    await Promise.all(rows.map((r) => webpush.sendNotification({ endpoint: r.endpoint, keys: r.keys }, JSON.stringify({ ...(r.kind === "dm" ? { title: who, body: text } : { title: r.name, body: `${who}: ${text}` }), tag: roomId, url: `/#/community/${roomId}`, unread: counts.get(r.user_id) }), LEFT)
       .catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return pool.query(`delete from ss_push where endpoint = $1`, [r.endpoint]); log(`[push] ${e.statusCode || e.message}`); return null; })));
   }
   community.onMessage(notify);
@@ -60,9 +63,9 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     if (cfg.adminEmails.includes(String(b.email || "").trim().toLowerCase())) throw new HttpError(403, "This address is reserved."); 
     // username, email (real or made up: it only identifies the person) and password
     let username; try { username = cleanUsername(b.username, { short: true }); } catch (e) { throw new HttpError(400, e.message); }
-    if (!username) throw new HttpError(400, "Choose a username."); const taken = new HttpError(409, "That username is taken. Try another.");
+    if (!username) throw new HttpError(400, "Write your name."); const taken = new HttpError(409, "Somebody already uses that name. Add something to it, like a second name.");
     if ((await pool.query("select 1 from tas_user where lower(username) = $1", [username])).rowCount) throw taken;
-    const u = await community.signup({ email: b.email, password: b.password, name: String(b.username).trim().replace(/^@/, "") });
+    const u = await community.signup({ email: String(b.email || "").trim() || `${crypto.randomUUID()}@gqchat.invalid`, password: b.password, name: String(b.username).trim().replace(/^@/, "").replace(/\s+/g, " ") });
     try { await pool.query("update tas_user set username = $2 where id = $1", [u.id, username]); } // two people at the same moment: the second one tries again
     catch (e) { await pool.query("delete from tas_user where id = $1", [u.id]); await pool.query("delete from ss_login where id = $1", [u.id]); throw e.code === "23505" ? taken : e; }
     return { ...u, username };
@@ -81,8 +84,24 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     await pool.query(`insert into ss_push (endpoint, user_id, keys) values ($1, $2, $3) on conflict (endpoint) do update set user_id = excluded.user_id, keys = excluded.keys`, [String(b.endpoint).slice(0, 1000), u.id, JSON.stringify({ p256dh: String(b.keys.p256dh).slice(0, 200), auth: String(b.keys.auth).slice(0, 100) })]); return { ok: true };
   });
   r.post("/api/push/unsubscribe", async (req) => { const u = await me(req), b = await readJson(req, 5_000); await pool.query(`delete from ss_push where endpoint = $1 and user_id = $2`, [String(b.endpoint || ""), u.id]); return { ok: true }; });
+  // ---- online, last seen, typing: in memory (one replica), last seen also in the database once a minute
+  const seen = new Map(), saved = new Map(), typing = new Map(), ONLINE = 12_000, TYPING = 6_000;
+  const here = (u) => { const t = Date.now(); seen.set(u.id, t); if (t - (saved.get(u.id) || 0) > 60_000) { saved.set(u.id, t); pool.query("update tas_user set seen_at = now() where id = $1", [u.id]).catch(() => {}); } };
+  async function presence(u, roomId) {
+    const { rows } = await pool.query(`select r.kind, u.id, coalesce(u.display_name, u.name) name, u.seen_at from tas_room r join tas_room_member m on m.room_id = r.id join tas_user u on u.id = m.user_id where r.id = $1 and u.id <> $2`, [roomId, u.id]), t = Date.now(), ty = typing.get(roomId) || new Map();
+    const at = (x) => Math.max(seen.get(x.id) || 0, x.seen_at ? new Date(x.seen_at).getTime() : 0), dm = rows[0]?.kind === "dm";
+    return { typing: rows.filter((x) => t - (ty.get(x.id) || 0) < TYPING).map((x) => ({ id: x.id, name: x.name })), online: rows.filter((x) => t - at(x) < ONLINE).length, ...(dm && at(rows[0]) ? { lastSeen: new Date(at(rows[0])).toISOString() } : {}) };
+  }
+  r.post("/api/rooms/:id/typing", async (req, { id }) => { const u = await me(req); await community.canRead(u, id); here(u); if (!typing.has(id)) typing.set(id, new Map()); typing.get(id).set(u.id, Date.now()); return { ok: true }; });
+  // words inside one chat, and its pictures, videos, sounds and documents; what a person deleted for themselves stays out
+  const inChat = `x.room_id = $1 and x.deleted_at is null and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $2)`;
+  r.get("/api/rooms/:id/search", async (req, { id }, url) => {
+    const u = await me(req), t = q(url, "q", "").trim().slice(0, 100); await community.canRead(u, id); if (t.length < 2) return [];
+    return (await pool.query(`select x.id::float8 id, left(x.body, 200) body, x.created_at at, coalesce(u.display_name, u.name) "by" from tas_message x left join tas_user u on u.id = x.user_id where ${inChat} and position(lower($3) in lower(x.body)) > 0 order by x.id desc limit 100`, [id, u.id, t])).rows;
+  });
+  r.get("/api/rooms/:id/media", async (req, { id }) => { const u = await me(req); await community.canRead(u, id); return (await pool.query(`select x.id::float8 id, a.v as file, x.created_at at from tas_message x, jsonb_array_elements(x.attachments) a(v) where ${inChat} and a.v->>'type' = 'file' order by x.id desc limit 200`, [id, u.id])).rows; });
   // ---- chats
-  r.get("/api/rooms", async (req) => community.myRooms(await me(req)));
+  r.get("/api/rooms", async (req) => { const u = await me(req); here(u); return community.myRooms(u); });
   r.get("/api/rooms/public", async (req, _p, url) => community.publicRooms(await me(req), q(url, "kind", "")));
   r.get("/api/unread", async (req) => community.unread(await me(req)));
   r.post("/api/rooms", async (req) => community.createRoom(await me(req), await readJson(req, 50_000)));
@@ -94,8 +113,8 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   r.post("/api/rooms/:id/members", async (req, { id }) => community.addMembers(await me(req), id, (await readJson(req, 50_000)).userIds));
   r.delete("/api/rooms/:id/members/:uid", async (req, { id, uid }) => community.removeMember(await me(req), id, uid));
   r.patch("/api/rooms/:id/members/:uid", async (req, { id, uid }) => community.setMemberRole(await me(req), id, uid, (await readJson(req, 2_000)).role));
-  r.get("/api/rooms/:id/messages", async (req, { id }, url) => community.messages(await me(req), id, { after: q(url, "after", 0), before: q(url, "before", 0), parent: url.searchParams.get("parent"), threads: q(url, "threads", "") === "1", limit: q(url, "limit", 60) }));
-  r.post("/api/rooms/:id/messages", async (req, { id }) => community.post(await me(req), id, await readJson(req, 400_000)));
+  r.get("/api/rooms/:id/messages", async (req, { id }, url) => { const u = await me(req); here(u); return { ...(await community.messages(u, id, { after: q(url, "after", 0), before: q(url, "before", 0), parent: url.searchParams.get("parent"), threads: q(url, "threads", "") === "1", limit: q(url, "limit", 60) })), presence: await presence(u, id) }; });
+  r.post("/api/rooms/:id/messages", async (req, { id }) => { const u = await me(req); typing.get(id)?.delete(u.id); return community.post(u, id, await readJson(req, 400_000)); });
   r.post("/api/rooms/:id/read", async (req, { id }) => community.markRead(await me(req), id, (await readJson(req, 2_000)).lastId));
   r.post("/api/messages/:id/react", async (req, { id }) => community.react(await me(req), id, (await readJson(req, 2_000)).emoji));
   r.patch("/api/messages/:id", async (req, { id }) => community.editMessage(await me(req), id, await readJson(req, 50_000)));

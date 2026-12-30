@@ -29,7 +29,16 @@ export const CHAT_FONTS = [
 ];
 const BASE = { dark: { wall: "#000000", in: "#18181a", out: "#2b2b30" }, light: { wall: "#f4f4f4", in: "#ffffff", out: "#e2e2e4" } }; // as in theme.css
 /** The wallpaper of one chat: its own when it has one, else the one for all chats. */
-export const wallOf = (look, roomId) => { const k = (roomId && look?.rooms?.[roomId]) || look?.wall || "dots"; return k === "photo" ? "photo" : WALLPAPERS.some((w) => w.key === k) ? k : "dots"; };
+const doodles = (c) => { // our own little drawings: bubble, rupee note, chart, cup, star, plane, book, bulb, clock, leaf, cloud, key, heart, envelope
+  const d = ["M4 5h20v13H13l-5 5v-5H4z", "M2 6h24v14H2zM14 9.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7M6 9v8M22 9v8", "M3 24V4M3 24h22M8 19v-5M13 19V9M18 19v-7M23 19V6", "M5 8h14v8a6 6 0 01-6 6h-2a6 6 0 01-6-6zM19 10h3a3 3 0 010 6h-3M9 2v3M14 2v3", "M14 3l3.4 7 7.6 1-5.600 5.300 1.400 7.700-6.800-3.700-6.800 3.700 1.400-7.700L3 11l7.600-1z", "M3 13L25 4l-7 20-5-8zM13 16L25 4", "M4 5c4-1.500 7-1 10 1 3-2 6-2.500 10-1v16c-4-1.500-7-1-10 1-3-2-6-2.500-10-1zM14 6v16", "M14 3a7.500 7.500 0 00-4 13.800V20h8v-3.200A7.500 7.500 0 0014 3M11 24h6", "M14 3a11 11 0 100 22 11 11 0 000-22M14 8v6l4 3", "M5 23C4 11 11 4 24 4c0 13-7 20-16 18M5 23L16 12", "M8 20a5 5 0 010-10 7 7 0 0113-1 5.500 5.500 0 01-1 11z", "M9 9a5 5 0 100 10 5 5 0 000-10M14 14h12M21 14v5M25 14v4", "M14 23C-2 13 7 1 14 8c7-7 16 5 0 15z", "M3 6h22v16H3zM3 7l11 9 11-9"];
+  const at = [[8, 10], [62, 2], [118, 14], [172, 4], [226, 16], [34, 52], [92, 60], [146, 50], [200, 62], [252, 54], [6, 104], [58, 112], [116, 100], [170, 114], [224, 104], [32, 156], [90, 162], [142, 152], [198, 164], [250, 154], [4, 206], [60, 214], [114, 204], [168, 216], [222, 206], [36, 254], [94, 262], [148, 252], [202, 264], [254, 256]];
+  return svg(292, 300, `<g fill='none' stroke='${c}' stroke-width='1.3' stroke-linejoin='round' stroke-linecap='round'>${at.map(([x, y], i) => `<path transform='translate(${x} ${y}) rotate(${(i * 37) % 50 - 25} 14 14)' d='${d[(i * 5) % d.length]}'/>`).join("")}${at.map(([x, y]) => `<circle cx='${x + 42}' cy='${y + 32}' r='1.6'/>`).join("")}</g>`);
+};
+WALLPAPERS.unshift({ key: "doodles", label: "Drawings", pattern: doodles, dark: null, light: null });
+/** GQ Chat, the separate app, starts from its own colours and the drawings. */
+export function setSkin() { BASE.dark = { wall: "#0c1317", in: "#1f2a30", out: "#12553f" }; BASE.light = { wall: "#efe9df", in: "#ffffff", out: "#d8f6cd" }; start = "doodles"; }
+let start = "dots";
+export const wallOf = (look, roomId) => { const k = (roomId && look?.rooms?.[roomId]) || look?.wall || start; return k === "photo" ? "photo" : WALLPAPERS.some((w) => w.key === k) ? k : start; };
 export function setWall(look, key, roomId = null) {
   const next = { ...(look || {}) };
   if (!roomId) return { ...next, wall: key };

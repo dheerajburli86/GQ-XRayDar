@@ -9,7 +9,7 @@ import { helpIconProps } from "../lib/helpOpen.js";
 import { menuHelp, HOME_HELP } from "../lib/help/menuHelp.js";
 
 // Home flow (Shankar Sir, Dec 2026): Central Command for India / US / Global first, then Technical / Fundamental /
-// Techno-Fundamental, then GQ Chat, Portfolio Manager and Watchlist one click away. Labels kept short (no "Only").
+// Techno-Fundamental, then XRD Chat, Portfolio Manager and Watchlist one click away. Labels kept short (no "Only").
 export const LAUNCH = {
   cc: ["Central Command", [
     ["market?m=C:India", "Indian Central Command", "Strength, breadth, sectors and the strongest setups in Indian equities today.", "cc"],
@@ -22,7 +22,7 @@ export const LAUNCH = {
     ["analysis?view=tf", "Techno-Fundamental", "Charts and financial results side by side."],
   ]],
   ue: ["User Essentials", [
-    ["community", "GQ Chat", "Your chats, groups and rooms."],
+    ["community", "XRD Chat", "Your chats, groups and rooms."],
     ["portfolio", "Your Portfolio Manager", "Your holdings, profit and loss, returns and risk."],
     ["watchlists", "Watchlists", "Your lists of stocks with prices, notes and targets."],
   ]],

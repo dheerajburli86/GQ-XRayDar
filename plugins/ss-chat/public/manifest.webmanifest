@@ -1,6 +1,6 @@
 {
-  "id": "/", "name": "SS Chat", "short_name": "SS Chat", "description": "Private chats and groups.",
-  "start_url": "/", "scope": "/", "display": "standalone", "orientation": "any", "background_color": "#000000", "theme_color": "#000000", "categories": ["social", "productivity"],
+  "id": "/", "name": "GQ Chat", "short_name": "GQ Chat", "description": "Private chats and groups.",
+  "start_url": "/", "scope": "/", "display": "standalone", "orientation": "any", "background_color": "#ffffff", "theme_color": "#ffffff", "categories": ["social", "productivity"],
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

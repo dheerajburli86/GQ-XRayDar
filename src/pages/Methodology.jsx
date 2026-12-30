@@ -28,7 +28,7 @@ export default function Methodology() {
       </div>
       <div className="card"><h3>What the Numbers Cannot Tell You</h3><ul className="small" style={{ paddingLeft: 20 }}>{LIMITS.map((x) => <li key={x}>{x}</li>)}</ul></div>
       <div className="card"><h3>Found a Mistake?</h3>
-        <p className="small">Tell us in <a href={href("community")}>GQ Chat</a> with the page, the stock and what you expected to see (a link to the exchange or the company&apos;s own document helps most). We check it against the source, correct the stored data where the source is right, and the next nightly run rebuilds every number that used it. Price corrections are listed under data issues, and a calculation that changes gets a new version number above.</p></div>
+        <p className="small">Tell us in <a href={href("community")}>XRD Chat</a> with the page, the stock and what you expected to see (a link to the exchange or the company&apos;s own document helps most). We check it against the source, correct the stored data where the source is right, and the next nightly run rebuilds every number that used it. Price corrections are listed under data issues, and a calculation that changes gets a new version number above.</p></div>
     </div>
   );
 }

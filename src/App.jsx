@@ -362,7 +362,7 @@ function Shell() {
     if (inQuietHours(p)) return;
     playSound(p.chat, p.volume);
     if (p.desktopChat && document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") {
-      try { new Notification("GQ Chat", { body: `${unread} unread message${unread > 1 ? "s" : ""}`, tag: "gq-chat" }); } catch { /* blocked */ }
+      try { new Notification("XRD Chat", { body: `${unread} unread message${unread > 1 ? "s" : ""}`, tag: "gq-chat" }); } catch { /* blocked */ }
     }
   }, [unread]); // eslint-disable-line react-hooks/exhaustive-deps
   const feat = useFeatures(), [, setFeatRaw] = usePersistent("ui.features", DEFAULT_FEATURES), mainOnly = !!feat.mainMenu;
@@ -582,8 +582,8 @@ function Shell() {
           <span className="small muted m-hide tb-asof" title="Date of the last full analysis run (not a price date). Prices carry their own date on each page.">{d.info?.asOf ? <>Analysis as of <b className="mono">{d.info.asOf}</b></> : "Reading the markets"}</span>
           <button type="button" className="gqagent-btn guide-btn" onClick={() => openGuide()} title="Ray, your guide: takes you to any section and shows you how it works (press ?)"><CirclePlay size={16} aria-hidden /><span className="gqchat-t">Guide me</span></button>
           {feat.agentTab && <button type="button" className="gqagent-btn" onClick={() => openAgent()} title="Ask the GQ Agent: questions about any stock, chart or market"><Sparkles size={16} aria-hidden /><span className="gqchat-t">GQ Agent</span></button>}
-          {acct.me && feat.chatButton && <a className={`gqchat-btn ${route.page === "community" ? "on" : ""} ${unread > 0 ? "has-unread" : ""}`} href={href("community")} title={unread > 0 ? `GQ Chat: ${unread} unread message${unread > 1 ? "s" : ""}` : "GQ Chat: your chats, groups and rooms"}>
-            <MessagesSquare size={16} aria-hidden /><span className="gqchat-t">GQ Chat</span>{unread > 0 && <span key={unread} className="gqchat-badge">{unread > 99 ? "99+" : unread}</span>}</a>}
+          {acct.me && feat.chatButton && <a className={`gqchat-btn ${route.page === "community" ? "on" : ""} ${unread > 0 ? "has-unread" : ""}`} href={href("community")} title={unread > 0 ? `XRD Chat: ${unread} unread message${unread > 1 ? "s" : ""}` : "XRD Chat: your chats, groups and rooms"}>
+            <MessagesSquare size={16} aria-hidden /><span className="gqchat-t">XRD Chat</span>{unread > 0 && <span key={unread} className="gqchat-badge">{unread > 99 ? "99+" : unread}</span>}</a>}
           <ViewMenu d={d} route={route} tools={feat.topTools} />
           <AccountMenu />
         </div>

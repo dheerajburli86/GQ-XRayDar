@@ -8,6 +8,7 @@ import { readRecoveryLink, resetErrorText } from "../lib/authLink.js";
 import { auth, LOGIN_REQUIRED, SERVER_ON, api, startSync, flushSync } from "../lib/server.js";
 import { rememberSession, savedAccounts, switchTo, addAnotherAccount, forgetAccount, takePrefillEmail, setAccountName } from "../lib/accounts.js";
 import { Ic } from "./Ic.jsx";
+const MIN_PW = SS_CHAT ? 4 : 8; // GQ Chat, the separate app: any 4 characters (Sir, 30 Dec 2026)
 
 /** Changes of the last seconds go to the account before it is left; never waits more than 4 seconds. */
 const sendWaiting = () => Promise.race([flushSync(), new Promise((r) => setTimeout(r, 4000))]).catch(() => {});
@@ -74,7 +75,7 @@ export function AccountProvider({ children }) {
 }
 
 function Brand({ sub }) {
-  return <div className="brand"><div className="logo">{SS_CHAT ? "SS" : "GQ"}</div><div><div className="t1">{CHAT_ONLY ? CHAT_NAME : "GQ XRayDar"}</div><div className="t2">{sub}{CHAT_ONLY && !SS_CHAT && sub === "Create your account" ? " · free, no XRayDar needed" : ""}</div></div></div>;
+  return <div className="brand"><div className="logo">{SS_CHAT ? "GQ" : CHAT_ONLY ? "XR" : "GQ"}</div><div><div className="t1">{CHAT_ONLY ? CHAT_NAME : "GQ XRayDar"}</div><div className="t2">{sub}{CHAT_ONLY && !SS_CHAT && sub === "Create your account" ? " · free, no XRayDar needed" : ""}</div></div></div>;
 }
 function Blocked({ text, onSignOut }) {
   return <div className="loading-screen"><div className="box card stack" style={{ maxWidth: 420 }}><Brand sub="Account" /><div className="note warn">{text}</div><button className="btn" onClick={onSignOut}>Sign out</button></div></div>;
@@ -162,7 +163,7 @@ export function SignIn() {
 
   const signIn = async (e, p) => {
     const { error } = await auth.signInWithPassword({ email: e.trim(), password: p });
-    if (error) throw new Error(/invalid login/i.test(error.message) ? (SS_CHAT ? "Wrong username, email or password." : "Wrong email or password.") : error.message);
+    if (error) throw new Error(/invalid login/i.test(error.message) ? (SS_CHAT ? "Wrong name or password." : "Wrong email or password.") : error.message);
   };
   const submit = async (ev) => {
     ev?.preventDefault();
@@ -172,12 +173,12 @@ export function SignIn() {
     if (SS_CHAT) { // a username, an address (real or made up) and a password: nothing else
       setBusy(true);
       try {
-        if (!e || !password) throw new Error("Fill in every box.");
+        if ((mode === "up" ? !name.trim() : !e) || !password) throw new Error("Fill in your name and password.");
         if (mode === "up") {
-          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error("Write the email like name@example.com. It can be made up.");
+          if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error("Leave the email empty, or write it like name@example.com. It can be made up.");
           await api("POST", "/api/auth/signup", { username: name.trim(), email: e, password });
         }
-        await signIn(e, password);
+        await signIn(mode === "up" ? e || name.trim() : e, password);
       } catch (x) { setErr(x.message); } finally { setBusy(false); }
       return;
     }
@@ -189,7 +190,7 @@ export function SignIn() {
       if (byPhone) {
         if (mode === "up") {
           if (name.trim().length < 2) throw new Error("Enter your name (at least 2 characters).");
-          if (password.length < 8) throw new Error("Use a password of at least 8 characters.");
+          if (password.length < MIN_PW) throw new Error(`Use a password of at least ${MIN_PW} characters.`);
           if (password !== password2) throw new Error("The two passwords are different.");
           await api("POST", "/api/auth/signup", { phone: phone.trim(), password, name: name.trim() });
         }
@@ -199,7 +200,7 @@ export function SignIn() {
       } else if (mode === "in") await signIn(e, password);
       else if (mode === "up") {
         if (name.trim().length < 2) throw new Error("Enter your name (at least 2 characters).");
-        if (password.length < 8) throw new Error("Use a password of at least 8 characters.");
+        if (password.length < MIN_PW) throw new Error(`Use a password of at least ${MIN_PW} characters.`);
         if (password !== password2) throw new Error("The two passwords are different.");
         await api("POST", "/api/auth/signup", { email: e, password, name: name.trim() });
         await signIn(e, password);
@@ -230,12 +231,12 @@ export function SignIn() {
             <div key={a.email} className="row between saved-acct">
               <button type="button" className="btn" style={{ flex: 1, justifyContent: "flex-start" }} disabled={busy}
                 onClick={async () => { setBusy(true); setErr(null); const ok = await switchTo(auth, a.email); if (!ok) { setBusy(false); setSaved(savedAccounts()); setEmail(a.email); setErr(`The saved session for ${a.email} has ended. Enter its password once to sign in again.`); } }}>
-                <Ic n="user" /> <b>{a.name || a.email.split("@")[0]}</b> <span className="small muted">{/\.invalid$/.test(a.email) ? "phone account" : a.email}</span></button>
+                <Ic n="user" /> <b>{a.name || a.email.split("@")[0]}</b> <span className="small muted">{/\.invalid$/.test(a.email) ? (SS_CHAT ? "" : "phone account") : a.email}</span></button>
               <button type="button" className="btn sm ghost" title="Remove this account from this device" onClick={() => { forgetAccount(a.email); setSaved(savedAccounts()); }}>✕</button>
             </div>))}
           <span className="small muted">Or sign in with another account:</span>
         </div>)}
-      {mode === "up" && <label className="stack" style={{ gap: 4 }}><span className="small muted">{SS_CHAT ? "Username (shown to other people)" : "Your name (shown to other people)"}</span><input name="username" autoComplete={SS_CHAT ? "off" : "name"} autoCapitalize="none" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>}
+      {mode === "up" && <label className="stack" style={{ gap: 4 }}><span className="small muted">{SS_CHAT ? "Your name" : "Your name (shown to other people)"}</span><input name="username" autoComplete={SS_CHAT ? "off" : "name"} autoCapitalize="none" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>}
       {mode !== "forgot" && !SS_CHAT && (
         <div className="seg" role="tablist">
           <button type="button" className={via === "email" ? "on" : ""} onClick={() => { setVia("email"); setErr(null); }}>Email</button>
@@ -243,8 +244,8 @@ export function SignIn() {
         </div>)}
       {via === "phone" && mode !== "forgot"
         ? <label className="stack" style={{ gap: 4 }}><span className="small muted">Phone number (with country code)</span><input type="tel" name="phone" autoComplete="username tel" inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
-        : <label className="stack" style={{ gap: 4 }}><span className="small muted">{!SS_CHAT ? "Email" : mode === "up" ? "Email (real or made up, e.g. gb@bot.com)" : "Username or email"}</span><input type={SS_CHAT ? "text" : "email"} autoCapitalize="none" autoCorrect="off" spellCheck={false} name="email" autoComplete="username email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
-      {mode !== "forgot" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password{mode === "up" ? " (at least 8 characters)" : ""}</span><input type={show ? "text" : "password"} name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
+        : <label className="stack" style={{ gap: 4 }}><span className="small muted">{!SS_CHAT ? "Email" : mode === "up" ? "Email (you can leave this empty)" : "Name or email"}</span><input type={SS_CHAT ? "text" : "email"} autoCapitalize="none" autoCorrect="off" spellCheck={false} name="email" autoComplete="username email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
+      {mode !== "forgot" && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password{mode === "up" ? ` (${MIN_PW} characters or more)` : ""}</span><input type={show ? "text" : "password"} name="password" autoComplete={mode === "up" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
       {SS_CHAT && <label className="row small" style={{ gap: 6 }}><input type="checkbox" style={{ width: 18, minWidth: 18, height: 18, margin: 0 }} checked={show} onChange={(e) => setShow(e.target.checked)} />Show password</label>}
       {mode === "up" && !SS_CHAT && <label className="stack" style={{ gap: 4 }}><span className="small muted">Password again</span><input type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} /></label>}
       <button className="btn primary" type="submit" disabled={busy || (mode === "forgot" && wait > 0)}>{busy ? "Please wait…" : mode === "in" ? "Sign in" : mode === "up" ? "Create account" : wait > 0 ? `Send again in ${wait}s` : sentTo ? "Send again" : "Send reset link"}</button>
@@ -273,7 +274,7 @@ export function AccountMenu() {
   const label = acct.me?.displayName || (/\.invalid$/.test(acct.email || "") ? "" : acct.email?.split("@")[0]) || "Account";
   const saveName = async () => { try { await api("PATCH", "/api/me", { displayName: name }); await acct.refreshMe(); setMsg("Name saved."); } catch (e) { setMsg(e.message); } };
   const savePw = async () => {
-    if (pw.length < 8) { setMsg("Use at least 8 characters."); return; }
+    if (pw.length < MIN_PW) { setMsg(`Use at least ${MIN_PW} characters.`); return; }
     const { error } = await auth.updateUser({ password: pw });
     setMsg(error ? error.message : "Password changed."); if (!error) setPw("");
   };

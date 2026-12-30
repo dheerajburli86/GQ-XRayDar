@@ -28,6 +28,10 @@ import { BotsInRoom, MyBots } from "../components/ExtBots.jsx";
 import { SHARE_KINDS, uploadFile, fileUrl, downloadFile, downloadRecord, chartHref, saveCopy, fmtSize, bumpUnread } from "../lib/community.js";
 import { confirmTwice } from "../lib/confirmTwice.js";
 import { Ic } from "../components/Ic.jsx";
+import { usePersistent } from "../lib/storage.js";
+import * as Wx from "../chat/wx.jsx";
+import { chatSound } from "../chat/wxSound.js";
+import { useNotify, useInstall } from "../chat/ssApp.jsx";
 
 const KIND_LABEL = { room: "Room", board: "Board", group: "Group", dm: "Direct" };
 const POLL_MS = 3000;
@@ -45,7 +49,7 @@ function AuthedImage({ fileId, alt }) {
   if (err) return <div className="small muted">Picture not available.</div>;
   return src ? <img className="msg-img" src={src} alt={alt || ""} onClick={() => window.open(src, "_blank", "noopener")} /> : <div className="small muted">Loading picture…</div>;
 }
-function Attachment({ a, onInfo }) {
+function Attachment({ a, onInfo, mine = false }) {
   if (a.type === "chart") {
     return (
       <div className="att card">
@@ -57,6 +61,10 @@ function Attachment({ a, onInfo }) {
   }
   if (a.type === "file") {
     const img = /^image\//.test(a.mime);
+    if (/^audio\//.test(a.mime)) return <Wx.VoicePlayer a={a} mine={mine} onInfo={onInfo} />;
+    if (SS_CHAT && img) return <AuthedImage fileId={a.fileId} alt={a.name} />;
+    if (SS_CHAT && /^video\//.test(a.mime)) return <Wx.VideoFile a={a} />;
+    if (SS_CHAT) return <button type="button" className="wx-doc" title="Download" onClick={() => downloadFile(a.fileId, a.name).catch((e) => onInfo(e.message))}><Ic n="file" /><span><b>{a.name}</b><small>{[a.size ? fmtSize(a.size) : "", (a.name.split(".").pop() || "").toUpperCase()].filter(Boolean).join(" · ")}</small></span><Ic n="down" /></button>;
     return (
       <div className="att card">
         {img ? <AuthedImage fileId={a.fileId} alt={a.name} /> : null}
@@ -155,6 +163,7 @@ function BotText({ text }) {
   return out;
 }
 function Ticks({ m, reads }) {
+  if (SS_CHAT) return <Wx.Tick kind={!reads?.others ? "sent" : m.id <= reads.all ? "read" : m.id <= reads.some ? "some" : "sent"} />;
   if (!reads?.others) return <span className="wa-tick" title="Sent">✓</span>;
   if (m.id <= reads.all) return <span className="wa-tick read" title="Read by everyone">✓✓</span>;
   if (m.id <= reads.some) return <span className="wa-tick" title="Read by some">✓✓</span>;
@@ -177,11 +186,18 @@ function DeleteDialog({ m, me, canManage, topic, onChoose, onClose }) {
     </Modal>
   );
 }
-function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onReply, onReact, reads, showAuthor = true, onJump }) {
+function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onReply, onReact, reads, showAuthor = true, onJump, first = true, onForward, star }) {
   const mine = !m.bot && m.author.id === me;
   const { name: nick } = useNicknames();
   const onlySticker = !m.body && !m.title && m.attachments?.length > 0 && m.attachments.every((a) => a.type === "sticker");
   const [picker, setPicker] = useState(false);
+  const [at, setAt] = useState(null), [drag, setDrag] = useState(0), swipe = useRef(null); // GQ Chat app: the menu of a message, and pulling it to the right to reply
+  const hold = Wx.useHold(setAt), { ICONS: K } = Wx;
+  const touch = !SS_CHAT || compact || m.deleted ? {} : { ...hold,
+    onTouchStart: (e) => { hold.onTouchStart(e); swipe.current = [e.touches[0].clientX, e.touches[0].clientY, 0]; },
+    onTouchMove: (e) => { hold.onTouchMove(e); const s = swipe.current; if (!s || !onReply) return; const dx = e.touches[0].clientX - s[0], dy = Math.abs(e.touches[0].clientY - s[1]); if (dy > 24 && !s[2]) { swipe.current = null; setDrag(0); return; } if (dx > 14 && dx > dy) { s[2] = Math.min(72, dx - 14); setDrag(s[2]); } },
+    onTouchEnd: (e) => { hold.onTouchEnd(e); const d = swipe.current?.[2] || 0; swipe.current = null; setDrag(0); if (d > 52) onReply(m); } };
+  const say = () => m.body || (m.attachments?.[0]?.type === "sticker" ? "Sticker" : /^audio/.test(m.attachments?.[0]?.mime) ? "Voice message" : m.attachments?.[0]?.name || "Attachment");
   if (compact) { // a board topic in the topic list
     if (m.deleted) return null;
     return (
@@ -196,23 +212,31 @@ function Message({ m, me, onEdit, onDelete, onInfo, onOpenThread, compact, onRep
       </div>
     );
   }
-  if (m.deleted) return <div className={`wa-row ${mine ? "mine" : ""}`}><div className="wa-bubble deleted">🚫 {m.deletedBy === me ? "You deleted this message" : "This message was deleted"}</div></div>;
+  if (m.deleted) return <div className={`wa-row ${mine ? "mine" : ""}`}><div className="wa-bubble deleted">{SS_CHAT ? "" : "🚫 "}{m.deletedBy === me ? "You deleted this message" : "This message was deleted"}</div></div>;
   return (
-    <div className={`wa-row ${mine ? "mine" : ""}`} id={`msg-${m.id}`}>
-      <div className={`wa-bubble ${mine ? "mine" : m.bot ? "bot" : m.author?.ext ? "bot ext" : ""} ${onlySticker ? "sticker" : ""}`}>
+    <div className={`wa-row ${mine ? "mine" : ""} ${first ? "first" : ""} ${m.reactions?.length ? "reacted" : ""}`} id={`msg-${m.id}`}>
+      {drag > 0 && <span className="wx-swipe" style={{ opacity: Math.min(1, drag / 52) }}><Ic n="reply" /></span>}
+      <div {...touch} style={drag ? { transform: `translateX(${drag}px)` } : undefined} className={`wa-bubble ${mine ? "mine" : m.bot ? "bot" : m.author?.ext ? "bot ext" : ""} ${onlySticker ? "sticker" : ""}`}>
         {!mine && (showAuthor || m.bot || m.author?.ext) && <div className="wa-author" style={m.bot ? undefined : { color: colorOf(m.author.botId || m.author.id || m.author.name) }}>{m.bot ? "GQ Bot" : m.author?.ext ? `🔌 ${m.author.name}` : nick(m.author.id, m.author.name)}{m.author?.ext && <span className="wa-botlabel">bot</span>}</div>}
         {m.replyTo && <button type="button" className="wa-quote" onClick={() => onJump?.(m.replyTo.id)}><b>{m.replyTo.bot ? "GQ Bot" : nick(m.replyTo.authorId, m.replyTo.author) || "Message"}</b><span>{m.replyTo.body}</span></button>}
         {m.title && <div className="msg-title">{m.title}</div>}
         {m.body && <div className="wa-text">{m.bot ? <BotText text={m.body} /> : <Linkified text={m.body} />}</div>}
-        {(m.attachments || []).map((a, i) => <Attachment key={i} a={a} onInfo={onInfo} />)}
-        <span className="wa-meta">{m.editedAt ? "edited · " : ""}{timeOf(m.createdAt)}{mine && <Ticks m={m} reads={reads} />}</span>
-        <div className="wa-actions">
+        {(m.attachments || []).map((a, i) => <Attachment key={i} a={a} onInfo={onInfo} mine={mine} />)}
+        <span className="wa-meta">{star?.has(m.id) ? "★ " : ""}{m.editedAt ? (SS_CHAT ? "Edited " : "edited · ") : ""}{timeOf(m.createdAt)}{mine && <Ticks m={m} reads={reads} />}</span>
+        {SS_CHAT ? <button type="button" className="wx-open" aria-label="Message options" onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setAt({ x: b.left - 180, y: b.bottom }); }}><Wx.Chevron /></button> : <div className="wa-actions">
           {onReply && <button type="button" title="Reply" onClick={() => onReply(m)}>↩</button>}
           {onReact && <button type="button" title="React" onClick={() => setPicker(!picker)}>☺</button>}
           {m.body && <button type="button" title="Copy text" onClick={() => copyText(m.body).then((ok) => onInfo(ok ? "Copied." : "Could not copy."))}>⧉</button>}
           {mine && !onlySticker && <button type="button" title="Edit" onClick={() => onEdit(m)}><Ic n="pen" /></button>}
           <button type="button" title="Delete" onClick={() => onDelete(m)}><Ic n="trash" /></button>
-        </div>
+        </div>}
+        {at && <Wx.PopMenu at={at} onClose={() => setAt(null)} top={onReact && <div className="wx-quick">{REACTIONS.slice(0, 6).map((e) => <button type="button" key={e} onClick={() => { setAt(null); onReact(m, e); }}>{e}</button>)}</div>} items={[
+          onReply && [K.Reply, "Reply", () => onReply(m)],
+          m.body && [K.Copy, "Copy", () => copyText(m.body).then((ok) => onInfo(ok ? "Copied." : "Could not copy."))],
+          onForward && [K.Forward, "Forward", () => onForward(m)],
+          star && (star.has(m.id) ? [K.StarOff, "Remove star", () => star.toggle(m)] : [K.Star, "Star", () => star.toggle({ ...m, by: mine ? "You" : nick(m.author.id, m.author.name), body: say() })]),
+          mine && m.body && [K.Pencil, "Edit", () => onEdit(m)],
+          [K.Trash2, "Delete", () => onDelete(m), true]]} />}
         {picker && <div className="wa-react-pick" onMouseLeave={() => setPicker(false)}>{REACTIONS.map((e) => <button type="button" key={e} onClick={() => { setPicker(false); onReact(m, e); }}>{e}</button>)}</div>}
       </div>
       {m.reactions?.length > 0 && <div className="wa-reactions">{m.reactions.map((r) => <button type="button" key={r.emoji} className={r.mine ? "mine" : ""} onClick={() => onReact?.(m, r.emoji)} title={r.mine ? "Remove your reaction" : "Add the same reaction"}>{r.emoji}{r.count > 1 ? ` ${r.count}` : ""}</button>)}</div>}
@@ -304,6 +328,12 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
   const acct = useAccount();
   const fileRef = useRef(null), taRef = useRef(null);
   const needTitle = isBoard && !parentId;
+  const typing = Wx.useTyping(roomId), [etab, setEtab] = useState("emoji");
+  const voice = Wx.useVoice(async (blob, name) => {
+    setBusy(true);
+    try { const up = await uploadFile(roomId, blob, name); onSent(await api("POST", `/api/rooms/${roomId}/messages`, { body: "", attachments: [{ type: "file", fileId: up.id, name: up.name, mime: up.mime, size: up.size }], parentId: parentId || undefined, replyTo: replyTo?.id || undefined })); onCancelReply?.(); }
+    catch (e) { onInfo(`The voice message was not sent: ${e.message}`); } finally { setBusy(false); }
+  }, onInfo);
   const { name: nick } = useNicknames();
   const sendSticker = async (s) => { // one press sends it by itself; what is being typed stays
     if (busy) return; setPop(null); setBusy(true);
@@ -350,13 +380,27 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
       setChart(null); setPicking(null);
     } catch (e) { onInfo(`Could not draw the chart: ${e.message}`); } finally { setBusy(false); }
   };
-  const insert = (s) => { const t = taRef.current; if (!t) { setText((x) => x + s); return; } const a = t.selectionStart ?? text.length, b = t.selectionEnd ?? text.length; setText(text.slice(0, a) + s + text.slice(b)); setTimeout(() => { t.focus(); t.selectionStart = t.selectionEnd = a + s.length; }, 0); };
+  const insert = (s) => { const t = taRef.current; if (!t) { setText((x) => x + s); return; } const a = t.selectionStart ?? text.length, b = t.selectionEnd ?? text.length; setText(text.slice(0, a) + s + text.slice(b)); setTimeout(() => { if (!SS_CHAT) t.focus(); t.selectionStart = t.selectionEnd = a + s.length; }, 0); }; // there the emoji panel stays open
   return (
     <div className="wa-composer" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer.files?.length) onFiles(e.dataTransfer.files); }}>
       {replyTo && <div className="wa-replybar"><div className="wa-quote"><b>{replyTo.bot ? "GQ Bot" : nick(replyTo.author.id, replyTo.author.name)}</b><span>{replyTo.body || (replyTo.attachments?.[0]?.type === "sticker" ? "Sticker" : "attachment")}</span></div><button className="wa-icon" onClick={onCancelReply} title="Cancel reply">✕</button></div>}
       {att.length > 0 && <div className="wa-atts">{att.map((a, i) => <span key={i} className="chip">{a.type === "file" ? `📄 ${a.name}` : a.type === "chart" ? `📈 ${a.title}` : `⇪ ${a.title}`}<button className="btn sm ghost" onClick={() => setAtt(att.filter((_, j) => j !== i))} aria-label="Remove">✕</button></span>)}</div>}
       {needTitle && <div className="wa-atts"><input placeholder="Topic title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} style={{ flex: 1 }} /></div>}
-      <div className="wa-compose">
+      {SS_CHAT ? <div className="wa-compose wx-compose">
+        {voice.rec ? <Wx.RecordBar voice={voice} /> : <div className="wx-pill">
+          <button type="button" className={`wa-icon ${pop === "panel" ? "on" : ""}`} title="Emoji, GIFs and stickers" aria-label="Emoji, GIFs and stickers" onClick={() => setPop(pop === "panel" ? null : "panel")}><Ic n="smile" /></button>
+          <textarea ref={taRef} rows={1} placeholder={needTitle ? "What do you want to discuss?" : "Message"} aria-label="Message" value={text} onFocus={() => setPop(null)}
+            onChange={(e) => { setText(e.target.value); if (e.target.value) typing(); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !needTitle && !window.matchMedia("(pointer: coarse)").matches) { e.preventDefault(); send(); } if (e.key === "Escape") onCancelReply?.(); }}
+            onPaste={(e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); onFiles(f); } }} maxLength={8000} />
+          <button type="button" className="wa-icon" title="Attach" aria-label="Attach" onClick={() => setPop(pop === "attach" ? null : "attach")}><Ic n="clip" /></button>
+          {!text && !needTitle && <Wx.CameraButton onFiles={onFiles} />}
+        </div>}
+        {text.trim() || att.length || needTitle || busy ? <button type="button" className="wa-send" onPointerDown={(e) => e.preventDefault()} onClick={send} disabled={busy} title="Send" aria-label="Send"><Ic n="send" /></button> : <Wx.MicButton voice={voice} />}
+        {pop === "attach" && <Wx.AttachSheet onFiles={onFiles} onClose={() => setPop(null)} />}
+        {pop === "panel" && <div className="wa-pop wx-panel">
+          {etab === "emoji" ? <Wx.EmojiGrid onPick={insert} /> : <StickerPicker key={etab} only={etab} onPick={sendSticker} />}
+          <div className="wx-ptabs">{[["emoji", "Emoji"], ...(needTitle ? [] : [["gif", "GIFs"], ["3d", "Stickers"], ["gq", "Market"]])].map(([k, l]) => <button key={k} type="button" className={etab === k ? "on" : ""} onClick={() => setEtab(k)}>{l}</button>)}</div></div>}
+      </div> : <div className="wa-compose">
         <button type="button" className="wa-icon" title="Emoji" onClick={() => setPop(pop === "emoji" ? null : "emoji")}><Ic n="smile" /></button>
         {!needTitle && <button type="button" className={`wa-icon ${pop === "sticker" ? "on" : ""}`} title="Stickers and GIFs" onClick={() => setPop(pop === "sticker" ? null : "sticker")}><Ic n="sticker" /></button>}
         <button type="button" className="wa-icon" title="Attach" onClick={() => setPop(pop === "attach" ? null : "attach")}><Ic n="clip" /></button>
@@ -376,7 +420,7 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
             {acct.me?.shareBot && !isBoard && <button type="button" onClick={() => { setPop(null); setTg({ text }); }}><TelegramIcon size={14} /> Message to Telegram <span className="small muted">(members who linked it)</span></button>}
             {!CHAT_ONLY && <button type="button" onClick={() => { setPop(null); setPicking("item"); }}>⇪ One of my items <span className="small muted">(watchlist, screen, formula…)</span></button>}
           </div>)}
-      </div>
+      </div>}
       {picking === "chart" && !chart && <QuickTicker secOnly title="Which chart?" onClose={() => setPicking(null)} onPick={(r) => setChart({ ref: `s:${r.id}`, title: `${r.symbol || r.label || r.name || r.id}`, tf: "D", screen: "chart" })} />}
       {chart && (
         <Modal title={`Share chart: ${chart.title}`} onClose={() => { setChart(null); setPicking(null); }}>
@@ -415,7 +459,7 @@ function useMessages(roomId, { parent = null, threads = false, me = null } = {})
   const qs = `${parent ? `&parent=${parent}` : ""}${threads ? "&threads=1" : ""}`;
   const loadInitial = useCallback(async () => {
     setMsgs(null); setErr(null); last.current = 0;
-    try { const r = await api("GET", `/api/rooms/${roomId}/messages?limit=60${qs}`); setMsgs(r.messages); setMore(r.messages.length >= 60); setMeta({ reads: r.reads || null, botTyping: !!r.botTyping }); last.current = Math.max(0, ...r.messages.map((m) => m.id)); return r; }
+    try { const r = await api("GET", `/api/rooms/${roomId}/messages?limit=60${qs}`); setMsgs(r.messages); setMore(r.messages.length >= 60); setMeta({ reads: r.reads || null, botTyping: !!r.botTyping, presence: r.presence || null }); last.current = Math.max(0, ...r.messages.map((m) => m.id)); return r; }
     catch (e) { setErr(e.message); return null; }
   }, [roomId, qs]);
   useEffect(() => { loadInitial(); }, [loadInitial]);
@@ -428,16 +472,18 @@ function useMessages(roomId, { parent = null, threads = false, me = null } = {})
         // every 5th poll re-reads the latest page, so reactions, edits and read ticks on older messages refresh too
         const full = ++n % 5 === 0;
         const r = await api("GET", full ? `/api/rooms/${roomId}/messages?limit=60${qs}` : `/api/rooms/${roomId}/messages?after=${last.current}${qs}`);
-        setMeta({ reads: r.reads || null, botTyping: !!r.botTyping });
+        setMeta({ reads: r.reads || null, botTyping: !!r.botTyping, presence: r.presence || null });
+        if (SS_CHAT && last.current && !Wx.isMuted(roomId) && r.messages.some((m) => m.id > last.current && m.kind !== "system" && (m.bot || m.author?.id !== me))) chatSound("in");
         if (r.messages.length) { last.current = Math.max(last.current, ...r.messages.map((m) => m.id)); setMsgs((cur) => merge(cur, r.messages)); }
       } catch { /* the next tick retries */ }
     }, POLL_MS);
     return () => clearInterval(t);
-  }, [roomId, qs, threads]);
+  }, [roomId, qs, threads, me]);
+  const firstId = useRef(null); useEffect(() => { firstId.current = msgs?.[0]?.id; }, [msgs]);
   const older = async () => {
-    const first = msgs?.[0]?.id; if (!first) return;
+    const first = firstId.current; if (!first) return 0;
     const r = await api("GET", `/api/rooms/${roomId}/messages?before=${first}&limit=60${qs}`);
-    setMsgs((cur) => merge(r.messages, cur || [])); setMore(r.messages.length >= 60);
+    setMsgs((cur) => merge(r.messages, cur || [])); setMore(r.messages.length >= 60); return r.messages.length;
   };
   const upsert = (m) => { last.current = Math.max(last.current, m.id); setMsgs((cur) => merge(cur, [m])); };
   const patch = (id, p) => setMsgs((cur) => (cur || []).map((m) => (m.id === id ? { ...m, ...p } : m)));
@@ -454,6 +500,7 @@ function Conversation({ roomId, threadId, me, onChanged }) {
   const [note, setNote] = useState(null);
   const [panel, setPanel] = useState(null); // members | settings | bot
   const [renaming, setRenaming] = useState(null); // {id, name}
+  const [presence, setPresence] = useState(null), prefs = Wx.useChatPrefs(), [jumpTo, setJumpTo] = useState(null);
   const [more, setMore] = useState(false); // on a phone the head buttons are a menu
   const { name: nick } = useNicknames();
   const [view, setView] = useState("chat"); // a group with a feature list: chat | features
@@ -466,15 +513,15 @@ function Conversation({ roomId, threadId, me, onChanged }) {
   const botBy = info.bot ? info.members.find((x) => x.id === info.bot.by)?.name || "a member" : null;
   const canBot = info.myRole && !isBoard && (info.kind !== "room" || info.canManage);
   const title = nick(info.with?.id, info.name);
-  const sub = info.kind === "dm" ? (title !== info.name ? info.name : "Direct message") : `${info.memberCount} ${info.memberCount === 1 ? "member" : "members"}${info.description ? ` · ${info.description}` : ""}`;
+  const sub = SS_CHAT ? Wx.presenceText(presence, info.kind === "dm") || (info.kind === "dm" ? (title !== info.name ? info.name : "") : info.members.map((x) => (x.id === me ? "You" : nick(x.id, x.name))).slice(0, 12).join(", ")) : info.kind === "dm" ? (title !== info.name ? info.name : "Direct message") : `${info.memberCount} ${info.memberCount === 1 ? "member" : "members"}${info.description ? ` · ${info.description}` : ""}`;
   return (
     <>
       <div className="wa-head">
-        <a className="wa-icon wa-back" href={href("community")} title="All chats" aria-label="Back to all chats">←</a>
-        <Avatar name={title} id={info.with?.id || info.id} kind={info.kind === "dm" ? null : info.kind} size={38} photo={info.kind === "dm" ? avatarUrl(info.with?.id, info.with?.avatarV) : null} />
+        <a className="wa-icon wa-back" href={href("community")} title="All chats" aria-label="Back to all chats">{SS_CHAT ? <Wx.HeadBack /> : "←"}</a>
+        <Avatar name={title} id={info.with?.id || info.id} kind={info.kind === "dm" ? null : info.kind} size={SS_CHAT ? 40 : 38} photo={info.kind === "dm" ? avatarUrl(info.with?.id, info.with?.avatarV) : null} />
         <div className="who" onClick={() => (info.kind !== "dm" ? setPanel("members") : info.with && setRenaming(info.with))} title={info.kind === "dm" ? "Give a nickname" : "People in this chat"} role="button" tabIndex={0}>
           <b>{title}{info.bot && <span className="wa-botdot" title="GQ Bot is in this chat"> 🤖</span>}</b>
-          <div className="sub">{sub}</div>
+          {sub && <div className="sub">{sub}</div>}
         </div>
         {info.features && <div className="seg">{[["chat", "Chat"], ["features", "Feature list"]].map(([k, l]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div>}
         {!info.myRole && info.visibility === "public" && <button className="btn sm primary" onClick={async () => { await api("POST", `/api/rooms/${roomId}/join`); await reload(); onChanged(); }}>Join</button>}
@@ -483,15 +530,19 @@ function Conversation({ roomId, threadId, me, onChanged }) {
           {!isBoard && !SS_CHAT && <button className={`wa-icon ${info.bot ? "on" : ""}`} onClick={() => setPanel("bot")} title={info.bot ? "GQ Bot is in this chat" : "Add GQ Bot to this chat"}><Ic n="bot" /></button>}
           {!isBoard && !SS_CHAT && <button className="wa-icon" onClick={() => setPanel("ext")} title="Connected bots in this chat (your own bots, e.g. a Grok bot)"><Ic n="plug" /></button>}
           {info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("members")} title="People"><Ic n="users" /></button>}
-          {SS_CHAT && info.myRole && <button className="wa-icon" onClick={() => downloadRecord(roomId, title).catch((e) => setNote(e.message))} title="Download this chat as a file (Excel opens it)"><Ic n="down" /></button>}
-          <button className="wa-icon" onClick={() => setPanel("look")} title="Wallpaper, letter size and typeface"><Ic n="palette" /></button>
+          {SS_CHAT && info.myRole && <button className="wa-icon" onClick={() => downloadRecord(roomId, title).catch((e) => setNote(e.message))} title="Export chat"><Ic n="down" /></button>}
+          {SS_CHAT && <><button className="wa-icon" title="Search" onClick={() => setPanel("search")}><Ic n="search" /></button><button className="wa-icon" title="Media and documents" onClick={() => setPanel("media")}><Ic n="file" /></button>
+            <button className="wa-icon" title={prefs.muted.includes(roomId) ? "Unmute notifications" : "Mute notifications"} onClick={() => { setNote(prefs.muted.includes(roomId) ? "Notifications are on for this chat." : "Muted: this chat sends no notifications."); prefs.toggle("muted", roomId); }}><Ic n="bell" /></button></>}
+          <button className="wa-icon" onClick={() => setPanel("look")} title={SS_CHAT ? "Wallpaper" : "Wallpaper, letter size and typeface"}><Ic n="palette" /></button>
           {info.canManage && info.kind !== "dm" && <button className="wa-icon" onClick={() => setPanel("settings")} title="Settings"><Ic n="gear" /></button>}
         </span>
       </div>
       {note && <div className="wa-toast" role="status">{note}</div>}
       {info.features && view === "features" ? <FeatureList roomId={roomId} onInfo={setNote} /> : isBoard && !threadId ? <BoardTopics roomId={roomId} me={me} canManage={info.canManage} onInfo={setNote} />
         : <Thread key={`${roomId}:${threadId || ""}`} roomId={roomId} parent={isBoard ? threadId : null} isBoard={isBoard} me={me} canManage={info.canManage} onInfo={setNote}
-            canPost={!!info.myRole || info.visibility === "public"} onRead={onChanged} groupish={info.kind !== "dm"} bot={info.bot} botBy={botBy} canReact={!!info.myRole} />}
+            canPost={!!info.myRole || info.visibility === "public"} onRead={onChanged} groupish={info.kind !== "dm"} bot={info.bot} botBy={botBy} canReact={!!info.myRole} onPresence={setPresence} jumpTo={jumpTo} roomName={title} />}
+      {panel === "search" && <Wx.SearchChat roomId={roomId} onClose={() => setPanel(null)} onPick={(id) => setJumpTo({ id })} />}
+      {panel === "media" && <Wx.MediaDialog roomId={roomId} onClose={() => setPanel(null)} onInfo={setNote} />}
       {panel === "look" && <ChatLookDialog roomId={roomId} roomName={title} onClose={() => setPanel(null)} />}
       {renaming && <NicknameDialog person={renaming} onClose={() => setRenaming(null)} />}
       {panel === "members" && <Members onRename={setRenaming} info={info} me={me} onClose={() => setPanel(null)} onChanged={async () => { await reload(); onChanged(); }} />}
@@ -538,12 +589,20 @@ function BotPanel({ info, botBy, canBot, access, onClose, onChanged, onInfo }) {
   );
 }
 
-function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRead, groupish = true, bot = null, botBy = null, canReact = true }) {
+function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRead, groupish = true, bot = null, botBy = null, canReact = true, onPresence, jumpTo = null, roomName = "" }) {
   const { msgs, err, more, older, upsert, patch, remove, hide, meta } = useMessages(roomId, { parent, me });
   const box = useRef(null);
   const stick = useRef(true);
   const [editing, setEditing] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
+  const [fwd, setFwd] = useState(null), starred = Wx.useStarred(), [away, setAway] = useState(false);
+  const star = SS_CHAT ? { has: starred.has, toggle: (m) => starred.toggle({ id: m.id, room: roomId, roomName, by: m.by, body: String(m.body || "").slice(0, 300), at: m.createdAt || m.at }) } : null;
+  useEffect(() => { onPresence?.(meta.presence || null); }, [meta.presence]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wanted = useRoute().query.m;
+  const jump = (id) => { const el = document.getElementById(`msg-${id}`); if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("wa-flash"); setTimeout(() => el.classList.remove("wa-flash"), 1600); } else onInfo("That message is further up: load older messages first."); };
+  /** Goes to a message, reading older pages until it is there. */
+  const find = async (id) => { for (let i = 0; i < 25; i++) { if (document.getElementById(`msg-${id}`)) return jump(id); if (!(await older())) break; await new Promise((ok) => setTimeout(ok, 60)); } return onInfo("That message could not be found."); };
+  useEffect(() => { const id = jumpTo?.id || (wanted ? +wanted : null); if (id && msgs) { stick.current = false; find(id); if (wanted) navigate(`community/${roomId}`); } }, [jumpTo, wanted, !msgs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const b = box.current; if (b && stick.current) b.scrollTop = b.scrollHeight; }, [msgs, meta.botTyping]);
   useEffect(() => {
     const lastId = msgs?.length ? msgs[msgs.length - 1].id : 0;
@@ -554,14 +613,13 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
   const del = (m) => setDelFor(m);
   const saveEdit = async () => { try { upsert(await api("PATCH", `/api/messages/${editing.id}`, { body: editing.body })); setEditing(null); } catch (e) { onInfo(e.message); } };
   const react = async (m, emoji) => { try { const r = await api("POST", `/api/messages/${m.id}/react`, { emoji }); patch(m.id, { reactions: r.reactions }); } catch (e) { onInfo(e.message); } };
-  const jump = (id) => { const el = document.getElementById(`msg-${id}`); if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("wa-flash"); setTimeout(() => el.classList.remove("wa-flash"), 1600); } else onInfo("That message is further up: load older messages first."); };
   const rows = [];
   let lastDay = null, lastAuthor = null;
   for (const m of msgs || []) {
     const dk = dayKey(m.createdAt);
     if (dk !== lastDay) { rows.push(<div key={`d${m.id}`} className="wa-day">{dayLabel(m.createdAt)}</div>); lastDay = dk; lastAuthor = null; }
     const who = m.bot ? "bot" : m.author.id;
-    rows.push(<Message key={m.id} m={m} me={me} canManage={canManage} reads={meta.reads} showAuthor={groupish && who !== lastAuthor} onJump={jump}
+    rows.push(<Message key={m.id} m={m} me={me} canManage={canManage} reads={meta.reads} showAuthor={groupish && who !== lastAuthor} first={who !== lastAuthor} star={star} onForward={SS_CHAT ? setFwd : null} onJump={SS_CHAT ? find : jump}
       onEdit={(x) => setEditing({ id: x.id, body: x.body })} onDelete={del} onInfo={onInfo} onReply={canPost ? setReplyTo : null} onReact={canReact ? react : null} />);
     lastAuthor = who;
   }
@@ -569,7 +627,7 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
     <>
       {isBoard && <a className="small wa-backlink" href={href(`community/${roomId}`)}>← All topics</a>}
       {delFor && <DeleteDialog m={delFor} me={me} canManage={canManage} onChoose={doDelete} onClose={() => setDelFor(null)} />}
-      <div className="wa-msgs" ref={box} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; }}>
+      <div className="wa-msgs" ref={box} onLoadCapture={(e) => { if (stick.current) e.currentTarget.scrollTop = e.currentTarget.scrollHeight; }} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 80; if (away === stick.current) setAway(!stick.current); }}>
         {bot && <div className="wa-banner"><Ic n="bot" /> GQ Bot is in this chat (added by {botBy}). {bot.mode === "all" ? "It reads every message and joins in when it can help." : "Write @GQBot to ask it something."}</div>}
         <div className="wa-banner lock"><Ic n="lock" /> Only people in this conversation can read it{bot ? ", and GQ Bot" : ""}.</div>
         {err && <div className="note warn">{err}</div>}
@@ -581,8 +639,10 @@ function Thread({ roomId, parent, isBoard, me, canManage, onInfo, canPost, onRea
         )}
         {meta.botTyping && <div className="wa-typing"><Ic n="bot" /> GQ Bot is typing…</div>}
       </div>
+      {SS_CHAT && away && <button type="button" className="wx-down" aria-label="Newest messages" onClick={() => { const b = box.current; b.scrollTo({ top: b.scrollHeight, behavior: "smooth" }); }}><Wx.Chevron /></button>}
+      {fwd && <Wx.ForwardDialog m={fwd} onClose={() => setFwd(null)} onInfo={onInfo} />}
       {canPost && <Composer roomId={roomId} isBoard={isBoard} parentId={parent} onInfo={onInfo} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} botOn={!!bot}
-        onSent={(m) => { stick.current = true; setReplyTo(null); upsert(m); }} />}
+        onSent={(m) => { if (SS_CHAT) chatSound("send"); stick.current = true; setReplyTo(null); upsert(m); }} />}
       {editing && (
         <Modal title="Edit message" onClose={() => setEditing(null)}>
           <textarea rows={4} value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} maxLength={8000} />
@@ -760,14 +820,18 @@ export default function Community() {
   useEffect(() => { if (acct.me) { refresh(); const t = setInterval(() => { if (!document.hidden) refresh(); }, 10_000); return () => clearInterval(t); } return undefined; }, [acct.me, refresh]);
   useEffect(() => { if (browse && acct.me) api("GET", `/api/rooms/public?kind=${browse}`).then(setPub).catch((e) => setErr(e.message)); }, [browse, acct.me]);
 
-  if (!SERVER_ON || !acct.me) return <>{!CHAT_ONLY && <PageHead title="GQ Chat" />}<Empty>{SERVER_ON ? "Sign in to join rooms, boards and chats." : "Chat needs the GQ server, which is not connected on this copy of the app."}</Empty></>;
+  if (!SERVER_ON || !acct.me) return <>{!CHAT_ONLY && <PageHead title={CHAT_NAME} />}<Empty>{SERVER_ON ? "Sign in to join rooms, boards and chats." : "Chat needs the GQ server, which is not connected on this copy of the app."}</Empty></>;
   const me = acct.me.id;
   const visible = (rooms || []).filter((r) => (!filter || `${r.name || ""} ${nick(r.with?.id, "")}`.toLowerCase().includes(filter.toLowerCase()))
     && (chip === "all" || (chip === "unread" ? r.unread > 0 : chip === "bot" ? !!r.bot : r.kind === chip)));
+  if (SS_CHAT) return <PhoneApp {...{ acct, me, route, roomId, threadId, browse, rooms, pub, err, refresh, filter, setFilter, chip, setChip, lookCss, nick, myProfile, setProfileOpen, setCreating, setLookOpen }} dialogs={<>
+    {lookOpen && <ChatLookDialog onClose={() => setLookOpen(false)} />}
+    {profileOpen && <ProfileDialog me={acct.me} profile={myProfile} onClose={() => setProfileOpen(false)} onSaved={() => acct.refreshMe?.()} />}
+    {creating && <NewConversation kind={creating} onClose={() => setCreating(null)} onCreated={(r) => { setCreating(null); refresh(); navigate(`community/${r.id}`); }} />}</>} />;
   const totalUnread = (rooms || []).reduce((a, r) => a + (r.unread || 0), 0);
   return (
     <>
-      {!CHAT_ONLY && <PageHead title="GQ Chat" sub="Chat one-to-one or in groups, talk markets in rooms and on boards, share charts, screens, watchlists and files, and add GQ Bot or your own bots to any chat." />}
+      {!CHAT_ONLY && <PageHead title={CHAT_NAME} sub="Chat one-to-one or in groups, talk markets in rooms and on boards, share charts, screens, watchlists and files, and add GQ Bot or your own bots to any chat." />}
       {err && <div className="note warn">{err}</div>}
       {!CHAT_ONLY && <Tabs value={view} onChange={(v) => navigate("community", v === "shared" ? { view: "shared" } : {})} tabs={[{ value: "chat", label: `Chats${totalUnread ? ` (${totalUnread})` : ""}` }, { value: "shared", label: "Shared items" }]} />}
       {view === "shared" && !CHAT_ONLY ? <SharedItems /> : <div className={`wa ${roomId || browse ? "has-room" : ""}`}>
@@ -823,5 +887,70 @@ export default function Community() {
       {profileOpen && <ProfileDialog me={acct.me} profile={myProfile} onClose={() => setProfileOpen(false)} onSaved={() => acct.refreshMe?.()} />}
       {creating && <NewConversation kind={creating} onClose={() => setCreating(null)} onCreated={(r) => { setCreating(null); refresh(); navigate(`community/${r.id}`); }} />}
     </>
+  );
+}
+
+// ---------------------------------------------------------------- GQ Chat, the separate app: list, chat and settings as on a phone messenger
+function ChatRow({ r, active, nick, prefs }) {
+  const [at, setAt] = useState(null), hold = Wx.useHold(setAt), K = Wx.ICONS, dm = r.kind === "dm", on = (k) => prefs[k].includes(r.id);
+  return <>
+    <a {...hold} href={href(`community/${r.id}`)} className={`wa-item ${active ? "active" : ""}`}>
+      <Avatar name={nick(r.with?.id, r.name)} id={r.with?.id || r.id} kind={dm ? null : r.kind} size={50} photo={dm ? avatarUrl(r.with?.id, r.with?.avatarV) : null} />
+      <span className="mid">
+        <span className="top"><span className="name">{nick(r.with?.id, r.name)}</span><span className={`time ${r.unread ? "new" : ""}`}>{listTime(r.last?.at || r.lastMsgAt)}</span></span>
+        <span className="prev"><span>{r.last ? `${r.last.mine ? "You: " : r.last.by && !dm ? `${nick(r.last.byId, r.last.by)}: ` : ""}${r.last.body}` : KIND_LABEL[r.kind]}</span><span className="wx-marks">{on("muted") && <K.BellOff size={16} aria-label="Muted" />}{on("pinned") && <K.Pin size={16} aria-label="Pinned" />}{r.unread > 0 && <span className="wa-badge">{r.unread > 99 ? "99+" : r.unread}</span>}</span></span>
+      </span>
+    </a>
+    {at && <Wx.PopMenu at={at} onClose={() => setAt(null)} items={[
+      [on("pinned") ? K.PinOff : K.Pin, on("pinned") ? "Unpin chat" : "Pin chat", () => prefs.toggle("pinned", r.id)],
+      [on("muted") ? K.Bell : K.BellOff, on("muted") ? "Unmute" : "Mute notifications", () => prefs.toggle("muted", r.id)],
+      [K.Archive, on("archived") ? "Move out of archive" : "Archive chat", () => prefs.toggle("archived", r.id)]]} />}
+  </>;
+}
+function PhoneApp({ acct, me, route, roomId, threadId, browse, rooms, pub, err, refresh, filter, setFilter, chip, setChip, lookCss, nick, myProfile, setProfileOpen, setCreating, setLookOpen, dialogs }) {
+  const prefs = Wx.useChatPrefs(), notify = useNotify(acct.me), inst = useInstall(), [menu, setMenu] = useState(null), [stars, setStars] = useState(false), [asked, setAsked] = usePersistent("chat.askedNotify", false);
+  const all = rooms || [], kindOf = (id) => all.find((r) => r.id === id)?.kind, q = route.query.tab;
+  const tab = q || (browse === "room" ? "rooms" : browse === "board" ? "boards" : roomId && window.innerWidth > 760 ? { room: "rooms", board: "boards" }[kindOf(roomId)] || "chats" : "chats");
+  const want = { rooms: ["room"], boards: ["board"] }[tab] || ["dm", "group"], arch = tab === "archived", low = filter.trim().toLowerCase();
+  const list = all.filter((r) => want.includes(r.kind) && prefs.archived.includes(r.id) === arch && (!low || `${r.name || ""} ${nick(r.with?.id, "")}`.toLowerCase().includes(low)) && (tab !== "chats" || chip === "all" || (chip === "unread" ? r.unread > 0 : r.kind === chip)))
+    .sort((a, b) => prefs.pinned.includes(b.id) - prefs.pinned.includes(a.id));
+  const archived = all.filter((r) => prefs.archived.includes(r.id)), unread = all.filter((r) => r.unread > 0 && !prefs.archived.includes(r.id)).length;
+  const title = { chats: CHAT_NAME, rooms: "Rooms", boards: "Boards", settings: "Settings", archived: "Archived" }[tab] || CHAT_NAME, avatar = <Avatar name={acct.me.displayName || acct.me.name} id={me} size={58} photo={avatarUrl(me, myProfile?.avatarV)} />;
+  const seen = useRef(null); // a message in another chat, while the app is open
+  useEffect(() => { if (!rooms) return; const was = seen.current, now = new Map(rooms.map((r) => [r.id, r.unread || 0])); seen.current = now; if (was && !document.hidden && rooms.some((r) => r.id !== roomId && r.unread > (was.get(r.id) || 0) && !Wx.isMuted(r.id) && !r.last?.mine)) chatSound("other"); }, [rooms, roomId]);
+  const K = Wx.ICONS, opens = (e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.right - 210, y: b.bottom + 4 }); };
+  return (
+    <div className={`wa wx ${roomId || browse ? "has-room" : ""}`}>
+      <Wx.WxNav tab={arch ? "chats" : tab} unread={unread} />
+      <aside className="wa-side">
+        <div className="wa-side-head"><span className="row" style={{ gap: 4 }}>{arch && <a className="wa-icon" href={href("community")} aria-label="Back"><Wx.HeadBack /></a>}<b className={tab === "chats" ? "wx-title" : ""}>{title}</b></span>
+          {tab !== "settings" && <button className="wa-icon" aria-label="More" onClick={opens}><Ic n="more" /></button>}</div>
+        {menu && <Wx.PopMenu at={menu} onClose={() => setMenu(null)} items={[[null, "New message", () => setCreating("dm")], [null, "New group", () => setCreating("group")], [null, "New room", () => setCreating("room")], [null, "New board", () => setCreating("board")], [null, "Starred messages", () => setStars(true)], [null, "Settings", () => navigate("community", { tab: "settings" })]]} />}
+        {err && <div className="note warn">{err}</div>}
+        {tab === "settings" ? <Wx.WxSettings acct={acct} avatar={avatar} notify={notify} install={inst.installed ? null : inst.ask ? inst.run : () => { window.location.href = "/install"; }} onProfile={() => setProfileOpen(true)} onLook={() => setLookOpen(true)} onStarred={() => setStars(true)} /> : <>
+          <div className="wa-search"><span><Ic n="search" /></span><input placeholder="Search" aria-label="Search chats" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
+          {tab === "chats" && <div className="wa-chips">{[["all", "All"], ["unread", "Unread"], ["dm", "Direct"], ["group", "Groups"]].map(([k, l]) => <button key={k} type="button" className={`wa-chip ${chip === k ? "on" : ""}`} onClick={() => setChip(k)}>{l}</button>)}</div>}
+          <div className="wa-list">
+            {notify.on === false && !asked && tab === "chats" && <div className="wx-ask"><K.Bell size={24} aria-hidden /><span><b>Turn on notifications</b><small>See new messages at once, and an unread mark on the app&apos;s icon.</small></span><button type="button" className="btn primary sm" onClick={notify.toggle}>Turn on</button><button type="button" className="wa-icon" aria-label="Not now" onClick={() => setAsked(true)}>✕</button></div>}
+            {(tab === "rooms" || tab === "boards") && <a className="wx-line" href={href("community", { tab, browse: tab === "rooms" ? "room" : "board" })}><Ic n="globe" /> Find public {tab}</a>}
+            {tab === "chats" && archived.length > 0 && !low && <a className="wx-line" href={href("community", { tab: "archived" })}><K.Archive size={20} aria-hidden /> Archived <span>{archived.length}</span></a>}
+            {!rooms ? <div className="muted" style={{ padding: 20 }}>Loading…</div> : list.map((r) => <ChatRow key={r.id} r={r} active={r.id === roomId} nick={nick} prefs={prefs} />)}
+            {rooms && !list.length && <div className="wx-none">{low || chip !== "all" ? "No chats found." : arch ? "No archived chats." : tab === "chats" ? "No chats yet. Press the green button to start one." : `No ${tab} yet.`}</div>}
+          </div>
+          {!arch && <button type="button" className="wx-fab" aria-label="New chat" title="New chat" onClick={() => setCreating({ rooms: "room", boards: "board" }[tab] || "dm")}><Ic n="newchat" /></button>}
+        </>}
+      </aside>
+      <section className="wa-main" style={lookCss}>
+        {browse && !roomId ? <>
+          <div className="wa-head"><a className="wa-icon" href={href("community", { tab })} aria-label="Back"><Wx.HeadBack /></a><div className="who"><b>Public {tab}</b></div></div>
+          <div className="wx-pub">{!pub ? "Loading…" : !pub.length ? "None yet. Create the first one." : pub.map((r) => <div key={r.id} className="wa-item"><Avatar name={r.name} id={r.id} kind={r.kind} size={46} /><span className="mid"><b>{r.name}</b><span className="small muted">{r.members} {r.members === 1 ? "member" : "members"}{r.description ? ` · ${r.description}` : ""}</span></span>
+            <button className="btn sm primary" onClick={async () => { if (!r.myRole) await api("POST", `/api/rooms/${r.id}/join`); refresh(); navigate(`community/${r.id}`); }}>{r.myRole ? "Open" : "Join"}</button></div>)}</div></>
+          : roomId ? <Conversation key={roomId} roomId={roomId} threadId={threadId} me={me} onChanged={refresh} />
+            : <div className="wa-empty"><img src="/icons/icon-192.png" width="84" height="84" alt="" /><h2>{CHAT_NAME}</h2><div>Pick a chat on the left to read it here.</div></div>}
+      </section>
+      {stars && <Wx.StarredDialog onClose={() => setStars(false)} />}
+      {notify.msg && <div className="wa-toast ss-toast" role="status">{notify.msg}</div>}
+      {dialogs}
+    </div>
   );
 }

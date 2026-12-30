@@ -1,5 +1,5 @@
-// SS Chat's own sign-in: it answers the same calls as Supabase Auth (/auth/v1/...), so the page and auth.mjs work unchanged, but accounts and
-// passwords stand in SS Chat's own database. Passwords are kept only as scrypt hashes, sessions and reset codes only as SHA-256 hashes.
+// GQ Chat's own sign-in: it answers the same calls as Supabase Auth (/auth/v1/...), so the page and auth.mjs work unchanged, but accounts and
+// passwords stand in GQ Chat's own database. Passwords are kept only as scrypt hashes, sessions and reset codes only as SHA-256 hashes.
 import crypto from "node:crypto";
 import { promisify } from "node:util";
 import { HttpError } from "./http.mjs";
@@ -7,6 +7,8 @@ import { isPhoneEmail } from "./phoneLogin.mjs";
 const scrypt = promisify(crypto.scrypt), COST = { N: 32768, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
 const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex"), b64 = (x) => Buffer.from(x).toString("base64url");
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+/** Any 4 characters (Sir and owner, 30 Dec 2026: simple and unrestricted). Wrong tries are limited, which is what protects a short password. */
+export const MIN_PASSWORD = 4;
 export async function hashPassword(p) { const salt = crypto.randomBytes(16); return `s1$${salt.toString("base64url")}$${(await scrypt(String(p), salt, 32, COST)).toString("base64url")}`; }
 export async function checkPassword(p, stored) { const [v, s, h] = String(stored || "").split("$"); if (v !== "s1") return false; return same((await scrypt(String(p), Buffer.from(s, "base64url"), 32, COST)).toString("base64url"), h); }
 const HOUR = 3600, SESSION_DAYS = 90;
@@ -35,7 +37,7 @@ export function createOwnAuth({ pool, secret, limiter, mail = null, appUrl = "",
     const j = read(String(headers.authorization || headers.Authorization || "").replace(/^Bearer /, "")); if (!j) return null;
     const u = await one(`select l.* from ss_login l join ss_session s on s.user_id = l.id and left(s.token_hash, 32) = $2 and s.expires_at > now() where l.id = $1`, [j.sub, j.session_id]); return u ? { u, sid: j.session_id } : null;
   };
-  const passOk = (p) => (String(p || "").length < 8 ? "Use a password of at least 8 characters." : String(p).length > 72 ? "Use a password of at most 72 characters." : null);
+  const passOk = (p) => (String(p || "").length < MIN_PASSWORD ? `Use a password of at least ${MIN_PASSWORD} characters.` : String(p).length > 72 ? "Use a password of at most 72 characters." : null);
   async function setPass(id, p) { return (await pool.query(`update ss_login set pass = $2 where id = $1`, [id, await hashPassword(p)])).rowCount > 0; }
 
   /** One /auth/v1 call: {status, body}. */
@@ -43,7 +45,7 @@ export function createOwnAuth({ pool, secret, limiter, mail = null, appUrl = "",
     if (method === "POST" && path === "/token") {
       const grant = query.get("grant_type");
       if (grant === "password") {
-        const email = String(body.email || "").trim().toLowerCase().slice(0, 200); limiter.check(`pw:${email}`); if (ip) limiter.check(`pw-ip:${ip}`, 60);
+        const email = String(body.email || "").trim().replace(/\s+/g, " ").toLowerCase().slice(0, 200); limiter.check(`pw:${email}`); if (ip) limiter.check(`pw-ip:${ip}`, 60);
         // an address (real or made up) or a username, which never holds an @
         const u = await one(email.includes("@") ? `select * from ss_login where email = $1` : `select l.* from ss_login l join tas_user t on t.id = l.id where lower(t.username) = $1`, [email]); dummy ||= await hashPassword("no such account");
         if (!(await checkPassword(String(body.password || "").slice(0, 200), u?.pass || dummy)) || !u) return bad(400, "invalid_credentials", "Invalid login credentials");
@@ -62,7 +64,7 @@ export function createOwnAuth({ pool, secret, limiter, mail = null, appUrl = "",
       if (u) { // said the same way whether or not the account exists
         const t = crypto.randomBytes(32).toString("base64url"), code = String(crypto.randomInt(0, 1e8)).padStart(8, "0");
         await pool.query(`insert into ss_reset (user_id, token_hash, code_hash, expires_at) values ($1, $2, $3, now() + interval '1 hour') on conflict (user_id) do update set token_hash = excluded.token_hash, code_hash = excluded.code_hash, tries = 0, expires_at = excluded.expires_at`, [u.id, sha(t), sha(`${u.id}:${code}`)]);
-        mail(u.email, "Reset your SS Chat password", `Open this link to choose a new password:\n${appUrl}/?token_hash=${t}&type=recovery\n\nOr type this code in the app: ${code}\n\nBoth work once, for one hour. If you did not ask for this, ignore this email.`).catch((e) => console.log(`[auth] reset mail: ${e.message}`));
+        mail(u.email, "Reset your GQ Chat password", `Open this link to choose a new password:\n${appUrl}/?token_hash=${t}&type=recovery\n\nOr type this code in the app: ${code}\n\nBoth work once, for one hour. If you did not ask for this, ignore this email.`).catch((e) => console.log(`[auth] reset mail: ${e.message}`));
       }
       return { status: 200, body: {} };
     }

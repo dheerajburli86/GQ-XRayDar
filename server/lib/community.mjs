@@ -49,7 +49,9 @@ export const BOT_SOURCES = ["xraydar", "web"];
 const reactionList = (r, me) => Object.entries(r && typeof r === "object" ? r : {}).filter(([, ids]) => Array.isArray(ids) && ids.length).map(([emoji, ids]) => ({ emoji, count: ids.length, mine: !!me && ids.includes(me) }));
 const MAX_ATTACH = 10;
 const MAX_FILE = 10 * 1024 * 1024;
-const FILE_TYPES = /^(image\/(png|jpeg|gif|webp)|application\/pdf|text\/(plain|csv)|application\/(vnd\.openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document|presentationml\.presentation)|vnd\.ms-excel|msword|json|zip))$/;
+const FILE_TYPES = /^(image\/(png|jpeg|gif|webp)|audio\/(webm|mp4|mpeg|ogg|aac|wav|x-m4a|3gpp|amr)|video\/(mp4|webm|quicktime|3gpp)|application\/pdf|text\/(plain|csv)|application\/(vnd\.openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document|presentationml\.presentation)|vnd\.ms-excel|msword|json|zip))$/;
+/** What an attachment is called where only a line of text fits: the quote of a reply, a notification. */
+export const attachmentLabel = (l) => { const a = l?.[0]; return !a ? "" : a.type === "sticker" ? "Sticker" : /^audio\//.test(a.mime) ? "🎤 Voice message" : /^image\//.test(a.mime) ? "📷 Photo" : /^video\//.test(a.mime) ? "🎥 Video" : a.type === "file" ? `📄 ${a.name || "Document"}` : "📎 attachment"; };
 // drop control characters (keep tab and newline) so names and messages cannot carry terminal / layout tricks
 const clean = (s, n) => [...String(s ?? "")].filter((ch) => { const c = ch.charCodeAt(0); return c === 9 || c === 10 || c === 13 || c >= 32; }).join("").trim().slice(0, n);
 const isUuid = (s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s || ""));
@@ -73,7 +75,7 @@ export function normaliseAccess(a, { isAdmin = false } = {}) {
   return { enabled, sources: enabled ? sources : [] };
 }
 
-export function createCommunity({ pool, audit = { event() {} }, authAdmin = null, shortUsernames = false }) {
+export function createCommunity({ pool, audit = { event() {} }, authAdmin = null, shortUsernames = false, minPassword = 8 }) {
   const q = (sql, args) => pool.query(sql, args);
   const one = async (sql, args) => (await q(sql, args)).rows[0] || null;
   // what other people see of someone: name, @username and whether there is a photo (never the email or phone)
@@ -89,7 +91,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     if (phone) { try { ph = cleanPhone(phone); } catch (err) { throw new HttpError(400, err.message); } }
     const e = clean(email, 200).toLowerCase() || (ph ? phoneEmail(ph) : ""), n = clean(name, 40);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new HttpError(400, "Enter a valid email address or phone number.");
-    if (String(password || "").length < 8) throw new HttpError(400, "Use a password of at least 8 characters.");
+    if (String(password || "").length < minPassword) throw new HttpError(400, `Use a password of at least ${minPassword} characters.`);
     if (String(password).length > 72) throw new HttpError(400, "Use a password of at most 72 characters.");
     if (n.length < 2) throw new HttpError(400, "Enter your name (at least 2 characters).");
     if (ph && (await one(`select 1 as x from tas_user where phone = $1`, [ph]))) throw new HttpError(409, "An account with this phone number already exists. Sign in instead.");
@@ -366,7 +368,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const { rows } = await q(
       `select r.*, m.role as my_role, m.last_read_id,
               (select count(*)::int from tas_message x where x.room_id = r.id and x.id > m.last_read_id and x.deleted_at is null and x.user_id is distinct from $1 and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1)) as unread,
-              (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when x.attachments->0->>'type' = 'sticker' then 'Sticker' when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', case when x.bot then 'GQ Bot' else coalesce(u.display_name, u.name) end, 'byId', x.user_id, 'mine', x.user_id = $1, 'bot', x.bot)
+              (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when x.attachments->0->>'type' = 'sticker' then 'Sticker' when x.attachments->0->>'mime' like 'audio/%' then '🎤 Voice message' when x.attachments->0->>'mime' like 'image/%' then '📷 Photo' when x.attachments->0->>'mime' like 'video/%' then '🎥 Video' when x.attachments->0->>'type' = 'file' then '📄 ' || coalesce(x.attachments->0->>'name', 'Document') when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', case when x.bot then 'GQ Bot' else coalesce(u.display_name, u.name) end, 'byId', x.user_id, 'mine', x.user_id = $1, 'bot', x.bot)
                  from tas_message x left join tas_user u on u.id = x.user_id where x.room_id = r.id and x.deleted_at is null and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1) order by x.id desc limit 1) as last,
               (select coalesce(u.display_name, u.name) from tas_room_member o join tas_user u on u.id = o.user_id where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_name,
               (select o.user_id from tas_room_member o where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_with,
@@ -424,7 +426,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     const ids = [...new Set(rows.map((x) => x.reply_to).filter(Boolean).map(Number))];
     if (!ids.length) return rows;
     const { rows: ps } = await q(`select x.id, x.body, x.bot, (x.deleted_at is not null or exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $2::uuid)) as deleted_at, x.attachments, x.user_id, coalesce(eb.name, u.display_name, u.name) as author_name from tas_message x left join tas_user u on u.id = x.user_id left join tas_ext_bot eb on eb.id = x.ext_bot_id where x.id = any($1::bigint[])`, [ids, viewerId]);
-    const by = new Map(ps.map((p) => [Number(p.id), { id: Number(p.id), author: p.bot ? "GQ Bot" : p.author_name || "Member", authorId: p.user_id || null, bot: !!p.bot, body: p.deleted_at ? "Message deleted" : String(p.body || (p.attachments?.[0]?.type === "sticker" ? "Sticker" : (p.attachments || []).length ? "📎 attachment" : "")).slice(0, 160) }]));
+    const by = new Map(ps.map((p) => [Number(p.id), { id: Number(p.id), author: p.bot ? "GQ Bot" : p.author_name || "Member", authorId: p.user_id || null, bot: !!p.bot, body: p.deleted_at ? "Message deleted" : String(p.body || attachmentLabel(p.attachments)).slice(0, 160) }]));
     return rows.map((x) => (x.reply_to ? { ...x, reply_preview: by.get(Number(x.reply_to)) || { id: Number(x.reply_to), author: "", body: "Message not found" } } : x));
   }
   async function messages(user, roomId, { after = 0, before = 0, parent = null, threads = false, limit = 60 } = {}) {
@@ -596,7 +598,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     if (!r.my_role) throw new HttpError(403, "join this room first");
     const n = clean(name, 200).replace(/[\\/]/g, "_") || "file";
     const t = String(mime || "").toLowerCase().split(";")[0].trim();
-    if (!FILE_TYPES.test(t)) throw new HttpError(415, "This file type cannot be shared. Use an image, PDF, text/CSV, Excel, Word, PowerPoint, JSON or ZIP file.");
+    if (!FILE_TYPES.test(t)) throw new HttpError(415, "This file type cannot be shared. Use a picture, video, sound, PDF, text/CSV, Excel, Word, PowerPoint, JSON or ZIP file.");
     if (!data?.length) throw new HttpError(400, "the file is empty");
     if (data.length > MAX_FILE) throw new HttpError(413, "Files can be at most 10 MB.");
     const f = await one(`insert into tas_file (owner_id, room_id, name, mime, size, data) values ($1, $2, $3, $4, $5, $6) returning id, name, mime, size`, [user.id, roomId, n, t, data.length, data]);

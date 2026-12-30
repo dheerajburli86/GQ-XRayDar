@@ -12,6 +12,7 @@ create table if not exists tas_user (
   settings jsonb not null default '{}'::jsonb, created_via text, telegram_user_id text unique, telegram_chat_id text, telegram_name text, share_chat_id text, share_name text,
   created_at timestamptz not null default now(), last_seen_at timestamptz);
 create unique index if not exists tas_user_username_key on tas_user (lower(username)) where username is not null;
+alter table tas_user add column if not exists seen_at timestamptz; -- when the app was last open in front of them
 create unique index if not exists tas_user_phone_uniq on tas_user (phone) where phone is not null;
 create table if not exists tas_user_doc (user_id uuid not null references tas_user(id) on delete cascade, key text not null, value jsonb not null, updated_at timestamptz not null default now(), primary key (user_id, key));
 create table if not exists tas_audit (id bigserial primary key, at timestamptz not null default now(), user_id uuid, actor text not null, category text not null, action text not null, detail jsonb not null default '{}'::jsonb);
