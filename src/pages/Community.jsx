@@ -30,6 +30,7 @@ import { confirmTwice } from "../lib/confirmTwice.js";
 import { Ic } from "../components/Ic.jsx";
 import { usePersistent } from "../lib/storage.js";
 import * as Wx from "../chat/wx.jsx";
+import { TakePhoto } from "../components/TakePhoto.jsx";
 import { chatSound, ring } from "../chat/wxSound.js";
 import { useNotify, useInstall, OLD_HOST, openNewApp } from "../chat/ssApp.jsx";
 import * as Calls from "../chat/calls.jsx";
@@ -412,6 +413,7 @@ function Composer({ roomId, isBoard, parentId, onSent, onInfo, replyTo, onCancel
         <button type="button" className="wa-icon" title="Emoji" onClick={() => setPop(pop === "emoji" ? null : "emoji")}><Ic n="smile" /></button>
         {!needTitle && <button type="button" className={`wa-icon ${pop === "sticker" ? "on" : ""}`} title="Stickers and GIFs" onClick={() => setPop(pop === "sticker" ? null : "sticker")}><Ic n="sticker" /></button>}
         <button type="button" className="wa-icon" title="Attach" onClick={() => setPop(pop === "attach" ? null : "attach")}><Ic n="clip" /></button>
+        <TakePhoto onFiles={onFiles} />
         <input ref={fileRef} type="file" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ""; setPop(null); }} />
         <textarea ref={taRef} rows={1} placeholder={needTitle ? "What do you want to discuss?" : botOn ? "Type a message · @GQBot to ask the bot" : "Type a message"} value={text}
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !needTitle) { e.preventDefault(); send(); } if (e.key === "Escape") onCancelReply?.(); }}
