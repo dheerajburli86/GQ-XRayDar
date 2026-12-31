@@ -537,13 +537,25 @@ const SYN = {
   fees: ["fees", "brokerage", "charges", "commission", "total charges", "fee"],
   amount: ["amount", "value", "net amount", "dividend"],
   ratio: ["ratio"],
-  isin: ["isin", "isin code"],
+  isin: ["isin", "isin code", "isin number", "isin no", "isin no."],
   exchange: ["exchange", "exch"],
   note: ["note", "notes", "remarks", "comment"],
   level: ["levelofdetail", "level of detail"],
   assetClass: ["assetclass", "asset class", "asset_class", "security type", "sec type"],
   tax: ["tax", "taxes"], code: ["code"], currency: ["currencyprimary", "currency", "ccy"], name: ["description"], under: ["underlyingsymbol", "underlying symbol", "underlying"], strike: ["strike"], expiry: ["expiry", "expiration", "expiry date"], right: ["put/call", "putcall", "right"], mult: ["multiplier"],
 };
+/** A Ventura Securities back-office trade report ("Contarct Number" is their own spelling). Its headings, in any order. */
+const VENTURA = { symbol: ["scrip name"], date: ["trade date"], type: ["type"], qty: ["quantity"], price: ["gross rate"], isin: ["isin number"], exchange: ["exchange"], client: ["client code"], series: ["series"], gross: ["gross value"], net: ["value"], parts: ["gross brokerage", "other charges", "turnover charges", "gst", "stamp duty", "stt ctt", "ipf", "demat charges", "sebifee", "auction charges"] };
+/** Lines of a CSV file; a cell in quotes may run over several lines (headings such as "Client⏎Code"): they are put back on one. */
+function csvLines(text) {
+  const out = []; let open = null;
+  for (const l of String(text || "").replace(/^\uFEFF/, "").split(/\r\n|\n|\r/)) {
+    const odd = (l.split('"').length - 1) % 2 === 1;
+    if (open == null) { if (odd && /(^|[,;\t])"(?:[^"]|"")*$/.test(l)) open = [l]; else out.push(l); } else { open.push(l); if (odd) { out.push(open.join(" ")); open = null; } else if (open.length > 60) { out.push(...open); open = null; } } // a stray quote does not swallow the file
+  }
+  if (open) out.push(...open);
+  return out.filter((l) => l.trim());
+}
 const MARKET_PRICE = ["cmp", "ltp", "current price", "current market price", "market price", "last price", "last traded price"];
 const TYPE_WORDS = { buy: "buy", b: "buy", purchase: "buy", bought: "buy", sell: "sell", s: "sell", sold: "sell", sale: "sell", dividend: "div", div: "div", split: "split", bonus: "split", fee: "fee", charges: "fee", deposit: "cash_in", "cash in": "cash_in", cash_in: "cash_in", withdrawal: "cash_out", "cash out": "cash_out", cash_out: "cash_out" };
 
@@ -570,7 +582,7 @@ function bookShorts(list) {
  * merged at their average price. Returns {txs, missing, skipped, format, dayFirst}.
  */
 export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = null } = {}) {
-  const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
+  const lines = csvLines(text);
   if (lines.length < 2) return { txs: [], missing: [], skipped: 0, format: null, errors: ["The file needs a header row and at least one trade."] };
   const sepOf = (l) => [",", ";", "\t"].sort((a, b) => l.split(b).length - l.split(a).length)[0];
   const headOf = (l) => splitCsvLine(l, sepOf(l)).map((h) => h.toLowerCase().replace(/\s+/g, " ").trim());
@@ -584,9 +596,12 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   const sep = sepOf(lines[hi]);
   const head = headOf(lines[hi]);
   const col = Object.fromEntries(Object.entries(SYN).map(([k, names]) => [k, head.findIndex((h) => names.includes(h))])), notes = [];
+  // Ventura: the price is the Gross Rate (before brokerage) and every charge has a column of its own; what was really paid is Value, so the charges are Value less Gross Value
+  const ventura = ["scrip name", "gross rate", "gross value", "client code"].every((x) => head.includes(x)), V = ventura ? Object.fromEntries(Object.entries(VENTURA).map(([k, l]) => [k, k === "parts" ? l.map((x) => head.indexOf(x)).filter((x) => x >= 0) : head.indexOf(l[0])])) : null, clients = new Set();
+  if (V) for (const k of Object.keys(SYN)) col[k] = V[k] ?? -1;
   // "Price (₹)", "Trade Price (INR)": the unit behind the name is not part of the name
   const plain = head.map((h) => h.replace(/\s*[([](₹|rs\.?|inr|usd|\$|nos?\.?)[)\]]$/, "").trim());
-  for (const [k, names] of Object.entries(SYN)) if (col[k] < 0) col[k] = plain.findIndex((h, i) => h !== head[i] && names.includes(h));
+  if (!V) for (const [k, names] of Object.entries(SYN)) if (col[k] < 0) col[k] = plain.findIndex((h, i) => h !== head[i] && names.includes(h));
   // the desk's order lists give the market price at the time of the order ("CMP") and no other price: used only when each line says buy or sell
   if (col.price < 0 && col.type >= 0) { col.price = plain.findIndex((h) => MARKET_PRICE.includes(h)); if (col.price >= 0) notes.push(`The price was taken from the column “${splitCsvLine(lines[hi], sep)[col.price]}”.`); }
   // the trade date wins over a date / time stamp when both exist (IB: TradeDate is the exchange's session day, DateTime is local)
@@ -598,7 +613,7 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   // A file with no quantity column but an "Amount" next to a Rate / Price: Amount is the number of shares (as in the
   // desk's IMB trade files), not a rupee value. A rupee value would sit beside a quantity column instead.
   if (col.qty < 0 && col.amount >= 0 && col.price >= 0) { col.qty = col.amount; col.amount = -1; }
-  const format = head.includes("trade_type") && head.includes("order_execution_time") ? "zerodha" : "generic";
+  const format = head.includes("trade_type") && head.includes("order_execution_time") ? "zerodha" : V ? "ventura" : "generic";
   const fileDate = col.date < 0 ? parseDate(defaultDate) : null;
   if (col.price < 0 && col.symbol >= 0 && (col.qty >= 0 || col.amount >= 0) && lines.slice(1).some((l) => /\b(buy|sell|b|s|bought|sold|purchase|sale)\b/i.test(l))) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: [`Could not find the price column (headers seen: ${head.join(", ")}).`] };
   if ((col.date < 0 && !fileDate) || col.symbol < 0) return { txs: [], missing: [], skipped: lines.length - 1, format, errors: [col.date < 0 && col.symbol >= 0 ? "The file has no date column: give the trade date." : "Could not find the date and symbol columns."] };
@@ -616,6 +631,14 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
     if (/^(BOF|EOF|BOA|EOA|BOS|EOS|HEADER|FOOTER|FOOT)$/i.test(c[0]) && (c[0].toUpperCase() !== "HEADER" || i > hi)) continue; // section markers and repeated headers
     if (hasExec && !/^execution$/i.test(String(c[col.level] || "").trim())) continue;
     const get = (k) => (col[k] >= 0 ? c[col[k]] : "");
+    let venturaFees = null;
+    if (V) {
+      if (!get("date") && !get("symbol") && !get("type")) continue; // the totals under the list
+      if (/f\s*&?\s*o|deriv|curr|comm|mcx|ncdex/i.test(get("exchange"))) { skippedOther++; continue; }
+      if (c[V.client]) clients.add(c[V.client]);
+      const v = (x) => (x >= 0 ? +String(c[x] || "0").replace(/,/g, "") || 0 : 0), sum = V.parts.reduce((a, x) => a + Math.abs(v(x)), 0), paid = Math.abs(v(V.net) - v(V.gross));
+      venturaFees = v(V.net) && v(V.gross) && Math.abs(paid - sum) <= Math.max(2, sum * 0.05) ? paid : sum; // the columns are rounded (stamp duty to the rupee), the Value is not
+    }
     // Broker files (Interactive Brokers Flex) mix stocks, options and currency conversions in one sheet. An option becomes a holding of its own, counted in
     // contracts and priced per contract (quote x 100). A currency conversion only moves money between two pockets of the same cash: it is counted and left out.
     const ac = String(get("assetClass") || "").trim().toUpperCase(), isOpt = /^OPT/.test(ac); let opt = null;
@@ -635,7 +658,7 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
     if (opt) { ref = opt.ref; options.add(ref); }
     else if (symbol) {
       const isin = String(get("isin") || "").trim().toUpperCase() || null, currency = String(get("currency") || "").trim().toUpperCase() || null;
-      ref = (isin && alias.get(isin)) || resolve({ symbol, isin, exchange: String(get("exchange") || "").trim().toUpperCase() || null, currency, price: num("price") });
+      ref = (isin && alias.get(isin)) || resolve({ symbol, isin, exchange: String(get("exchange") || "").trim().toUpperCase().replace(V ? / .*$/ : /$^/, "") || null, currency, price: num("price") });
       if (!ref && wide && currency && isin) { ref = unlistedRef({ ccy: currency, symbol, isin }); unlisted.add(symbol); } // no prices here: kept, at the price of its own last trade
       if (!ref) { missing.add(symbol); continue; }
     }
@@ -647,7 +670,7 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
       const key = `${date}|${ref}|${type}`;
       const a = agg.get(key) || { date, type, ref, qty: 0, value: 0, fees: 0, note: get("note") || (ref.includes("|STK|") ? String(get("name") || "") : ""), opened: 0 };
       if (type === "sell" && /(^|;)O(;|$)/.test(String(get("code") || ""))) a.opened += qty; // the broker says this sale OPENED a position: sold short
-      a.qty += qty; a.value += qty * price; a.fees += cost(num("fees")) + Math.abs(num("tax") || 0);
+      a.qty += qty; a.value += qty * price; a.fees += venturaFees ?? cost(num("fees")) + Math.abs(num("tax") || 0);
       agg.set(key, a);
     } else if (type === "split") {
       const ratio = num("ratio");
@@ -660,6 +683,7 @@ export function parseTradesCsv(text, resolve, { dayFirst = true, defaultDate = n
   const txs = [...agg.values()].map((a) => (a.type === "buy" || a.type === "sell" ? { date: a.date, type: a.type, ref: a.ref, qty: +a.qty.toFixed(6), price: +(a.value / a.qty).toFixed(6), fees: +a.fees.toFixed(4), note: a.note, ...(a.opened > a.qty * 0.9 ? { _short: true } : {}) } : a));
   txs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const shorts = bookShorts(txs);
+  if (clients.size > 1) notes.push(`This file has trades of ${clients.size} clients (${[...clients].slice(0, 5).join(", ")}): they would all go into this one portfolio.`);
   return { txs: shorts.txs, shorts: shorts.closed, openShorts: shorts.open, missing: [...missing], skipped, skippedOther, conversions, options: options.size, unlisted: [...unlisted], format: wide && head.includes("levelofdetail") ? "ib" : format, errors: [...notes, ...errors] };
 }
 
