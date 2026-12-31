@@ -18,10 +18,11 @@ const day = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", {
 
 // ---- the server
 let refreshing = null;
-async function call(path, { method = "GET", body, again = true, open = false } = {}) {
+async function call(path, { method = "GET", body, again = true, open = false, file = false } = {}) {
   if (!open && S.session && S.session.until < Date.now() + 60_000) await renew();
   let r; try { r = await fetch(path, { method, headers: { ...(body ? { "content-type": "application/json" } : {}), ...(open ? {} : { authorization: `Bearer ${S.session?.access}` }) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30_000) }); } catch { throw new Error("No connection. Trying again by itself."); }
-  if (r.status === 401 && !open && again) { await renew(); return call(path, { method, body, again: false }); }
+  if (r.status === 401 && !open && again) { await renew(); return call(path, { method, body, again: false, file }); }
+  if (file && r.ok) return { blob: await r.blob(), name: /filename="([^"]+)"/.exec(r.headers.get("content-disposition") || "")?.[1] || "Portfolio.xlsx" };
   const j = await r.json().catch(() => null);
   if (!r.ok) { if (r.status === 401 && !open) signOut(); throw new Error(j?.error || j?.detail || "The server did not answer. Trying again by itself."); }
   return j;
@@ -31,7 +32,7 @@ function renew() {
   refreshing ||= (async () => { try { keep(await call("/api/auth/app-refresh", { method: "POST", body: { refresh_token: S.session?.refresh }, open: true })); } catch (e) { if (/sign in/i.test(e.message)) signOut(); throw e; } finally { refreshing = null; } })();
   return refreshing;
 }
-function signOut() { S.session = null; S.move = null; S.data = null; S.error = null; S.found = null; saved.set("session", null); clearTimeout(timer); draw(); }
+function signOut() { S.session = null; S.exp = null; S.move = null; S.data = null; S.error = null; S.found = null; saved.set("session", null); clearTimeout(timer); draw(); }
 
 // ---- reading again: every 5 seconds while a market is open, every minute otherwise, never while the app is hidden
 let timer = null, busy = false;
@@ -92,6 +93,18 @@ const row = (r, left, right) => h(isStock(r.id) ? "a" : "div", { class: "row", .
 const quoteRow = (r) => row(r, [h("b", null, r.symbol), h("small", null, [r.name !== r.symbol && r.name, r.exchange].filter(Boolean).join(" · "))], [price(r), h("small", { class: `mono ${side(r.pct)}` }, r.pct == null ? "No price yet" : `${r.chg > 0 ? "+" : r.chg < 0 ? "−" : ""}${num(r.chg, r.ccy)} (${pct(r.pct)})`), !r.live && !r.delayed && r.date && h("small", { class: "dim" }, `Close ${day(r.date)}`)]);
 const empty = (title, text) => h("div", { class: "empty" }, h("b", null, title), h("p", null, text), h("a", { class: "btn", href: XRAYDAR, target: "_blank", rel: "noopener" }, "Open XRayDar"));
 
+// ---- Export: one Excel file with every trade and today's holdings (Sir, 31 Dec 2026: to check that the trades are entered correctly)
+// An installed iPhone app cannot download, so the file goes to the Share sheet there (Save to Files, WhatsApp, Mail).
+async function exportPf(p) {
+  const X = S.exp = { id: p.id, busy: true, text: "Making the file…" }, end = (x) => { if (S.exp !== X) return; Object.assign(X, x); draw(); if (!X.file) setTimeout(() => { if (S.exp === X) { S.exp = null; draw(); } }, 8000); }; draw();
+  try {
+    const { blob, name } = await call(`/api/mini/export?id=${encodeURIComponent(p.id)}`, { file: true }), file = new File([blob], name, { type: blob.type });
+    if (iPhone && navigator.canShare?.({ files: [file] })) { end({ busy: false, file, text: "The file is ready. Tap Save file." }); return; }
+    const a = h("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); end({ busy: false, text: `Saved to your downloads: ${name}` });
+  } catch (e) { end({ busy: false, bad: true, text: e.message.replace(" Trying again by itself.", " Please try again.") }); }
+}
+const shareFile = async () => { const X = S.exp; try { await navigator.share({ files: [X.file] }); S.exp = null; draw(); } catch (e) { if (e.name !== "AbortError") { X.text = "The file could not be opened. Tap Export again."; X.file = null; X.bad = true; draw(); } } };
+const exportBox = (p) => { const X = S.exp?.id === p.id ? S.exp : null; return h("div", { class: "exp" }, X?.file ? h("button", { class: "btn main", "data-f": "exp", onclick: shareFile }, ic("get", 18), "Save file") : h("button", { class: "btn line", "data-f": "exp", disabled: X?.busy, onclick: () => exportPf(p) }, ic("get", 18), X?.busy ? "Making the file…" : "Export to Excel"), h("small", { class: X?.bad ? "down" : "dim", role: "status" }, X && !X.busy ? X.text : "All trades and holdings of this portfolio")); };
 function portfolioPage() {
   const all = S.data.portfolios; if (!all.length) return empty("No portfolio yet", "Add one in XRayDar, under Your Portfolio Manager. It shows here by itself.");
   const one = (x) => h("small", { class: `mono ${side(x.dayPct)}` }, pct(x.dayPct));
@@ -105,6 +118,7 @@ function portfolioPage() {
         h("div", null, h("small", null, "Open Profit / Loss"), h("b", { class: `mono ${side(p.open)}` }, gain(p.open, p.ccy)), h("small", { class: `mono ${side(p.open)}` }, pct(p.openPct)))),
       p.noDeposit && h("small", null, "Shares only: no cash deposit is entered for this portfolio in XRayDar."),
       p.unpriced > 0 && h("small", { class: "down" }, `${p.unpriced} holding${p.unpriced > 1 ? "s have" : " has"} no price and ${p.unpriced > 1 ? "are" : "is"} not in the value.`)),
+    exportBox(p),
     h("div", { class: "bar" }, h("b", null, `Holdings (${p.rows.filter((r) => !r.cash).length})`), seg([["day", "Today"], ["open", "Open"]], m, "mode")),
     h("section", { class: "list" }, p.rows.length ? p.rows.map((r) => r.cash ? row(r, [h("b", null, "Cash"), h("small", null, "Balance")], [h("b", { class: "mono" }, money(r.mv, p.ccy)), h("small", { class: "dim" }, r.weight == null ? "" : `${(r.weight * 100).toFixed(1)}% of total`)])
       : row(r, [h("b", null, r.symbol), h("small", null, r.name), h("small", { class: "mono dim" }, `${num(r.qty, r.ccy, Number.isInteger(r.qty) ? 0 : 3)} × ${num(r.avg, r.ccy)}`)], [price(r), h("small", { class: `mono ${side(r[k[0]])}` }, `${gain(r[k[0]], p.ccy)} (${pct(r[k[1]])})`), h("small", { class: "mono dim" }, `${money(r.mv, p.ccy)}${r.weight == null ? "" : ` · ${(r.weight * 100).toFixed(1)}%`}`)])) : h("p", { class: "pad dim" }, "No open holdings."))];

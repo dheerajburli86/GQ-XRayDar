@@ -1173,6 +1173,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/auth/app-refresh", async (req) => appLogin.refresh(await readJson(req, 6_000)));
   r.get("/api/mini", async (req) => miniApp.view((await auth.web(req)).id));
   r.put("/api/mini/order", async (req) => { const u = await auth.web(req); return miniApp.setOrder(u.id, await readJson(req, 100_000)); });
+  r.get("/api/mini/export", async (req, _p, url) => { const u = await auth.web(req), f = await miniApp.excel(u.id, q(url, "id", "")); return { __raw: { status: 200, body: f.body, headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-length": f.body.length, "cache-control": "no-store", "content-disposition": `attachment; filename="${f.name}"` } } }; });
   r.get("/api/mini/search", async (req, _p, url) => { await auth.web(req); return miniApp.search(q(url, "q", "")); });
   r.patch("/api/me", async (req) => {
     const u = await auth.web(req);

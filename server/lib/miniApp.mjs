@@ -8,6 +8,7 @@ import { tradesInRupees } from "../../engine/homeCurrency.js";
 import { COUNTRY_CURRENCY } from "../../engine/reference/extraInstruments.js";
 import { MARKETS, marketOf } from "../../engine/intraday.js";
 import { HttpError } from "./http.mjs";
+import { portfolioExcel } from "./portfolioExcel.mjs";
 
 const UUID = /^[0-9a-f-]{36}$/i, dayIn = (ms, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
 const lastLE = (a, d) => { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= d) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
@@ -96,6 +97,14 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
           rows: withCash(h.rows.filter((r) => r.open), t.cash).sort((a, b) => (a.isCash ? 1 : 0) - (b.isCash ? 1 : 0) || (b.mvBase ?? 0) - (a.mvBase ?? 0)).map((r) => { if (r.isCash) return { cash: true, symbol: "Cash", name: "Cash balance", mv: r.mvBase, weight: r.weight }; const o = parseOff(r.ref); if (o) return { id: r.ref, symbol: o.symbol, name: o.name, exchange: "", qty: r.qty, avg: r.avgCost, price: r.price, ccy: o.ccy, mv: r.mvBase, weight: r.weight, day: null, dayPct: null, open: r.unrealBase, openPct: r.unrealPct, live: false, date: r.priceDate }; const s = secOf(r.ref.slice(2)), e = extra.get(r.ref.slice(2))?.v; return { id: r.ref.slice(2), symbol: s?.symbol || e?.symbol || r.ref.slice(2), name: s?.name || e?.label || "", exchange: s?.exchange || s?.country || "", qty: r.qty, avg: r.avgCost, price: r.price, ccy: r.currency, mv: r.mvBase, weight: r.weight, day: r.dayBase, dayPct: r.dayPct, open: r.unrealBase, openPct: r.unrealPct, live: r.live, ...(r.delayed ? { delayed: true } : {}), date: r.priceDate }; }) };
       });
       return { at: now(), markets: L.markets, portfolios, watchlists: wls.map(([id, w]) => ({ id, name: w.name || "Watchlist", items: [...new Set(w.ids.map(String))].filter((x) => UUID.test(x) && secOf(x)).map((x) => line(x, L)) })) };
+    },
+    /** One portfolio as an Excel file, to check its trades against the broker's. Only the person's own. */
+    async excel(userId, id) {
+      docs.delete(userId); const v = (await this.view(userId)).portfolios.find((x) => String(x.id) === String(id)), p = ((await mine(userId)).portfolios || []).find((x) => String(x?.id) === String(id)); // read again: a trade entered a moment ago is in
+      if (!v || !p) throw new HttpError(404, "This portfolio was not found.");
+      const ids = [...new Set((p.txs || []).map((t) => t.ref).filter((r) => r?.startsWith("s:")).map((r) => r.slice(2)))].filter((x) => UUID.test(x)), isin = new Map(ids.length ? (await pool.query("select id::text id, isin from instruments where id = any($1::uuid[])", [ids]).catch(() => ({ rows: [] }))).rows.map((r) => [r.id, r.isin]) : []);
+      const look = (ref) => { const o = parseOff(ref); if (o) return { symbol: o.symbol, name: o.name, isin: o.isin, ccy: o.ccy }; const k = String(ref).slice(2); if (ref.startsWith("x:")) { const e = extra.get(k)?.v; return { symbol: e?.symbol || k, name: e?.label || "", ccy: e?.currency }; } const s = secOf(k); return s ? { symbol: s.symbol, name: s.name, exchange: s.exchange || s.country, isin: isin.get(k), ccy: s.currency } : { symbol: k, name: "Not in our list any more" }; };
+      return portfolioExcel({ p, v, look, on: today() });
     },
     async search(text) {
       const q = String(text || "").trim().toLowerCase(); if (q.length < 2 || q.length > 60) throw new HttpError(400, "Type at least 2 letters.");
