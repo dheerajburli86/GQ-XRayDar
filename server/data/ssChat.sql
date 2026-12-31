@@ -48,6 +48,7 @@ create table if not exists tas_message (
   title text, body text not null default '', attachments jsonb not null default '[]'::jsonb, created_at timestamptz not null default now(), edited_at timestamptz, deleted_at timestamptz,
   deleted_by uuid references tas_user(id) on delete set null, bot boolean not null default false, reply_to bigint references tas_message(id) on delete set null, reactions jsonb not null default '{}'::jsonb,
   ext_bot_id uuid references tas_ext_bot(id) on delete set null);
+alter table tas_message add column if not exists mentions jsonb not null default '[]'::jsonb; -- people tagged with @: [{id, name}], id "all" = everyone
 create index if not exists tas_message_room on tas_message (room_id, id);
 create index if not exists tas_message_parent on tas_message (parent_id) where parent_id is not null;
 create index if not exists tas_message_user on tas_message (user_id, created_at);

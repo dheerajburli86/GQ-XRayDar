@@ -5,6 +5,7 @@
 //     - their own shares, shares marked "everyone", and shares naming them;
 //     - rooms / boards / groups / DMs they belong to, plus public rooms and boards;
 //     - other people's display names (never their email address).
+import { findTags } from "./mentions.mjs";
 import { stickerOk } from "./stickers.mjs";
 import { HttpError } from "./http.mjs";
 import { phoneEmail, isPhoneEmail } from "./phoneLogin.mjs";
@@ -376,10 +377,12 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     if (r.kind === "dm") { const o = members.find((m) => m.id !== user.id); out.name = o?.name || "Direct message"; out.with = o || null; }
     return out;
   }
+  const TAGGED = `x.deleted_at is null and x.user_id is distinct from m.user_id and (x.mentions @> jsonb_build_array(jsonb_build_object('id', m.user_id::text)) or x.mentions @> '[{"id":"all"}]')`; // x tags the member m
   async function myRooms(user) {
     const { rows } = await q(
       `select r.*, m.role as my_role, m.last_read_id,
               (select count(*)::int from tas_message x where x.room_id = r.id and x.id > m.last_read_id and x.deleted_at is null and x.user_id is distinct from $1 and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1)) as unread,
+              (select min(x.id)::float8 from tas_message x where x.room_id = r.id and x.id > m.last_read_id and ${TAGGED} and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = m.user_id)) as tagged,
               (select json_build_object('id', x.id, 'body', left(coalesce(nullif(coalesce(x.title, x.body), ''), case when x.attachments->0->>'type' = 'call' then '📞 ' || case when x.attachments->0->>'status' = 'missed' then 'Missed ' || case when x.attachments->0->>'video' = 'true' then 'video' else 'voice' end else case when x.attachments->0->>'video' = 'true' then 'Video' else 'Voice' end end || ' call' when x.attachments->0->>'type' = 'sticker' then 'Sticker' when x.attachments->0->>'mime' like 'audio/%' then '🎤 Voice message' when x.attachments->0->>'mime' like 'image/%' then '📷 Photo' when x.attachments->0->>'mime' like 'video/%' then '🎥 Video' when x.attachments->0->>'type' = 'file' then '📄 ' || coalesce(x.attachments->0->>'name', 'Document') when jsonb_array_length(x.attachments) > 0 then '📎 attachment' else '' end), 140), 'at', x.created_at, 'by', case when x.bot then 'GQ Bot' else coalesce(u.display_name, u.name) end, 'byId', x.user_id, 'mine', x.user_id = $1, 'bot', x.bot)
                  from tas_message x left join tas_user u on u.id = x.user_id where x.room_id = r.id and x.deleted_at is null and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1) order by x.id desc limit 1) as last,
               (select coalesce(u.display_name, u.name) from tas_room_member o join tas_user u on u.id = o.user_id where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_name,
@@ -387,7 +390,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
               (select json_build_object('username', u.username, 'avatar_at', u.avatar_at) from tas_room_member o join tas_user u on u.id = o.user_id where r.kind = 'dm' and o.room_id = r.id and o.user_id <> $1 limit 1) as dm_profile
          from tas_room r join tas_room_member m on m.room_id = r.id and m.user_id = $1
         order by r.last_msg_at desc limit 500`, [user.id]);
-    return rows.map((r) => ({ ...roomOut(r), name: r.kind === "dm" ? r.dm_name || "Direct message" : r.name, with: r.dm_with ? { id: r.dm_with, name: r.dm_name, ...(r.dm_profile?.username ? { username: r.dm_profile.username } : {}), ...(r.dm_profile?.avatar_at ? { avatarV: new Date(r.dm_profile.avatar_at).getTime() } : {}) } : undefined, unread: r.unread, last: r.last }));
+    return rows.map((r) => ({ ...roomOut(r), name: r.kind === "dm" ? r.dm_name || "Direct message" : r.name, with: r.dm_with ? { id: r.dm_with, name: r.dm_name, ...(r.dm_profile?.username ? { username: r.dm_profile.username } : {}), ...(r.dm_profile?.avatar_at ? { avatarV: new Date(r.dm_profile.avatar_at).getTime() } : {}) } : undefined, unread: r.unread, ...(r.tagged ? { tagged: r.tagged } : {}), last: r.last }));
   }
   async function publicRooms(user, kind) {
     const k = kind === "board" ? "board" : kind === "room" ? "room" : null;
@@ -430,7 +433,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     body: m.deleted_at ? "" : m.body, attachments: m.deleted_at ? [] : m.attachments, createdAt: m.created_at, editedAt: m.edited_at, deleted: !!m.deleted_at, deletedBy: m.deleted_at && m.deleted_by ? m.deleted_by : null,
     author: m.bot ? { id: null, name: "GQ Bot", bot: true } : m.ext_bot_id ? { id: null, name: m.ext_bot_name || "Bot", bot: true, ext: true, botId: m.ext_bot_id } : m.user_id ? { id: m.user_id, name: m.author_name || "Member", ...(m.author_avatar_at ? { avatarV: new Date(m.author_avatar_at).getTime() } : {}) } : { id: null, name: "Former member" },
     bot: !!m.bot, replyTo: m.reply_to ? m.reply_preview || { id: Number(m.reply_to), author: "", body: "" } : null,
-    reactions: m.deleted_at ? [] : reactionList(m.reactions, me),
+    reactions: m.deleted_at ? [] : reactionList(m.reactions, me), mentions: m.deleted_at ? [] : m.mentions || [],
     replies: m.replies != null ? Number(m.replies) : undefined, lastReplyAt: m.last_reply_at || undefined,
   });
   /** Adds a short preview of the quoted message to each row that replies to one. */
@@ -465,11 +468,19 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
         order by x.id ${a ? "asc" : "desc"} limit $6`, [roomId, a, b, pid, r.kind, lim, user.id]));
     if (!a) rows.reverse();
     rows = await withReplies(rows, user.id);
+    // opening the chat: the messages not read yet that tag this person, oldest first
+    const tags = a || b || !r.my_role || r.kind === "dm" ? [] : (await q(`select x.id::float8 id from tas_room_member m join tas_message x on x.room_id = m.room_id and x.id > m.last_read_id where m.room_id = $1 and m.user_id = $2 and ${TAGGED} and ($3::bigint is null or x.parent_id = $3) order by x.id limit 50`, [roomId, user.id, pid])).rows.map((x) => x.id);
     // read receipts: everyone else read up to `all`, at least one other person up to `some`
     const rd = await one(`select coalesce(min(last_read_id), 0) as lo, coalesce(max(last_read_id), 0) as hi, count(*)::int as n from tas_room_member where room_id = $1 and user_id <> $2`, [roomId, user.id]);
-    return { room: roomOut(r), messages: rows.map((m) => msgOut(m, user.id)), reads: { all: Number(rd?.lo || 0), some: Number(rd?.hi || 0), others: rd?.n || 0 } };
+    return { room: roomOut(r), messages: rows.map((m) => msgOut(m, user.id)), reads: { all: Number(rd?.lo || 0), some: Number(rd?.hi || 0), others: rd?.n || 0 }, ...(tags.length ? { tagged: tags } : {}) };
   }
-  async function post(user, roomId, { body, attachments, parentId, title, replyTo }) {
+  /** Who is tagged with @name in a text: members of that chat only. Two people do not need it. */
+  async function tagged(r, text, picked) {
+    if (r.kind === "dm" || !text.includes("@")) return [];
+    const { rows } = await q(`select u.id, u.name, u.display_name from tas_room_member m join tas_user u on u.id = m.user_id where m.room_id = $1`, [r.id]);
+    return findTags(text, rows.map(person), Array.isArray(picked) ? picked : []);
+  }
+  async function post(user, roomId, { body, attachments, parentId, title, replyTo, tags }) {
     let r = await canRead(user, roomId);
     if (!r.my_role) { await join(user, roomId); r = { ...r, my_role: "member" }; } // posting in a public room joins it
     const text = clean(body, MAX_BODY);
@@ -502,8 +513,8 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     }
     const recent = await one(`select count(*)::int as n from tas_message where user_id = $1 and created_at > now() - interval '1 minute'`, [user.id]);
     if (recent.n >= perMinute) throw new HttpError(429, "You are sending messages too fast. Wait a minute.");
-    const m = await one(`insert into tas_message (room_id, user_id, parent_id, title, body, attachments, reply_to) values ($1, $2, $3, $4, $5, $6, $7) returning *`,
-      [roomId, user.id, pid, t, text, JSON.stringify(att), rt]);
+    const m = await one(`insert into tas_message (room_id, user_id, parent_id, title, body, attachments, reply_to, mentions) values ($1, $2, $3, $4, $5, $6, $7, $8) returning *`,
+      [roomId, user.id, pid, t, text, JSON.stringify(att), rt, JSON.stringify(await tagged(r, text, tags))]);
     await q(`update tas_room set last_msg_at = now() where id = $1`, [roomId]);
     await q(`update tas_room_member set last_read_id = greatest(last_read_id, $3) where room_id = $1 and user_id = $2`, [roomId, user.id, m.id]);
     const [withQ] = await withReplies([{ ...m, author_name: user.displayName || user.name }]);
@@ -595,7 +606,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
     if (m.user_id !== user.id) throw new HttpError(403, "you can only edit your own messages");
     const text = clean(body, MAX_BODY);
     if (!text && !(m.attachments || []).length) throw new HttpError(400, "a message cannot be empty; delete it instead");
-    const out = await one(`update tas_message set body = $2, edited_at = now() where id = $1 returning *`, [m.id, text]);
+    const out = await one(`update tas_message set body = $2, edited_at = now(), mentions = $3 where id = $1 returning *`, [m.id, text, JSON.stringify(await tagged(await membership(user, m.room_id), text, (m.mentions || []).map((x) => x.id)))]);
     const [withQ] = await withReplies([{ ...out, author_name: user.displayName || user.name }]);
     return msgOut(withQ, user.id);
   }

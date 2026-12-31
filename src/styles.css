@@ -1259,3 +1259,12 @@ body.fs-picking, body.fs-picking * { cursor: crosshair !important; }
 .cam-view { background: #000; border-radius: 8px; overflow: hidden; display: flex; justify-content: center; align-items: center; aspect-ratio: 16 / 9; max-height: 60vh; }
 .cam-view > * { width: 100%; height: 100%; object-fit: contain; }
 @media (max-width: 480px) { .wa-compose > .wa-icon { padding: 6px 4px; } .wa-compose textarea::placeholder { white-space: nowrap; } }
+
+.wa-tagged { font-weight: 600; color: var(--gq); } .wa-tagged.me { background: var(--gq-soft); border-radius: 4px; padding: 0 3px; }
+.wa-bubble.tagsme { box-shadow: inset 3px 0 0 var(--gq); }
+.wa-taglist { max-height: 232px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; margin: 0 8px 6px; }
+.wa-taglist button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; background: none; color: var(--text); font: inherit; font-size: calc(14.5px * var(--fs, 1)); text-align: left; cursor: pointer; }
+.wa-taglist button[aria-selected=true], .wa-taglist button:hover { background: var(--hover); }
+.wa-taglist span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wa-tagjump { position: absolute; right: 16px; bottom: 84px; z-index: 5; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--gq); font: inherit; font-weight: 700; font-size: 18px; cursor: pointer; } .wa-tagjump.up { bottom: 138px; }
+.wa-tagjump .wa-badge { position: absolute; top: -6px; right: -4px; }

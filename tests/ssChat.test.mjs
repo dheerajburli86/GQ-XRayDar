@@ -135,3 +135,25 @@ test("GQ Chat: the phone rings again and again until somebody answers, and Decli
   await c.start({ id: "a" }, { roomId: "r", cid: "aaaaaaaa" }); await wait(110); assert.ok(rung.length >= 3); c.declineByKey(rung[0].id, `${rung[0].key}x`); assert.equal(lines.length, 0); c.declineByKey(rung[0].id, rung[0].key); assert.deepEqual([lines, quiet], [["declined"], ["declined"]]); const n = rung.length; await wait(100); assert.equal(rung.length, n);
   await c.start({ id: "a" }, { roomId: "r", cid: "aaaaaaaa" }); await wait(260); assert.deepEqual(lines, ["declined", "missed"]); assert.deepEqual((await c.events({ id: "b" }, { after: -1 })).events, []); c.stop();
 });
+
+test("GQ Chat: people are tagged with @ in a group; the tagged person hears it even when the group is muted", { skip: !DB && "set SS_TEST_DATABASE_URL" }, async () => {
+  const { createSsChat } = await import("../server/ssChat.mjs"), out = [];
+  const { server, pool } = await createSsChat({ DATABASE_URL: DB, APP_URL: "https://chat.test" }, { log: () => {}, sendPush: async (to, body) => { out.push([to.endpoint, JSON.parse(body).body]); } });
+  await pool.query("delete from tas_room; delete from tas_user; delete from ss_login"); await new Promise((r) => server.listen(0, r)); const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, path, body, key) => { const r = await fetch(base + path, { method, headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: body ? JSON.stringify(body) : undefined }); return { s: r.status, j: await r.json().catch(() => null) }; };
+  try {
+    const join = async (username) => { assert.equal((await call("POST", "/api/auth/signup", { password: "1234", username })).s, 200); const r = await call("POST", "/auth/v1/token?grant_type=password", { email: username, password: "1234" }); return { k: r.j.access_token, id: r.j.user.id }; };
+    const A = await join("Ann"), B = await join("Bob"), C = await join("Bob Rao"), D = await join("Dev"); const room = (await call("POST", "/api/rooms", { kind: "group", name: "Team", members: [B.id, C.id] }, A.k)).j.id;
+    for (const [n, x] of [["b", B], ["c", C]]) await pool.query(`insert into ss_push (endpoint, user_id, keys) values ($1, $2, '{}')`, [n, x.id]);
+    await pool.query(`insert into tas_user_doc (user_id, key, value) values ($1, 'chat.prefs', $2)`, [B.id, JSON.stringify({ muted: [room] })]);
+    const say = async (body, extra = {}) => { out.length = 0; const m = (await call("POST", `/api/rooms/${room}/messages`, { body, ...extra }, A.k)).j; for (let i = 0; i < 20 && !out.length; i++) await new Promise((r) => setTimeout(r, 25)); await new Promise((r) => setTimeout(r, 100)); return m; };
+    const mine = async (x) => (await call("GET", "/api/rooms", null, x.k)).j.find((r) => r.id === room);
+    await say("hello all"); assert.deepEqual(out, [["c", "Ann: hello all"]]); assert.equal((await mine(B)).tagged, undefined);
+    const one = await say("@Bob please check, not @Dev"); assert.deepEqual(one.mentions, [{ id: B.id, name: "Bob" }]); assert.deepEqual([...out].sort(), [["b", "Ann tagged you: @Bob please check, not @Dev"], ["c", "Ann: @Bob please check, not @Dev"]]);
+    assert.equal((await mine(B)).tagged, one.id); assert.equal((await mine(C)).tagged, undefined); assert.equal((await mine(A)).tagged, undefined);
+    const two = await say("@Bob Rao and @everyone"); assert.deepEqual(two.mentions.map((x) => x.id), [C.id, "all"]); assert.deepEqual(out, [["c", "Ann tagged you: @Bob Rao and @everyone"]]); // muted stays muted for @everyone
+    assert.deepEqual((await call("GET", `/api/rooms/${room}/messages`, null, B.k)).j.tagged, [one.id, two.id]); await call("POST", `/api/rooms/${room}/read`, { lastId: two.id }, B.k); assert.equal((await mine(B)).tagged, undefined); assert.equal((await call("GET", `/api/rooms/${room}/messages`, null, B.k)).j.tagged, undefined);
+    assert.deepEqual((await call("PATCH", `/api/messages/${one.id}`, { body: "@Bob Rao instead" }, A.k)).j.mentions, [{ id: C.id, name: "Bob Rao" }]);
+    const dm = (await call("POST", "/api/rooms/dm", { userId: D.id }, A.k)).j.id; assert.deepEqual((await call("POST", `/api/rooms/${dm}/messages`, { body: "@Dev hi" }, A.k)).j.mentions, []);
+  } finally { server.close(); await pool.end(); }
+});

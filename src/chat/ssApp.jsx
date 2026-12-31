@@ -74,7 +74,7 @@ function useLocalNotify() {
       const rooms = await api("GET", "/api/rooms?quiet=1").catch(() => null); if (!rooms) return;
       let muted = []; try { muted = JSON.parse(localStorage.getItem("gqta.v1.chat.prefs") || "{}")?.muted || []; } catch { /* none */ }
       const now = new Map(rooms.map((r) => [r.id, r.unread || 0])), sw = await navigator.serviceWorker.ready;
-      let played = null; if (was) for (const r of rooms) if (r.unread > (was.get(r.id) || 0) && !muted.includes(r.id) && r.last && !r.last.mine) { played ??= (await ring("push")) !== "no"; await sw.showNotification(r.name || "GQ Chat", { body: r.kind !== "dm" && r.last.by ? `${r.last.by}: ${r.last.body}` : r.last.body || "New message", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: r.id, renotify: true, silent: played, ...(played ? {} : { vibrate: [250, 120, 250] }), data: { url: `/#/community/${r.id}` } }).catch(() => {}); }
+      let played = null; if (was) for (const r of rooms) if (r.unread > (was.get(r.id) || 0) && (!muted.includes(r.id) || r.tagged) && r.last && !r.last.mine) { played ??= (await ring("push")) !== "no"; await sw.showNotification(r.name || "GQ Chat", { body: r.kind !== "dm" && r.last.by ? `${r.last.by}${r.tagged === r.last.id ? " tagged you" : ""}: ${r.last.body}` : r.last.body || "New message", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: r.id, renotify: true, silent: played, ...(played ? {} : { vibrate: [250, 120, 250] }), data: { url: `/#/community/${r.id}` } }).catch(() => {}); }
       was = now;
     };
     const t = setInterval(look, 20000), v = () => document.hidden && look(); document.addEventListener("visibilitychange", v); return () => { clearInterval(t); document.removeEventListener("visibilitychange", v); };

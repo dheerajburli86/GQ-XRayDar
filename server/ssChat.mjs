@@ -24,7 +24,7 @@ const csv = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = `'
 /** Address of the person: the page is served by Vercel, which passes it on. */
 const ipOf = (req) => String(req.headers["x-vercel-forwarded-for"] || req.headers["x-real-ip"] || req.socket.remoteAddress || "").split(",")[0].trim();
 
-export async function createSsChat(env = process.env, { pool: given = null, log = console.log, mail: givenMail = null } = {}) {
+export async function createSsChat(env = process.env, { pool: given = null, log = console.log, mail: givenMail = null, sendPush = webpush.sendNotification } = {}) {
   if (!env.DATABASE_URL && !given) throw new Error("DATABASE_URL is not set");
   const pool = given || new pg.Pool({ connectionString: env.DATABASE_URL, max: 10, connectionTimeoutMillis: 15_000, idleTimeoutMillis: 30_000, keepAlive: true, statement_timeout: 60_000, application_name: "ss-chat" });
   if (!given) pool.on("error", (e) => log(`[db] ${e.message}`));
@@ -47,19 +47,19 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   webpush.setVapidDetails(appUrl || "https://sschat-app.vercel.app", vapid.publicKey, vapid.privateKey);
   const LEFT = { TTL: 86400, urgency: "high", timeout: 10_000 }, RINGS = { ...LEFT, TTL: 30 }; // a ringing push is of no use half a minute later
   const sent = new Map(); // push id -> when it left; the phone answers when it has it, so the log shows whether a phone holds notifications back
-  const pushTo = (x, body, how = LEFT) => { const id = crypto.randomUUID(), t = Date.now(); if (sent.size > 2000) for (const [k, x] of sent) if (t - x.at > 86_400_000 || sent.size > 5000) sent.delete(k); sent.set(id, { at: t, call: body.call }); return webpush.sendNotification({ endpoint: x.endpoint, keys: x.keys }, JSON.stringify({ ...body, id }), how).catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return pool.query(`delete from ss_push where endpoint = $1`, [x.endpoint]); log(`[push] ${e.statusCode || e.message}`); return null; }); };
+  const pushTo = (x, body, how = LEFT) => { const id = crypto.randomUUID(), t = Date.now(); if (sent.size > 2000) for (const [k, x] of sent) if (t - x.at > 86_400_000 || sent.size > 5000) sent.delete(k); sent.set(id, { at: t, call: body.call }); return sendPush({ endpoint: x.endpoint, keys: x.keys }, JSON.stringify({ ...body, id }), how).catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return pool.query(`delete from ss_push where endpoint = $1`, [x.endpoint]); log(`[push] ${e.statusCode || e.message}`); return null; }); };
   /** Added to a group: said on the phone, as nothing is written in the group itself. */
   async function told(by, room, ids) {
     const who = (ids || []).filter((x) => x !== by.id); if (!who.length) return; const { rows } = await pool.query(`select endpoint, keys from ss_push where user_id = any($1::uuid[])`, [who]);
     await Promise.all(rows.map((x) => pushTo(x, { title: room.name, body: `${by.displayName || by.name} added you`, tag: room.id, url: `/#/community/${room.id}` })));
   }
   async function notify(roomId, m) {
-    // a muted chat (chat.prefs) stays quiet; the number on the app's icon goes along, so it is right while the app is closed
-    const { rows } = await pool.query(`select p.endpoint, p.keys, p.user_id, r.kind, r.name from ss_push p join tas_room_member rm on rm.user_id = p.user_id and rm.room_id = $1 join tas_room r on r.id = rm.room_id
-      left join tas_user_doc d on d.user_id = p.user_id and d.key = 'chat.prefs' where p.user_id is distinct from $2::uuid and not coalesce(d.value->'muted' ? $1::text, false)`, [roomId, m.author?.id || null]);
+    // a muted chat (chat.prefs) stays quiet, except for the person who is tagged by name; the number on the app's icon goes along, so it is right while the app is closed
+    const { rows: all } = await pool.query(`select p.endpoint, p.keys, p.user_id, r.kind, r.name, coalesce(d.value->'muted' ? $1::text, false) as muted from ss_push p join tas_room_member rm on rm.user_id = p.user_id and rm.room_id = $1 join tas_room r on r.id = rm.room_id
+      left join tas_user_doc d on d.user_id = p.user_id and d.key = 'chat.prefs' where p.user_id is distinct from $2::uuid`, [roomId, m.author?.id || null]), named = new Set((m.mentions || []).map((x) => x.id)), rows = all.filter((x) => !x.muted || named.has(x.user_id));
     const text = (m.title || m.body || attachmentLabel(m.attachments)).slice(0, 180), who = m.author?.name || "Someone", counts = new Map();
     await Promise.all([...new Set(rows.map((r) => r.user_id))].map(async (id) => counts.set(id, (await community.unread({ id })).unread)));
-    await Promise.all(rows.map((r) => pushTo(r, { ...(r.kind === "dm" ? { title: who, body: text } : { title: r.name, body: `${who}: ${text}` }), tag: roomId, url: `/#/community/${roomId}`, unread: counts.get(r.user_id) })));
+    await Promise.all(rows.map((r) => pushTo(r, { ...(r.kind === "dm" ? { title: who, body: text } : { title: r.name, body: `${who}${named.has(r.user_id) || named.has("all") ? " tagged you" : ""}: ${text}` }), tag: roomId, url: `/#/community/${roomId}`, unread: counts.get(r.user_id) })));
   }
   community.onMessage(notify);
   // ---- calls: the phone rings by a push every few seconds, as an app that is closed cannot play a sound of its own
