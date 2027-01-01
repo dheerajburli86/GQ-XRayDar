@@ -8,6 +8,7 @@ import { tradesInRupees } from "../../engine/homeCurrency.js";
 import { COUNTRY_CURRENCY } from "../../engine/reference/extraInstruments.js";
 import { MARKETS, marketOf } from "../../engine/intraday.js";
 import { HttpError } from "./http.mjs";
+import { miniStats, thin } from "../../engine/miniStats.js";
 import { portfolioExcel, watchlistExcel } from "./portfolioExcel.mjs";
 
 const UUID = /^[0-9a-f-]{36}$/i, dayIn = (ms, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
@@ -19,10 +20,10 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
   async function load(ids, extras, ccys) {
     const b = ids.filter((i) => old(bars, i)), n = ids.filter((i) => old(info, i, 3600_000)), x = extras.filter((i) => old(extra, i)), c = ccys.filter((i) => i !== "USD" && old(fx, i, 3600_000));
     const all = n.length ? (await data.get().catch(() => null))?.secById : null, ask = [];
-    for (const id of n) { const s = all?.get(id); if (s) keep(info, id, { symbol: s.symbol, name: s.name, exchange: s.exchange, country: s.country, currency: s.currency, universe: s.universe }); else ask.push(id); }
+    for (const id of n) { const s = all?.get(id); if (s) keep(info, id, { symbol: s.symbol, name: s.name, exchange: s.exchange, country: s.country, currency: s.currency, universe: s.universe, sector: s.sector || null }); else ask.push(id); }
     await Promise.all([
       b.length && pool.query("select i.id::text id, h.d, h.c from unnest($1::uuid[]) i(id) cross join lateral (select array_agg(date::text order by date) d, array_agg(close::float8 order by date) c from (select date, close from price_history p where p.instrument_id = i.id and close > 0 order by date desc limit 2) z) h", [b]).then(({ rows }) => { for (const r of rows) keep(bars, r.id, (r.d || []).map((date, i) => ({ date, close: r.c[i] }))); }),
-      ask.length && pool.query("select id::text id, symbol, name, exchange, country, currency, universe from instruments where id = any($1::uuid[])", [ask]).then(({ rows }) => { for (const r of rows) keep(info, r.id, r); }),
+      ask.length && pool.query("select id::text id, symbol, name, exchange, country, currency, universe, sector from instruments where id = any($1::uuid[])", [ask]).then(({ rows }) => { for (const r of rows) keep(info, r.id, r); }),
       x.length && pool.query("select symbol, label, currency, dates[greatest(cardinality(dates) - 1, 1):]::text[] d, close[greatest(cardinality(close) - 1, 1):] c from tas_extra_series where symbol = any($1)", [x]).then(({ rows }) => { for (const r of rows) keep(extra, r.symbol, { ...r, bars: r.d.map((date, i) => ({ date, close: r.c[i] })) }); }),
       c.length && pool.query("select currency, dates::text[] d, rate from tas_fx where currency = any($1)", [c]).then(({ rows }) => { for (const r of rows) keep(fx, r.currency, { d: r.d, rate: r.rate }); }),
     ]);
@@ -38,7 +39,7 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
     const m = marketOf(s) || (/^india_/.test(s.universe) ? "IN" : /^us_/.test(s.universe) ? "US" : null), q = L.quotes[id] || null;
     return pickQuote({ bars: bars.get(id)?.v || [], currency: s.currency, ...quoteMoment(q, m, L.markets, (x) => MARKETS[x].tz, dayIn), today: today() });
   }
-  const line = (id, L, more = {}) => { const s = secOf(id), q = quoteOf(`s:${id}`, L); return { id, symbol: s?.symbol || "?", name: s?.name || "", exchange: s?.exchange || s?.country || "", ccy: q?.currency || s?.currency || "", price: q?.price ?? null, chg: q?.price != null && q.prevClose ? q.price - q.prevClose : null, pct: q?.price != null && q.prevClose ? q.price / q.prevClose - 1 : null, live: !!q?.live, ...(q?.delayed ? { delayed: true } : {}), date: q?.date || null, ...more }; };
+  const line = (id, L, more = {}) => { const s = secOf(id), q = quoteOf(`s:${id}`, L); return { id, symbol: s?.symbol || "?", name: s?.name || "", exchange: s?.exchange || s?.country || "", sector: s?.sector || null, country: s?.country || null, ccy: q?.currency || s?.currency || "", price: q?.price ?? null, chg: q?.price != null && q.prevClose ? q.price - q.prevClose : null, pct: q?.price != null && q.prevClose ? q.price / q.prevClose - 1 : null, live: !!q?.live, ...(q?.delayed ? { delayed: true } : {}), date: q?.date || null, ...more }; };
   // ---- time-weighted return since the first trade: the same valueHistory() as the Portfolio manager, carried to the price shown now
   async function loadHistory(pfs) {
     const from = new Map(), HOUR = 3600_000; // ref -> its first trade
@@ -63,16 +64,44 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
       if (time.length) series.set(r, { time, close, currency });
     }
     const v = ok && series.size ? valueHistory(txs, series, { fxAt: rate, cashAccount }) : null, last = v?.twr.at(-1);
-    const out = { sig, twr: Number.isFinite(last) ? last - 1 : null, since: v?.dates[0] || null };
+    const out = { sig, twr: Number.isFinite(last) ? last - 1 : null, since: v?.dates[0] || null, line: v?.dates.length > 1 ? thin(v.dates, v.twr.map((x) => +x.toFixed(5))) : null };
     if (done.size > 2000) done.clear(); keep(done, key, out); return out;
   }
   async function mine(userId) {
-    if (old(docs, userId, 15_000)) { const all = await userdata.allDocs(userId); keep(docs, userId, { portfolios: all.portfolios, watchlists: all.watchlists, order: all["mini.order"] }); if (docs.size > 500) docs.delete(docs.keys().next().value); }
+    if (old(docs, userId, 15_000)) { const all = await userdata.allDocs(userId); keep(docs, userId, { portfolios: all.portfolios, watchlists: all.watchlists, order: all["mini.order"], notes: all["mini.notes"] }); if (docs.size > 500) docs.delete(docs.keys().next().value); }
     return docs.get(userId).v;
   }
   // the person's own order for this app only ({pf: [ids], wl: [ids]}); anything new since then stands after the ones they placed
   const inOrder = (list, ids, idOf) => { if (!Array.isArray(ids) || !ids.length) return list; const at = new Map(ids.map((x, i) => [String(x), i])); return list.map((x, i) => [x, at.get(String(idOf(x))) ?? ids.length + i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]); };
+  // ---- the figures beside each stock: a year of prices, read at most every half hour
+  const year = new Map(), HALF = 1_800_000;
+  async function figures(ids) {
+    const need = ids.filter((i) => old(year, i, HALF)), back = new Date(now() - 400 * 86400_000).toISOString().slice(0, 10); if (year.size > 6000) year.clear();
+    if (need.length) { const m = await data.api.barsMany(need, back); for (const i of need) { const b = m.get(i); keep(year, i, b ? { time: b.time, high: b.high, low: b.low, close: b.close } : { time: [], close: [] }); } }
+    const d = await data.get().catch(() => null), L = live.getQuotes(ids), out = {};
+    for (const i of ids) { const b = year.get(i)?.v, q = quoteOf(`s:${i}`, L), x = miniStats(b, q?.price != null ? { price: q.price, date: q.date } : null), sec = d?.secById?.get(i), f = d?.rowById?.get(i)?.flat, ind = sec?.country === "India";
+      if (x || sec) out[i] = { ...x, cap: (ind ? sec.capLocal : sec?.capUsdNow ?? sec?.capUsd) ?? null, capCcy: ind ? "INR" : "USD", pe: f?.pe > 0 ? f.pe : null, roe: f?.roe ?? null }; }
+    return out;
+  }
+  const FLAGS = new Set(["red", "orange", "green", "blue", "violet"]);
   return {
+    /** Returns, 52-week range, size and a one-month line for everything the person holds or watches. */
+    async extra(userId) { const v = await this.view(userId), ids = [...new Set([...v.portfolios.flatMap((p) => p.rows.map((r) => r.id)), ...v.watchlists.flatMap((w) => w.items.map((r) => r.id))])].filter((x) => UUID.test(x || "")).slice(0, 1500); return { at: now(), stats: await figures(ids) }; },
+    /** The growth line of one portfolio (1 = the first day), time-weighted, so money paid in or taken out does not bend it. */
+    async growth(userId, id) { const v = await this.view(userId); if (!v.portfolios.some((p) => String(p.id) === String(id))) throw new HttpError(404, "This portfolio was not found."); const l = done.get(`${userId}|${id}`)?.v.line; return { id, dates: l?.dates || [], vals: l?.vals || [] }; },
+    async stock(id) {
+      if (!UUID.test(String(id))) throw new HttpError(400, "Unknown stock."); await load([id], [], []); const sec = secOf(id); if (!sec) throw new HttpError(404, "This stock was not found.");
+      const L = live.getQuotes([id]), q = line(id, L), b = (await data.api.barsMany([id], new Date(now() - 5 * 366 * 86400_000).toISOString().slice(0, 10))).get(id) || { time: [], close: [] }, n = b.time.length;
+      const time = [...b.time], close = [...b.close]; if (q.price != null && q.date && (!n || q.date > time[n - 1])) { time.push(q.date); close.push(q.price); } else if (q.price != null && n && q.date === time[n - 1]) close[n - 1] = q.price;
+      const same = n && b.time[n - 1] === q.date, full = (await data.get().catch(() => null))?.secById?.get(id);
+      return { quote: q, industry: full?.industryGroup || full?.industry || null, dates: time, vals: close, stats: (await figures([id]))[id] || null, day: same ? { lo: Math.min(b.low[n - 1], q.price), hi: Math.max(b.high[n - 1], q.price), volume: b.volume?.[n - 1] || null } : null, before: q.price != null && q.chg != null ? q.price - q.chg : null };
+    },
+    /** A colour flag and a short note on a stock, for this app only. Both empty = taken off. */
+    async setNote(userId, b) {
+      const id = String(b?.id || ""); if (!UUID.test(id)) throw new HttpError(400, "Unknown stock."); const all = { ...((await userdata.getDoc(userId, "mini.notes", {})) || {}) }, flag = FLAGS.has(b.flag) ? b.flag : null, note = String(b.note || "").trim().slice(0, 500);
+      if (flag || note) all[id] = { ...(flag ? { flag } : {}), ...(note ? { note } : {}) }; else delete all[id]; if (Object.keys(all).length > 2000) throw new HttpError(400, "There are too many notes. Take some off first.");
+      await userdata.putDoc(userId, "mini.notes", all); docs.delete(userId); return { ok: true, notes: all };
+    },
     async setOrder(userId, body) {
       const now_ = (await userdata.getDoc(userId, "mini.order", {})) || {}, next = { ...now_ };
       for (const k of ["pf", "wl"]) if (Array.isArray(body?.[k])) next[k] = body[k].slice(0, 500).map((x) => String(x).slice(0, 80));
@@ -94,9 +123,9 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
         const h = holdings(runLedger(p.txs || [], { ccyOf, fxAt: rate, cashAccount: p.cashAccount === true && paidIn }), { quote: (r) => (isOff(r) ? offQuote(r, p.txs) : quoteOf(r, basis)), fxNow: (c) => rate(c, today()) }), t = h.totals;
         const tw = twrOf(`${userId}|${p.id}`, { ...p, base }, p.txs || [], p.cashAccount === true && paidIn, (r) => quoteOf(r, basis), rate);
         return { id: p.id, twr: tw.twr, since: tw.since, name: p.name || "Portfolio", ccy: base, value: t.value, cash: t.cash, cost: t.cost, day: t.dayAll, dayPct: t.dayPct, open: t.unrealised, openPct: t.cost > 0 ? t.unrealised / t.cost : null, realised: t.realised, total: t.totalPnl, unpriced: t.missingPrice.length, noDeposit,
-          rows: withCash(h.rows.filter((r) => r.open), t.cash).sort((a, b) => (a.isCash ? 1 : 0) - (b.isCash ? 1 : 0) || (b.mvBase ?? 0) - (a.mvBase ?? 0)).map((r) => { if (r.isCash) return { cash: true, symbol: "Cash", name: "Cash balance", mv: r.mvBase, weight: r.weight }; const o = parseOff(r.ref); if (o) return { id: r.ref, symbol: o.symbol, name: o.name, exchange: "", qty: r.qty, avg: r.avgCost, price: r.price, ccy: o.ccy, mv: r.mvBase, weight: r.weight, day: null, dayPct: null, open: r.unrealBase, openPct: r.unrealPct, live: false, date: r.priceDate }; const s = secOf(r.ref.slice(2)), e = extra.get(r.ref.slice(2))?.v; return { id: r.ref.slice(2), symbol: s?.symbol || e?.symbol || r.ref.slice(2), name: s?.name || e?.label || "", exchange: s?.exchange || s?.country || "", qty: r.qty, avg: r.avgCost, price: r.price, ccy: r.currency, mv: r.mvBase, weight: r.weight, day: r.dayBase, dayPct: r.dayPct, open: r.unrealBase, openPct: r.unrealPct, live: r.live, ...(r.delayed ? { delayed: true } : {}), date: r.priceDate }; }) };
+          rows: withCash(h.rows.filter((r) => r.open), t.cash).sort((a, b) => (a.isCash ? 1 : 0) - (b.isCash ? 1 : 0) || (b.mvBase ?? 0) - (a.mvBase ?? 0)).map((r) => { if (r.isCash) return { cash: true, symbol: "Cash", name: "Cash balance", mv: r.mvBase, weight: r.weight }; const o = parseOff(r.ref); if (o) return { id: r.ref, symbol: o.symbol, name: o.name, exchange: "", qty: r.qty, avg: r.avgCost, price: r.price, ccy: o.ccy, mv: r.mvBase, weight: r.weight, day: null, dayPct: null, open: r.unrealBase, openPct: r.unrealPct, live: false, date: r.priceDate }; const s = secOf(r.ref.slice(2)), e = extra.get(r.ref.slice(2))?.v; return { id: r.ref.slice(2), symbol: s?.symbol || e?.symbol || r.ref.slice(2), name: s?.name || e?.label || "", exchange: s?.exchange || s?.country || "", sector: s?.sector || null, country: s?.country || null, qty: r.qty, avg: r.avgCost, price: r.price, ccy: r.currency, mv: r.mvBase, weight: r.weight, day: r.dayBase, dayPct: r.dayPct, open: r.unrealBase, openPct: r.unrealPct, live: r.live, ...(r.delayed ? { delayed: true } : {}), date: r.priceDate }; }) };
       });
-      return { at: now(), markets: L.markets, portfolios, watchlists: wls.map(([id, w]) => ({ id, name: w.name || "Watchlist", items: [...new Set(w.ids.map(String))].filter((x) => UUID.test(x) && secOf(x)).map((x) => line(x, L)) })) };
+      return { at: now(), markets: L.markets, notes: d.notes || {}, portfolios, watchlists: wls.map(([id, w]) => ({ id, name: w.name || "Watchlist", items: [...new Set(w.ids.map(String))].filter((x) => UUID.test(x) && secOf(x)).map((x) => line(x, L)) })) };
     },
     /** One portfolio as an Excel file, to check its trades against the broker's. Only the person's own. */
     async excel(userId, id) {
@@ -113,7 +142,7 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
     async search(text) {
       const q = String(text || "").trim().toLowerCase(); if (q.length < 2 || q.length > 60) throw new HttpError(400, "Type at least 2 letters.");
       const { secs } = await data.get(), hit = [];
-      for (const s of secs) { if (!UUID.test(s.id)) continue; const a = String(s.symbol || "").toLowerCase(), b = String(s.name || "").toLowerCase(), k = a === q ? 0 : a.startsWith(q) ? 1 : b.startsWith(q) ? 2 : b.includes(` ${q}`) ? 3 : 9; if (k < 9) hit.push([k, -(s.capUsdNow || s.capUsd || 0), s.id]); }
+      for (const s of secs) { if (!UUID.test(s.id)) continue; const a = String(s.symbol || "").toLowerCase(), isin = q.length === 12 && String(s.isin || "").toLowerCase() === q, b = String(s.name || "").toLowerCase(), k = a === q || isin ? 0 : a.startsWith(q) ? 1 : b.startsWith(q) ? 2 : b.includes(` ${q}`) ? 3 : 9; if (k < 9) hit.push([k, -(s.capUsdNow || s.capUsd || 0), s.id]); }
       const ids = hit.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, 25).map((x) => x[2]); await load(ids, [], []); const L = live.getQuotes(ids); return { items: ids.map((i) => line(i, L)) };
     },
   };

@@ -28,7 +28,7 @@
       ]
     },
     {
-      "source": "/(app.js|style.css|sw.js|index.html)",
+      "source": "/(app.js|charts.js|style.css|sw.js|index.html)",
       "headers": [
         {
           "key": "Cache-Control",

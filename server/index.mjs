@@ -1173,6 +1173,10 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/auth/app-login", async (req) => { const b = await readJson(req, 4_000); return appLogin.login({ login: b.login, password: b.password, ip: clientIp(req) }); });
   r.post("/api/auth/app-refresh", async (req) => appLogin.refresh(await readJson(req, 6_000)));
   r.get("/api/mini", async (req) => miniApp.view((await auth.web(req)).id));
+  r.get("/api/mini/extra", async (req) => miniApp.extra((await auth.web(req)).id));
+  r.get("/api/mini/growth", async (req, _p, url) => miniApp.growth((await auth.web(req)).id, q(url, "id", "")));
+  r.get("/api/mini/stock", async (req, _p, url) => { await auth.web(req); return miniApp.stock(q(url, "id", "")); });
+  r.put("/api/mini/note", async (req) => { const u = await auth.web(req); return miniApp.setNote(u.id, await readJson(req, 5_000)); });
   r.put("/api/mini/order", async (req) => { const u = await auth.web(req); return miniApp.setOrder(u.id, await readJson(req, 100_000)); });
   const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
   r.get("/api/mini/export", async (req, _p, url) => { const u = await auth.web(req), w = q(url, "wl", ""), f = w ? await miniApp.watchExcel(u.id, w) : await miniApp.excel(u.id, q(url, "id", "")); return { __raw: { status: 200, body: f.body, headers: { "content-type": XLSX, "content-length": f.body.length, "cache-control": "no-store", "content-disposition": `attachment; filename="${f.name}"` } } }; });
