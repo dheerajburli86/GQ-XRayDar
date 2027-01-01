@@ -14,6 +14,7 @@ import "./wx.css";
 import { usePersistent } from "../lib/storage.js";
 import { setSkin } from "../lib/chatLook.js";
 import { SS_CHAT, CHAT_NAME, THEME_KEY } from "../lib/chatOnly.js";
+import { Shared } from "./wx.jsx";
 import { UnreadBadge, InstallPage, wantsInstallPage, moveOn } from "./ssApp.jsx";
 
 function ChatShell() {
@@ -25,7 +26,7 @@ function ChatShell() {
     put(); return theme === "system" ? watchSystemTheme(put) : undefined;
   }, [theme]);
   useEffect(() => { if (route.page !== "community") navigate("community"); }, [route.page]);
-  if (SS_CHAT) return <div className="chat-app">{acct.me && <UnreadBadge />}<ErrorBoundary resetKey={route.path}>{route.page === "community" ? <Community route={route} /> : null}</ErrorBoundary></div>;
+  if (SS_CHAT) return <div className="chat-app">{acct.me && <UnreadBadge />}{acct.me && <Shared />}<ErrorBoundary resetKey={route.path}>{route.page === "community" ? <Community route={route} /> : null}</ErrorBoundary></div>;
   return (
     <div className="chat-app">
       <header className="chat-top">

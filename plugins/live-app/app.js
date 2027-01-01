@@ -2,7 +2,7 @@
 const XRAYDAR = "https://gq-xraydar.vercel.app";
 const root = document.getElementById("app");
 const saved = { get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(`xl.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(`xl.${k}`) : localStorage.setItem(`xl.${k}`, JSON.stringify(v)); } catch { /* private window */ } } };
-const S = { tab: saved.get("tab") === "wl" ? "wl" : "pf", pf: saved.get("pf"), wl: saved.get("wl"), mode: saved.get("mode", "day"), sort: saved.get("sort", "list"), theme: saved.get("theme"), session: saved.get("session"), data: null, error: null, q: "", found: null, last: new Map(), menu: false, pick: false, move: null, one: { pf: false, wl: false } };
+const S = { tab: saved.get("tab") === "wl" ? "wl" : "pf", pf: saved.get("pf"), wl: saved.get("wl"), pfSort: saved.get("pfSort", ["mv", -1]), wlSort: saved.get("wlSort", ["own", 1]), fs: saved.get("fs", 2), theme: saved.get("theme"), session: saved.get("session"), data: null, error: null, q: "", found: null, last: new Map(), menu: false, pick: false, move: null, one: { pf: false, wl: false } };
 
 // ---- drawing: text is always set as text, never as HTML
 function h(tag, props, ...kids) {
@@ -32,7 +32,7 @@ function renew() {
   refreshing ||= (async () => { try { keep(await call("/api/auth/app-refresh", { method: "POST", body: { refresh_token: S.session?.refresh }, open: true })); } catch (e) { if (/sign in/i.test(e.message)) signOut(); throw e; } finally { refreshing = null; } })();
   return refreshing;
 }
-function signOut() { S.session = null; S.exp = null; S.move = null; S.data = null; S.error = null; S.found = null; saved.set("session", null); clearTimeout(timer); draw(); }
+function signOut() { S.session = null; S.share = null; S.move = null; S.data = null; S.error = null; S.found = null; saved.set("session", null); clearTimeout(timer); draw(); }
 
 // ---- reading again: every 5 seconds while a market is open, every minute otherwise, never while the app is hidden
 let timer = null, busy = false;
@@ -48,13 +48,14 @@ window.addEventListener("online", load);
 // ---- pieces
 const set = (k, v) => { S[k] = v; saved.set(k, v); draw(); };
 const ICON = { pf: '<path d="M3 8h18v12H3zM8 8V5h8v3M3 13h18"/>', wl: '<path d="M4 6h16M4 12h16M4 18h10"/>', more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>', down: '<path d="M6 9l6 6 6-6"/>', back: '<path d="M15 5l-7 7 7 7"/>', move: '<path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/>', up: '<path d="M6 15l6-6 6 6"/>', grip: '<path d="M5 9h14M5 15h14"/>', get: '<path d="M12 3v12M7 11l5 5 5-5M4 20h16"/>' };
+ICON.share = '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/>'; ICON.mail = '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'; ICON.chat = '<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/>'; ICON.x = '<path d="M6 6l12 12M18 6L6 18"/>';
 const ic = (k, n = 22) => { const e = h("span", { class: "ic" }); e.innerHTML = `<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`; return e; };
 // Many portfolios (Sir, 29 Dec 2026): all of them first as tiles, two in a row; a tap opens one. Inside one, "My portfolios" drops down the numbered list.
 // The phone's own Back button goes from one portfolio back to the tiles.
 const WORD = { pf: "My portfolios", wl: "My watchlists" };
 function open(key, id) { const first = !S.one[key]; S.pick = false; S.one[key] = true; S[key] = id; saved.set(key, id); if (first) history.pushState({ one: key }, ""); draw(); scrollTo(0, 0); }
 const allTiles = () => { if (history.state?.one) history.back(); else { S.one[S.tab] = false; S.pick = false; draw(); } };
-window.addEventListener("popstate", () => { S.pick = false; S.move = null; S.menu = false; S.one = { pf: false, wl: false }; draw(); scrollTo(0, 0); });
+window.addEventListener("popstate", () => { S.pick = false; S.move = null; S.share = null; S.menu = false; S.one = { pf: false, wl: false }; draw(); scrollTo(0, 0); });
 // Their own order (Sir, 29 Dec 2026): Rearrange turns the tiles into a list to drag by the handle, or to move with the arrows. Saved with the account, for this app only.
 const listOf = (key) => S.data[key === "pf" ? "portfolios" : "watchlists"];
 const startMove = (key) => { S.move = { key, ids: listOf(key).map((x) => x.id), busy: false, error: null }; draw(); scrollTo(0, 0); };
@@ -81,35 +82,64 @@ const picker = (key, list, on, side1) => { if (list.length < 2) return h("h1", {
   return h("div", { class: "pick" }, h("button", { class: "sq", "aria-label": "See all as tiles", "data-f": "all", onclick: allTiles }, ic("back")),
     h("button", { class: "drop", "aria-expanded": String(S.pick), "data-f": "drop", onclick: () => { S.pick = !S.pick; draw(); } }, h("span", null, h("small", null, `${WORD[key]} · ${n} of ${list.length}`), h("b", null, on.name)), ic("down")),
     S.pick && h("ol", { class: "menu list" }, list.map((x, i) => h("li", null, h("button", { class: x === on ? "on" : "", "aria-current": x === on ? "true" : null, "data-f": `p${x.id}`, onclick: () => open(key, x.id) }, h("span", { class: "n" }, `${i + 1}.`), h("b", null, x.name), side1(x)))))); };
-const seg = (opts, on, key) => h("div", { class: "seg" }, opts.map(([k, l]) => h("button", { class: k === on ? "on" : "", "aria-pressed": String(k === on), onclick: () => set(key, k) }, l)));
+// ---- sorting (Sir, 1 Jan 2027): one list of what to sort by, and a button that turns it round. The choice stays on this phone; a figure that is missing always stands last.
+const SORTS = { pfSort: [["mv", "Value"], ["dayPct", "Today %"], ["day", "Today amount"], ["openPct", "Profit %"], ["open", "Profit amount"], ["price", "Price"], ["symbol", "Name"]], wlSort: [["own", "My order"], ["pct", "Change %"], ["chg", "Change amount"], ["price", "Price"], ["symbol", "Name"]] };
+function sorted(list, key) {
+  const [k, d] = S[key]; if (k === "own") return d < 0 ? [...list].reverse() : list;
+  return [...list].sort((a, b) => { if (!a.cash !== !b.cash) return a.cash ? 1 : -1; const x = a[k], y = b[k]; if (x == null || y == null) return (x == null) - (y == null); return d * (typeof x === "string" ? x.localeCompare(y) : x - y); });
+}
+function sortBar(key) {
+  const [k, d] = S[key], word = k === "symbol" ? (d > 0 ? "A to Z" : "Z to A") : k === "own" ? (d > 0 ? "First to last" : "Last to first") : d < 0 ? "High to low" : "Low to high";
+  const pick = h("select", { "aria-label": "Sort by", "data-f": "sort", onchange: (e) => set(key, [e.target.value, e.target.value === "symbol" || e.target.value === "own" ? 1 : -1]) }, SORTS[key].map(([v, l]) => h("option", { value: v, selected: v === k }, l)));
+  return h("div", { class: "sort" }, h("label", null, h("small", null, "Sort by"), pick), h("button", { class: "re", "data-f": "dir", "aria-label": `${word}. Turn round`, onclick: () => set(key, [k, -d]) }, ic("move", 18), word));
+}
 const dot = (r) => r.live ? h("i", { class: "dot", title: "Live price" }) : r.delayed ? h("i", { class: "dot late", title: "Yahoo Finance, up to 20 minutes behind" }) : null;
 function price(r) { // a price that has just changed is lit for a moment
   const k = r.id, was = S.last.get(k); if (r.price != null) S.last.set(k, r.price);
   const move = was != null && r.price != null && was !== r.price ? (r.price > was ? " flash-up" : " flash-down") : "";
-  return h("b", { class: `mono${move}` }, r.price == null ? "—" : `${sym(r.ccy)}${num(r.price, r.ccy)}`, dot(r));
+  return h("b", { class: `mono px${move}` }, r.price == null ? "—" : `${sym(r.ccy)}${num(r.price, r.ccy)}`, dot(r));
 }
 const isStock = (id) => /^[0-9a-f-]{36}$/i.test(id || "");
-const row = (r, left, right) => h(isStock(r.id) ? "a" : "div", { class: "row", ...(isStock(r.id) ? { href: `${XRAYDAR}/#/stock/${r.id}`, target: "_blank", rel: "noopener" } : {}) }, h("span", { class: "l" }, left), h("span", { class: "r" }, right));
-const quoteRow = (r) => row(r, [h("b", null, r.symbol), h("small", null, [r.name !== r.symbol && r.name, r.exchange].filter(Boolean).join(" · "))], [price(r), h("small", { class: `mono ${side(r.pct)}` }, r.pct == null ? "No price yet" : `${r.chg > 0 ? "+" : r.chg < 0 ? "−" : ""}${num(r.chg, r.ccy)} (${pct(r.pct)})`), !r.live && !r.delayed && r.date && h("small", { class: "dim" }, `Close ${day(r.date)}`)]);
+const row = (r, left, right, foot) => h(isStock(r.id) ? "a" : "div", { class: "row", ...(isStock(r.id) ? { href: `${XRAYDAR}/#/stock/${r.id}`, target: "_blank", rel: "noopener" } : {}) }, h("span", { class: "l" }, left), h("span", { class: "r" }, right), foot && h("span", { class: "foot" }, foot.map(([l, v, sub, sign]) => h("span", null, h("small", null, l), h("b", { class: `mono ${side(sign)}` }, v), sub && h("small", { class: `mono ${side(sign)}` }, sub)))));
+const quoteRow = (r) => row(r, [h("b", { class: "nm" }, r.symbol), h("small", null, [r.name !== r.symbol && r.name, r.exchange].filter(Boolean).join(" · "))], [price(r), h("span", { class: `mono chg ${side(r.pct)}` }, r.pct == null ? "No price yet" : `${r.chg > 0 ? "+" : r.chg < 0 ? "−" : ""}${num(r.chg, r.ccy)} (${pct(r.pct)})`), !r.live && !r.delayed && r.date && h("small", { class: "dim" }, `Close ${day(r.date)}`)]);
 const empty = (title, text) => h("div", { class: "empty" }, h("b", null, title), h("p", null, text), h("a", { class: "btn", href: XRAYDAR, target: "_blank", rel: "noopener" }, "Open XRayDar"));
 
-// ---- Export: one Excel file with every trade and today's holdings (Sir, 31 Dec 2026: to check that the trades are entered correctly)
+// ---- Share (Sir, 31 Dec 2026 and 1 Jan 2027): the Excel file of a portfolio (every trade and today's holdings) or of a watchlist, saved, sent by email, or sent in GQ Chat.
 // An installed iPhone app cannot download, so the file goes to the Share sheet there (Save to Files, WhatsApp, Mail).
-async function exportPf(p) {
-  const X = S.exp = { id: p.id, busy: true, text: "Making the file…" }, end = (x) => { if (S.exp !== X) return; Object.assign(X, x); draw(); if (!X.file) setTimeout(() => { if (S.exp === X) { S.exp = null; draw(); } }, 8000); }; draw();
-  try {
-    const { blob, name } = await call(`/api/mini/export?id=${encodeURIComponent(p.id)}`, { file: true }), file = new File([blob], name, { type: blob.type });
-    if (iPhone && navigator.canShare?.({ files: [file] })) { end({ busy: false, file, text: "The file is ready. Tap Save file." }); return; }
-    const a = h("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); end({ busy: false, text: `Saved to your downloads: ${name}` });
-  } catch (e) { end({ busy: false, bad: true, text: e.message.replace(" Trying again by itself.", " Please try again.") }); }
+const again = (e) => e.message.replace(" Trying again by itself.", " Please try again.");
+const openShare = (key, x) => { S.share = { key, id: x.id, name: x.name, step: "menu" }; draw(); };
+const closeShare = () => { S.share = null; draw(); };
+const step = (x) => { Object.assign(S.share, { busy: false, error: null }, x); draw(); };
+async function work(run) { const X = S.share; if (X.busy) return; step({ busy: true }); try { const r = await run(); if (S.share === X) step(r); } catch (e) { if (S.share === X) step({ error: again(e) }); } }
+const saveFile = () => { const X = S.share; return work(async () => {
+  const { blob, name } = await call(`/api/mini/export?${X.key === "wl" ? "wl" : "id"}=${encodeURIComponent(X.id)}`, { file: true }), file = new File([blob], name, { type: blob.type });
+  if (iPhone && navigator.canShare?.({ files: [file] })) return { step: "file", file };
+  const a = h("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); return { step: "done", text: `Saved to your downloads: ${name}` };
+}); };
+const what = () => ({ [S.share.key === "wl" ? "watchlist" : "portfolio"]: S.share.id });
+const mailBox = h("input", { type: "text", inputmode: "email", autocomplete: "email", autocapitalize: "none", placeholder: "name@example.com", id: "mail-to" }), noteBox = h("textarea", { rows: 3, maxlength: 1000, placeholder: "Add a note (optional)", "aria-label": "Note" });
+function shareBox() {
+  const X = S.share, line = (icon, t, sub, on) => h("button", { class: "opt", disabled: X.busy, "data-f": icon, onclick: on }, ic(icon), h("span", null, h("b", null, t), h("small", null, sub))), body = [];
+  if (X.step === "menu") body.push(line("mail", "Email", "Send the Excel file to an email address", () => step({ step: "mail" })), line("chat", "GQ Chat", "Send it to a person or a group", () => work(async () => ({ step: "chat", url: (await call("/api/share/chat", { method: "POST", body: what() })).url }))), line("get", "Save as Excel", X.key === "wl" ? "Tickers with their prices" : "All trades and holdings of this portfolio", saveFile));
+  else if (X.step === "mail") body.push(h("form", { class: "mail", onsubmit: (e) => { e.preventDefault(); work(async () => { const r = await call("/api/share/email", { method: "POST", body: { ...what(), to: mailBox.value, note: noteBox.value } }); noteBox.value = ""; return { step: "done", text: `Sent to ${r.sent.join(", ")}.${r.failed.length ? ` Not sent to ${r.failed.join(", ")}.` : ""}` }; }); } },
+    h("label", { for: "mail-to" }, "Email address"), mailBox, h("small", null, "For several people, put a comma between the addresses (at most 5)."), noteBox, h("button", { class: "btn main", disabled: X.busy }, X.busy ? "Sending…" : "Send email")));
+  else if (X.step === "chat") body.push(h("p", null, "The file is ready. Open GQ Chat and choose who gets it."), h("a", { class: "btn main", href: X.url, target: "_blank", rel: "noopener", onclick: () => setTimeout(closeShare, 300) }, ic("chat", 18), "Open GQ Chat"), h("small", null, "It waits there for 30 minutes."));
+  else if (X.step === "file") body.push(h("p", null, "The file is ready."), h("button", { class: "btn main", onclick: async () => { try { await navigator.share({ files: [X.file] }); closeShare(); } catch (e) { if (e.name !== "AbortError") step({ step: "menu", error: "The file could not be opened. Please try again." }); } } }, ic("get", 18), "Save file"));
+  else body.push(h("p", { role: "status" }, X.text), h("button", { class: "btn main", onclick: closeShare }, "Done"));
+  return h("div", { class: "veil", onclick: (e) => { if (e.target === e.currentTarget) closeShare(); } }, h("section", { class: "share", role: "dialog", "aria-modal": "true", "aria-label": `Share ${X.name}` }, h("div", { class: "head" }, h("div", null, h("small", null, "Share"), h("b", null, X.name)), h("button", { class: "sq", "aria-label": "Close", onclick: closeShare }, ic("x"))), X.error && h("p", { class: "down", role: "alert" }, X.error), X.busy && X.step === "menu" && h("p", { class: "dim", role: "status" }, "Making the file…"), body));
 }
-const shareFile = async () => { const X = S.exp; try { await navigator.share({ files: [X.file] }); S.exp = null; draw(); } catch (e) { if (e.name !== "AbortError") { X.text = "The file could not be opened. Tap Export again."; X.file = null; X.bad = true; draw(); } } };
-const exportBox = (p) => { const X = S.exp?.id === p.id ? S.exp : null; return h("div", { class: "exp" }, X?.file ? h("button", { class: "btn main", "data-f": "exp", onclick: shareFile }, ic("get", 18), "Save file") : h("button", { class: "btn line", "data-f": "exp", disabled: X?.busy, onclick: () => exportPf(p) }, ic("get", 18), X?.busy ? "Making the file…" : "Export to Excel"), h("small", { class: X?.bad ? "down" : "dim", role: "status" }, X && !X.busy ? X.text : "All trades and holdings of this portfolio")); };
+let shareEl = null, shareAt = "";
+function drawShare() { // drawn apart from the page: prices arriving do not disturb what is being typed
+  const X = S.share, at = X ? [X.id, X.step, X.busy, X.error].join("|") : ""; if (at === shareAt && (!X || shareEl?.isConnected)) return; const was = shareEl, fresh = !shareAt; shareAt = at; shareEl = X ? shareBox() : null;
+  const f = document.activeElement === mailBox ? mailBox : document.activeElement === noteBox ? noteBox : null; was?.remove(); if (shareEl) { document.body.append(shareEl); if (!fresh) shareEl.querySelector(".veil > *, .share")?.classList.add("still"); (f || (X.step === "mail" ? mailBox : shareEl.querySelector(".opt, .btn, .sq")))?.focus({ preventScroll: true }); }
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.share) closeShare(); });
+const shareBtn = (key, x) => h("button", { class: "btn line share-go", "data-f": "share", onclick: () => openShare(key, x) }, ic("share", 18), "Share or save");
 function portfolioPage() {
   const all = S.data.portfolios; if (!all.length) return empty("No portfolio yet", "Add one in XRayDar, under Your Portfolio Manager. It shows here by itself.");
   const one = (x) => h("small", { class: `mono ${side(x.dayPct)}` }, pct(x.dayPct));
   if (all.length > 1 && !S.one.pf) return tiles("pf", all, (x) => [h("span", { class: "mono v" }, money(x.value, x.ccy)), h("small", { class: `mono ${side(x.day)}` }, `Today ${pct(x.dayPct)}`), h("small", { class: `mono ${side(x.total)}` }, `Profit ${gain(x.total, x.ccy)}`), h("small", { class: `mono ${side(x.twr)}` }, `TWR ${pct(x.twr)}`)]);
-  const p = all.find((x) => x.id === S.pf) || all[0], m = S.mode, k = m === "day" ? ["day", "dayPct"] : ["open", "openPct"];
+  const p = all.find((x) => x.id === S.pf) || all[0];
   return [picker("pf", all, p, one),
     h("section", { class: "sum" }, h("small", null, `Value in ${p.ccy}`), h("div", { class: "big mono" }, money(p.value, p.ccy)),
       h("div", { class: "pair" }, h("div", null, h("small", null, "Today"), h("b", { class: `mono ${side(p.day)}` }, gain(p.day, p.ccy)), h("small", { class: `mono ${side(p.day)}` }, pct(p.dayPct))), h("div", null, h("small", null, "Total Profit / Loss"), h("b", { class: `mono ${side(p.total)}` }, gain(p.total, p.ccy)), h("small", null, "Sold and open together")),
@@ -118,18 +148,19 @@ function portfolioPage() {
         h("div", null, h("small", null, "Open Profit / Loss"), h("b", { class: `mono ${side(p.open)}` }, gain(p.open, p.ccy)), h("small", { class: `mono ${side(p.open)}` }, pct(p.openPct)))),
       p.noDeposit && h("small", null, "Shares only: no cash deposit is entered for this portfolio in XRayDar."),
       p.unpriced > 0 && h("small", { class: "down" }, `${p.unpriced} holding${p.unpriced > 1 ? "s have" : " has"} no price and ${p.unpriced > 1 ? "are" : "is"} not in the value.`)),
-    exportBox(p),
-    h("div", { class: "bar" }, h("b", null, `Holdings (${p.rows.filter((r) => !r.cash).length})`), seg([["day", "Today"], ["open", "Open"]], m, "mode")),
-    h("section", { class: "list" }, p.rows.length ? p.rows.map((r) => r.cash ? row(r, [h("b", null, "Cash"), h("small", null, "Balance")], [h("b", { class: "mono" }, money(r.mv, p.ccy)), h("small", { class: "dim" }, r.weight == null ? "" : `${(r.weight * 100).toFixed(1)}% of total`)])
-      : row(r, [h("b", null, r.symbol), h("small", null, r.name), h("small", { class: "mono dim" }, `${num(r.qty, r.ccy, Number.isInteger(r.qty) ? 0 : 3)} × ${num(r.avg, r.ccy)}`)], [price(r), h("small", { class: `mono ${side(r[k[0]])}` }, `${gain(r[k[0]], p.ccy)} (${pct(r[k[1]])})`), h("small", { class: "mono dim" }, `${money(r.mv, p.ccy)}${r.weight == null ? "" : ` · ${(r.weight * 100).toFixed(1)}%`}`)])) : h("p", { class: "pad dim" }, "No open holdings."))];
+    shareBtn("pf", p),
+    h("div", { class: "bar" }, h("h2", null, "Holdings", h("small", null, ` ${p.rows.filter((r) => !r.cash).length}`)), p.rows.length > 1 && sortBar("pfSort")),
+    h("section", { class: "list" }, p.rows.length ? sorted(p.rows, "pfSort").map((r) => r.cash ? row(r, [h("b", { class: "nm" }, "Cash"), h("small", null, "Balance")], [h("b", { class: "mono px" }, money(r.mv, p.ccy)), h("small", { class: "dim" }, r.weight == null ? "" : `${(r.weight * 100).toFixed(1)}% of total`)])
+      : row(r, [h("b", { class: "nm" }, r.symbol), h("small", null, r.name), h("small", { class: "mono" }, `${num(r.qty, r.ccy, Number.isInteger(r.qty) ? 0 : 3)} at ${num(r.avg, r.ccy)}`)], [price(r), h("span", { class: `mono chg ${side(r.dayPct)}` }, pct(r.dayPct)), !r.live && !r.delayed && r.date && h("small", null, `Close ${day(r.date)}`)],
+        [["Value", money(r.mv, p.ccy), r.weight == null ? "" : `${(r.weight * 100).toFixed(1)}%`], ["Today", gain(r.day, p.ccy), "", r.day], ["Profit", gain(r.open, p.ccy), r.openPct == null ? "" : pct(r.openPct), r.open]])) : h("p", { class: "pad dim" }, "No open holdings."))];
 }
 function watchPage() {
   const all = S.data.watchlists; if (!all.length) return empty("No watchlist yet", "Make one in XRayDar, under Watchlists. It shows here by itself.");
   const ups = (x) => x.items.filter((r) => r.pct > 0).length, downs = (x) => x.items.filter((r) => r.pct < 0).length, upDown = (x) => h("small", { class: "mono" }, h("span", { class: "up" }, `${ups(x)} up`), " · ", h("span", { class: "down" }, `${downs(x)} down`));
   if (all.length > 1 && !S.one.wl) return tiles("wl", all, (x) => [h("small", null, `${x.items.length} tickers`), upDown(x)]);
-  const w = all.find((x) => x.id === S.wl) || all[0], v = (r) => r.pct ?? -Infinity, items = [...w.items]; if (S.sort === "up") items.sort((a, b) => v(b) - v(a)); else if (S.sort === "down") items.sort((a, b) => (a.pct ?? Infinity) - (b.pct ?? Infinity));
-  return [picker("wl", all, w, upDown), h("div", { class: "bar" }, h("span", null, h("b", null, `${items.length} tickers `), upDown(w)), seg([["list", "My order"], ["up", "Gainers"], ["down", "Losers"]], S.sort, "sort")),
-    h("section", { class: "list" }, items.length ? items.map(quoteRow) : h("p", { class: "pad dim" }, "This list is empty."))];
+  const w = all.find((x) => x.id === S.wl) || all[0], items = sorted(w.items, "wlSort");
+  return [picker("wl", all, w, upDown), h("div", { class: "bar" }, h("h2", null, "Tickers", h("small", null, ` ${items.length}  `), upDown(w)), items.length > 1 && sortBar("wlSort")),
+    h("section", { class: "list" }, items.length ? items.map(quoteRow) : h("p", { class: "pad dim" }, "This list is empty.")), items.length > 0 && shareBtn("wl", w)];
 }
 let typing = null;
 const box = h("input", { type: "search", placeholder: "Search any stock, ETF or index", "aria-label": "Search any stock, ETF or index", autocomplete: "off", oninput: (e) => { S.q = e.target.value.trim(); clearTimeout(typing); if (S.q.length < 2) { S.found = null; return drawMain(); } typing = setTimeout(search, 350); } });
@@ -141,17 +172,20 @@ let main = null, state = null;
 const TABS = [["pf", "Portfolio"], ["wl", "Watchlist"]];
 const isLight = () => (S.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")) === "light";
 const modeBtn = h("button", { onclick: () => { S.menu = false; set("theme", isLight() ? "dark" : "light"); } });
+// the text size, on top of every page (Sir, 1 Jan 2027); kept on this phone
+const SIZES = [0.85, 0.92, 1, 1.1, 1.2, 1.32, 1.45], sizeAt = () => (SIZES[S.fs] ? S.fs : 2), smaller = h("button", { "aria-label": "Smaller text", title: "Smaller text", onclick: () => set("fs", Math.max(0, sizeAt() - 1)) }, "A−"), larger = h("button", { "aria-label": "Larger text", title: "Larger text", onclick: () => set("fs", Math.min(SIZES.length - 1, sizeAt() + 1)) }, "A+"), sizer = h("div", { class: "sizer", role: "group", "aria-label": "Text size" }, smaller, larger);
+const applySize = () => { document.documentElement.style.setProperty("--fs", String(SIZES[sizeAt()])); smaller.disabled = sizeAt() === 0; larger.disabled = sizeAt() === SIZES.length - 1; };
 const moreBtn = h("button", { class: "sq", "aria-label": "Menu", "aria-expanded": "false", onclick: () => { S.menu = !S.menu; draw(); } }, ic("more")), getBtn = h("button", { onclick: () => { S.menu = false; install(); } }, "Install app"), sheet = h("div", { class: "sheet list" }, getBtn, modeBtn, h("button", { onclick: () => { if (confirm("Sign out of XRDinvesting on this device?")) signOut(); } }, "Sign out"));
 document.addEventListener("click", (e) => { if ((S.menu && !e.target.closest("header")) || (S.pick && !e.target.closest(".pick"))) { if (!e.target.isConnected) return; S.menu = S.pick = false; draw(); } });
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => applyTheme());
 const applyTheme = () => { modeBtn.textContent = isLight() ? "Dark mode" : "Light mode"; if (S.theme) document.documentElement.dataset.theme = S.theme; else delete document.documentElement.dataset.theme; };
 function draw() {
-  applyTheme();
+  applyTheme(); applySize(); drawShare();
   if (S.how) { main = null; return root.replaceChildren(installPage()); }
   if (!S.session) { main = null; return root.replaceChildren(loginPage()); }
   if (!main) {
     main = h("main"); state = h("small");
-    root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRDinvesting"), state), moreBtn, sheet), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { S.pick = S.menu = false; if (S.move) { S.move = null; draw(); } const again = S.tab === k; if (again && S.one[k]) return allTiles(); set("tab", k); scrollTo(0, 0); } }, ic(k), l))));
+    root.replaceChildren(h("header", null, h("div", null, h("b", null, "XRDinvesting"), state), sizer, moreBtn, sheet), main, h("nav", null, TABS.map(([k, l]) => h("button", { "data-tab": k, onclick: () => { S.pick = S.menu = false; if (S.move) { S.move = null; draw(); } const again = S.tab === k; if (again && S.one[k]) return allTiles(); set("tab", k); scrollTo(0, 0); } }, ic(k), l))));
   }
   sheet.hidden = !S.menu; moreBtn.setAttribute("aria-expanded", String(S.menu)); getBtn.hidden = standalone();
   const d = S.data, late = d && (d.portfolios.some((p) => p.rows.some((r) => r.delayed)) || d.watchlists.some((w) => w.items.some((r) => r.delayed))), live = Object.entries(d?.markets || {}).filter(([, m]) => m?.live).map(([k]) => (k === "IN" ? "India" : "US"));

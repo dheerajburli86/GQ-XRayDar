@@ -360,3 +360,9 @@ body.g-touring .help-pop { display: none; }
 @media (max-width: 760px) { .bb-where { display: flex; } .bb-where > b, .bb-where > span[aria-hidden] { display: none; } .pi-line { font-size: calc(14px * var(--fs, 1)); } }
 @media (max-width: 760px) { .page-head .lbl-ctl { max-width: 100%; } .page-head .lbl-ctl select { min-width: 0; max-width: 100%; flex: 1 1 auto; } .cmd ~ select, select.input.sm { min-width: 84px; } }
 @media (max-width: 760px) { .topbar .guide-btn { min-width: 42px; min-height: 40px; padding: 0 11px; justify-content: center; } }
+
+/* text size and sharing, on top of every page (1 Jan 2027) */
+.page-tools { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; flex: none; } .page-tools + .bb-how { margin-left: 0; }
+.page-tools .fs-pick { border: 1px solid var(--line); border-radius: 9px; padding: 1px 3px; gap: 0; } .page-tools .fs-pick select { border: 0; background: transparent; }
+.backbar.tools-only { padding: 0 0 8px; }
+@media (max-width: 760px) { .page-tools { gap: 5px; } .page-tools .fs-pick select { display: none; } .page-tools .fs-pick .btn { min-width: 40px; min-height: 38px; font-size: 16px !important; } .page-tools > .btn { min-height: 38px; font-size: 0; gap: 0; } .page-tools > .btn svg, .backbar .bb-how svg { width: 18px; height: 18px; } .backbar .bb-where { flex: 1 1 0; } .backbar .bb-where > * { min-width: 0; max-width: 100%; } .backbar .bb-where button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .backbar:not(.tools-only) { gap: 6px; } .backbar .bb-how { font-size: 0; gap: 0; min-height: 38px; } }

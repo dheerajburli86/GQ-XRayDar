@@ -180,19 +180,34 @@ export function EmojiGrid({ onPick }) {
 /** The bar over the chat while messages are selected. acts: [icon, label, run] */
 export const SelectBar = (p) => { useBack(p.onClose); return <SelectRow {...p} />; };
 const SelectRow = ({ n, acts, onClose }) => <div className="wx-selbar" role="toolbar" aria-label="Selected messages"><button type="button" className="wa-icon" aria-label="Stop selecting" onClick={onClose}><I i={Close} /></button><b>{n}</b><span />{acts.filter(Boolean).map(([ic, l, run]) => <button key={l} type="button" className="wa-icon" title={l} aria-label={l} disabled={!n} onClick={run}><I i={ic} s={22} /></button>)}</div>;
-export function ForwardDialog({ list, onClose, onInfo, onDone }) {
-  const [all, setAll] = useState(null), [to, setTo] = useState([]), [q, setQ] = useState(""), [busy, setBusy] = useState(false);
+export function ForwardDialog({ list, shared = null, onClose, onInfo, onDone }) {
+  const [all, setAll] = useState(null), [to, setTo] = useState([]), [q, setQ] = useState(""), [busy, setBusy] = useState(false), [note, setNote] = useState(""), [err, setErr] = useState(null);
   // the chats, then everybody one has not written to yet (a new person has no chat to choose)
   useEffect(() => { Promise.all([api("GET", "/api/rooms"), api("GET", "/api/people?q=").catch(() => [])]).then(([rooms, people]) => { const known = new Set(rooms.map((r) => r.with?.id).filter(Boolean)); setAll([...rooms.filter((r) => r.kind !== "board").map((r) => ({ id: r.id, name: r.name })), ...people.filter((p) => !known.has(p.id)).map((p) => ({ id: p.id, name: p.name, person: true }))]); }).catch((e) => { onInfo(e.message); onClose(); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const send = async () => {
     setBusy(true); let ok = 0, bad = null;
+    if (shared) { // from XRayDar or XRDinvesting: GQ Chat's server fetches it and puts it in each chat
+      try { const rooms = []; for (const x of to) rooms.push(x.person ? (await api("POST", "/api/rooms/dm", { userId: x.id })).id : x.id); await api("POST", `/api/shared/${shared.key}/send`, { rooms, note }); onDone?.(rooms); onClose(); } catch (e) { setErr(e.message); setBusy(false); } return;
+    }
     for (const x of to) try { const id = x.person ? (await api("POST", "/api/rooms/dm", { userId: x.id })).id : x.id; for (const m of list) await api("POST", `/api/rooms/${id}/messages`, { body: m.body || "", attachments: m.attachments || [] }); ok++; } catch (e) { bad = `Not sent to ${x.name}: ${e.message}`; } // the server copies the files
     onClose(); if (ok) onDone?.(); onInfo(bad || (ok === 1 ? "Forwarded." : `Forwarded to ${ok} chats.`));
   };
   const hit = (all || []).filter((r) => String(r.name).toLowerCase().includes(q.trim().toLowerCase())), has = (r) => to.some((x) => x.id === r.id);
-  return <Modal title="Forward to" onClose={onClose}><input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+  return <Modal title={shared ? "Send to" : "Forward to"} onClose={onClose}>{shared && <div className="wx-shared"><I i={FileText} s={22} /><b>{shared.file || shared.title}</b></div>}<input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="wx-pick">{!all ? "Loading…" : !hit.length ? "Nobody by that name." : hit.map((r) => <label key={r.id}><input type="checkbox" checked={has(r)} onChange={() => setTo((l) => (has(r) ? l.filter((x) => x.id !== r.id) : [...l, r].slice(-5)))} /><span>{r.name}</span></label>)}</div>
+    {shared && <input placeholder="Add a message (optional)" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />}{err && <div className="note warn" role="alert">{err}</div>}
     <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={!to.length || busy} onClick={send}>{busy ? "Sending…" : "Send"}</button></div></Modal>;
+}
+/** Something shared from XRayDar or XRDinvesting: the address carries its name (#take=...), kept until the person has signed in. */
+const TAKE = "gq.take", noteTake = () => { try { const m = /^#take=([\w-]{43})$/.exec(window.location.hash); if (!m) return false; localStorage.setItem(TAKE, JSON.stringify({ key: m[1], at: Date.now() })); window.history.replaceState(null, "", `${window.location.pathname}#/community`); return true; } catch { return false; } };
+if (window.__SS_CHAT) noteTake();
+export function Shared() {
+  const [key, setKey] = useState(() => { try { const x = JSON.parse(localStorage.getItem(TAKE)); return x && Date.now() - x.at < 30 * 60_000 ? x.key : null; } catch { return null; } }), [what, setWhat] = useState(null), [msg, setMsg] = useState(null);
+  const end = () => { try { localStorage.removeItem(TAKE); } catch { /* fine */ } setKey(null); setWhat(null); };
+  useEffect(() => { const f = () => { if (noteTake()) { setMsg(null); setKey(JSON.parse(localStorage.getItem(TAKE)).key); } }; window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
+  useEffect(() => { if (!key) return; api("GET", `/api/shared/${key}`).then((x) => setWhat({ ...x, key })).catch((e) => { setMsg(e.message); end(); }); }, [key]);
+  if (msg) return <Modal title="Shared with GQ Chat" onClose={() => setMsg(null)}><p>{msg}</p><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" onClick={() => setMsg(null)}>OK</button></div></Modal>;
+  return what && <ForwardDialog shared={what} onClose={end} onInfo={setMsg} onDone={(rooms) => { if (rooms.length === 1) window.location.hash = `#/community/${rooms[0]}`; else setMsg(`Sent to ${rooms.length} chats.`); }} />;
 }
 const when = (d) => new Date(d).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 export function SearchChat({ roomId, onPick, onClose }) {

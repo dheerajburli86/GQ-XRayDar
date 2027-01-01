@@ -8,7 +8,7 @@ import { tradesInRupees } from "../../engine/homeCurrency.js";
 import { COUNTRY_CURRENCY } from "../../engine/reference/extraInstruments.js";
 import { MARKETS, marketOf } from "../../engine/intraday.js";
 import { HttpError } from "./http.mjs";
-import { portfolioExcel } from "./portfolioExcel.mjs";
+import { portfolioExcel, watchlistExcel } from "./portfolioExcel.mjs";
 
 const UUID = /^[0-9a-f-]{36}$/i, dayIn = (ms, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
 const lastLE = (a, d) => { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= d) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
@@ -105,6 +105,10 @@ export function createMiniApp({ pool, data, live, userdata, now = () => Date.now
       const ids = [...new Set((p.txs || []).map((t) => t.ref).filter((r) => r?.startsWith("s:")).map((r) => r.slice(2)))].filter((x) => UUID.test(x)), isin = new Map(ids.length ? (await pool.query("select id::text id, isin from instruments where id = any($1::uuid[])", [ids]).catch(() => ({ rows: [] }))).rows.map((r) => [r.id, r.isin]) : []);
       const look = (ref) => { const o = parseOff(ref); if (o) return { symbol: o.symbol, name: o.name, isin: o.isin, ccy: o.ccy }; const k = String(ref).slice(2); if (ref.startsWith("x:")) { const e = extra.get(k)?.v; return { symbol: e?.symbol || k, name: e?.label || "", ccy: e?.currency }; } const s = secOf(k); return s ? { symbol: s.symbol, name: s.name, exchange: s.exchange || s.country, isin: isin.get(k), ccy: s.currency } : { symbol: k, name: "Not in our list any more" }; };
       return portfolioExcel({ p, v, look, on: today() });
+    },
+    async watchExcel(userId, id) {
+      const w = (await this.view(userId)).watchlists.find((x) => String(x.id) === String(id)); if (!w) throw new HttpError(404, "This watchlist was not found.");
+      return watchlistExcel({ w, on: today() });
     },
     async search(text) {
       const q = String(text || "").trim().toLowerCase(); if (q.length < 2 || q.length > 60) throw new HttpError(400, "Type at least 2 letters.");

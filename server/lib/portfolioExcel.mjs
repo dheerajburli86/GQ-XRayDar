@@ -41,3 +41,15 @@ export async function portfolioExcel({ p, v, look, on }) {
   for (const w of [ws, hs]) { w.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "4:4" }; }
   return { name: fileName(p.name, on), body: Buffer.from(await wb.xlsx.writeBuffer()), trades: rows.length };
 }
+
+/** A watchlist with the prices the app shows. */
+export async function watchlistExcel({ w, on }) {
+  const { default: ExcelJS } = await import("exceljs"), wb = new ExcelJS.Workbook(); wb.creator = "XRDinvesting";
+  const C = [["No.", 6], ["Symbol", 18], ["Name", 36], ["Exchange", 14], ["Currency", 10], ["Price", 14, "#,##0.00##"], ["Change", 13, "+#,##0.00##;-#,##0.00##;0"], ["Change %", 11, "+0.00%;-0.00%;0.00%"], ["Price date", 13, DATE]];
+  const ws = wb.addWorksheet("Watchlist", { views: [{ state: "frozen", ySplit: 4 }] });
+  ws.getCell("A1").value = `${w.name}: watchlist`; ws.getCell("A1").font = { ...font, bold: true, size: 14 }; ws.getCell("A2").value = `${w.items.length} tickers on ${on}. Prices as shown in XRDinvesting when this file was made.`; ws.getCell("A2").font = { ...font, color: { argb: "FF666666" } };
+  C.forEach(([l, width], i) => { const c = ws.getCell(4, i + 1); c.value = l; c.font = { ...font, bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: INK } }; ws.getColumn(i + 1).width = width; });
+  w.items.forEach((r, j) => [j + 1, r.symbol, r.name, r.exchange || null, r.ccy, n(r.price), n(r.chg), n(r.pct), day(r.date)].forEach((x, i) => { const c = ws.getCell(5 + j, i + 1); c.value = x ?? null; c.font = font; if (C[i][2]) c.numFmt = C[i][2]; }));
+  ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "4:4" };
+  return { name: fileName(w.name, on), body: Buffer.from(await wb.xlsx.writeBuffer()) };
+}

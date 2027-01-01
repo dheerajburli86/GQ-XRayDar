@@ -164,6 +164,19 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     const u = await me(req); upl.check(u.id); const parts = []; let size = 0; for await (const c of req) { size += c.length; if (size > 10 * 1024 * 1024) throw new HttpError(413, "Files can be at most 10 MB."); parts.push(c); }
     return community.upload(u, id, { name: q(url, "name", "file"), mime: req.headers["content-type"], data: Buffer.concat(parts) });
   });
+  // something shared from XRayDar or XRDinvesting (server/lib/shareOut.mjs there): it waits under a random name; fetched only from that one address
+  const SHARES = String(env.SHARE_FROM || "https://ta-server-production.up.railway.app").replace(/\/$/, ""), takes = new RateLimiter(20);
+  const waiting = async (u, key) => {
+    takes.check(u.id); if (!/^[\w-]{43}$/.test(key)) throw new HttpError(400, "This link is not complete.");
+    const a = await fetch(`${SHARES}/api/share/take/${key}`, { redirect: "error", signal: AbortSignal.timeout(20_000) }).catch(() => null); if (a?.status === 404) throw new HttpError(404, "This is no longer waiting. Share it again."); if (!a?.ok) throw new HttpError(502, "What you shared could not be fetched. Try again."); return a.json();
+  };
+  r.get("/api/shared/:key", async (req, { key }) => { const x = await waiting(await me(req), key); return { title: x.title || x.file?.name || "Shared", file: x.file?.name || null }; });
+  r.post("/api/shared/:key/send", async (req, { key }) => {
+    const u = await me(req), b = await readJson(req, 20_000), x = await waiting(u, key), to = (Array.isArray(b.rooms) ? b.rooms : []).slice(0, 5).map(String); if (!to.length) throw new HttpError(400, "Choose a chat.");
+    const body = [String(b.note || "").trim().slice(0, 4000), [x.title, x.link].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
+    for (const id of to) { const f = x.file ? await community.upload(u, id, { name: x.file.name, mime: x.file.mime, data: Buffer.from(x.file.data, "base64") }) : null; await community.post(u, id, { body, attachments: f ? [{ type: "file", fileId: f.id, name: f.name, mime: f.mime, size: f.size }] : [] }); }
+    return { ok: true, sent: to.length };
+  });
   const fileOut = (f) => raw(200, f.data, { "content-type": f.mime, "content-length": f.data.length, "content-disposition": `${/^image\//.test(f.mime) ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}`, "content-security-policy": "default-src 'none'; sandbox" });
   r.get("/api/files/:id", async (req, { id }) => fileOut(await community.download(await me(req), id)));
   // the record of a chat, for one's own files: everything a member can read, in India time

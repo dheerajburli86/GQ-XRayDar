@@ -22,6 +22,7 @@ export function loadConfig(e = process.env) {
     authMode: (e.AUTH_MODE || "supabase").toLowerCase(), // "dev" only for local tests: trusts x-dev-email
     appOrigins: list(e.APP_ORIGINS || "http://localhost:5173,http://localhost:4173"),
     appUrl: (e.APP_URL || "").replace(/\/$/, ""),
+    chatUrl: (e.GQ_CHAT_URL || "https://gqchat-app.vercel.app").replace(/\/$/, ""), // the separate chat app; "share to GQ Chat" opens it
     // Shared secret between this server and the GQ agent (both directions)
     agentSecret: e.TA_API_SECRET || "",
     // AI reader for screenshots / PDFs / emails in the import receiver (server/lib/importer.mjs); off without a key

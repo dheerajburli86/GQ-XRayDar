@@ -63,6 +63,7 @@ import { createIndexWeights } from "./lib/indexWeights.mjs";
 import { createPublicData } from "./lib/publicData.mjs";
 import { createAppLogin } from "./lib/appLogin.mjs";
 import { createMiniApp } from "./lib/miniApp.mjs";
+import { createShareOut, fileOf } from "./lib/shareOut.mjs";
 import { createFpiSector } from "./lib/fpiSector.mjs";
 import { createFundHoldings } from "./lib/fundHoldings.mjs";
 import { createCallText } from "./lib/callText.mjs";
@@ -1173,7 +1174,14 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/auth/app-refresh", async (req) => appLogin.refresh(await readJson(req, 6_000)));
   r.get("/api/mini", async (req) => miniApp.view((await auth.web(req)).id));
   r.put("/api/mini/order", async (req) => { const u = await auth.web(req); return miniApp.setOrder(u.id, await readJson(req, 100_000)); });
-  r.get("/api/mini/export", async (req, _p, url) => { const u = await auth.web(req), f = await miniApp.excel(u.id, q(url, "id", "")); return { __raw: { status: 200, body: f.body, headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-length": f.body.length, "cache-control": "no-store", "content-disposition": `attachment; filename="${f.name}"` } } }; });
+  const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  r.get("/api/mini/export", async (req, _p, url) => { const u = await auth.web(req), w = q(url, "wl", ""), f = w ? await miniApp.watchExcel(u.id, w) : await miniApp.excel(u.id, q(url, "id", "")); return { __raw: { status: 200, body: f.body, headers: { "content-type": XLSX, "content-length": f.body.length, "cache-control": "no-store", "content-disposition": `attachment; filename="${f.name}"` } } }; });
+  // share by email or to GQ Chat: a page of XRayDar sends its picture, XRDinvesting names a portfolio or a watchlist and the file is made here
+  const shareOut = createShareOut({ channels, appUrl: cfg.appUrl, chatUrl: cfg.chatUrl, audit });
+  const toShare = async (u, b) => { if (b.portfolio || b.watchlist) { const f = b.portfolio ? await miniApp.excel(u.id, b.portfolio) : await miniApp.watchExcel(u.id, b.watchlist); return { ...b, title: f.name.replace(/\.xlsx$/, ""), link: null, file: { name: f.name, mime: XLSX, data: f.body } }; } return { ...b, file: fileOf(b.file) }; };
+  r.post("/api/share/email", async (req) => { const u = await auth.web(req); return shareOut.email(u, await toShare(u, await readJson(req, 15_000_000))); });
+  r.post("/api/share/chat", async (req) => { const u = await auth.web(req); return shareOut.forChat(u, await toShare(u, await readJson(req, 15_000_000))); });
+  r.get("/api/share/take/:key", async (_req, { key }) => shareOut.take(key));
   r.get("/api/mini/search", async (req, _p, url) => { await auth.web(req); return miniApp.search(q(url, "q", "")); });
   r.patch("/api/me", async (req) => {
     const u = await auth.web(req);

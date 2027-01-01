@@ -2,6 +2,7 @@ import { EmptyFilm } from "./components/Film.jsx";
 import { StorageNotice } from "./components/PrivacySettings.jsx";
 import HelpLayer from "./components/HelpLayer.jsx";
 import { FontSizer } from "./components/FontSizer.jsx";
+import { SendToChatButton } from "./components/SendToChat.jsx";
 import { Fragment, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { isHidden, HIDE_VOICE } from "./lib/features.js";
 import { DataWindow } from "./components/DataWindow.jsx";
@@ -168,10 +169,14 @@ function BackBar({ compact = false, pageKey }) {
     <div className={`backbar${compact ? " compact" : ""}`}>
       <button className="backbtn" onClick={goBack} title="Go back one step (Alt+←)"><ArrowLeft size={16} aria-hidden /> Back</button>
       {hit && <div className="bb-where">{hit && <SectionJump key={hit.k} pageKey={hit.k} />}{parent && <span aria-hidden>/</span>}{(parent || !NAV_TREE.some(([, l]) => l.some(([k, , t, kids]) => k === hit.k && kids && t === hit.l))) && <b>{hit.l.replace(`${parent?.[2]} · `, "")}</b>}</div>}
+      {pageKey !== "heatmap" && <PageTools title={hit?.l} />}
       <button className="btn sm bb-how" data-nohelp onClick={() => startTour(null)} title="A step-by-step demonstration of this page"><CirclePlay size={15} aria-hidden /> Show me how</button>
     </div>
   );
 }
+
+/** On top of every page (Shankar Sir, 1 Jan 2027): the text size, and sharing this page. The heatmap is another app in a frame, so neither reaches it. */
+const PageTools = ({ title }) => <span className="page-tools" data-nohelp data-html2canvas-ignore><FontSizer part={false} /><SendToChatButton title={title} /></span>;
 
 /** Sidebar search: filters the menu as you type (Enter opens the first match, Esc clears). */
 function MenuSearch({ q, setQ }) {
@@ -591,6 +596,7 @@ function Shell() {
         <DataWindow />
         <HeatmapHost on={route.page === "heatmap"} query={route.query} />
         <div className={`content ${route.page === "heatmap" ? "flush" : ""}`}>
+          {(route.page === "home" || !feat.backBar) && route.page !== "heatmap" && <div className="backbar tools-only"><PageTools title={route.page === "home" ? "Home" : undefined} /></div>}
           {route.page !== "home" && feat.backBar && <BackBar compact={["screens", "tiles", "workspace", "chart"].includes(route.page)} pageKey={NAV.flatMap(([, it]) => it).find(([k]) => k.includes("?") && navMatches(k, route))?.[0] || activeKey} />}
           {loadErr && (
             <div className="note warn row between" role="alert" style={{ marginBottom: 8 }}>

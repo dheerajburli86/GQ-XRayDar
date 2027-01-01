@@ -30,7 +30,7 @@ export function SendToChatButton({ title }) {
   if (!SERVER_ON || !acct.me) return null;
   return (
     <>
-      <button className="btn sm" data-html2canvas-ignore onClick={() => setOpen(true)} title="Share a picture of this screen, with a link to it, in XRD Chat or on Telegram">↗ Share</button>
+      <button className="btn sm" data-html2canvas-ignore onClick={() => setOpen(true)} title="Share a picture of this page, with a link to it: by email, in GQ Chat, in XRD Chat or on Telegram"><Ic n="share" /> Share</button>
       {open && <SendDialog title={title} onClose={() => setOpen(false)} />}
     </>
   );
@@ -140,6 +140,31 @@ function TelegramSend({ title, getBlob, link: fixedLink, onClose }) {
   );
 }
 
+const base64 = (blob) => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(",")[1] || ""); f.onerror = () => no(new Error("The picture could not be read.")); f.readAsDataURL(blob); });
+/** By email, or to GQ Chat (the separate app): the server sends the email; for GQ Chat it keeps the picture for 30 minutes and answers the address that opens it there. */
+function OutSend({ kind, title, getBlob, link, onClose }) {
+  const mail = kind === "email", [to, setTo] = useState(""), [note, setNote] = useState(""), [withPic, setWithPic] = useState(true), [busy, setBusy] = useState(false), [msg, setMsg] = useState(null), [res, setRes] = useState(null);
+  const go = async (e) => {
+    e?.preventDefault(); setBusy(true); setMsg(null);
+    try {
+      const at = (typeof link === "function" ? link() : link) || window.location.hash || "#/home", blob = withPic ? await pictureFor(getBlob, title) : null;
+      const file = blob ? { name: `${title || "XRayDar"}.png`, mime: blob.type || "image/png", data: await base64(blob) } : null;
+      setRes(await api("POST", mail ? "/api/share/email" : "/api/share/chat", { title: title || "GQ XRayDar", link: at, file, ...(mail ? { to, note } : {}) }));
+    } catch (er) { setMsg(er.message); } finally { setBusy(false); }
+  };
+  if (res) return mail ? <><div className="note">Sent to {res.sent.join(", ")}.{res.failed.length > 0 && ` Not sent to ${res.failed.join(", ")}.`}</div><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn" onClick={onClose}>Close</button></div></>
+    : <><div className="note">Ready. Open GQ Chat and choose who gets it. It waits for 30 minutes.</div><div className="row" style={{ justifyContent: "flex-end" }}><a className="btn primary" href={res.url} target="_blank" rel="noreferrer" onClick={onClose}>Open GQ Chat</a></div></>;
+  return (
+    <form className="stack" onSubmit={go}>
+      {mail ? <><label className="stack" style={{ gap: 4 }}>Email address<input type="text" inputMode="email" autoComplete="email" placeholder="name@example.com" value={to} onChange={(e) => setTo(e.target.value)} required /></label><div className="small muted">For several people, put a comma between the addresses (at most 5).</div>
+        <textarea rows={2} placeholder="Add a note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} /></> : <div className="small muted">GQ Chat opens, and you choose the person or group there.</div>}
+      <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={withPic} onChange={(e) => setWithPic(e.target.checked)} /> Include a picture of the screen</label>
+      <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={busy}>{busy ? (mail ? "Sending…" : "Preparing…") : mail ? "Send email" : "Continue"}</button></div>
+      {msg && <div className="note warn" role="alert">{msg}</div>}
+    </form>
+  );
+}
+
 function SendDialog({ title, onClose, getBlob, link: fixedLink }) {
   const acct = useAccount();
   const [dest, setDest] = useState("chat");
@@ -186,11 +211,14 @@ function SendDialog({ title, onClose, getBlob, link: fixedLink }) {
   }
   const list = (rooms || []).filter((r) => r.kind !== "board");
   const tabs = (
-    <div className="row" style={{ gap: 6 }}>
-      <button className={`btn sm ${dest === "chat" ? "primary" : ""}`} onClick={() => setDest("chat")}><Ic n="chat" /> Chat</button>
+    <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+      <button className={`btn sm ${dest === "chat" ? "primary" : ""}`} onClick={() => setDest("chat")}><Ic n="chat" /> XRD Chat</button>
+      <button className={`btn sm ${dest === "gqchat" ? "primary" : ""}`} onClick={() => setDest("gqchat")}><Ic n="chat" /> GQ Chat</button>
+      <button className={`btn sm ${dest === "email" ? "primary" : ""}`} onClick={() => setDest("email")}><Ic n="mail" /> Email</button>
       {acct.me?.shareBot && <button className={`btn sm ${dest === "telegram" ? "primary" : ""}`} onClick={() => setDest("telegram")}><TelegramIcon size={14} /> Telegram</button>}
     </div>
   );
+  if (dest === "email" || dest === "gqchat") return <Modal title={`Send: ${title || "this screen"}`} onClose={onClose}>{tabs}<OutSend key={dest} kind={dest} title={title} getBlob={getBlob} link={fixedLink} onClose={onClose} /></Modal>;
   if (dest === "telegram") {
     return <Modal title={`Send: ${title || "this screen"}`} onClose={onClose}>{tabs}<TelegramSend title={title} getBlob={getBlob} link={fixedLink} onClose={onClose} /></Modal>;
   }
