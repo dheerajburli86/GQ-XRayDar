@@ -185,7 +185,7 @@ export const TERMS = [
     "Your yearly return when you put money in and take it out at different times. It weighs each rupee by how long it was invested.",
     "Your real experience as an investor, including the timing of your buys and sells.",
     "Shown on the Portfolio page once you have a year of history (shorter periods give silly yearly numbers)."),
-  T("twr", [/time-weighted/], "Time-weighted return", null,
+  T("twr", [/time-weighted|\btwrr?\b/], "Time-weighted return", null,
     "The return of the investments themselves, ignoring when you added or removed money.",
     "To judge how good the picks were, not your timing. Fund managers are measured this way.",
     "Compare it with XIRR on the Portfolio page: if XIRR is lower, your timing hurt."),

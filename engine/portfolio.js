@@ -302,6 +302,17 @@ export function flowsFromHistory(h) {
   return flows;
 }
 
+/**
+ * XIRR since inception, in the two forms it can be read: `period` = for the whole time so far, which stands beside the TWR since inception;
+ * `yearly` = the same rate per year, only once there is a year of it (a yearly rate from a few weeks would be a huge number nobody earned).
+ */
+export function xirrSinceInception(h) {
+  if (!h?.dates?.length) return null;
+  const flows = flowsFromHistory(h), rate = xirr(flows); if (rate == null) return null;
+  const start = flows[0].date, end = h.dates[h.dates.length - 1], days = Math.round((toUTC(end) - toUTC(start)) / DAY);
+  return days > 0 ? { period: (1 + rate) ** (days / 365) - 1, yearly: days >= 365 ? rate : null, days, start, end } : null;
+}
+
 /** Return of an index series between the last point on or before `from` and the end; annualised when > 1 year. */
 export function periodReturn(dates, idx, from) {
   if (!dates.length) return null;

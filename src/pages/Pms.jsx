@@ -15,7 +15,7 @@ import { money } from "./Portfolio.jsx";
 import { signClass } from "../lib/format.js";
 import { capOf } from "../../engine/turnover.js";
 import { majorCurrency } from "../../engine/fx.js";
-import { allocation, concentration, rollingReturns, historyNeeded, monthlyTable } from "../../engine/portfolio.js";
+import { allocation, concentration, rollingReturns, historyNeeded, monthlyTable, xirrSinceInception } from "../../engine/portfolio.js";
 import { periodTable, calendarYears, monthStats, drawdownEpisodes, riskSuite, rollingRisk, returnHistogram, varTable, stressTable, liquidityProfile, checkPmsLimits, DEFAULT_LIMITS, pnlContribution, brinsonVsUniverse, PMS_VERSION } from "../../engine/pms.js";
 import { useAsync } from "../lib/useAsync.js";
 import { api, SERVER_ON } from "../lib/server.js";
@@ -78,7 +78,7 @@ function summaryOf(m) {
   const get = (l) => pt.find((r) => r.label === l);
   const rs = riskSuite(hist.ret.slice(1), bench ? bench.ret.slice(1) : null);
   const w = openRows.map((r) => r.weight || 0);
-  return { end, base, value: t.value, ytd: get("Year to date")?.port, ytdB: get("Year to date")?.bench, excess: get("Year to date")?.excess, oneYear: get("1 year")?.port, sinceInception: get("Since inception")?.port, sinceB: get("Since inception")?.bench, vol: rs?.vol, sharpe: rs?.sharpe, maxDrawdown: rs?.maxDrawdown, beta: rs?.beta, trackingError: rs?.trackingError, holdings: openRows.length, cashW: t.cash != null && t.value ? t.cash / t.value : null, top1: Math.max(0, ...w), pt, rs };
+  return { end, base, value: t.value, ytd: get("Year to date")?.port, ytdB: get("Year to date")?.bench, excess: get("Year to date")?.excess, oneYear: get("1 year")?.port, sinceInception: get("Since inception")?.port, sinceB: get("Since inception")?.bench, xirr: xirrSinceInception(hist), vol: rs?.vol, sharpe: rs?.sharpe, maxDrawdown: rs?.maxDrawdown, beta: rs?.beta, trackingError: rs?.trackingError, holdings: openRows.length, cashW: t.cash != null && t.value ? t.cash / t.value : null, top1: Math.max(0, ...w), pt, rs };
 }
 
 function Body({ pf, d, asOf, tab }) {
@@ -464,16 +464,16 @@ function Compare({ pfs, base, benchmark, asOf, d }) {
     <div className="card">
       <h3>Compare Portfolios</h3>
       <div className="row wrap" style={{ gap: 10 }}>{pfs.map((p) => <label key={p.id} className="chk"><input type="checkbox" checked={use.includes(p.id)} onChange={() => toggle(p.id)} />{p.name}</label>)}</div>
-      <div className="scroll-x"><table className="tbl"><thead><tr><th>Portfolio</th><th className="num">NAV</th><th className="num">YTD</th><th className="num">1 year</th><th className="num">Since inception</th><th className="num">Volatility</th><th className="num">Sharpe</th><th className="num">Max drawdown</th><th className="num">Beta</th><th className="num">Tracking error</th><th className="num">Holdings</th></tr></thead>
+      <div className="scroll-x"><table className="tbl"><thead><tr><th>Portfolio</th><th className="num">NAV</th><th className="num">YTD</th><th className="num">1 year</th><th className="num" title="Time-weighted: new money going in or out does not change it">Since inception (TWR)</th><th className="num" title="Money-weighted: the return on the money actually invested, from the first trade to the valuation date (not per year)">XIRR since inception</th><th className="num">Volatility</th><th className="num">Sharpe</th><th className="num">Max drawdown</th><th className="num">Beta</th><th className="num">Tracking error</th><th className="num">Holdings</th></tr></thead>
         <tbody>{use.map((id) => <CompareRow key={id} pf={{ ...pfs.find((p) => p.id === id), txs: stamped.get(id), base, benchmark: benchmark || pfs.find((p) => p.id === id).benchmark }} d={d} asOf={asOf} />)}</tbody></table></div>
-      <div className="small muted">All shown in {base} against the benchmark chosen above (or each portfolio's own when none is chosen).</div>
+      <div className="small muted">All shown in {base} against the benchmark chosen above (or each portfolio's own when none is chosen). TWR is the return of the investments, whatever money went in or out: use it against the benchmark. XIRR is the return on the money actually invested. Both are for the whole time since the first trade; a yearly rate is added after one year.</div>
     </div>
   );
 }
 function CompareRow({ pf, d, asOf }) {
   const m = usePmsData(pf, d, { asOf });
-  if (m.loading || !m.hist) return <tr><td>{pf.name}</td><td colSpan={10} className="muted small">loading…</td></tr>;
+  if (m.loading || !m.hist) return <tr><td>{pf.name}</td><td colSpan={11} className="muted small">loading…</td></tr>;
   const s = summaryOf(m);
-  if (!s) return <tr><td>{pf.name}</td><td colSpan={10} className="muted small">no trades</td></tr>;
-  return <tr><td><b>{pf.name}</b></td><td className="num mono">{money(s.value, m.base)}</td><td className="num"><P v={s.ytd} /></td><td className="num"><P v={s.oneYear} /></td><td className="num"><P v={s.sinceInception} /></td><td className="num">{pu(s.vol)}</td><td className="num">{x2(s.sharpe)}</td><td className="num"><P v={s.maxDrawdown} d={1} /></td><td className="num">{x2(s.beta)}</td><td className="num">{pu(s.trackingError)}</td><td className="num">{s.holdings}</td></tr>;
+  if (!s) return <tr><td>{pf.name}</td><td colSpan={11} className="muted small">no trades</td></tr>;
+  return <tr><td><b>{pf.name}</b></td><td className="num mono">{money(s.value, m.base)}</td><td className="num"><P v={s.ytd} /></td><td className="num"><P v={s.oneYear} /></td><td className="num"><P v={s.sinceInception} /></td><td className="num"><P v={s.xirr?.period} />{s.xirr?.yearly != null && <div className="small muted">{pc(s.xirr.yearly, 1)} a year</div>}</td><td className="num">{pu(s.vol)}</td><td className="num">{x2(s.sharpe)}</td><td className="num"><P v={s.maxDrawdown} d={1} /></td><td className="num">{x2(s.beta)}</td><td className="num">{pu(s.trackingError)}</td><td className="num">{s.holdings}</td></tr>;
 }

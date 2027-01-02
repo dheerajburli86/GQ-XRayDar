@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   cleanTxs, runLedger, holdings, valueHistory, xirr, flowsFromHistory, periodReturn, annualise, monthlyTable, riskStats,
-  gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseDate, parseTradesCsv, moreThanMonths, indianFy,
+  gridReturns, correlation, concentration, allocation, rebalance, realisedByPeriod, incomeTable, parseDate, parseTradesCsv, moreThanMonths, indianFy, xirrSinceInception,
 } from "../engine/portfolio.js";
 
 const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
@@ -438,4 +438,14 @@ test("the desk's order list: a blank first line, 'No. of Shares', 'CMP (₹)' as
   // a real price column wins over the market price, and a list without buy / sell is not a trade file
   assert.equal(parseTradesCsv("Date,Symbol,Action,Qty,CMP,Price (₹)\n2026-12-30,ABB,BUY,1,99,50", () => "s:x").txs[0].price, 50);
   assert.equal(parseTradesCsv("Date,Symbol,Qty,CMP\n2026-12-30,ABB,1,99", () => "s:x").txs.length, 0);
+});
+
+test("XIRR since inception: for the whole time beside the TWR; a yearly rate only after a year (Shankar Sir, 2 Jan 2027)", () => {
+  const h = (dates, extIn, value) => ({ dates, extIn, extOut: dates.map(() => 0), value });
+  const a = xirrSinceInception(h(["2026-11-27", "2026-12-27"], [100, 0], [100, 108])); // one deposit: the same as the plain return
+  assert.ok(near(a.period, 0.08, 1e-6)); assert.equal(a.yearly, null); assert.equal(a.days, 30);
+  const b = xirrSinceInception(h(["2026-11-27", "2026-12-17", "2026-12-27"], [100, 900, 0], [100, 1010, 1010])); // +10%, then ten times the money goes in and earns nothing
+  assert.ok(b.period > 0.01 && b.period < 0.04);
+  const c = xirrSinceInception(h(["2024-01-01", "2026-01-01"], [100, 0], [100, 121]));
+  assert.ok(near(c.period, 0.21, 1e-6) && near(c.yearly, 0.1, 1e-3)); assert.equal(xirrSinceInception(h([], [], [])), null);
 });

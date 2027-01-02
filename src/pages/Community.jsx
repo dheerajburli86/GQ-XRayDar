@@ -49,8 +49,12 @@ function Linkified({ text, tags, me }) {
 function AuthedImage({ fileId, alt }) {
   const [src, setSrc] = useState(null);
   const [err, setErr] = useState(false);
-  useEffect(() => { let on = true; fileUrl(fileId).then((u) => on && setSrc(u)).catch(() => on && setErr(true)); return () => { on = false; }; }, [fileId]);
-  if (err) return <div className="small muted">Picture not available.</div>;
+  const [go, setGo] = useState(0);
+  useEffect(() => { // a phone on a weak line misses a picture now and then: it is asked for three times by itself, then by a press
+    let on = true, t = null; const load = (n) => fileUrl(fileId).then((u) => on && setSrc(u)).catch(() => { if (!on) return; if (n < 2) t = setTimeout(() => load(n + 1), 1500 * (n + 1)); else setErr(true); });
+    setErr(false); load(0); return () => { on = false; clearTimeout(t); };
+  }, [fileId, go]);
+  if (err) return <button type="button" className="btn sm" onClick={() => setGo(go + 1)}>Picture did not load. Tap to try again</button>;
   return src ? <img className="msg-img" src={src} alt={alt || ""} onClick={() => (SS_CHAT ? Wx.showPhoto(src, alt, fileId) : window.open(src, "_blank", "noopener"))} /> : <div className="small muted">Loading picture…</div>;
 }
 function Attachment({ a, onInfo, mine = false }) {
