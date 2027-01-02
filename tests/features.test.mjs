@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { HIDDEN, isHidden } from "../src/lib/features.js";
-import { barIndex, barInfo, dayName, dmy, rowBars } from "../src/lib/dataWindow.js";
+import { barIndex, barInfo, levelSeries, dayName, dmy, rowBars } from "../src/lib/dataWindow.js";
 
 test("hidden features carry a reason and only listed keys are hidden", () => {
   for (const [k, why] of Object.entries(HIDDEN)) assert.ok(why.length > 20, k);
@@ -31,4 +31,10 @@ test("rowBars is stable per row", () => {
   const row = { time: bars.time, ohlc: bars };
   assert.equal(rowBars(row), rowBars(row));
   assert.equal(rowBars({ time: [], ohlc: bars }), null);
+});
+
+test("a share locked at one price all day keeps its high and low; an index level has none", () => {
+  assert.equal(levelSeries({ open: [10, 9], high: [11, 9], low: [9, 9], close: [10, 9], volume: [5, 5] }), false);
+  assert.equal(levelSeries({ open: [9, 8], high: [9, 8], low: [9, 8], close: [9, 8], volume: [5, 5] }), false); // one price, but it traded
+  assert.equal(levelSeries({ open: [9, 8], high: [9, 8], low: [9, 8], close: [9, 8], volume: [null, 0] }), true);
 });

@@ -42,6 +42,17 @@ export function barInfo(bars, i) {
   return { time: bars.time[i], open: bars.open[i], high: bars.high[i], low: bars.low[i], close: c, volume: bars.volume?.[i] ?? null, chg: prev > 0 && c != null ? (c / prev - 1) * 100 : null };
 }
 
+const levelCache = new WeakMap();
+/** True for a series of levels (an index we hold only the close of): open, high, low and close are the same on every day. A share locked at its price limit has such days too,
+ *  but not all its life, and its high and low are real (Shankar Sir, 2 Jan 2027: SC Agrotech and Hindusthan Insulators showed no highs). */
+export function levelSeries(bars) {
+  if (!bars?.close?.length) return true;
+  let v = levelCache.get(bars); if (v != null) return v;
+  const { open: o, high: h, low: l, close: c, volume: q } = bars;
+  v = !c.some((x, i) => x != null && ((h?.[i] != null && h[i] !== x) || (l?.[i] != null && l[i] !== x) || (o?.[i] != null && o[i] !== x))) && !q?.some((x) => x > 0);
+  levelCache.set(bars, v); return v;
+}
+
 const rowCache = new WeakMap();
 /** Bars of an Analyst price row ({time, ohlc}); the same object every call so the hover state can match it. */
 export function rowBars(row) {

@@ -1,6 +1,6 @@
 // OHLCV legend (top-left of a chart) and the floating Data window (Ctrl+D, draggable), as in the Analyst software.
 import { useEffect, useRef, useState } from "react";
-import { useDw, toggleDw, barIndex, barInfo, emasOf, dayName, dmy, fmtPx, fmtVol } from "../lib/dataWindow.js";
+import { useDw, toggleDw, barIndex, barInfo, levelSeries, emasOf, dayName, dmy, fmtPx, fmtVol } from "../lib/dataWindow.js";
 import { useIndSettings } from "../lib/indSettings.js";
 
 /** One line of real OHLCV for the candle under the cursor (the last candle when the cursor is elsewhere). */
@@ -11,7 +11,7 @@ export function OhlcvLegend({ src }) {
   const info = barInfo(src.bars, barIndex(src.bars, hovering));
   if (!info) return null;
   const up = info.chg == null ? null : info.chg >= 0;
-  const flat = info.open === info.high && info.high === info.low && info.low === info.close; // a level series has no OHLC
+  const flat = levelSeries(src.bars); // an index level has no open, high and low; a share that traded at one price all day has
   return (
     <div className="ohlcv-legend" data-html2canvas-ignore>
       {src.name && <b className="ohlcv-name">{src.name}</b>} <span className="muted">{dmy(info.time)}</span> {!flat && <><span>O <b>{fmtPx(info.open)}</b></span> <span>H <b>{fmtPx(info.high)}</b></span> <span>L <b>{fmtPx(info.low)}</b></span></>} <span>{flat ? "Value" : "C"} <b>{fmtPx(info.close)}</b></span>
@@ -55,7 +55,7 @@ export function DataWindow() {
         <div className="dw-body">
           <div className="dw-name">{src.name}{src.tf ? ` · ${src.tf}` : ""}</div>
           <Row k="Date" v={dmy(info.time)} /><Row k="Day" v={dayName(info.time)} />
-          {!(info.open === info.high && info.high === info.low && info.low === info.close) && <><Row k="Open" v={fmtPx(info.open)} /><Row k="High" v={fmtPx(info.high)} /><Row k="Low" v={fmtPx(info.low)} /></>}<Row k={info.open === info.low && info.high === info.low ? "Value" : "Close"} v={fmtPx(info.close)} />
+          {!levelSeries(src.bars) && <><Row k="Open" v={fmtPx(info.open)} /><Row k="High" v={fmtPx(info.high)} /><Row k="Low" v={fmtPx(info.low)} /></>}<Row k={levelSeries(src.bars) ? "Value" : "Close"} v={fmtPx(info.close)} />
           <Row k="% Change" v={info.chg == null ? "—" : info.chg.toFixed(4)} c={info.chg == null ? null : info.chg >= 0 ? "#00ff7f" : "#ff5050"} />
           {info.volume != null && <Row k="Volume" v={fmtVol(info.volume)} />}
           {acc
