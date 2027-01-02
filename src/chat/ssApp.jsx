@@ -7,11 +7,10 @@ import { ring } from "./wxSound.js";
 const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const iPhone = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1), android = /android/i.test(navigator.userAgent);
 // The app was first installed as "SS Chat" from another address. A phone keeps the name an app was installed with and writes it over every notification, and
-// nothing on our side can change that: only installing it from the new address does.
+// nothing on our side can change that: only installing it from the new address does. The app itself says nothing about it (Shankar Sir, 2 Jan 2027: it is GQ Chat already).
 const NEW_HOST = "gqchat-app.vercel.app";
-export const OLD_HOST = window.__SS_CHAT === true && /^(sschat-app|ss-chat-neon)\.vercel\.app$/.test(window.location.hostname);
+const OLD_HOST = window.__SS_CHAT === true && /^(sschat-app|ss-chat-neon)\.vercel\.app$/.test(window.location.hostname);
 const newAddress = async (path) => { const s = await Promise.race([current().catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 1500))]); return `https://${NEW_HOST}${path}${s ? `#old=${encodeURIComponent(s.endpoint)}` : ""}`; };
-export const openNewApp = () => { const w = window.open("about:blank", "_blank"); newAddress("/install").then((u) => { if (w) w.location.href = u; else window.location.href = u; }); };
 /** In the browser the old address moves on to the new one by itself. True while it does. */
 export function moveOn() { if (!OLD_HOST || standalone()) return false; newAddress(window.location.pathname === "/install" ? "/install" : "/").then((u) => window.location.replace(u)); return true; }
 // the notifications of the old address end when they are switched on here, so no message is announced twice
@@ -110,6 +109,17 @@ export function useNotify(me) {
     } catch (e) { setMsg(e.message); }
   };
   return { on, toggle, test, msg, hint: iPhone && !standalone() ? "On an iPhone, install the app first; then turn them on here." : "This browser has no notifications." };
+}
+/** A chat was read: its notification goes away at once. On Android the notifications that are left are the number on the app's icon. */
+export function clearNotes(unreadRooms) {
+  if (!window.__SS_CHAT) return; const still = new Set(unreadRooms), t = Date.now();
+  navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications()).then((l) => l?.forEach((x) => { if (!x.data?.call && x.tag && x.tag !== "test" && !still.has(x.tag) && !(t - (x.data?.at || 0) < 15000)) x.close(); })).catch(() => {}); // one that has just come may be newer than the list
+}
+/** True when this phone has handed notifications over minutes late several times: only its own battery setting can change that. */
+export function useLatePhone(on) {
+  const [late, setLate] = useState(false);
+  useEffect(() => { if (!on || !android || !window.__SS_CHAT) return; current().then((s) => s && api("POST", "/api/push/health", { endpoint: s.endpoint })).then((x) => setLate(!!x?.late)).catch(() => {}); }, [on]);
+  return late;
 }
 /** The unread count: in the tab's title, on the app's icon, and the notifications of chats that were read go away (on Android they are what marks the icon). */
 export function UnreadBadge() {

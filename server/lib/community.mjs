@@ -404,7 +404,7 @@ export function createCommunity({ pool, audit = { event() {} }, authAdmin = null
   async function unread(user) {
     const r = await one(
       `select coalesce(sum((select count(*) from tas_message x where x.room_id = m.room_id and x.id > m.last_read_id and x.deleted_at is null and x.user_id is distinct from $1 and not exists (select 1 from tas_message_hidden h where h.message_id = x.id and h.user_id = $1))), 0)::int as n
-         from tas_room_member m where m.user_id = $1`, [user.id]);
+         from tas_room_member m where m.user_id = $1 and not exists (select 1 from tas_user_doc d where d.user_id = $1 and d.key = 'chat.prefs' and d.value->'archived' ? m.room_id::text)`, [user.id]); // an archived chat is out of sight, so it does not count
     return { unread: r?.n || 0 };
   }
 

@@ -33,7 +33,7 @@ import * as Wx from "../chat/wx.jsx";
 import { ALL, splitTags, tagsMe, typingTag } from "../../server/lib/mentions.mjs";
 import { TakePhoto } from "../components/TakePhoto.jsx";
 import { chatSound, ring } from "../chat/wxSound.js";
-import { useNotify, useInstall, OLD_HOST, openNewApp } from "../chat/ssApp.jsx";
+import { useNotify, useInstall, useLatePhone, clearNotes } from "../chat/ssApp.jsx";
 import * as Calls from "../chat/calls.jsx";
 
 const KIND_LABEL = { room: "Room", board: "Board", group: "Group", dm: "Direct" };
@@ -973,7 +973,9 @@ function PhoneApp({ acct, me, route, roomId, threadId, browse, rooms, pub, err, 
   const want = { rooms: ["room"], boards: ["board"] }[tab] || ["dm", "group"], arch = tab === "archived", low = filter.trim().toLowerCase();
   const list = all.filter((r) => want.includes(r.kind) && prefs.archived.includes(r.id) === arch && (!low || `${r.name || ""} ${nick(r.with?.id, "")}`.toLowerCase().includes(low)) && (tab !== "chats" || chip === "all" || (chip === "unread" ? r.unread > 0 : r.kind === chip)))
     .sort((a, b) => prefs.pinned.includes(b.id) - prefs.pinned.includes(a.id));
-  const archived = all.filter((r) => prefs.archived.includes(r.id)), unread = all.filter((r) => r.unread > 0 && !prefs.archived.includes(r.id)).length;
+  const archived = all.filter((r) => prefs.archived.includes(r.id)), open = all.filter((r) => r.unread > 0 && !prefs.archived.includes(r.id)), unread = { chats: open.filter((r) => r.kind === "dm" || r.kind === "group").length, rooms: open.filter((r) => r.kind === "room").length, boards: open.filter((r) => r.kind === "board").length };
+  const late = useLatePhone(notify.on === true), [lateSeen, setLateSeen] = usePersistent("chat.lateSeen", false);
+  useEffect(() => { if (rooms) clearNotes(rooms.filter((r) => r.unread > 0).map((r) => r.id)); }, [rooms]);
   const title = { chats: CHAT_NAME, rooms: "Rooms", boards: "Boards", settings: "Settings", archived: "Archived", calls: "Calls" }[tab] || CHAT_NAME, avatar = <Avatar name={acct.me.displayName || acct.me.name} id={me} size={58} photo={avatarUrl(me, myProfile?.avatarV)} />;
   const others = Wx.usePeople(tab === "chats" ? filter : "").filter((p) => !list.some((r) => r.with?.id === p.id));
   const talk = async (p) => { try { const r = await api("POST", "/api/rooms/dm", { userId: p.id }); setFilter(""); refresh(); navigate(`community/${r.id}`); } catch (e) { window.alert(e.message); } };
@@ -994,7 +996,7 @@ function PhoneApp({ acct, me, route, roomId, threadId, browse, rooms, pub, err, 
           <div className="wa-search"><span><Ic n="search" /></span><input placeholder="Search chats and people" aria-label="Search chats and people" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
           {tab === "chats" && <div className="wa-chips">{[["all", "All"], ["unread", "Unread"], ["dm", "Direct"], ["group", "Groups"]].map(([k, l]) => <button key={k} type="button" className={`wa-chip ${chip === k ? "on" : ""}`} onClick={() => setChip(k)}>{l}</button>)}</div>}
           <div className="wa-list">
-            {OLD_HOST && tab === "chats" && <div className="wx-ask"><Ic n="down" /><span><b>Get the new GQ Chat app</b><small>This is the old app, so the phone still calls it SS Chat. Install the new one, sign in with the same name and password, then remove this one.</small></span><button type="button" className="btn primary sm" onClick={openNewApp}>Get it</button></div>}
+            {late && !lateSeen && tab === "chats" && <div className="wx-ask"><K.Bell size={24} aria-hidden /><span><b>Your phone delays the notifications</b><small>Open the phone&apos;s Settings, Apps, Chrome, Battery, and choose Unrestricted. Do the same for GQ Chat if it is in that list.</small></span><button type="button" className="btn primary sm" onClick={() => setLateSeen(true)}>Done</button></div>}
             {notify.on === false && !asked && tab === "chats" && <div className="wx-ask"><K.Bell size={24} aria-hidden /><span><b>Turn on notifications</b><small>See new messages at once, and an unread mark on the app&apos;s icon.</small></span><button type="button" className="btn primary sm" onClick={notify.toggle}>Turn on</button><button type="button" className="wa-icon" aria-label="Not now" onClick={() => setAsked(true)}>✕</button></div>}
             {(tab === "rooms" || tab === "boards") && <a className="wx-line" href={href("community", { tab, browse: tab === "rooms" ? "room" : "board" })}><Ic n="globe" /> Find public {tab}</a>}
             {tab === "chats" && archived.length > 0 && !low && <a className="wx-line" href={href("community", { tab: "archived" })}><K.Archive size={20} aria-hidden /> Archived <span>{archived.length}</span></a>}

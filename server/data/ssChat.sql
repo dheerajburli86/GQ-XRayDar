@@ -60,6 +60,8 @@ create table if not exists tas_file (
 create index if not exists tas_file_room on tas_file (room_id);
 create table if not exists ss_push (endpoint text primary key, user_id uuid not null references tas_user(id) on delete cascade, keys jsonb not null, created_at timestamptz not null default now());
 create index if not exists ss_push_user on ss_push (user_id);
+-- how often this phone handed a notification over much too late (its battery saver), and when that was last counted
+alter table ss_push add column if not exists late integer not null default 0, add column if not exists late_at timestamptz;
 -- the feature list group: a copy of XRayDar's list, how far its feed has come, and what was added or changed here and is not there yet (server/lib/featureFeed.mjs)
 alter table tas_room add column if not exists features_on boolean not null default false;
 create sequence if not exists ss_feature_id start 1000000000;

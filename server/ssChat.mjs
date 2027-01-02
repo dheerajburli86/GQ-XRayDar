@@ -46,8 +46,9 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   // ---- a notification on the phone for every new message (never to the person who wrote it)
   webpush.setVapidDetails(appUrl || "https://sschat-app.vercel.app", vapid.publicKey, vapid.privateKey);
   const LEFT = { TTL: 86400, urgency: "high", timeout: 10_000 }, RINGS = { ...LEFT, TTL: 30 }; // a ringing push is of no use half a minute later
+  const newest = new Map(); // device -> its last message push
   const sent = new Map(); // push id -> when it left; the phone answers when it has it, so the log shows whether a phone holds notifications back
-  const pushTo = (x, body, how = LEFT) => { const id = crypto.randomUUID(), t = Date.now(); if (sent.size > 2000) for (const [k, x] of sent) if (t - x.at > 86_400_000 || sent.size > 5000) sent.delete(k); sent.set(id, { at: t, call: body.call }); return sendPush({ endpoint: x.endpoint, keys: x.keys }, JSON.stringify({ ...body, id }), how).catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return pool.query(`delete from ss_push where endpoint = $1`, [x.endpoint]); log(`[push] ${e.statusCode || e.message}`); return null; }); };
+  const pushTo = (x, body, how = LEFT) => { const id = crypto.randomUUID(), t = Date.now(); if (sent.size > 2000) for (const [k, x] of sent) if (t - x.at > 86_400_000 || sent.size > 5000) sent.delete(k); sent.set(id, { at: t, call: body.call, endpoint: x.endpoint, user: x.user_id, room: x.room, msg: x.msg }); if (x.msg) newest.set(x.endpoint, id); return sendPush({ endpoint: x.endpoint, keys: x.keys }, JSON.stringify({ ...body, id, at: body.at || t }), how).catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return pool.query(`delete from ss_push where endpoint = $1`, [x.endpoint]); log(`[push] ${e.statusCode || e.message}`); return null; }); };
   /** Added to a group: said on the phone, as nothing is written in the group itself. */
   async function told(by, room, ids) {
     const who = (ids || []).filter((x) => x !== by.id); if (!who.length) return; const { rows } = await pool.query(`select endpoint, keys from ss_push where user_id = any($1::uuid[])`, [who]);
@@ -59,7 +60,7 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
       left join tas_user_doc d on d.user_id = p.user_id and d.key = 'chat.prefs' where p.user_id is distinct from $2::uuid`, [roomId, m.author?.id || null]), named = new Set((m.mentions || []).map((x) => x.id)), rows = all.filter((x) => !x.muted || named.has(x.user_id));
     const text = (m.title || m.body || attachmentLabel(m.attachments)).slice(0, 180), who = m.author?.name || "Someone", counts = new Map();
     await Promise.all([...new Set(rows.map((r) => r.user_id))].map(async (id) => counts.set(id, (await community.unread({ id })).unread)));
-    await Promise.all(rows.map((r) => pushTo(r, { ...(r.kind === "dm" ? { title: who, body: text } : { title: r.name, body: `${who}${named.has(r.user_id) || named.has("all") ? " tagged you" : ""}: ${text}` }), tag: roomId, url: `/#/community/${roomId}`, unread: counts.get(r.user_id) })));
+    await Promise.all(rows.map((r) => pushTo({ ...r, room: roomId, msg: m.id }, { ...(r.kind === "dm" ? { title: who, body: text } : { title: r.name, body: `${who}${named.has(r.user_id) || named.has("all") ? " tagged you" : ""}: ${text}` }), tag: roomId, url: `/#/community/${roomId}`, unread: counts.get(r.user_id) })));
   }
   community.onMessage(notify);
   // ---- calls: the phone rings by a push every few seconds, as an app that is closed cannot play a sound of its own
@@ -107,8 +108,17 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
     const u = await me(req); tries.check(`test:${u.id}`); const { rows } = await pool.query(`select endpoint, keys from ss_push where user_id = $1`, [u.id]); if (!rows.length) throw new HttpError(400, "Turn on message notifications first.");
     setTimeout(() => rows.forEach((x) => pushTo(x, { title: "GQ Chat", body: "This is a test notification.", tag: "test", url: "/" })), 5000).unref(); return { ok: true };
   });
-  // no sign-in: the service worker has none, and an id is only known to the phone that got it
-  r.post("/api/push/got", async (req) => { const { id } = await readJson(req, 500), x = sent.get(id), at = x?.at; if (at) { sent.delete(id); if (x.call) calls.rang(x.call); const ua = String(req.headers["user-agent"] || ""); log(`[push] arrived after ${((Date.now() - at) / 1000).toFixed(1)} s, ${/android/i.test(ua) ? "Android" : /iphone|ipad/i.test(ua) ? "iPhone" : "computer"}`); } return { ok: true }; });
+  // No sign-in: the service worker has none, and an id is only known to the phone that got it. A phone that held a push back asks here whether the message is
+  // still news (Shankar Sir, 2 Jan 2027: "the beeps come when I go inside the app"): {read, newer, unread}.
+  r.post("/api/push/got", async (req) => {
+    const { id } = await readJson(req, 500), x = sent.get(id); if (!x?.at) return { ok: true }; sent.delete(id); if (x.call) calls.rang(x.call);
+    const ua = String(req.headers["user-agent"] || ""), s = (Date.now() - x.at) / 1000; log(`[push] arrived after ${s.toFixed(1)} s, ${/android/i.test(ua) ? "Android" : /iphone|ipad/i.test(ua) ? "iPhone" : "computer"}`);
+    if (!x.msg) return { ok: true };
+    if (s > 90 && /android/i.test(ua)) await pool.query(`update ss_push set late = late + 1, late_at = now() where endpoint = $1 and (late_at is null or late_at < now() - interval '30 minutes')`, [x.endpoint]);
+    const { rows: [m] } = await pool.query(`select (t.last_read_id >= $3 or x.id is null or x.deleted_at is not null) as read from tas_room_member t left join tas_message x on x.id = $3 where t.room_id = $1 and t.user_id = $2`, [x.room, x.user, x.msg]);
+    return { ok: true, read: m ? m.read : true, newer: newest.get(x.endpoint) !== id, unread: (await community.unread({ id: x.user })).unread };
+  });
+  r.post("/api/push/health", async (req) => { const u = await me(req), b = await readJson(req, 5_000); const { rows: [x] } = await pool.query(`select late from ss_push where endpoint = $1 and user_id = $2`, [String(b.endpoint || ""), u.id]); return { late: (x?.late || 0) >= 3 }; });
   // a phone whose push service refuses: which browser and what it said, in the log only
   r.post("/api/push/problem", async (req) => { const u = await me(req); people.check(u.id); const b = await readJson(req, 3_000), one = (v, n) => String(v || "").replace(/[^\x20-\x7e]/g, " ").slice(0, n); log(`[push] refused on a device: ${one(b.error, 200)}${b.brave ? " (Brave)" : ""} | ${one(req.headers["user-agent"], 200)}`); return { ok: true }; });
   // ---- online, last seen, typing: in memory (one replica), last seen also in the database once a minute

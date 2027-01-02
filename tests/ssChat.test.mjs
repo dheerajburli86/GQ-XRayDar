@@ -163,3 +163,35 @@ test("GQ Chat: people are tagged with @ in a group; the tagged person hears it e
     const dm = (await call("POST", "/api/rooms/dm", { userId: D.id }, A.k)).j.id; assert.deepEqual((await call("POST", `/api/rooms/${dm}/messages`, { body: "@Dev hi" }, A.k)).j.mentions, []);
   } finally { server.close(); await pool.end(); }
 });
+
+test("GQ Chat: a notification the phone held back asks whether it is still news; archived chats do not count as unread", { skip: !DB && "set SS_TEST_DATABASE_URL" }, async () => {
+  const { createSsChat } = await import("../server/ssChat.mjs"), out = [];
+  const { server, pool } = await createSsChat({ DATABASE_URL: DB, APP_URL: "https://chat.test" }, { log: () => {}, sendPush: async (to, body) => { out.push(JSON.parse(body)); } });
+  await pool.query("delete from tas_room; delete from tas_user; delete from ss_login"); await new Promise((r) => server.listen(0, r)); const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (method, path, body, key) => { const r = await fetch(base + path, { method, headers: { "content-type": "application/json", "user-agent": "x Android", ...(key ? { authorization: `Bearer ${key}` } : {}) }, body: body ? JSON.stringify(body) : undefined }); return r.json().catch(() => null); };
+  try {
+    const join = async (username) => { await call("POST", "/api/auth/signup", { password: "1234", username }); const j = await call("POST", "/auth/v1/token?grant_type=password", { email: username, password: "1234" }); return { k: j.access_token, id: j.user.id }; };
+    const A = await join("Ann"), B = await join("Bob"), room = (await call("POST", "/api/rooms", { kind: "group", name: "Team", members: [B.id] }, A.k)).id; await pool.query(`insert into ss_push (endpoint, user_id, keys) values ('b', $1, '{}')`, [B.id]);
+    await new Promise((r) => setTimeout(r, 100)); out.length = 0; const say = async (body) => { const n = out.length, m = await call("POST", `/api/rooms/${room}/messages`, { body }, A.k); for (let i = 0; i < 40 && out.length === n; i++) await new Promise((r) => setTimeout(r, 25)); return m; };
+    const one = await say("one"), two = await say("two"); assert.ok(out[0].at > 0); assert.equal(out.length, 2);
+    const got = (p) => call("POST", "/api/push/got", { id: p.id }); assert.deepEqual(await got(out[0]), { ok: true, read: false, newer: true, unread: 2 });
+    await call("POST", `/api/rooms/${room}/read`, { lastId: two.id }, B.k); assert.deepEqual(await got(out[1]), { ok: true, read: true, newer: false, unread: 0 }); assert.deepEqual(await got(out[1]), { ok: true }); assert.ok(two.id > one.id);
+    await say("three"); assert.equal((await call("GET", "/api/unread", null, B.k)).unread, 1); await pool.query(`insert into tas_user_doc (user_id, key, value) values ($1, 'chat.prefs', $2)`, [B.id, JSON.stringify({ archived: [room] })]); assert.equal((await call("GET", "/api/unread", null, B.k)).unread, 0);
+    assert.deepEqual(await call("POST", "/api/push/health", { endpoint: "b" }, B.k), { late: false }); await pool.query("update ss_push set late = 3"); assert.deepEqual(await call("POST", "/api/push/health", { endpoint: "b" }, B.k), { late: true }); assert.deepEqual(await call("POST", "/api/push/health", { endpoint: "b" }, A.k), { late: false });
+  } finally { server.close(); await pool.end(); }
+});
+test("GQ Chat service worker: late notifications that were read make no sound, of several only the newest sounds", async () => {
+  const vm = await import("node:vm"), fs = await import("node:fs"), code = fs.readFileSync(new URL("../plugins/ss-chat/public/sw.js", import.meta.url), "utf8");
+  const run = async (push, answer, clients = []) => {
+    const on = {}, shown = [], badges = []; let closed = 0; const self = { addEventListener: (k, f) => { on[k] = f; }, navigator: { userAgent: "Android", setAppBadge: async (n) => { badges.push(n); }, clearAppBadge: async () => { badges.push(0); } }, clients: { matchAll: async () => clients }, registration: { showNotification: async (t, o) => { shown.push(o); }, getNotifications: async () => shown.map(() => ({ close: () => { closed++; } })) } };
+    vm.runInNewContext(code, { self, fetch: async () => ({ json: async () => answer }), setTimeout, MessageChannel: class { constructor() { this.port1 = {}; this.port2 = {}; } }, URL, Promise, Date, Number, JSON, console });
+    const w = []; on.push({ data: { json: () => push }, waitUntil: (p) => w.push(p) }); await Promise.all(w); return { shown, badges, closed };
+  };
+  const now = Date.now(), p = { id: "1", tag: "r", title: "Team", body: "hi", unread: 2 };
+  let x = await run({ ...p, at: now }, { read: false, unread: 2 }); assert.deepEqual([x.shown[0].silent, x.badges, x.closed], [false, [2], 0]);
+  x = await run({ ...p, at: now - 600_000 }, { read: true, unread: 0 }); assert.deepEqual([x.shown[0].silent, x.badges, x.closed], [true, [0], 1]);
+  x = await run({ ...p, at: now - 600_000 }, { read: false, newer: true, unread: 3 }); assert.deepEqual([x.shown[0].silent, x.badges, x.closed], [true, [3], 0]);
+  x = await run({ ...p, at: now - 600_000 }, { read: false, newer: false, unread: 3 }); assert.deepEqual([x.shown[0].silent, x.shown.length, x.closed], [false, 1, 0]);
+  x = await run({ ...p, at: now - 600_000 }, {}, [{ visibilityState: "visible", url: "/", postMessage() {} }]); assert.deepEqual([x.shown[0].silent, x.closed], [true, 1]);
+  x = await run({ ...p, at: now - 600_000 }, {}); assert.equal(x.shown[0].silent, false); // no answer: better one sound too many than none
+});
