@@ -94,7 +94,7 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
   // One question to FinXray about one account's alerts. 404 = it knows of none.
   const ask = async (fid, params) => {
     const r = await call(`/admin/partner/get-notifications/?${new URLSearchParams(params)}`, { headers: { "X-API-Key": signJwt({ login_source: loginSource, user_id: fid }, secret) } });
-    if (r.status === 404) return { list: [], more: false };
+    if (r.status === 404) return { list: [], more: false, missing: msgOf(r) };
     if (r.status >= 300 || (r.body && Number(r.body.error_code) > 0)) throw new HttpError(502, msgOf(r));
     return { list: (r.body?.data?.notifications || []).map(cleanNotification).filter((a) => a.id), more: r.body?.data?.pagination?.has_next === true };
   };
@@ -116,6 +116,8 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
     for (let page = 1; page <= 60; page++) {
       const r = await ask(fid, { start_datetime: iso(from), end_datetime: iso(now), page: String(page), page_size: "50" });
       added += await keep(fid, r.list);
+      // "No users found": FinXray does not open this account to us. Kept as the reason, or an empty page could not be told from a quiet week.
+      if (r.missing && page === 1 && !last && !added) throw new HttpError(404, `FinXray: ${r.missing}`);
       if (!r.more) break;
     }
     return added;
