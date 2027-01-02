@@ -12,7 +12,7 @@ self.addEventListener("push", (e) => {
   const badge = (n) => { if (Number.isFinite(n)) try { (n ? self.navigator.setAppBadge?.(n) : self.navigator.clearAppBadge?.())?.catch(() => {}); } catch { /* no badge on this system */ } };
   const late = !p.type && p.at && Date.now() - p.at > 8000; if (!late) badge(p.unread); // a phone that held the push back: its number may be old
   const got = p.id ? fetch("/api/push/got", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: p.id }) }).then((r) => r.json()).catch(() => ({})) : Promise.resolve({}); e.waitUntil(got); // how long the push took, for the server's log
-  const ringing = `call:${p.room}`, icons = { icon: "/icons/icon-192.png", badge: "/icons/badge-96.png" }, closeCall = async (t) => { for (const n of await self.registration.getNotifications({ tag: t })) n.close(); };
+  const ringing = `call:${p.room}`, icons = { icon: "/icons/icon-192.png", badge: "/icons/gq-badge-96.png" }, closeCall = async (t) => { for (const n of await self.registration.getNotifications({ tag: t })) n.close(); };
   if (p.type === "call") { // the phone rings: this comes every few seconds until somebody answers
     e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
       for (const c of cs) c.postMessage({ type: "call", call: p.call }); if (cs.some((c) => c.visibilityState === "visible")) return null; // the open app rings by itself
@@ -27,7 +27,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (cs) => {
     for (const c of cs) c.postMessage({ type: "new", room: p.tag }); // the open app reads the message now, not at its next look
     if (cs.some((c) => c.focused && c.visibilityState === "visible" && c.url.includes(`/community/${p.tag}`))) return null; // that very chat is open in front of them
-    const show = (silent, more = {}) => self.registration.showNotification(p.title || "GQ Chat", { body: p.body || "New message", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: p.tag, renotify: !!p.tag && !silent, silent, ...(silent ? {} : { vibrate: [250, 120, 250] }), data: { url: p.url || "/", at: p.at }, ...more });
+    const show = (silent, more = {}) => self.registration.showNotification(p.title || "GQ Chat", { body: p.body || "New message", icon: "/icons/icon-192.png", badge: "/icons/gq-badge-96.png", tag: p.tag, renotify: !!p.tag && !silent, silent, ...(silent ? {} : { vibrate: [250, 120, 250] }), data: { url: p.url || "/", at: p.at }, ...more });
     if (late) { // is it still news? One that was read makes no sound and goes away; of several that come together only the last one sounds; the open app shows it by itself
       const now = await Promise.race([got, new Promise((ok) => setTimeout(() => ok({}), 4000))]), open = cs.some((c) => c.visibilityState === "visible"); badge(now.unread);
       if (now.read || open) { await show(true); for (const n of await self.registration.getNotifications({ tag: p.tag })) n.close(); return null; } // shown and closed: the browser wants something for every push
