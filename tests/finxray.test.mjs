@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { signJwt, verifyJwt, safeHtml, cleanNotification, createFinxray } from "../server/lib/finxray.mjs";
+import { signJwt, verifyJwt, safeHtml, cleanNotification, createFinxray, dialCode } from "../server/lib/finxray.mjs";
 
 const S = "unit-test-secret";
 test("jwt round trip, wrong secret, expiry, alg none", () => {
@@ -106,4 +106,12 @@ test("sync keeps every alert once; the feed reads only the caller's own linked a
   const mine = await fx.feed("u1"); assert.equal(mine.total, 120); assert.ok(!/script/.test(mine.alerts[0].html));
   assert.equal((await fx.feed("u2")).total, 0);
   assert.equal((await fx.feed("stranger")).linked, false);
+});
+
+test("the country code is sent apart for every country, and an error object is put in words", async () => {
+  assert.deepEqual(["+971501234567", "+919876543210", "+14155550100", "+6581234567", "+85291234567", "+447700900123", "+35312345678", "junk"].map(dialCode), ["+971", "+91", "+1", "+65", "+852", "+44", "+353", ""]);
+  let sent; const pool = { async query() { return { rowCount: 1, rows: [{ phone: "+971501234567" }] }; } };
+  const fx = createFinxray({ pool, secret: S, fetchImpl: async (u, i) => { sent = i; return { status: 400, text: async () => '{"message":{"country_code":["Country code is required."]}}' }; } });
+  await assert.rejects(() => fx.register({ id: "u", email: "a@b.com", name: "A B" }), /Country code is required/);
+  assert.equal(verifyJwt(JSON.parse(sent.body).jwt_token, S).country_code, "+971");
 });

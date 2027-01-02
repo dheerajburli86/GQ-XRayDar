@@ -67,6 +67,14 @@ export function cleanNotification(n) {
   };
 }
 
+/** "+97150..." -> "+971": FinXray refuses a number without its country code written apart. */
+export function dialCode(phone) {
+  const d = /^\+([1-9]\d{6,14})$/.exec(String(phone ?? ""))?.[1];
+  if (!d) return "";
+  if (d[0] === "1" || d[0] === "7") return `+${d[0]}`;
+  return `+${/^(2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])/.test(d) ? d.slice(0, 2) : d.slice(0, 3)}`;
+}
+
 const clean = (s, n) => String(s ?? "").trim().slice(0, n);
 
 export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api", loginSource = "gqxraydar", fetchImpl = fetch }) {
@@ -80,7 +88,8 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
       return { status: res.status, body };
     } catch { throw new HttpError(502, "GQ FinXray did not answer. Try again in a minute."); } finally { clearTimeout(t); }
   };
-  const msgOf = (r) => clean(r.body?.message || r.body?.error || r.body?.detail || (r.status === 404 ? "No users found" : `FinXray answered ${r.status}`), 200);
+  const words = (x) => (x && typeof x === "object" ? Object.values(x).map(words).filter(Boolean).join(" ") : String(x ?? ""));
+  const msgOf = (r) => clean(words(r.body?.message) || words(r.body?.error) || words(r.body?.detail) || (r.status === 404 ? "No users found" : `FinXray answered ${r.status}`), 200);
 
   // One question to FinXray about one account's alerts. 404 = it knows of none.
   const ask = async (fid, params) => {
@@ -136,7 +145,7 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
     async linkNext(log = () => {}) {
       if (!secret) return null;
       const u = (await pool.query(`select u.id, u.email, u.display_name from tas_user u where u.role <> 'disabled' and (u.audience = 'inhouse' or u.role = 'admin')
-        and u.phone ~ '^\\+[1-9][0-9]{7,14}$' and u.phone not like '+999%' and not exists (select 1 from tas_finxray_user f where f.user_id = u.id)
+        and u.phone ~ '^\\+[1-9][0-9]{7,14}$' and u.phone not like '+999%' and not exists (select 1 from tas_finxray_user f where f.user_id = u.id and not (f.status = 'error' and f.finxray_user_id is null and f.updated_at < now() - interval '1 day'))
         and not exists (select 1 from tas_finxray_user f where f.status = 'pending' and f.updated_at > now() - interval '15 minutes') order by u.created_at limit 1`)).rows[0];
       if (!u) return null;
       try { await this.register({ id: u.id, email: u.email, name: u.display_name }); log("[finxray] one in-house account sent for linking"); return u.id; }
@@ -173,7 +182,8 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
       if (isPhoneEmail(email)) email = ""; // a phone-only account has no real email: register with its phone number
       let phone = clean(b.phone, 25).replace(/[^\d+]/g, ""), countryCode = clean(b.countryCode, 6).replace(/[^\d+]/g, "");
       // FinXray sends its alerts on WhatsApp and Telegram: add the account's own phone when it has one so FinXray can find the account
-      if (!phone && user?.id) { phone = String((await pool.query(`select phone from tas_user where id = $1`, [user.id])).rows[0]?.phone || ""); if (phone.startsWith("+91")) countryCode = "+91"; }
+      if (!phone && user?.id) { phone = String((await pool.query(`select phone from tas_user where id = $1`, [user.id])).rows[0]?.phone || ""); }
+      if (phone) countryCode = dialCode(phone) || countryCode;
       if (!firstName) throw new HttpError(400, "Your XRayDar account has no name or email to register with.");
       // FinXray keys its accounts (and its WhatsApp / Telegram alerts) on the phone number: without it, FinXray creates a
       // new, empty account instead of finding the one that already follows the person's stocks (10 Dec 2026)
