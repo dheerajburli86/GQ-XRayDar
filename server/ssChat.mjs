@@ -160,6 +160,13 @@ export async function createSsChat(env = process.env, { pool: given = null, log 
   r.post("/api/rooms/:id/features", async (req, { id }) => feed.add(await me(req), id, await readJson(req, 10_000)));
   r.patch("/api/rooms/:id/features/:fid", async (req, { id, fid }) => feed.change(await me(req), id, fid, await readJson(req, 10_000)));
   r.post("/api/feed/features", async (req) => { if (!feed.allowed(req.headers.authorization)) { feedTries.check(`feed:${ipOf(req)}`); throw new HttpError(401, "not allowed"); } return feed.take(await readJson(req, 6_000_000)); });
+  // One short notification to every device (owner, 2 Jan 2027). Only with the feed key, which is in XRayDar's vault: nobody can do this from the app.
+  r.post("/api/feed/notify", async (req) => {
+    if (!feed.allowed(req.headers.authorization)) { feedTries.check(`feed:${ipOf(req)}`); throw new HttpError(401, "not allowed"); }
+    const text = String((await readJson(req, 2_000)).text || "").trim().slice(0, 200); if (!text) throw new HttpError(400, "text is needed");
+    const { rows } = await pool.query(`select endpoint, keys, user_id from ss_push`), got = await Promise.all(rows.map((x) => pushTo(x, { title: "GQ Chat", body: text, tag: "test", url: "/" })));
+    const out = { people: new Set(rows.map((x) => x.user_id)).size, devices: rows.length, accepted: got.filter((x) => x?.statusCode >= 200 && x.statusCode < 300).length }; log(`[push] to everyone: ${JSON.stringify(out)}`); return out;
+  });
   r.post("/api/rooms/:id/join", async (req, { id }) => community.join(await me(req), id));
   r.post("/api/rooms/:id/members", async (req, { id }) => community.addMembers(await me(req), id, (await readJson(req, 50_000)).userIds));
   r.delete("/api/rooms/:id/members/:uid", async (req, { id, uid }) => community.removeMember(await me(req), id, uid));

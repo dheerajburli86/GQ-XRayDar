@@ -74,6 +74,7 @@ test("GQ Chat: the feature list group is fed by XRayDar", { skip: !DB && "set SS
     const join = async (username) => { await call("POST", "/api/auth/signup", { username, password: "1234" }); return `Bearer ${(await call("POST", "/auth/v1/token?grant_type=password", { email: username, password: "1234" })).j.access_token}`; };
     const dj = await join("Dheeraj"), alok = await join("Alok Sir"), other = await join("Someone");
     assert.equal((await feed({}, "x".repeat(40))).s, 401); assert.equal((await call("POST", "/api/feed/features", {}, dj)).s, 401); assert.equal((await feed({ posts: [] })).j.waiting, "no group yet");
+    assert.equal((await call("POST", "/api/feed/notify", { text: "Hi" }, dj)).s, 401); assert.deepEqual((await call("POST", "/api/feed/notify", { text: "Hi" }, `Feed ${key}`)).j, { people: 0, devices: 0, accepted: 0 });
     assert.deepEqual((await feed({ people: true })).j.people.map((p) => p.name), ["Dheeraj", "Alok Sir", "Someone"]);
     assert.equal((await feed({ setup: { name: "List", members: [{ username: "nobody", role: "owner" }] } })).s, 400);
     const at = "2026-12-24T09:00:00Z", png = Buffer.from("picture"), fileId = "135c0a27-558e-4f75-881a-48d6fed108eb";
