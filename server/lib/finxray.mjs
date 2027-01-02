@@ -155,10 +155,10 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
     },
     /** The person's own feed from our store: newest first, 30 at a time, searchable. Only ever the account linked to THIS person. */
     async feed(userId, { q = "", offset = 0, limit = 30, seen = false } = {}) {
-      const x = (await pool.query(`select user_id, finxray_user_id, sync_at, seen_at from tas_finxray_user where user_id = $1`, [userId])).rows[0];
+      const x = (await pool.query(`select user_id, finxray_user_id, sync_at, sync_error, seen_at from tas_finxray_user where user_id = $1`, [userId])).rows[0];
       if (!x?.finxray_user_id) return { linked: false, alerts: [], total: 0, fresh: 0 };
-      let problem = null;
-      if (secret && !offset && (!x.sync_at || Date.now() - new Date(x.sync_at).getTime() > 60_000)) await syncUser(x).catch((e) => { problem = e.message; });
+      let problem = x.sync_error || null;
+      if (secret && !offset && (!x.sync_at || Date.now() - new Date(x.sync_at).getTime() > 60_000)) await syncUser(x).then(() => { problem = null; }, (e) => { problem = e.message; });
       const lim = Math.min(100, Math.max(1, limit | 0)), off = Math.max(0, offset | 0), like = clean(q, 80).replace(/[\\%_]/g, "\\$&");
       const args = [x.finxray_user_id, like ? `%${like}%` : ""];
       const where = `finxray_user_id = $1 and ($2 = '' or regexp_replace(html, '<[^>]*>', '', 'g') ilike $2)`;
@@ -166,7 +166,7 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
         pool.query(`select alert_id, html, images, sent_at from tas_finxray_alert where ${where} order by sent_at desc, alert_id desc limit ${lim} offset ${off}`, args),
         pool.query(`select count(*)::int n, count(*) filter (where sent_at > coalesce($3::timestamptz, 'infinity'))::int fresh from tas_finxray_alert where ${where}`, [...args, x.seen_at])]);
       if (seen) await pool.query(`update tas_finxray_user set seen_at = now() where user_id = $1`, [userId]);
-      return { linked: true, total: c.n, fresh: c.fresh, seenAt: x.seen_at, problem, alerts: rows.map((a) => ({ id: a.alert_id, html: a.html, images: a.images || [], sentAt: a.sent_at })) };
+      return { linked: true, total: c.n, fresh: c.fresh, seenAt: x.seen_at, problem, closed: /no users found/i.test(problem || ""), alerts: rows.map((a) => ({ id: a.alert_id, html: a.html, images: a.images || [], sentAt: a.sent_at })) };
     },
     async status(userId) {
       const r = await pool.query(`select finxray_user_id, status, email, phone, first_name, last_name, error, registered_at, updated_at from tas_finxray_user where user_id = $1`, [userId]);

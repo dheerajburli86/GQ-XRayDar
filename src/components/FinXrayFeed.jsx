@@ -22,7 +22,7 @@ export function FinXrayFeed({ onChange }) {
   const [d, setD] = useState(null), [q, setQ] = useState(""), [typed, setTyped] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [since, setSince] = useState(undefined);
   const load = useCallback(async (quiet) => {
     if (!quiet) setBusy(true);
-    try { const r = await ask({ q, limit: 30, seen: 1 }); setD((o) => (quiet && o && o.alerts.length > 30 ? { ...r, alerts: [...r.alerts, ...o.alerts.filter((a) => !r.alerts.some((b) => b.id === a.id))] } : r)); setSince((s) => (s === undefined ? r.seenAt : s)); setErr(r.problem ? "FinXray did not answer just now. These are the alerts saved so far." : ""); }
+    try { const r = await ask({ q, limit: 30, seen: 1 }); setD((o) => (quiet && o && o.alerts.length > 30 ? { ...r, alerts: [...r.alerts, ...o.alerts.filter((a) => !r.alerts.some((b) => b.id === a.id))] } : r)); setSince((s) => (s === undefined ? r.seenAt : s)); setErr(r.problem && !r.closed ? "FinXray did not answer just now. These are the alerts saved so far." : ""); }
     catch (e) { setErr(e.message); } finally { setBusy(false); }
   }, [q]);
   useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(true); }, 60_000); return () => clearInterval(t); }, [load]);
@@ -36,7 +36,8 @@ export function FinXrayFeed({ onChange }) {
         <div className="row" style={{ gap: 8 }}><input type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search your alerts" aria-label="Search your alerts" /><button className="btn" disabled={busy} onClick={() => load()}>Refresh</button></div>
       </div>
       {err && <div className="note warn">{err}</div>}
-      {!d.alerts.length && (q ? <div className="card">No alert has “{q}” in it.</div> : (
+      {d.closed && <div className="note warn">Your GQ FinXray account is linked, but FinXray has not opened its alerts to XRayDar yet. They appear here by themselves once it does.</div>}
+      {!d.alerts.length && !d.closed && (q ? <div className="card">No alert has “{q}” in it.</div> : (
         <div className="card stack"><b>No alerts yet</b>
           <div className="small">New alerts that GQ FinXray sends you on WhatsApp or Telegram are saved here by themselves.</div>
           <div><button className="btn" onClick={onChange}>Change my registration details</button></div></div>))}
@@ -52,6 +53,7 @@ export function FinXrayWidget() {
   if (!SERVER_ON) return <div className="small muted">Sign in to see your alerts.</div>;
   if (!d) return <div className="small muted">{err || "Loading…"}</div>;
   if (!d.linked) return <div className="small">Your GQ FinXray account is not linked yet. <a href={href("finxray")}>Link it once</a></div>;
+  if (d.closed && !d.alerts.length) return <div className="small muted">Linked. Waiting for FinXray to open your alerts to XRayDar.</div>;
   if (!d.alerts.length) return <div className="small muted">No alerts yet. New ones appear here by themselves.</div>;
   return <div className="stack" style={{ gap: 12 }}>{d.alerts.map((a) => <div key={a.id}><div className="small muted">{when(a.sentAt)}</div><div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }} dangerouslySetInnerHTML={{ __html: a.html }} /></div>)}<a href={href("finxray")}>See all {d.total} alerts</a></div>;
 }
