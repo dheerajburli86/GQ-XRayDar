@@ -3,7 +3,7 @@
 // The name, the icon, the drawings of the wallpaper and the symbols are our own: it works like the messengers people know, and is not made to pass for one.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, ArrowLeft, Bell, BellOff, Camera, ChevronDown, ChevronRight, Copy, Download, FileText, Forward, Hash, Image as Picture, KeyRound, LogOut, Phone, Video, MessageSquareText, Mic, Moon, Pause, Pencil, Pin, PinOff, Play, Reply, Search, SendHorizontal, Settings as Gear, Star, StarOff, Trash2, Volume2, UserRoundPlus, UsersRound, UserRoundMinus, ShieldCheck, ShieldOff, MessageSquarePlus, Info,  ClipboardList, Type, UserRound, Check, CheckCheck, Smartphone, Music2, BellRing, ListChecks, X as Close } from "lucide-react";
+import { Archive, ArrowLeft, Eye, EyeOff, Bell, BellOff, Camera, ChevronDown, ChevronRight, Copy, Download, FileText, Forward, Hash, Image as Picture, KeyRound, LogOut, Phone, Video, MessageSquareText, Mic, Moon, Pause, Pencil, Pin, PinOff, Play, Reply, Search, SendHorizontal, Settings as Gear, Star, StarOff, Trash2, Volume2, UserRoundPlus, UsersRound, UserRoundMinus, ShieldCheck, ShieldOff, MessageSquarePlus, Info,  ClipboardList, Type, UserRound, Check, CheckCheck, Smartphone, Music2, BellRing, ListChecks, X as Close } from "lucide-react";
 import { api, auth } from "../lib/server.js";
 import { fileUrl, downloadFile } from "../lib/community.js";
 import { usePersistent } from "../lib/storage.js";
@@ -281,6 +281,7 @@ export function WxSettings({ acct, avatar, notify, install, onProfile, onLook, o
   const ownRing = async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; setRingMsg(null); try { await saveOwn(f); setOwnName(f.name); setRt("own"); startRing("own", { once: true }); } catch (er) { setRingMsg(er.message); } };
   const size = (v) => { setFontSize(v); setPx(v); setLook((l) => ({ ...(l || {}), size: null })); };
   const i = FONT_SIZES.indexOf(px);
+  const [seePw, setSeePw] = useState(false); // the eye in the password box; hidden again each time it is opened
   const savePw = async (e) => { e.preventDefault(); if (pw.length < 4) return setMsg("Use at least 4 characters."); const { error } = await auth.updateUser({ password: pw }); setMsg(error ? error.message : "Password changed."); if (!error) setPw(null); return undefined; };
   return <div className="wx-settings">
     <button type="button" className="wx-prof" onClick={onProfile}>{avatar}<span><b>{acct.me.displayName || acct.me.name}</b><small>Name, photo, @username and number</small></span><I i={ChevronRight} s={18} /></button>
@@ -311,8 +312,8 @@ export function WxSettings({ acct, avatar, notify, install, onProfile, onLook, o
     <h3>Chats and account</h3>
     <Row ic={Star} title="Starred messages" onClick={onStarred} />
     {install && <Row ic={Smartphone} title="Install the app" sub="Put GQ Chat on your home screen" onClick={install} />}
-    <Row ic={KeyRound} title="Change password" onClick={() => { setMsg(null); setPw(pw === null ? "" : null); }} />
-    {pw !== null && <form className="wx-pw" onSubmit={savePw}><input type="password" autoFocus autoComplete="new-password" placeholder="New password" aria-label="New password" value={pw} onChange={(e) => setPw(e.target.value)} /><button className="btn primary">Save</button></form>}
+    <Row ic={KeyRound} title="Change password" onClick={() => { setMsg(null); setSeePw(false); setPw(pw === null ? "" : null); }} />
+    {pw !== null && <form className="wx-pw" onSubmit={savePw}><span className="wx-eye"><input type={seePw ? "text" : "password"} autoFocus autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="New password" aria-label="New password" value={pw} onChange={(e) => setPw(e.target.value)} /><button type="button" aria-label={seePw ? "Hide password" : "Show password"} aria-pressed={seePw} onMouseDown={(e) => e.preventDefault()} onClick={() => setSeePw(!seePw)}>{seePw ? <EyeOff /> : <Eye />}</button></span><button className="btn primary">Save</button></form>}
     {msg && <div className="wx-msg" role="status">{msg}</div>}
     <Row ic={UserRound} title="Account" sub={/\.invalid$/.test(acct.email || "") ? "Sign in with your name and password" : acct.email || ""} />
     <Row ic={LogOut} title="Sign out" onClick={acct.signOut} />
