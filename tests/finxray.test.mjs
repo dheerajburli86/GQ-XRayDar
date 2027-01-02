@@ -63,16 +63,15 @@ async function errorEvent(audience, taken = false) {
   await fx.webhook(signJwt({ event_type: "signup_error", user_id: 9629, data: { jwt: ours, error: "Phone number is already registered." } }, S));
   return calls;
 }
-test("existing FinXray account: in-house links at once, outside waits, a taken one is refused", async () => {
+test("existing FinXray account: in-house links at once, outside waits, a shared one is allowed", async () => {
   let c = await errorEvent("inhouse");
   assert.ok(c.some(([s, p]) => /set finxray_user_id=\$2, status='active'/.test(s) && p[1] === "9629"));
   assert.equal(c.find(([s]) => /select t.user_id, u.audience/.test(s))[1][1], "+919999999999");
   c = await errorEvent("outside");
   assert.ok(c.some(([s, p]) => /status='verify', pending_finxray_id=\$2/.test(s) && p[1] === "9629"));
   assert.ok(!c.some(([s]) => /set finxray_user_id=\$2/.test(s)));
-  c = await errorEvent("inhouse", true);
-  assert.ok(c.some(([s, p]) => /error=\$2/.test(s) && /another XRayDar account/.test(p[1])));
-  assert.ok(!c.some(([s]) => /set finxray_user_id=\$2/.test(s)));
+  c = await errorEvent("inhouse", true); // the same person's second account shares it
+  assert.ok(c.some(([s, p]) => /set finxray_user_id=\$2, status='active'/.test(s) && p[1] === "9629"));
 });
 test("register needs a phone number", async () => {
   const pool = { async query() { return { rowCount: 1, rows: [{}] }; } };

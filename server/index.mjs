@@ -1494,8 +1494,8 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     const etfInfo = async () => { await runEtfInfo(pool, { log, fetchImpl }); };
     const rsglStocks = async () => { await runRsgl(pool, (k) => rsglBase.history(k), { log, stamp: (k) => rsglBase.stamp(k) }); };
     // each linked person's GQ FinXray alerts are copied into their own account
-    timers.push(setInterval(guard("finxray", () => finxray.syncAll(log)), 5 * 60_000));
-    setTimeout(guard("finxray", () => finxray.syncAll(log)), 40_000);
+    timers.push(setInterval(guard("finxray", async () => { await finxray.syncAll(log); await finxray.linkNext(log); }), 5 * 60_000));
+    setTimeout(guard("finxray", async () => { await finxray.linkNext(log); await finxray.syncAll(log); }), 40_000);
     timers.push(setInterval(guard("rsgl", rsglStocks), 20 * 60_000));
     setTimeout(guard("rsgl", rsglStocks), 150_000);
     timers.push(setInterval(guard("etf-info", etfInfo), 3600_000));
