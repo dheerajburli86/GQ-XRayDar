@@ -93,7 +93,7 @@ export const PAGE_HELP = {
   finxray: P("GQ FinXray",
     "GQ FinXray is GQuants' alert service. It sends market alerts on WhatsApp and Telegram. This page shows the same alerts inside XRayDar.",
     "So you can read the alerts next to the charts, without switching apps.",
-    "Fill in your name and email or phone, press Register, and wait a few seconds. Your alerts then appear below; press Refresh for new ones."),
+    "Fill in your name and email or phone, press Register, and wait a few seconds. Your alerts are then saved in your account by themselves. Search them, or press Show older alerts."),
   indices: P("CW / EW indices",
     "Our own indices. An index is one number that tracks a whole group of stocks, like a class average. We make two kinds for every country, sector and region: cap-weighted (big companies count more) and equal-weighted (every company counts the same).",
     "To see how a whole market or sector is doing, not just one stock.",

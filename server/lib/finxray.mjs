@@ -82,8 +82,70 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
   };
   const msgOf = (r) => clean(r.body?.message || r.body?.error || r.body?.detail || (r.status === 404 ? "No users found" : `FinXray answered ${r.status}`), 200);
 
+  // One question to FinXray about one account's alerts. 404 = it knows of none.
+  const ask = async (fid, params) => {
+    const r = await call(`/admin/partner/get-notifications/?${new URLSearchParams(params)}`, { headers: { "X-API-Key": signJwt({ login_source: loginSource, user_id: fid }, secret) } });
+    if (r.status === 404) return { list: [], more: false };
+    if (r.status >= 300 || (r.body && Number(r.body.error_code) > 0)) throw new HttpError(502, msgOf(r));
+    return { list: (r.body?.data?.notifications || []).map(cleanNotification).filter((a) => a.id), more: r.body?.data?.pagination?.has_next === true };
+  };
+  const keep = async (fid, list) => {
+    if (!list.length) return 0;
+    const rows = list.map((a) => ({ id: a.id, html: a.html, images: a.images, sent: a.sentAt && !Number.isNaN(Date.parse(a.sentAt)) ? new Date(a.sentAt).toISOString() : null }));
+    const r = await pool.query(`insert into tas_finxray_alert (finxray_user_id, alert_id, html, images, sent_at)
+      select $1, x.id, x.html, x.images, coalesce(x.sent, now()) from jsonb_to_recordset($2::jsonb) x(id text, html text, images jsonb, sent timestamptz)
+      on conflict (finxray_user_id, alert_id) do nothing`, [fid, JSON.stringify(rows)]);
+    return r.rowCount || 0;
+  };
+  // Everything new in one account, page by page. FinXray answers a time range only for the last 7 days; the first time the newest 50 are asked too,
+  // because they can be older than that. A day is read again each time, so an alert that arrives late is not missed.
+  const syncOne = async (fid) => {
+    const last = (await pool.query(`select max(sent_at) t from tas_finxray_alert where finxray_user_id = $1`, [fid])).rows[0]?.t;
+    const iso = (t) => `${new Date(t).toISOString().slice(0, 19)}Z`, now = Date.now(), week = now - 7 * 86400_000 + 120_000;
+    const from = last ? Math.max(week, new Date(last).getTime() - 86400_000) : week;
+    let added = last ? 0 : await keep(fid, (await ask(fid, { n: "50", page_size: "50" })).list);
+    for (let page = 1; page <= 60; page++) {
+      const r = await ask(fid, { start_datetime: iso(from), end_datetime: iso(now), page: String(page), page_size: "50" });
+      added += await keep(fid, r.list);
+      if (!r.more) break;
+    }
+    return added;
+  };
+  const syncUser = async (x) => {
+    try {
+      const added = await syncOne(x.finxray_user_id);
+      await pool.query(`update tas_finxray_user set sync_at = now(), sync_error = null where user_id = $1`, [x.user_id]);
+      return added;
+    } catch (e) { await pool.query(`update tas_finxray_user set sync_at = now(), sync_error = $2 where user_id = $1`, [x.user_id, clean(e.message, 200)]); throw e; }
+  };
+
   return {
     enabled: !!secret,
+    // Every linked account, one after the other; one person's failure never stops the others.
+    async syncAll(log = () => {}) {
+      if (!secret) return { people: 0, added: 0, failed: 0 };
+      const { rows } = await pool.query(`select f.user_id, f.finxray_user_id from tas_finxray_user f join tas_user u on u.id = f.user_id
+        where f.finxray_user_id is not null and u.role <> 'disabled' order by f.sync_at nulls first`);
+      let added = 0, failed = 0;
+      for (const x of rows) { try { added += await syncUser(x); } catch (e) { failed++; log(`[finxray] one account not read: ${e.message}`); } }
+      if (added) log(`[finxray] ${added} new alerts for ${rows.length} linked people`);
+      return { people: rows.length, added, failed };
+    },
+    /** The person's own feed from our store: newest first, 30 at a time, searchable. Only ever the account linked to THIS person. */
+    async feed(userId, { q = "", offset = 0, limit = 30, seen = false } = {}) {
+      const x = (await pool.query(`select user_id, finxray_user_id, sync_at, seen_at from tas_finxray_user where user_id = $1`, [userId])).rows[0];
+      if (!x?.finxray_user_id) return { linked: false, alerts: [], total: 0, fresh: 0 };
+      let problem = null;
+      if (secret && !offset && (!x.sync_at || Date.now() - new Date(x.sync_at).getTime() > 60_000)) await syncUser(x).catch((e) => { problem = e.message; });
+      const lim = Math.min(100, Math.max(1, limit | 0)), off = Math.max(0, offset | 0), like = clean(q, 80).replace(/[\\%_]/g, "\\$&");
+      const args = [x.finxray_user_id, like ? `%${like}%` : ""];
+      const where = `finxray_user_id = $1 and ($2 = '' or regexp_replace(html, '<[^>]*>', '', 'g') ilike $2)`;
+      const [{ rows }, { rows: [c] }] = await Promise.all([
+        pool.query(`select alert_id, html, images, sent_at from tas_finxray_alert where ${where} order by sent_at desc, alert_id desc limit ${lim} offset ${off}`, args),
+        pool.query(`select count(*)::int n, count(*) filter (where sent_at > coalesce($3::timestamptz, 'infinity'))::int fresh from tas_finxray_alert where ${where}`, [...args, x.seen_at])]);
+      if (seen) await pool.query(`update tas_finxray_user set seen_at = now() where user_id = $1`, [userId]);
+      return { linked: true, total: c.n, fresh: c.fresh, seenAt: x.seen_at, problem, alerts: rows.map((a) => ({ id: a.alert_id, html: a.html, images: a.images || [], sentAt: a.sent_at })) };
+    },
     async status(userId) {
       const r = await pool.query(`select finxray_user_id, status, email, phone, first_name, last_name, error, registered_at, updated_at from tas_finxray_user where user_id = $1`, [userId]);
       const x = r.rows[0];

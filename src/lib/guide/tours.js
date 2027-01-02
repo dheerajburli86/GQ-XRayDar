@@ -616,7 +616,7 @@ btn:Send || .content .card || .empty | - | Test it | Send yourself a message to 
 
 @finxray | finxray
 in:Phone || .content .card || .empty | - | Register once | With the phone number you use for FinXray.
-table || .content .card || .empty | - | Your alerts | The same ones you get on WhatsApp and Telegram.
+.content .card || .empty | - | Your alerts | The same ones you get on WhatsApp and Telegram, all kept here.
 
 @connect | connect
 .content .card || .empty | - | The address | Copy it and paste it into Claude, ChatGPT or Cursor as a new connector. Then press Allow here.

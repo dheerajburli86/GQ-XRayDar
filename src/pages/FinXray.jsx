@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
 import { useAccount } from "../components/Account.jsx";
+import { FinXrayFeed } from "../components/FinXrayFeed.jsx";
 import { PageHead, Empty } from "../components/ui.jsx";
 import { helpIconProps } from "../lib/helpOpen.js";
 import { HOME_HELP } from "../lib/help/menuHelp.js";
@@ -10,7 +11,6 @@ export default function FinXray() {
   const acct = useAccount();
   const me = acct.me;
   const [st, setSt] = useState(null);
-  const [al, setAl] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -25,7 +25,6 @@ export default function FinXray() {
     api("GET", "/api/me/profile").then((p) => { if (p?.phone) setF((x) => x.phone ? x : { ...x, phone: p.phone.replace(/^\+91/, ""), countryCode: p.phone.startsWith("+91") ? "+91" : x.countryCode }); }).catch(() => {});
   }, [me]);
   const loadStatus = useCallback(async () => { try { setSt(await api("GET", "/api/finxray/status")); } catch (e) { setMsg(e.message); } }, []);
-  const loadAlerts = useCallback(async () => { setBusy(true); try { setAl(await api("GET", "/api/finxray/alerts?n=30")); setMsg(null); } catch (e) { setMsg(e.message); } finally { setBusy(false); } }, []);
   useEffect(() => { if (SERVER_ON && me) loadStatus(); }, [me, loadStatus]);
   // while waiting for FinXray to confirm the signup, look again every few seconds
   useEffect(() => {
@@ -33,7 +32,6 @@ export default function FinXray() {
     const t = setInterval(loadStatus, 5000);
     return () => clearInterval(t);
   }, [st?.status, loadStatus]);
-  useEffect(() => { if (st?.linked) loadAlerts(); }, [st?.linked, loadAlerts]);
 
   const register = async (e) => {
     e?.preventDefault(); setBusy(true); setMsg(null);
@@ -70,25 +68,7 @@ export default function FinXray() {
           <button className="btn ghost" onClick={() => setEditing(true)}>Try again</button></div>
       )}
       {st?.linked && (
-        <div className="stack" style={{ maxWidth: 720 }}>
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <b>Your alerts</b>
-            <button className="btn" disabled={busy} onClick={loadAlerts}>Refresh</button>
-          </div>
-          {al && !al.alerts.length && (
-            <div className="card stack">
-              <b>No alerts yet</b>
-              <div className="small">No alerts yet. This page shows the alerts FinXray has sent you, on WhatsApp or Telegram. They appear once FinXray has sent one to the account linked here.</div>
-              <div><button className="btn" onClick={() => setEditing(true)}>Change my registration details</button></div>
-            </div>)}
-          {al?.alerts.map((a) => (
-            <div key={a.id} className="card stack">
-              <div className="small muted">{a.sentAt ? new Date(a.sentAt).toLocaleString() : ""}</div>
-              <div style={{ whiteSpace: "pre-wrap" }} dangerouslySetInnerHTML={{ __html: a.html }} />
-              {a.images.map((u) => <img key={u} src={u} alt="" loading="lazy" referrerPolicy="no-referrer" style={{ maxWidth: "100%", borderRadius: 6 }} />)}
-            </div>
-          ))}
-        </div>
+        <FinXrayFeed onChange={() => setEditing(true)} />
       )}
       {msg && <div className="note" style={{ marginTop: 10 }}>{msg}</div>}
       {me.isAdmin && <PendingLinks />}

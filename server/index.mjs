@@ -1152,6 +1152,7 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
   r.post("/api/finxray/register", async (req) => { const u = await auth.web(req); signupLimiter.check(`finxray:${u.id}`); return finxray.register(u, await readJson(req, 10_000)); });
   r.get("/api/finxray/pending", async (req) => { need(await auth.web(req), "admin"); return finxray.pending(); });
   r.post("/api/finxray/approve", async (req) => { need(await auth.web(req), "admin"); const b = await readJson(req, 2000); return finxray.approve(String(b.userId || ""), b.ok !== false); });
+  r.get("/api/finxray/feed", async (req, _p, url) => finxray.feed((await auth.web(req)).id, { q: q(url, "q", ""), offset: qn(url, "offset", 0), limit: qn(url, "limit", 30), seen: q(url, "seen", "") === "1" }));
   r.get("/api/finxray/alerts", async (req, _p, url) => finxray.alerts((await auth.web(req)).id, { n: qn(url, "n", 20), page: qn(url, "page", 1), pageSize: qn(url, "page_size", 20), start: q(url, "start", ""), end: q(url, "end", "") }));
 
   // ------------------------------------------------------------- accounts (open signup, owner 2026-11-24)
@@ -1492,6 +1493,9 @@ export async function createServer(cfg = loadConfig(), deps = {}) {
     // ETF details (asset class, AUM, holdings, sector / country weights): a slice of stale ETFs every hour
     const etfInfo = async () => { await runEtfInfo(pool, { log, fetchImpl }); };
     const rsglStocks = async () => { await runRsgl(pool, (k) => rsglBase.history(k), { log, stamp: (k) => rsglBase.stamp(k) }); };
+    // each linked person's GQ FinXray alerts are copied into their own account
+    timers.push(setInterval(guard("finxray", () => finxray.syncAll(log)), 5 * 60_000));
+    setTimeout(guard("finxray", () => finxray.syncAll(log)), 40_000);
     timers.push(setInterval(guard("rsgl", rsglStocks), 20 * 60_000));
     setTimeout(guard("rsgl", rsglStocks), 150_000);
     timers.push(setInterval(guard("etf-info", etfInfo), 3600_000));
