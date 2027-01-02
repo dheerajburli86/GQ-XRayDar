@@ -115,3 +115,10 @@ test("the country code is sent apart for every country, and an error object is p
   await assert.rejects(() => fx.register({ id: "u", email: "a@b.com", name: "A B" }), /Country code is required/);
   assert.equal(verifyJwt(JSON.parse(sent.body).jwt_token, S).country_code, "+971");
 });
+
+test("already registered: the answer leaves the registration waiting, whichever of the two messages comes first", async () => {
+  const sql = []; const pool = { async query(q) { sql.push(q); return { rowCount: 1, rows: [] }; } };
+  const fx = createFinxray({ pool, secret: S, fetchImpl: async () => ({ status: 400, text: async () => '{"message":"Phone number is already registered."}' }) });
+  assert.match((await fx.register({ id: "u", email: "a@b.com", name: "A" }, { phone: "+971501234567" })).message, /Linking it now/);
+  assert.ok(!sql.some((q) => /'error' else/.test(q)));
+});

@@ -202,6 +202,8 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
       const r = await call("/accounts/partner/register/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jwt_token: signJwt(claims, secret) }) });
       if (r.status >= 300 || (r.body && Number(r.body.errorCode) > 0)) {
         const e = msgOf(r);
+        // The person already has a GQ FinXray account: the webhook brings its id, before or after this answer, so the registration goes on waiting for it
+        if (/already\s+registered/i.test(e)) return { ok: true, message: "You already have a GQ FinXray account. Linking it now." };
         await pool.query(`update tas_finxray_user set status = case when finxray_user_id is null then 'error' else 'active' end, error=$2, updated_at=now() where user_id=$1`, [user.id, e]);
         throw new HttpError(400, e);
       }
@@ -266,8 +268,8 @@ export function createFinxray({ pool, secret, baseUrl = "https://gquants.com/api
         const em = clean(ours?.email || d.email, 200).toLowerCase(), ph = clean(ours?.phone_number || d.phone_number || d.phone, 25).replace(/[^\d+]/g, "");
         const reason = clean(d.message || d.error || "FinXray could not create the account", 200);
         const row = (await pool.query(
-          `select t.user_id, u.audience, u.role from tas_finxray_user t left join tas_user u on u.id = t.user_id where t.status='pending'
-             and ((($1::text <> '') and t.email = $1) or (($2::text <> '') and t.phone = $2)) order by t.updated_at desc limit 1`, [em, ph])).rows[0];
+          `select t.user_id, u.audience, u.role from tas_finxray_user t left join tas_user u on u.id = t.user_id where (t.status='pending' or (t.status='error' and t.updated_at > now() - interval '15 minutes'))
+             and ((($1::text <> '') and t.email = $1) or (($2::text <> '') and t.phone = $2)) order by (t.phone is not distinct from nullif($2, '')) desc, t.updated_at desc limit 1`, [em, ph])).rows[0];
         if (row && fid && /already\s+registered/i.test(reason)) {
           // The person already has a GQ FinXray account (the one their WhatsApp / Telegram alerts come from): link to it.
           // Two XRayDar accounts of one person (in-house and personal) may share it.

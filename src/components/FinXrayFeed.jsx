@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, SERVER_ON } from "../lib/server.js";
 import { href } from "../lib/router.js";
+import { usePersistent } from "../lib/storage.js";
 
 const when = (t) => (t ? new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 const ask = (p) => api("GET", `/api/finxray/feed?${new URLSearchParams(p)}`);
@@ -53,4 +54,22 @@ export function FinXrayWidget() {
   if (!d.linked) return <div className="small">Your GQ FinXray account is not linked yet. <a href={href("finxray")}>Link it once</a></div>;
   if (!d.alerts.length) return <div className="small muted">No alerts yet. New ones appear here by themselves.</div>;
   return <div className="stack" style={{ gap: 12 }}>{d.alerts.map((a) => <div key={a.id}><div className="small muted">{when(a.sentAt)}</div><div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }} dangerouslySetInnerHTML={{ __html: a.html }} /></div>)}<a href={href("finxray")}>See all {d.total} alerts</a></div>;
+}
+
+/** One line on Home: connect your alerts (until linked or closed), and, for an admin, people waiting to be confirmed. */
+export function FinXrayNudge({ isAdmin }) {
+  const [st, setSt] = useState(null), [wait, setWait] = useState(0), [off, setOff] = usePersistent("finxray.nudgeOff", false);
+  useEffect(() => {
+    if (!SERVER_ON) return;
+    if (!off) api("GET", "/api/finxray/status").then(setSt).catch(() => {});
+    if (isAdmin) api("GET", "/api/finxray/pending").then((r) => setWait(r.pending.length)).catch(() => {});
+  }, [off, isAdmin]);
+  const ask1 = !off && st?.enabled && !st.linked && st.status !== "pending" && st.status !== "verify";
+  if (!ask1 && !wait) return null;
+  return (
+    <div className="note row wrap" style={{ gap: 10, alignItems: "center", margin: "0 0 12px" }}>
+      {wait > 0 && <a className="btn sm" href={href("finxray")}>{wait === 1 ? "1 person is" : `${wait} people are`} waiting for you to confirm their GQ FinXray link</a>}
+      {ask1 && <><span>Get your GQ FinXray alerts here, the same ones you get on WhatsApp and Telegram.</span><a className="btn sm primary" href={href("finxray")}>Connect</a><button className="btn sm ghost" onClick={() => setOff(true)}>Not now</button></>}
+    </div>
+  );
 }
